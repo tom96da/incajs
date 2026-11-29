@@ -3,7 +3,6 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { nativeStub } from "../../tests/setup.mts";
 import {
   ariaElements,
   attributeKey,
@@ -15,7 +14,19 @@ import {
   setInputValue,
 } from "./attributes.mts";
 
-const native = {
+type Native = typeof globalThis.__inca_native__;
+
+const native: Pick<
+  Native,
+  | "ariaElements"
+  | "setAriaElements"
+  | "attributeKey"
+  | "getAttribute"
+  | "removeAttribute"
+  | "removeStyle"
+  | "inputValue"
+  | "setInputValue"
+> = {
   ariaElements: vi.fn<(nodeId: number, attribute: string) => number[] | null>(() => null),
   setAriaElements: vi.fn<(nodeId: number, attribute: string, ids: number[] | null) => void>(),
   attributeKey: vi.fn<(nodeId: number, name: string) => string>((_nodeId, name) => name),
@@ -30,24 +41,24 @@ const native = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubGlobal("__inca_native__", nativeStub(native));
+  vi.stubGlobal("__inca_native__", native as unknown as Native);
 });
 
 describe("wrapper functions forward to __inca_native__", () => {
   it("attributeKey", () => {
-    native.attributeKey.mockReturnValueOnce("viewbox");
+    vi.mocked(native.attributeKey).mockReturnValueOnce("viewbox");
     expect(attributeKey(1, "viewBox")).toBe("viewbox");
     expect(native.attributeKey).toHaveBeenCalledWith(1, "viewBox");
   });
 
   it("getAttribute", () => {
-    native.getAttribute.mockReturnValueOnce("hello");
+    vi.mocked(native.getAttribute).mockReturnValueOnce("hello");
     expect(getAttribute(1, "label")).toBe("hello");
     expect(native.getAttribute).toHaveBeenCalledWith(1, "label");
   });
 
   it("ariaElements", () => {
-    native.ariaElements.mockReturnValueOnce([4, 5]);
+    vi.mocked(native.ariaElements).mockReturnValueOnce([4, 5]);
     expect(ariaElements(1, "aria-owns")).toEqual([4, 5]);
     expect(native.ariaElements).toHaveBeenCalledWith(1, "aria-owns");
   });
@@ -68,7 +79,7 @@ describe("wrapper functions forward to __inca_native__", () => {
   });
 
   it("inputValue", () => {
-    native.inputValue.mockReturnValueOnce("abc");
+    vi.mocked(native.inputValue).mockReturnValueOnce("abc");
     expect(inputValue(1)).toBe("abc");
     expect(native.inputValue).toHaveBeenCalledWith(1);
   });

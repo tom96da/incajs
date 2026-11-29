@@ -3,7 +3,6 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { nativeStub } from "../../tests/setup.mts";
 import {
   appendChild,
   childAt,
@@ -38,15 +37,46 @@ import {
 } from "./nodes.mts";
 import type { InsertionPlace, InterfacePrototypes, NodeHandleResult, NodeLink } from "./native.mts";
 
-const native = {
+type Native = typeof globalThis.__inca_native__;
+
+const native: Pick<
+  Native,
+  | "interfacePrototypes"
+  | "windowHandle"
+  | "createElementNS"
+  | "appendChild"
+  | "insertBefore"
+  | "removeChild"
+  | "replaceChild"
+  | "replaceWithText"
+  | "insertNodes"
+  | "cloneNode"
+  | "nodeHandle"
+  | "rootOf"
+  | "compareNodePosition"
+  | "isEqualNode"
+  | "removeNode"
+  | "templateContent"
+  | "setInnerHtml"
+  | "setOuterHtml"
+  | "insertAdjacentHtml"
+  | "querySelector"
+  | "querySelectorAll"
+  | "linkedNode"
+  | "childNodeIds"
+  | "childCount"
+  | "childAt"
+  | "namedChild"
+  | "childNames"
+  | "textContent"
+  | "setCharacterData"
+  | "splitText"
+> = {
   interfacePrototypes: vi.fn<() => InterfacePrototypes>(),
   windowHandle: vi.fn<() => object>(),
-  createElementNS: vi.fn<
-    (
-      namespace: string | null,
-      qualifiedName: string,
-    ) => [number, string, string | null, string | null, string]
-  >(() => [1, "a", null, null, "a"]),
+  createElementNS: vi.fn<(namespace: string | null, qualifiedName: string) => NodeHandleResult>(
+    () => [{}, false, null],
+  ),
   appendChild: vi.fn<(parentId: number, childId: number) => number>(() => 0),
   insertBefore: vi.fn<(parentId: number, childId: number, refId: number | null) => number>(() => 0),
   removeChild: vi.fn<(parentId: number, childId: number) => number[][]>(() => []),
@@ -91,77 +121,77 @@ const native = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubGlobal("__inca_native__", nativeStub(native));
+  vi.stubGlobal("__inca_native__", native as unknown as Native);
 });
 
 describe("wrapper functions forward to __inca_native__", () => {
   it("appendChild", () => {
-    native.appendChild.mockReturnValueOnce(4);
+    vi.mocked(native.appendChild).mockReturnValueOnce(4);
     expect(appendChild(1, 2)).toBe(4);
     expect(native.appendChild).toHaveBeenCalledWith(1, 2);
   });
 
   it("insertBefore", () => {
-    native.insertBefore.mockReturnValueOnce(5);
+    vi.mocked(native.insertBefore).mockReturnValueOnce(5);
     expect(insertBefore(1, 2, 3)).toBe(5);
     expect(native.insertBefore).toHaveBeenCalledWith(1, 2, 3);
   });
 
   it("replaceChild", () => {
-    native.replaceChild.mockReturnValueOnce([[3, 4]]);
+    vi.mocked(native.replaceChild).mockReturnValueOnce([[3, 4]]);
     expect(replaceChild(1, 2, 3)).toEqual([[3, 4]]);
     expect(native.replaceChild).toHaveBeenCalledWith(1, 2, 3);
   });
 
   it("replaceWithText", () => {
-    native.replaceWithText.mockReturnValueOnce([5, [[2, 3]]]);
+    vi.mocked(native.replaceWithText).mockReturnValueOnce([5, [[2, 3]]]);
     expect(replaceWithText(1, "x")).toEqual([5, [[2, 3]]]);
     expect(native.replaceWithText).toHaveBeenCalledWith(1, "x");
   });
 
   it("interfacePrototypes", () => {
     const prototypes = { Node: {} };
-    native.interfacePrototypes.mockReturnValueOnce(prototypes as never);
+    vi.mocked(native.interfacePrototypes).mockReturnValueOnce(prototypes as never);
     expect(interfacePrototypes()).toBe(prototypes);
     expect(native.interfacePrototypes).toHaveBeenCalledWith();
   });
 
   it("windowHandle", () => {
     const handle = {};
-    native.windowHandle.mockReturnValueOnce(handle);
+    vi.mocked(native.windowHandle).mockReturnValueOnce(handle);
     expect(windowHandle()).toBe(handle);
     expect(native.windowHandle).toHaveBeenCalledWith();
   });
 
   it("createElementNS", () => {
-    native.createElementNS.mockReturnValueOnce([5, "Y", "urn:x", "x", "X:Y"]);
-    const [handle] = createElementNS("urn:x", "x:Y");
-    expect((handle as { __node_id: number }).__node_id).toBe(5);
+    const result: NodeHandleResult = [{}, false, null];
+    vi.mocked(native.createElementNS).mockReturnValueOnce(result);
+    expect(createElementNS("urn:x", "x:Y")).toBe(result);
     expect(native.createElementNS).toHaveBeenCalledWith("urn:x", "x:Y");
   });
 
   it("nodeHandle", () => {
     const result: ReturnType<typeof nodeHandle> = [{}, true, "input"];
-    native.nodeHandle.mockReturnValueOnce(result);
+    vi.mocked(native.nodeHandle).mockReturnValueOnce(result);
     expect(nodeHandle(7)).toBe(result);
     expect(native.nodeHandle).toHaveBeenCalledWith(7);
   });
 
   it("cloneNode", () => {
     const result: NodeHandleResult = [{}, false, null];
-    native.cloneNode.mockReturnValueOnce(result);
+    vi.mocked(native.cloneNode).mockReturnValueOnce(result);
     expect(cloneNode(1, true)).toBe(result);
     expect(native.cloneNode).toHaveBeenCalledWith(1, true);
   });
 
   it("setInnerHtml", () => {
-    native.setInnerHtml.mockReturnValueOnce([[3, 4]]);
+    vi.mocked(native.setInnerHtml).mockReturnValueOnce([[3, 4]]);
     expect(setInnerHtml(1, "<b>")).toEqual([[3, 4]]);
     expect(native.setInnerHtml).toHaveBeenCalledWith(1, "<b>");
   });
 
   it("setOuterHtml", () => {
-    native.setOuterHtml.mockReturnValueOnce([[1, 2]]);
+    vi.mocked(native.setOuterHtml).mockReturnValueOnce([[1, 2]]);
     expect(setOuterHtml(1, "<b>")).toEqual([[1, 2]]);
     expect(native.setOuterHtml).toHaveBeenCalledWith(1, "<b>");
   });
@@ -172,31 +202,31 @@ describe("wrapper functions forward to __inca_native__", () => {
   });
 
   it("rootOf", () => {
-    native.rootOf.mockReturnValueOnce(9);
+    vi.mocked(native.rootOf).mockReturnValueOnce(9);
     expect(rootOf(1)).toBe(9);
     expect(native.rootOf).toHaveBeenCalledWith(1);
   });
 
   it("compareNodePosition", () => {
-    native.compareNodePosition.mockReturnValueOnce(20);
+    vi.mocked(native.compareNodePosition).mockReturnValueOnce(20);
     expect(compareNodePosition(1, 2)).toBe(20);
     expect(native.compareNodePosition).toHaveBeenCalledWith(1, 2);
   });
 
   it("isEqualNode", () => {
-    native.isEqualNode.mockReturnValueOnce(true);
+    vi.mocked(native.isEqualNode).mockReturnValueOnce(true);
     expect(isEqualNode(1, 2)).toBe(true);
     expect(native.isEqualNode).toHaveBeenCalledWith(1, 2);
   });
 
   it("removeChild", () => {
-    native.removeChild.mockReturnValueOnce([[2, 3]]);
+    vi.mocked(native.removeChild).mockReturnValueOnce([[2, 3]]);
     expect(removeChild(1, 2)).toEqual([[2, 3]]);
     expect(native.removeChild).toHaveBeenCalledWith(1, 2);
   });
 
   it("linkedNode", () => {
-    native.linkedNode.mockReturnValueOnce(7);
+    vi.mocked(native.linkedNode).mockReturnValueOnce(7);
     expect(linkedNode(1, "next")).toBe(7);
     expect(native.linkedNode).toHaveBeenCalledWith(1, "next", undefined);
   });
@@ -207,7 +237,7 @@ describe("wrapper functions forward to __inca_native__", () => {
   });
 
   it("childNodeIds", () => {
-    native.childNodeIds.mockReturnValueOnce([2, 3]);
+    vi.mocked(native.childNodeIds).mockReturnValueOnce([2, 3]);
     expect(childNodeIds(1)).toEqual([2, 3]);
     expect(native.childNodeIds).toHaveBeenCalledWith(1, undefined);
   });
@@ -218,25 +248,25 @@ describe("wrapper functions forward to __inca_native__", () => {
   });
 
   it("childCount", () => {
-    native.childCount.mockReturnValueOnce(3);
+    vi.mocked(native.childCount).mockReturnValueOnce(3);
     expect(childCount(1, true)).toBe(3);
     expect(native.childCount).toHaveBeenCalledWith(1, true);
   });
 
   it("childAt", () => {
-    native.childAt.mockReturnValueOnce(7);
+    vi.mocked(native.childAt).mockReturnValueOnce(7);
     expect(childAt(1, 2, false)).toBe(7);
     expect(native.childAt).toHaveBeenCalledWith(1, 2, false);
   });
 
   it("namedChild", () => {
-    native.namedChild.mockReturnValueOnce(7);
+    vi.mocked(native.namedChild).mockReturnValueOnce(7);
     expect(namedChild(1, "x")).toBe(7);
     expect(native.namedChild).toHaveBeenCalledWith(1, "x");
   });
 
   it("childNames", () => {
-    native.childNames.mockReturnValueOnce(["x"]);
+    vi.mocked(native.childNames).mockReturnValueOnce(["x"]);
     expect(childNames(1)).toEqual(["x"]);
     expect(native.childNames).toHaveBeenCalledWith(1);
   });
@@ -244,7 +274,7 @@ describe("wrapper functions forward to __inca_native__", () => {
   it.each([["textContent", () => textContent(1), "text", [1]]] as const)(
     "%s",
     (name, call, result, args) => {
-      native[name].mockReturnValueOnce(result);
+      vi.mocked(native[name]).mockReturnValueOnce(result);
       expect(call()).toBe(result);
       expect(native[name]).toHaveBeenCalledWith(...args);
     },
@@ -257,40 +287,40 @@ describe("wrapper functions forward to __inca_native__", () => {
 
   it("splitText", () => {
     const result: NodeHandleResult = [{}, true, null];
-    native.splitText.mockReturnValueOnce(result);
+    vi.mocked(native.splitText).mockReturnValueOnce(result);
     expect(splitText(1, 2)).toBe(result);
     expect(native.splitText).toHaveBeenCalledWith(1, 2);
   });
 
   it("the queryNode wrapper forwards the id and the selector", () => {
-    native.querySelector.mockReturnValueOnce(7);
+    vi.mocked(native.querySelector).mockReturnValueOnce(7);
 
     expect(queryNode(1, "p")).toBe(7);
     expect(native.querySelector).toHaveBeenCalledWith(1, "p");
   });
 
   it("the queryNodes wrapper forwards the id and the selector", () => {
-    native.querySelectorAll.mockReturnValueOnce([7, 8]);
+    vi.mocked(native.querySelectorAll).mockReturnValueOnce([7, 8]);
 
     expect(queryNodes(2, "span")).toEqual([7, 8]);
     expect(native.querySelectorAll).toHaveBeenCalledWith(2, "span");
   });
 
   it("templateContent gives the fragment id the host reports", () => {
-    native.templateContent.mockReturnValueOnce(8);
+    vi.mocked(native.templateContent).mockReturnValueOnce(8);
     expect(templateContent(1)).toBe(8);
     expect(native.templateContent).toHaveBeenCalledWith(1);
   });
 
   it("insertNodes forwards its arguments and gives the lists the host returns", () => {
-    native.insertNodes.mockReturnValueOnce([[7], [[8, 9]]]);
+    vi.mocked(native.insertNodes).mockReturnValueOnce([[7], [[8, 9]]]);
 
     expect(insertNodes(1, "before", [2, "s"])).toEqual([[7], [[8, 9]]]);
     expect(native.insertNodes).toHaveBeenCalledWith(1, "before", [2, "s"]);
   });
 
   it("removeNode gives the callback ids and the node ids the host reports", () => {
-    native.removeNode.mockReturnValueOnce([
+    vi.mocked(native.removeNode).mockReturnValueOnce([
       [4, 5],
       [1, 2],
     ]);

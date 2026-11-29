@@ -3,10 +3,11 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { nativeStub } from "../../tests/setup.mts";
 import { layoutOf, scrollIntoViewNode, scrollNode, scrollOf } from "./layout.mts";
 
-const native = {
+type Native = typeof globalThis.__inca_native__;
+
+const native: Pick<Native, "layoutOf" | "scrollOf" | "scrollNode" | "scrollIntoViewNode"> = {
   layoutOf: vi.fn<
     (
       nodeId: number,
@@ -19,18 +20,18 @@ const native = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubGlobal("__inca_native__", nativeStub(native));
+  vi.stubGlobal("__inca_native__", native as unknown as Native);
 });
 
 describe("wrapper functions forward to __inca_native__", () => {
   it("layoutOf", () => {
-    native.layoutOf.mockReturnValueOnce([1, 2, 3, 4, 0, 5, 6, 7, 8]);
+    vi.mocked(native.layoutOf).mockReturnValueOnce([1, 2, 3, 4, 0, 5, 6, 7, 8]);
     expect(layoutOf(1)).toEqual([1, 2, 3, 4, 0, 5, 6, 7, 8]);
     expect(native.layoutOf).toHaveBeenCalledWith(1);
   });
 
   it("scrollOf", () => {
-    native.scrollOf.mockReturnValueOnce([1, 2, 3, 4]);
+    vi.mocked(native.scrollOf).mockReturnValueOnce([1, 2, 3, 4]);
     expect(scrollOf(1)).toEqual([1, 2, 3, 4]);
     expect(native.scrollOf).toHaveBeenCalledWith(1);
   });

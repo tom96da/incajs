@@ -3,13 +3,14 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { nativeStub } from "../../tests/setup.mts";
 import * as rendererCore from "../rendererCore.mts";
 import { createPatchProp } from "./patchProp.mts";
 import type { RendererCore, Element } from "../rendererCore.mts";
 
 /** What the host calls: it passes the event object first. */
 type Callback = (...args: unknown[]) => void;
+
+type Native = typeof globalThis.__inca_native__;
 
 /** The function a registration call received, callable with any event. */
 const listenerOf = (call: readonly unknown[]): ((...args: unknown[]) => void) =>
@@ -168,15 +169,11 @@ describe("with the event tracker of the events layer", () => {
   });
   const other = { ...makeEl(), __node_id: 2 };
 
+  const native: Pick<Native, "addEventListener"> = { addEventListener };
+
   beforeEach(() => {
     addEventListener.mockClear();
-    vi.stubGlobal(
-      "__inca_native__",
-      nativeStub({
-        addEventListener,
-        removeEventListener: vi.fn<() => boolean>(() => true),
-      } as never),
-    );
+    vi.stubGlobal("__inca_native__", native as unknown as Native);
   });
 
   // Delivers event `eventId` to the newest registration for `nodeId`.

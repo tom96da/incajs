@@ -3,34 +3,23 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { nativeStub } from "../tests/setup.mts";
 import { callbackIdFor, groupOf, registeredGroupCount, releaseCallbacks } from "./callbacks.mts";
 import { addEventListener, removeEventListener } from "./events.mts";
 import { windowTargetId } from "./ffi/index.mts";
-import type { HostCallback, NodeLink } from "./ffi/index.mts";
-import type { EventLike } from "./types.mts";
+import type { HostCallback, WindowTargetId } from "./ffi/index.mts";
 
 // Ids come from the host, which numbers them in order.
 let nextCallbackId = 0;
 
-const native = {
-  createNode: vi.fn<(tag: string) => number>((_tag: string) => 1),
-  appendChild: vi.fn<(parentId: number, childId: number) => number>(() => 0),
-  insertBefore: vi.fn<(parentId: number, childId: number, refId: number | null) => number>(() => 0),
-  removeChild: vi.fn<(parentId: number, childId: number) => number[][]>(() => []),
-  replaceChild: vi.fn<(parentId: number, nodeId: number, childId: number) => number[][]>(() => []),
-  rootOf: vi.fn<(nodeId: number) => number>((nodeId) => nodeId),
-  compareNodePosition: vi.fn<(nodeId: number, otherId: number) => number>(() => 0),
-  isEqualNode: vi.fn<(nodeId: number, otherId: number) => boolean>(() => false),
-  setAttribute: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
-  getAttribute: vi.fn<(nodeId: number, key: string) => string | number | boolean | null>(
-    () => null,
-  ),
-  removeAttribute: vi.fn<(nodeId: number, key: string) => void>(),
-  setStyle: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
-  removeStyle: vi.fn<(nodeId: number, key: string) => void>(),
-  inputValue: vi.fn<(nodeId: number) => string>(() => ""),
-  setInputValue: vi.fn<(nodeId: number, value: string) => void>(),
+type Native = typeof globalThis.__inca_native__;
+
+/** The host of the setup file, read before a stub replaces it. It answers `signalId`. */
+const host = globalThis.__inca_native__;
+
+const native: Pick<
+  Native,
+  "addEventListener" | "removeEventListener" | "windowTargetId" | "signalId"
+> = {
   addEventListener: vi.fn<
     (
       nodeId: number,
@@ -44,46 +33,23 @@ const native = {
   removeEventListener: vi.fn<(nodeId: number, event: string, callbackId: number) => boolean>(
     () => true,
   ),
-  removeNode: vi.fn<(nodeId: number) => [number[], number[]]>(() => [[], []]),
-  templateContent: vi.fn<(nodeId: number) => number | null>(() => null),
-  setInnerHtml: vi.fn<(nodeId: number, html: string) => number[][]>(() => []),
-  setOuterHtml: vi.fn<(nodeId: number, html: string) => number[][]>(() => []),
-  insertAdjacentHtml: vi.fn<(nodeId: number, position: string, html: string) => void>(),
-  attributeNames: vi.fn<(nodeId: number) => string[]>(() => []),
-  closest: vi.fn<(nodeId: number, selector: string) => number | null>(() => null),
-  querySelector: vi.fn<(nodeId: number, selector: string) => number | null>(() => null),
-  querySelectorAll: vi.fn<(nodeId: number, selector: string) => number[]>(() => []),
-  holdNode: vi.fn<(nodeId: number) => void>(),
-  releaseNode: vi.fn<(nodeId: number) => void>(),
-  focusNode: vi.fn<(nodeId: number) => void>(),
-  blurNode: vi.fn<(nodeId: number) => void>(),
-  layoutOf: vi.fn<
-    (
-      nodeId: number,
-    ) => readonly [number, number, number, number, number, number, number, number, number] | null
-  >(() => null),
-  dispatchEvent: vi.fn<(nodeId: number, event: EventLike) => boolean>(() => true),
-  scrollOf: vi.fn<(nodeId: number) => readonly [number, number, number, number] | null>(() => null),
-  scrollNode: vi.fn<(nodeId: number, left: number | null, top: number | null) => void>(),
-  scrollIntoViewNode: vi.fn<(nodeId: number, block: string, inline: string) => void>(),
-  click: vi.fn<(nodeId: number) => void>(),
-  linkedNode: vi.fn<(nodeId: number, link: NodeLink) => number | null>(() => null),
-  childNodeIds: vi.fn<(nodeId: number) => number[]>(() => []),
-  textContent: vi.fn<(nodeId: number) => string>(() => ""),
+  windowTargetId: vi.fn<Native["windowTargetId"]>(() => "window-target" as WindowTargetId),
+  signalId: vi.fn<Native["signalId"]>((value) => host.signalId(value)),
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
   nextCallbackId = 0;
-  vi.stubGlobal("__inca_native__", nativeStub(native));
+  vi.stubGlobal("__inca_native__", native as unknown as Native);
 });
 
 /** The function the host received for the registration at `index`. */
-const received = (index = 0): HostCallback => native.addEventListener.mock.calls.at(index)![2];
+const received = (index = 0): HostCallback =>
+  vi.mocked(native.addEventListener).mock.calls.at(index)![2];
 
 describe("addEventListener's callback registry", () => {
   it("records nothing when the native call throws, and registers on the next call", () => {
-    native.addEventListener.mockImplementationOnce(() => {
+    vi.mocked(native.addEventListener).mockImplementationOnce(() => {
       throw new Error("node destroyed");
     });
     const listener = vi.fn<() => void>();
@@ -97,7 +63,7 @@ describe("addEventListener's callback registry", () => {
   });
 
   it("records the id the host returns", () => {
-    native.addEventListener.mockReturnValueOnce(41);
+    vi.mocked(native.addEventListener).mockReturnValueOnce(41);
     const listener = vi.fn<() => void>();
 
     addEventListener(1, "click", listener);
@@ -106,7 +72,7 @@ describe("addEventListener's callback registry", () => {
   });
 
   it("forwards the recorded id on removal", () => {
-    native.addEventListener.mockReturnValueOnce(41);
+    vi.mocked(native.addEventListener).mockReturnValueOnce(41);
     const listener = vi.fn<() => void>();
 
     addEventListener(1, "click", listener);
@@ -121,7 +87,7 @@ describe("addEventListener's callback registry", () => {
     addEventListener(1, "click", listener);
 
     expect(native.addEventListener).toHaveBeenCalledTimes(1);
-    const [nodeId, event] = native.addEventListener.mock.calls[0]!;
+    const [nodeId, event] = vi.mocked(native.addEventListener).mock.calls[0]!;
     expect(nodeId).toBe(1);
     expect(event).toBe("click");
     const delivered = { type: "click" };
@@ -149,7 +115,10 @@ describe("identity of a registration", () => {
     addEventListener(1, "click", listener);
     addEventListener(windowTargetId(), "click", listener);
 
-    expect(native.addEventListener.mock.calls.map((call) => call[0])).toEqual([1, "window-target"]);
+    expect(vi.mocked(native.addEventListener).mock.calls.map((call) => call[0])).toEqual([
+      1,
+      "window-target",
+    ]);
   });
 
   it("ignores a second registration of the same function, node, event and capture", () => {
@@ -207,7 +176,7 @@ describe("registry groups", () => {
     addEventListener(9001, "click", vi.fn<() => void>());
     addEventListener(9002, "keydown", vi.fn<() => void>());
 
-    releaseCallbacks(native.addEventListener.mock.results.map((result) => result.value));
+    releaseCallbacks(vi.mocked(native.addEventListener).mock.results.map((result) => result.value));
 
     expect(registeredGroupCount() - base).toBe(0);
   });
@@ -322,11 +291,9 @@ describe("listener options", () => {
     addEventListener(100, "c", vi.fn<() => void>(), { passive: true });
     addEventListener(100, "d", vi.fn<() => void>(), { capture: true, passive: true });
 
-    const flags = native.addEventListener.mock.calls.map(([, event, , capture, passive]) => [
-      event,
-      capture,
-      passive,
-    ]);
+    const flags = vi
+      .mocked(native.addEventListener)
+      .mock.calls.map(([, event, , capture, passive]) => [event, capture, passive]);
     expect(flags).toEqual([
       ["a", false, undefined],
       ["b", true, undefined],
@@ -340,7 +307,7 @@ describe("listener options", () => {
       expect(native.removeEventListener).toHaveBeenCalledTimes(1);
     });
     addEventListener(1, "click", listener, { once: true });
-    const callbackId = native.addEventListener.mock.results[0]!.value;
+    const callbackId = vi.mocked(native.addEventListener).mock.results[0]!.value;
 
     received()({ type: "click" });
 
@@ -361,7 +328,7 @@ describe("listener options", () => {
 
   it("free a once listener of a capture registration through its own capture flag", () => {
     addEventListener(1, "click", vi.fn<() => void>(), { once: true, capture: true });
-    const callbackId = native.addEventListener.mock.results[0]!.value;
+    const callbackId = vi.mocked(native.addEventListener).mock.results[0]!.value;
 
     received()();
 
@@ -375,9 +342,9 @@ describe("removeEventListener", () => {
     const other = vi.fn<() => void>();
     addEventListener(1, "click", listener);
     addEventListener(1, "click", other);
-    const [listenerId, otherId] = native.addEventListener.mock.results.map(
-      (result) => result.value,
-    );
+    const [listenerId, otherId] = vi
+      .mocked(native.addEventListener)
+      .mock.results.map((result) => result.value);
 
     removeEventListener(1, "click", listener);
 
@@ -390,7 +357,9 @@ describe("removeEventListener", () => {
     const listener = vi.fn<() => void>();
     addEventListener(130, "click", listener);
     addEventListener(130, "click", listener, { capture: true });
-    const [plainId, captureId] = native.addEventListener.mock.results.map((result) => result.value);
+    const [plainId, captureId] = vi
+      .mocked(native.addEventListener)
+      .mock.results.map((result) => result.value);
 
     removeEventListener(130, "click", listener, { capture: true });
 
@@ -463,7 +432,7 @@ describe("a signal as the target", () => {
 
     expect(native.addEventListener).toHaveBeenCalledTimes(2);
     expect(native.removeEventListener).toHaveBeenCalledTimes(1);
-    expect(native.removeEventListener.mock.calls[0]![0]).toBe(first);
+    expect(vi.mocked(native.removeEventListener).mock.calls[0]![0]).toBe(first);
     expect(callbackIdFor(groupOf(second as never, "abort", false), listener)).toBeDefined();
   });
 });
@@ -517,7 +486,7 @@ describe("the signal option", () => {
 
     addEventListener(1, "click", listener(), options as never);
 
-    expect([reads, native.addEventListener.mock.calls[0]![5]]).toEqual([1, signal]);
+    expect([reads, vi.mocked(native.addEventListener).mock.calls[0]![5]]).toEqual([1, signal]);
   });
 
   it("checks the option before the null listener", () => {
@@ -529,11 +498,11 @@ describe("the signal option", () => {
 
     addEventListener(1, "click", listener(), { signal });
 
-    expect(native.addEventListener.mock.calls[0]![5]).toBe(signal);
+    expect(vi.mocked(native.addEventListener).mock.calls[0]![5]).toBe(signal);
   });
 
   it("registers no callback when the host answers null", () => {
-    native.addEventListener.mockImplementationOnce(() => null);
+    vi.mocked(native.addEventListener).mockImplementationOnce(() => null);
     const fn = listener();
     const groups = registeredGroupCount();
 
@@ -568,7 +537,7 @@ describe("the signal option", () => {
     received()({});
 
     expect(native.removeEventListener).toHaveBeenCalledTimes(1);
-    expect(native.addEventListener.mock.calls[0]![5]).toBe(signal);
+    expect(vi.mocked(native.addEventListener).mock.calls[0]![5]).toBe(signal);
   });
 
   it("lets a once listener remove itself after the options object changed", () => {

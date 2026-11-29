@@ -3,7 +3,6 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { nativeStub } from "../../tests/setup.mts";
 import {
   activeElement,
   addListener,
@@ -14,7 +13,17 @@ import {
 } from "./events.mts";
 import type { HostCallback, WindowTargetId } from "./native.mts";
 
-const native = {
+type Native = typeof globalThis.__inca_native__;
+
+const native: Pick<
+  Native,
+  | "addEventListener"
+  | "removeEventListener"
+  | "activeElement"
+  | "click"
+  | "windowTargetId"
+  | "signalId"
+> = {
   addEventListener: vi.fn<
     (
       nodeId: number,
@@ -36,7 +45,7 @@ const native = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubGlobal("__inca_native__", nativeStub(native));
+  vi.stubGlobal("__inca_native__", native as unknown as Native);
 });
 
 describe("wrapper functions forward to __inca_native__", () => {
@@ -55,7 +64,7 @@ describe("wrapper functions forward to __inca_native__", () => {
   });
 
   it("removeListener passes the callback id on and gives the host's answer", () => {
-    native.removeEventListener.mockReturnValueOnce(false);
+    vi.mocked(native.removeEventListener).mockReturnValueOnce(false);
 
     expect(removeListener(1, "click", 41)).toBe(false);
     expect(native.removeEventListener).toHaveBeenCalledExactlyOnceWith(1, "click", 41);
@@ -69,7 +78,7 @@ describe("wrapper functions forward to __inca_native__", () => {
   });
 
   it("activeElement passes the document on and gives the id the host reports", () => {
-    native.activeElement.mockReturnValueOnce(7);
+    vi.mocked(native.activeElement).mockReturnValueOnce(7);
     expect(activeElement(3)).toBe(7);
     expect(native.activeElement).toHaveBeenCalledExactlyOnceWith(3);
   });
@@ -97,11 +106,11 @@ describe("addListener with a signal", () => {
 
     addListener(1, "click", () => undefined, false, false, signal);
 
-    expect(native.addEventListener.mock.calls[0]![5]).toBe(signal);
+    expect(vi.mocked(native.addEventListener).mock.calls[0]![5]).toBe(signal);
   });
 
   it("gives the null the host answers", () => {
-    native.addEventListener.mockReturnValueOnce(null);
+    vi.mocked(native.addEventListener).mockReturnValueOnce(null);
 
     expect(addListener(1, "click", () => undefined, false, false, {} as never)).toBeNull();
   });

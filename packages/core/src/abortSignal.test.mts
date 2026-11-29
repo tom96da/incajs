@@ -3,7 +3,6 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { nativeStub } from "../tests/setup.mts";
 import "./document.mts";
 import "./abortSignal.mts";
 import { signalTargetOf } from "./signalTarget.mts";
@@ -18,7 +17,12 @@ interface Registration {
 
 let registrations: Registration[] = [];
 
-const native = {
+type Native = typeof globalThis.__inca_native__;
+
+/** The host of the setup file, read before a stub replaces it. It answers `signalId`. */
+const host = globalThis.__inca_native__;
+
+const native: Pick<Native, "addEventListener" | "removeEventListener" | "signalId"> = {
   addEventListener: vi.fn<(target: unknown, event: string, callback: HostCallback) => number>(
     (target, event, callback) => {
       registrations.push({ target, event, callback, removed: false });
@@ -31,12 +35,13 @@ const native = {
       return true;
     },
   ),
+  signalId: vi.fn<Native["signalId"]>((value) => host.signalId(value)),
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
   registrations = [];
-  vi.stubGlobal("__inca_native__", nativeStub(native as never));
+  vi.stubGlobal("__inca_native__", native as unknown as Native);
 });
 
 /** Runs the listeners of `signal` for `abort`, as the host walk does. */
