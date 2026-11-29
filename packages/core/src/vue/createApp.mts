@@ -18,11 +18,11 @@ const mounted = new Set<App<Element>>();
 
 /**
  * `@vue/runtime-core`'s `App`, with `mount` also callable with no argument
- * to target the `div` with `id="app"` under `body`. `use`, `mixin`, `component` and
- * `directive` return an `IncaApp`.
+ * to target the `div` with `id="app"` under `body`, and with a selector. `use`, `mixin`,
+ * `component` and `directive` return an `IncaApp`.
  */
 export type IncaApp = App<Element> & {
-  mount: (rootContainer?: Element) => ComponentPublicInstance;
+  mount: (rootContainer?: Element | string) => ComponentPublicInstance;
 };
 
 /**
@@ -45,9 +45,10 @@ function ensureContainer(core: RendererCore): Element | null {
  * Creates a Vue app whose root mounts on an {@link Element} host
  * handle. It finds or creates the `div` with `id="app"` under `body`, and
  * `app.mount()` with no argument mounts into it and returns the root component
- * instance. With no `body` there is no such `div`, and `app.mount()` warns and
- * mounts nothing. `app.unmount`, `app.use` and the rest behave as
- * `@vue/runtime-core` documents them.
+ * instance. `app.mount(selector)` mounts into the first element the selector matches in
+ * the document. With no `body` there is no such `div`, and `app.mount()` warns and
+ * mounts nothing, as `app.mount(selector)` does when the selector matches nothing.
+ * `app.unmount`, `app.use` and the rest behave as `@vue/runtime-core` documents them.
  * @param rootComponent - the component to mount as the app's root
  * @param rootProps - props to pass to that root component
  * @returns the created app
@@ -71,10 +72,13 @@ export function createIncaApp(
   const unmountAt = app.unmount.bind(app);
 
   return Object.assign(app, {
-    mount: (rootContainer?: Element) => {
-      const target = rootContainer ?? container;
+    mount: (rootContainer?: Element | string) => {
+      const [selector, target]: [string, Element | null] =
+        typeof rootContainer === "string"
+          ? [rootContainer, core.document.querySelector(rootContainer)]
+          : ["#app", rootContainer ?? container];
       if (target === null) {
-        warn(`Failed to mount app: mount target selector "#app" returned null.`);
+        warn(`Failed to mount app: mount target selector "${selector}" returned null.`);
         return undefined as unknown as ComponentPublicInstance;
       }
       const instance = mountAt(target);

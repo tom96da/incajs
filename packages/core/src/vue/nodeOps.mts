@@ -83,6 +83,13 @@ export function createNodeOps(core: RendererCore): NodeOps {
 
     parentNode: core.parentNode,
     nextSibling: core.nextSibling,
+
+    /**
+     * Finds the target of a `Teleport` whose `to` is a selector.
+     * @param selector - the selector of the target
+     * @returns the first element in the document that matches, or `null`
+     */
+    querySelector: (selector: string): Element | null => core.document.querySelector(selector),
   };
 }
 

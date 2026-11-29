@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { reactive, ref } from "@vue/runtime-core";
+import { Teleport, createRenderer, h, reactive, ref } from "@vue/runtime-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { nativeStub } from "../../tests/setup.mts";
@@ -19,6 +19,7 @@ const native = {
   setAttribute: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
   setCharacterData: vi.fn<(nodeId: number, data: string) => void>(),
   setStyle: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
+  querySelector: vi.fn<(nodeId: number, selector: string) => number | null>(() => null),
 };
 
 const nodeOps = createNodeOps(core);
@@ -76,5 +77,18 @@ describe("createNodeOps reactivity", () => {
 
     expect(reactive(text)).toBe(text);
     expect(reactive(comment)).toBe(comment);
+  });
+});
+
+describe("createNodeOps querySelector", () => {
+  it("warns that a Teleport target selector matches nothing in the document", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { render } = createRenderer<core.Node, core.Element>({ ...nodeOps, patchProp: () => {} });
+
+    render(h(Teleport, { to: ".missing" }, [h("div")]), core.createElementNode("div"));
+
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('Failed to locate Teleport target with selector ".missing"'),
+    );
   });
 });

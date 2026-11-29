@@ -85,6 +85,47 @@ describe("createIncaApp", () => {
     );
   });
 
+  it("mounts into the same container with no argument and with the selector #app", () => {
+    const first = createIncaApp({ render: () => h("div") });
+    first.mount();
+    const mountedFirst = containerOf(first);
+    first.unmount();
+    const second = createIncaApp({ render: () => h("div") });
+
+    second.mount("#app");
+
+    expect(containerOf(second)).toBe(mountedFirst);
+    second.unmount();
+  });
+
+  it("mounts into the element a selector matches, leaving the container empty", () => {
+    const other = host.create("div");
+    host.natives.setAttribute!(other, "id", "other");
+    host.natives.appendChild!(host.BODY, other);
+    const app = createIncaApp({ render: () => h("div") });
+
+    app.mount("#other");
+
+    const childrenOf = (id: number): number[] => host.nodes.get(id)!.children;
+    expect([childrenOf(other).length, childrenOf(containers()[0]!)]).toEqual([1, []]);
+    app.unmount();
+  });
+
+  it("mounts nothing when the selector matches nothing", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const app = createIncaApp({ render: () => h("div") });
+    const before = host.nodes.size;
+
+    const instance = app.mount(".missing");
+
+    expect([instance, host.nodes.size]).toEqual([undefined, before]);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        'Failed to mount app: mount target selector ".missing" returned null.',
+      ),
+    );
+  });
+
   it("mounts into a given element and keeps its other children", () => {
     const target = createElementNode("div");
     const kept = createElementNode("span");
