@@ -71,13 +71,21 @@ fn hidden_with(node: &VirtualNode, computed: &StyleMap) -> bool {
     node.attributes().contains_key("hidden") && !until_found && !display_set
 }
 
-/// Whether the `hidden` attribute hides `id`: it is present in the Hidden
-/// state (any value except `until-found`) and the style of the node sets no
-/// `display`. `false` for an unknown id.
+/// Whether `node` is of a kind that takes part in the layout. `false` for a `<style>` element, a
+/// template, a comment and an HTML `head`, whatever their style.
 #[must_use]
-pub fn hidden_by_attribute(tree: &VirtualTree, cache: &StyleCache, id: NodeId) -> bool {
-    tree.get(id)
-        .is_some_and(|node| hidden_with(node, &cache.computed_style(tree, id)))
+pub fn is_drawn_kind(node: &VirtualNode) -> bool {
+    !(node.is_style()
+        || node.is_template()
+        || node.is_html("head")
+        || node.kind() == NodeKind::Comment)
+}
+
+/// The `display` of the computed style of `id` that the element spec reads. `None` when no
+/// `display` is set or its value is not one the spec knows.
+#[must_use]
+pub fn computed_display(tree: &VirtualTree, cache: &StyleCache, id: NodeId) -> Option<DisplaySpec> {
+    style_spec_from_props(&cache.computed_style(tree, id)).display
 }
 
 /// Whether `id` is not displayed: its computed `display` is `none`, or the `hidden` attribute
@@ -98,13 +106,7 @@ fn build_spec_inner(
     inert_above: bool,
 ) -> Option<ElementSpec> {
     let node = tree.get(root)?;
-    // A `<style>` element holds rules, a template holds markup, a comment holds a note and a
-    // `head` holds metadata. None takes part in the layout, whatever its style.
-    if node.is_style()
-        || node.is_template()
-        || node.is_html("head")
-        || node.kind() == NodeKind::Comment
-    {
+    if !is_drawn_kind(node) {
         return None;
     }
     let inert = inert_above || node.attributes().contains_key("inert");
@@ -159,7 +161,7 @@ mod tests {
 
     use super::*;
     use crate::tests::{Fixture, HTML, SVG, classed, html_and_body};
-    use crate::{remove_style, set_style};
+    use crate::{remove_style, set_style, set_style_text};
 
     #[test]
     fn unknown_root_returns_none() {
@@ -171,6 +173,91 @@ mod tests {
     fn an_unknown_id_is_not_display_none() {
         let tree = VirtualTree::new();
         assert!(!is_display_none(&tree, &StyleCache::new(), 42));
+    }
+
+    #[rstest]
+    #[case::display_none(&["none"], "", &[], true)]
+    #[case::display_none_in_capitals(&["NONE"], "", &[], true)]
+    #[case::hidden(&[], "", &[""], true)]
+    #[case::hidden_with_display(&["flex"], "", &[""], false)]
+    #[case::hidden_with_a_rule_display(&[], ".s { display: flex }", &[""], false)]
+    #[case::hidden_until_found(&[], "", &["until-found"], false)]
+    fn is_display_none_agrees_with_the_display_of_the_spec(
+        #[case] display: &[&str],
+        #[case] css: &str,
+        #[case] hidden: &[&str],
+        #[case] want: bool,
+    ) {
+        let mut f = Fixture::new();
+        f.sheet(css);
+        let id = classed(&mut f, "s");
+        for value in display {
+            set_style(&mut f.tree, id, "display", *value).unwrap();
+        }
+        for value in hidden {
+            f.attr(id, "hidden", *value);
+        }
+
+        assert_eq!(is_display_none(&f.tree, &f.cache, id), want);
+        assert_eq!(
+            build_spec(&f.tree, &f.cache, id).unwrap().style.display == Some(DisplaySpec::None),
+            want
+        );
+    }
+
+    #[rstest]
+    #[case::block_from_style_text("display: block", "", Some(DisplaySpec::Block))]
+    #[case::flex_from_a_sheet("", ".a { display: flex }", Some(DisplaySpec::Flex))]
+    #[case::grid_from_style_text("display: grid", "", Some(DisplaySpec::Grid))]
+    #[case::none_from_a_sheet("", ".a { display: none }", Some(DisplaySpec::None))]
+    #[case::no_display("width: 1px", ".a { width: 1px }", None)]
+    fn computed_display_reads_the_display_of_the_computed_style(
+        #[case] style_text: &str,
+        #[case] css: &str,
+        #[case] want: Option<DisplaySpec>,
+    ) {
+        let mut f = Fixture::new();
+        f.sheet(css);
+        let node = classed(&mut f, "a");
+        set_style_text(&mut f.tree, node, style_text).unwrap();
+
+        assert_eq!(computed_display(&f.tree, &f.cache, node), want);
+    }
+
+    #[test]
+    fn computed_display_reads_nothing_for_an_inline_block() {
+        let mut tree = VirtualTree::new();
+        let id = tree.create_node("div").unwrap();
+        set_style(&mut tree, id, "display", "inline-block").unwrap();
+
+        assert_eq!(computed_display(&tree, &StyleCache::new(), id), None);
+    }
+
+    #[rstest]
+    #[case::style_element(HTML, "style", false)]
+    #[case::template(HTML, "template", false)]
+    #[case::html_head(HTML, "head", false)]
+    #[case::div(HTML, "div", true)]
+    #[case::svg_head(SVG, "head", true)]
+    fn is_drawn_kind_is_false_for_elements_without_layout(
+        #[case] namespace: &str,
+        #[case] tag: &str,
+        #[case] want: bool,
+    ) {
+        let mut tree = VirtualTree::new();
+        let id = tree.create_element_ns(Some(namespace), None, tag).unwrap();
+
+        assert_eq!(is_drawn_kind(tree.get(id).unwrap()), want);
+    }
+
+    #[rstest]
+    #[case::comment("#comment", false)]
+    #[case::text("#text", true)]
+    fn is_drawn_kind_tells_a_comment_from_a_text_node(#[case] tag: &str, #[case] want: bool) {
+        let mut tree = VirtualTree::new();
+        let id = tree.create_node(tag).unwrap();
+
+        assert_eq!(is_drawn_kind(tree.get(id).unwrap()), want);
     }
 
     #[test]
@@ -305,7 +392,7 @@ mod tests {
         set_style(&mut tree, node, "display", "").unwrap();
         tree.set_attribute(node, "hidden", true).unwrap();
 
-        assert!(hidden_by_attribute(&tree, &StyleCache::new(), node));
+        assert!(is_display_none(&tree, &StyleCache::new(), node));
     }
 
     #[test]
@@ -316,7 +403,7 @@ mod tests {
         set_style(&mut f.tree, node, "display", "").unwrap();
         f.attr(node, "hidden", true);
 
-        assert!(hidden_by_attribute(&f.tree, &f.cache, node));
+        assert!(is_display_none(&f.tree, &f.cache, node));
     }
 
     #[test]
@@ -361,20 +448,6 @@ mod tests {
                 .map(|child| child.id)
                 .collect::<Vec<_>>(),
             [other]
-        );
-    }
-
-    #[test]
-    fn a_rule_display_stops_the_hidden_attribute_from_hiding() {
-        let mut f = Fixture::new();
-        f.sheet(".s { display: flex }");
-        let node = classed(&mut f, "s");
-        f.attr(node, "hidden", true);
-
-        assert!(!hidden_by_attribute(&f.tree, &f.cache, node));
-        assert_eq!(
-            build_spec(&f.tree, &f.cache, node).unwrap().style.display,
-            Some(DisplaySpec::Flex)
         );
     }
 

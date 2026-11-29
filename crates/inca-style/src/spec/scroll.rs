@@ -5,7 +5,7 @@
 //! a wheel step can scroll.
 
 use super::parse::style_spec_from_props;
-use super::{DisplaySpec, OverflowSpec, StyleSpec, hidden_by_attribute, is_display_none};
+use super::{OverflowSpec, StyleSpec, is_display_none};
 use crate::StyleCache;
 use inca_node::tree::{NodeId, VirtualNode, VirtualTree};
 
@@ -34,10 +34,8 @@ pub fn wheel_axes(tree: &VirtualTree, cache: &StyleCache, id: NodeId) -> Option<
             return false;
         };
         node.is_template()
-            || hidden_by_attribute(tree, cache, id)
             || node.attributes().contains_key("inert")
-            || style_spec_from_props(&cache.computed_style(tree, id)).display
-                == Some(DisplaySpec::None)
+            || is_display_none(tree, cache, id)
     });
     if out {
         return None;
