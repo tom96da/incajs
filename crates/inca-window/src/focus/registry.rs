@@ -45,7 +45,7 @@ pub fn dispatch_transition(
 pub struct FocusRegistry {
     pub(super) handles: HashMap<NodeId, FocusHandle>,
     // Holds the window's focus while no node does, so key events reach the
-    // root container. It maps to no node.
+    // top element. It maps to no node.
     pub(super) parked: Option<FocusHandle>,
 }
 
@@ -122,7 +122,7 @@ impl FocusRegistry {
         node_for(&self.handles, &window.focused(cx)?)
     }
 
-    /// The handle the root container tracks, once a frame [`Self::apply`] has
+    /// The handle the top element tracks, once a frame [`Self::apply`] has
     /// run. It holds the window's focus while no node is focused.
     #[must_use]
     pub fn parked_handle(&self) -> Option<FocusHandle> {
@@ -237,8 +237,8 @@ mod tests {
         focus_all(cx, &mut registry, &tree, &ids, id);
         let before = registry.handle(id).unwrap();
 
-        tree.remove_child(ROOT, id).unwrap();
-        tree.append_child(ROOT, id).unwrap();
+        tree.remove_child(BODY, id).unwrap();
+        tree.append_child(BODY, id).unwrap();
         registry.mark_tab_dirty(id);
         let transitions =
             cx.update(|window, cx| registry.apply_pending(&tree, &StyleCache::new(), window, cx));
@@ -261,7 +261,7 @@ mod tests {
         focus_all(cx, &mut registry, &tree, &ids, kept);
 
         tree.remove_attribute(lost, "tabindex").unwrap();
-        tree.remove_child(ROOT, gone).unwrap();
+        tree.remove_child(BODY, gone).unwrap();
         tree.set_attribute(gained, "tabindex", "0").unwrap();
         for id in ids.iter().copied() {
             registry.mark_tab_dirty(id);
@@ -415,7 +415,7 @@ mod tests {
         assert_eq!(registry.active_node(&tree, &StyleCache::new()), Some(id));
     }
 
-    /// Parking the window focus on the root container reports no transition,
+    /// Parking the window focus on the top element reports no transition,
     /// maps to no node and does not flip per frame.
     #[gpui::test]
     fn the_parked_focus_fires_no_focus_event(cx: &mut TestAppContext) {

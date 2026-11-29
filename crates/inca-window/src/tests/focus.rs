@@ -16,14 +16,16 @@ use inca_style::StyleCache;
 
 use crate::FocusRegistry;
 
-/// The root of a tree `rooted_tree` builds: the first node created. The document is node 1.
-pub(crate) const ROOT: NodeId = 0;
+/// The `html` of a tree `rooted_tree` builds. The document is node 0 and `head` node 2.
+pub(crate) const DOCUMENT_ELEMENT: NodeId = 1;
 
-/// A tree whose document holds the root, with `count` nodes attached under the root, each
-/// `tabindex="0"`.
+/// The `body` of a tree `rooted_tree` builds, where its nodes go.
+pub(crate) const BODY: NodeId = 3;
+
+/// The standard empty document with `count` nodes attached under `body`, each `tabindex="0"`.
 pub(crate) fn rooted_tree(count: usize) -> (VirtualTree, Vec<NodeId>) {
     let mut tree = new_document_tree();
-    let root = tree.root().unwrap();
+    let root = tree.body_element(tree.document().unwrap()).unwrap();
     let ids = (0..count)
         .map(|_| {
             let id = tree.create_node("div").unwrap();

@@ -470,12 +470,12 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_press_on_the_root_clears_where_tab_starts(cx: &mut TestAppContext) {
+    fn a_press_on_html_clears_where_tab_starts(cx: &mut TestAppContext) {
         let s = scene(cx);
         s.plain_between_the_buttons();
         s.mouse_down(cx, s.plain);
-        let root = s.cells.document.borrow().root();
-        s.mouse_down(cx, root);
+        let html = s.cells.document.borrow().tree().document_element().unwrap();
+        s.mouse_down(cx, html);
         s.key(cx, "shift-tab", false, false);
         assert_eq!(s.focused(cx), Some(s.field));
     }

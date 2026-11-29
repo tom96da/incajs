@@ -8,7 +8,7 @@
 pub use std::rc::Rc;
 
 pub use super::rig::{self as wiring, Rig, Wired};
-use super::rig::{at, dispatcher_with_engine, eval_json, listen, mouse_at, node_under_root};
+use super::rig::{at, dispatcher_with_engine, eval_json, listen, mouse_at, node_under_body};
 pub use gpui::{
     Context, Modifiers, MouseButton, MouseDownEvent, MouseExitEvent, MouseUpEvent, Render,
     ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, Window, point, prelude::*, px,
@@ -273,7 +273,7 @@ const POINTER_AND_MOUSE: [&str; 18] = [
     "auxclick",
 ];
 
-/// Two nodes `a` and `b` under the document root. The listeners on `a` and `b` record
+/// Two nodes `a` and `b` under `body`. The listeners on `a` and `b` record
 /// `type@target` into `globalThis.out`.
 pub struct PointerScene {
     pub dispatcher: Wired,
@@ -285,7 +285,7 @@ pub struct PointerScene {
 
 pub fn js_pointer_scene(cx: &mut TestAppContext) -> PointerScene {
     let (dispatcher, cells, _reported) = dispatcher_with_engine();
-    let (a, b) = (node_under_root(&cells), node_under_root(&cells));
+    let (a, b) = (node_under_body(&cells), node_under_body(&cells));
     let record = r"
         (e) => {
             if (e.eventPhase === 2) {

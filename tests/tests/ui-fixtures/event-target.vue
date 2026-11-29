@@ -18,7 +18,7 @@ const name = (node) => {
   if (node === window) return "window";
   if (node === document) return "document";
   if (node === null) return "null";
-  return node.id || "root";
+  return node.id || node.localName;
 };
 const note = (key, e) => {
   const path = e.composedPath().map(name).join(",");

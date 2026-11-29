@@ -537,7 +537,7 @@ mod tests {
         let kid: u32 = engine
             .eval(
                 r"
-                n.appendChild(n.rootNodeId(), p);
+                n.appendChild(n.bodyElement(n.documentNodeId()), p);
                 n.setAttribute(a, 'tabindex', 0);
                 n.focusNode(a);
                 a;
@@ -556,7 +556,7 @@ mod tests {
             .eval::<()>(
                 r"
                 n.removeNode(p);
-                n.appendChild(n.rootNodeId(), p);
+                n.appendChild(n.bodyElement(n.documentNodeId()), p);
                 ",
             )
             .unwrap();

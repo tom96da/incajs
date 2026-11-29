@@ -159,6 +159,7 @@ fn request_frame(
 mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::test_support::TestRoot;
+    use crate::test_support::body;
     use crate::tests::{FakeScript, fake_dispatcher_on};
     use crate::{Cells, test_support};
     use gpui::AppContext as _;
@@ -214,7 +215,7 @@ mod tests {
             let requested = Rc::clone(&requested);
             fake.on_frames_pending(move || !requested.borrow().is_empty());
         }
-        let node = cells.document.borrow().root();
+        let node = body(&cells.document.borrow());
         let window = cx.add_window(|_, _| TestRoot {
             cells: Rc::clone(&cells),
             node,

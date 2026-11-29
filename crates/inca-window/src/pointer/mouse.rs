@@ -174,6 +174,7 @@ impl EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+    use crate::test_support::body;
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
@@ -344,7 +345,7 @@ mod tests {
         let mut s = scene(cx);
         let cancel = Rc::new(Cell::new(true));
         s.cancel("pointerdown", Rc::clone(&cancel));
-        let root = s.cells.document.borrow().root();
+        let root = body(&s.cells.document.borrow());
         s.watch(root);
         s.hover(s.a);
         s.take();
@@ -567,14 +568,14 @@ mod tests {
             let child = document.create_node("span").unwrap();
             document.set_attribute(button, "disabled", true).unwrap();
             document.append_child(&*view, button, child).unwrap();
-            let root = document.root();
+            let root = body(&document);
             document.append_child(&*view, root, button).unwrap();
             (button, child)
         };
         s.down(if on_child { child } else { button }, 0);
 
         assert!(pressed(&s, button));
-        assert!(pressed(&s, s.cells.document.borrow().root()));
+        assert!(pressed(&s, body(&s.cells.document.borrow())));
     }
 
     #[gpui::test]
@@ -651,7 +652,7 @@ mod tests {
         {
             let view = s.cells.window.borrow();
             let mut document = s.cells.document.borrow_mut();
-            let root = document.root();
+            let root = body(&document);
             document.remove_child(&*view, root, s.a).unwrap();
             document
                 .insert_before(&*view, root, s.a, Some(s.b))

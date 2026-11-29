@@ -101,7 +101,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::tests::{
         dispatcher_with_engine, eval_json, fire_and_read, listen, listen_global, listen_with,
-        node_under_root, read_out, tree_of_three,
+        node_under_body, read_out, tree_of_three,
     };
     use inca_document::{EventPayload, EventTargetId, MousePayload, WheelPayload};
     use inca_jsenv::Engine;
@@ -422,27 +422,35 @@ mod tests {
     }
 
     #[test]
-    fn native_event_path_runs_through_the_root_then_document_then_window() {
+    fn native_event_path_runs_through_body_then_html_then_document_then_window() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = node_under_root(&host);
-        let (root, document) = {
+        let node = node_under_body(&host);
+        let (body, html, document) = {
             let host = host.document.borrow();
-            (host.root(), host.document())
+            let document = host.document();
+            let tree = host.tree();
+            (
+                tree.body_element(document).unwrap(),
+                tree.html_element(document).unwrap(),
+                document,
+            )
         };
         dispatcher.engine.eval::<()>(HOOK).unwrap();
         listen(&dispatcher, node, "click", &note_walk("node"));
-        listen(&dispatcher, root, "click", &note_walk("root"));
+        listen(&dispatcher, body, "click", &note_walk("body"));
+        listen(&dispatcher, html, "click", &note_walk("html"));
         listen(&dispatcher, document, "click", &note_walk("document"));
         listen_global(&dispatcher, "$window", "click", false, &note_walk("window"));
 
         let out = fire_and_read(&dispatcher, node, "click", &EventPayload::None);
 
-        let path = serde_json::json!([node, root, document, "$window"]);
+        let path = serde_json::json!([node, body, html, document, "$window"]);
         assert_eq!(
             out,
             serde_json::json!([
                 ["node", node, node, 2, path],
-                ["root", node, root, 3, path],
+                ["body", node, body, 3, path],
+                ["html", node, html, 3, path],
                 ["document", node, document, 3, path],
                 ["window", node, "$window", 3, path],
             ])
@@ -452,7 +460,7 @@ mod tests {
     #[test]
     fn the_window_captures_first_and_bubbles_last() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = node_under_root(&host);
+        let node = node_under_body(&host);
         let document = host.document.borrow().document();
         dispatcher.engine.eval::<()>(HOOK).unwrap();
         listen_global(

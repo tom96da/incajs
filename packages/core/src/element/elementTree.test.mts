@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installFakeHost } from "../../tests/fakeHost.mts";
 import { nativeStub } from "../../tests/setup.mts";
-import { createCommentNode, createElementNode, createTextNode, rootElement } from "./handle.mts";
+import { createCommentNode, createElementNode, createTextNode, documentHandle } from "./handle.mts";
 import { markFreed } from "./lifecycle.mts";
 import { insert, remove } from "./treeOps.mts";
 import type { FakeHost } from "../../tests/fakeHost.mts";
@@ -41,16 +41,16 @@ describe("parentElement", () => {
     expect(createElementNode("div").parentElement).toBeNull();
   });
 
-  it("is the mount container for a top-level element", () => {
-    const container = rootElement();
+  it("is body for an element under body", () => {
+    const body = documentHandle().body!;
     const top = createElementNode("div");
-    insert(top, container);
+    insert(top, body);
 
-    expect(top.parentElement).toBe(container);
+    expect(top.parentElement).toBe(body);
   });
 
-  it("is null for the mount container", () => {
-    expect(rootElement().parentElement).toBeNull();
+  it("is null for html", () => {
+    expect(documentHandle().documentElement!.parentElement).toBeNull();
   });
 });
 

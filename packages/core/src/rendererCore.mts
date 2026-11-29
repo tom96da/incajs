@@ -5,16 +5,15 @@ import "./abortSignal.mts";
 import "./targets.mts";
 
 export { createEventTarget } from "./eventTarget.mts";
+export { document } from "./document.mts";
 export { window } from "./window.mts";
 export { addEventListener, removeEventListener, latestEventId } from "./events.mts";
 export {
   dispatchEvent,
   click,
-  focusedNode,
   createNode,
   holdNode,
   releaseNode,
-  rootNodeId,
   setAttribute,
   getAttribute,
   layoutOf,
@@ -30,7 +29,6 @@ export {
   createCommentNode,
   createElementNode,
   createTextNode,
-  rootElement,
   setElementText,
 } from "./element/handle.mts";
 export { isRemoved } from "./element/lifecycle.mts";

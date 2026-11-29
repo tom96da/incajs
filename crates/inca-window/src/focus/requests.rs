@@ -123,7 +123,7 @@ mod tests {
         let held = registry.handle(id).unwrap();
         assert!(cx.update(|window, _| held.is_focused(window)));
 
-        tree.remove_child(ROOT, id).unwrap();
+        tree.remove_child(BODY, id).unwrap();
         registry.mark_tab_dirty(id);
         let transitions =
             cx.update(|window, cx| registry.apply_pending(&tree, &StyleCache::new(), window, cx));
@@ -145,7 +145,7 @@ mod tests {
         let mut registry = Registry::default();
         focus_all(cx, &mut registry, &tree, &ids, gone);
 
-        tree.remove_child(ROOT, gone).unwrap();
+        tree.remove_child(BODY, gone).unwrap();
         registry.mark_tab_dirty(gone);
         registry.request_focus(other, false);
         let transitions =

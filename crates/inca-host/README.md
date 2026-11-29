@@ -57,7 +57,7 @@ to compile.
 
 `--print-config` reads the `inca.json` beside the entry, prints the settings
 the host applies as JSON, and returns after printing. A `null` marks a value
-the app leaves open: its root element sizes the window, and an unset limit
+the app leaves open: its `html` element sizes the window, and an unset limit
 stays open. Given no path, it prints the config of the `bundle.js` found by
 the lookup above. It exits 0 after printing. When the path is not a file, or the
 `inca.json` beside it cannot be read or parsed, it prints nothing on

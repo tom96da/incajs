@@ -250,7 +250,7 @@ mod tests {
             r"
             (() => {
                 const live = el.offsetWidth;
-                __inca_native__.removeChild(__inca_native__.rootNodeId(), id);
+                __inca_native__.removeChild(__inca_native__.bodyElement(__inca_native__.documentNodeId()), id);
                 return [
                     live,
                     el.offsetWidth,
@@ -362,7 +362,7 @@ mod tests {
             .eval(
                 r"
                 const id = __inca_native__.createNode('div');
-                __inca_native__.appendChild(__inca_native__.rootNodeId(), id);
+                __inca_native__.appendChild(__inca_native__.bodyElement(__inca_native__.documentNodeId()), id);
                 id;
                 ",
             )
@@ -396,8 +396,8 @@ mod tests {
                 r"
                 const n = __inca_native__;
                 globalThis.id = n.createNode('div');
-                n.appendChild(n.rootNodeId(), id);
-                n.removeChild(n.rootNodeId(), id);
+                n.appendChild(n.bodyElement(n.documentNodeId()), id);
+                n.removeChild(n.bodyElement(n.documentNodeId()), id);
                 id;
                 ",
             )

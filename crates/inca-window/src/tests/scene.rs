@@ -6,6 +6,7 @@
 
 #![allow(clippy::unwrap_used)]
 
+use crate::test_support::body;
 use std::rc::Rc;
 
 use gpui::{AppContext as _, TestAppContext};
@@ -14,7 +15,7 @@ use inca_node::NodeId;
 use super::fake_script::{FakeScript, fake_dispatcher};
 pub(crate) use crate::test_support::apply_focus;
 pub(crate) use crate::test_support::{
-    Frame, add_sheet, at, draw, is_focused, mouse_at, node_under_root, state, tree_of_three,
+    Frame, add_sheet, at, draw, is_focused, mouse_at, node_under_body, state, tree_of_three,
     wheel_at,
 };
 use crate::{Cells, EventDispatcher};
@@ -40,11 +41,11 @@ pub(crate) fn set_active(
     .unwrap();
 }
 
-/// A focusable node under the root of `cells`, on which no script listens.
+/// A focusable node under `body` of `cells`, on which no script listens.
 pub(crate) fn fake_focusable_node(cells: &Rc<Cells>) -> NodeId {
     let mut document = cells.document.borrow_mut();
     let node = document.create_node("div").unwrap();
-    let root = document.root();
+    let root = body(&document);
     document
         .append_child(&*cells.window.borrow(), root, node)
         .unwrap();

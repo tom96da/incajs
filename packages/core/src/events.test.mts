@@ -14,7 +14,6 @@ import type { EventLike } from "./types.mts";
 let nextCallbackId = 0;
 
 const native = {
-  rootNodeId: vi.fn<() => number>(() => 0),
   createNode: vi.fn<(tag: string) => number>((_tag: string) => 1),
   appendChild: vi.fn<(parentId: number, childId: number) => number>(() => 0),
   insertBefore: vi.fn<(parentId: number, childId: number, refId: number | null) => number>(() => 0),
@@ -59,7 +58,6 @@ const native = {
   releaseNode: vi.fn<(nodeId: number) => void>(),
   focusNode: vi.fn<(nodeId: number) => void>(),
   blurNode: vi.fn<(nodeId: number) => void>(),
-  focusedNode: vi.fn<() => number | null>(() => null),
   layoutOf: vi.fn<
     (
       nodeId: number,

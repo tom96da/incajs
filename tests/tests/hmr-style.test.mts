@@ -4,8 +4,8 @@
 // Drives the real `inca-host` binary and a real Vite dev server through an edit of a `<style>`
 // block and a stylesheet.
 //
-// The app logs the `style` elements under the root container and their text from a timer, and the
-// test waits on those lines.
+// The app logs the `style` elements in `head` and their text from a timer, and the test waits on
+// those lines.
 
 import { access, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -56,8 +56,8 @@ const ENTRY = dedent`
 `;
 
 /**
- * Logs the count of `style` elements under the root container, their text and the number of `tick`
- * notifications every 100 ms. `__STYLE__` is replaced by the style block.
+ * Logs the count of `style` elements in `head`, their text and the number of `tick` notifications
+ * every 100 ms. `__STYLE__` is replaced by the style block.
  */
 const APP = dedent`
   <script setup>
@@ -74,9 +74,8 @@ const APP = dedent`
   onMounted(() => {
     console.log("[e2e] mounted");
     setInterval(() => {
-      const native = globalThis.__inca_native__;
-      const styles = native.querySelectorAll(native.rootNodeId(), "style");
-      const text = styles.map((id) => native.textContent(id).replace(/\\s+/g, " ").trim()).join("|");
+      const styles = Array.from(document.head.querySelectorAll("style"));
+      const text = styles.map((el) => el.textContent.replace(/\\s+/g, " ").trim()).join("|");
       console.log(\`[e2e] styles=\${styles.length} text=\${JSON.stringify(text)} ticks=\${ticks.value}\`);
     }, 100);
   });

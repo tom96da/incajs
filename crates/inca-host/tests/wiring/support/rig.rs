@@ -20,7 +20,8 @@ use inca_window::{Cells, EventDispatcher};
 
 use inca_host::script::{BridgeScript, compose};
 pub use inca_window::test_support::{
-    Frame, TestRoot, apply_focus, at, draw, mouse_at, node_under_root, tree_of_three, wheel_at,
+    Frame, TestRoot, apply_focus, at, body, draw, mouse_at, node_under_body, tree_of_three,
+    wheel_at,
 };
 
 /// A dispatcher whose script is an engine, with the engine and the host its bindings write to.
@@ -188,7 +189,7 @@ pub fn mount_active(
     inca_window::test_support::mount_active(cx, wired.dispatcher(), node)
 }
 
-/// [`mount_root`] over the root of the document, with `reporter` and a running timer pump.
+/// [`mount_root`] over `html`, with `reporter` and a running timer pump.
 ///
 /// # Panics
 ///
@@ -199,7 +200,13 @@ pub fn mount_with_timers(
     engine: &Rc<Engine>,
     reporter: ErrorReporter,
 ) -> gpui::WindowHandle<TestRoot> {
-    let node = rig.cells.document.borrow().root();
+    let node = rig
+        .cells
+        .document
+        .borrow()
+        .tree()
+        .document_element()
+        .unwrap();
     let wired = rig.dispatcher(engine, reporter);
     let window = inca_window::test_support::mount_root(cx, wired.dispatcher(), node);
     window
@@ -210,7 +217,7 @@ pub fn mount_with_timers(
     window
 }
 
-/// A rig whose root holds `parent` over `children` nodes, each with `tabindex="0"`. The parent
+/// A rig whose `body` holds `parent` over `children` nodes, each with `tabindex="0"`. The parent
 /// takes focus as well when `parent_focusable` is set.
 ///
 /// # Panics
@@ -221,9 +228,9 @@ pub fn focusable_tree(children: usize, parent_focusable: bool) -> (Rig, NodeId, 
     let rig = Rig::default();
     let mut document = rig.cells.document.borrow_mut();
     let parent = document.create_node("div").unwrap();
-    let root = document.root();
+    let body = document.tree().body_element(document.document()).unwrap();
     document
-        .append_child(&*rig.cells.window.borrow(), root, parent)
+        .append_child(&*rig.cells.window.borrow(), body, parent)
         .unwrap();
     let nodes: Vec<NodeId> = (0..children)
         .map(|_| {

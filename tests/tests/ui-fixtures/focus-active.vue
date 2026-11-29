@@ -34,12 +34,12 @@ function focusB() {
 
 function blurA() {
   a.value.blur();
-  record(document.activeElement === document.firstChild);
+  record(document.activeElement === document.body);
 }
 
 function focusN() {
   n.value.focus();
-  record(document.activeElement === document.firstChild);
+  record(document.activeElement === document.body);
 }
 
 function onFocusB() {
@@ -55,7 +55,7 @@ function kill() {
 }
 
 function probeDoomed() {
-  result2.value = String(document.activeElement === document.firstChild);
+  result2.value = String(document.activeElement === document.body);
 }
 
 function probeDoomedFocused() {

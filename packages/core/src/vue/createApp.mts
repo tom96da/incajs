@@ -1,13 +1,13 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { createRenderer } from "@vue/runtime-core";
+import { createRenderer, warn } from "@vue/runtime-core";
 import type { App, Component, ComponentPublicInstance } from "@vue/runtime-core";
 
 import * as core from "../rendererCore.mts";
 import { createHeldNodeOps, createNodeOps } from "./nodeOps.mts";
 import { createPatchProp } from "./patchProp.mts";
-import type { Element, Node } from "../rendererCore.mts";
+import type { Element, Node, RendererCore } from "../rendererCore.mts";
 
 /**
  * The mounted apps. The host keeps their nodes and this set keeps their
@@ -18,7 +18,7 @@ const mounted = new Set<App<Element>>();
 
 /**
  * `@vue/runtime-core`'s `App`, with `mount` also callable with no argument
- * to target the host's own root container. `use`, `mixin`, `component` and
+ * to target the `div` with `id="app"` under `body`. `use`, `mixin`, `component` and
  * `directive` return an `IncaApp`.
  */
 export type IncaApp = App<Element> & {
@@ -26,10 +26,28 @@ export type IncaApp = App<Element> & {
 };
 
 /**
+ * The `div` with `id="app"` under `body`, created and appended to `body` when there is none.
+ * @param core - the core the renderer drives
+ * @returns the container, or `null` when the document has no `body`
+ */
+function ensureContainer(core: RendererCore): Element | null {
+  const found = core.document.querySelector("body > div#app");
+  if (found !== null) return found;
+  const body = core.document.body;
+  if (body === null) return null;
+  const div = core.createElementNode("div");
+  core.setAttribute(div.__node_id, "id", "app");
+  core.insert(div, body);
+  return div;
+}
+
+/**
  * Creates a Vue app whose root mounts on an {@link Element} host
- * handle. `app.mount()` with no argument targets the host's root
- * container and returns the root component instance. `app.unmount`,
- * `app.use` and the rest behave as `@vue/runtime-core` documents them.
+ * handle. It finds or creates the `div` with `id="app"` under `body`, and
+ * `app.mount()` with no argument mounts into it and returns the root component
+ * instance. With no `body` there is no such `div`, and `app.mount()` warns and
+ * mounts nothing. `app.unmount`, `app.use` and the rest behave as
+ * `@vue/runtime-core` documents them.
  * @param rootComponent - the component to mount as the app's root
  * @param rootProps - props to pass to that root component
  * @returns the created app
@@ -42,6 +60,7 @@ export function createIncaApp(
     ...createNodeOps(core),
     patchProp: createPatchProp(core),
   };
+  const container = ensureContainer(core);
   const renderer = createRenderer<Node, Element>(options);
   // KeepAlive, Suspense and Teleport create nodes they insert later; holding them keeps the host
   // from freeing them. They read `options` after `createRenderer`, so this assignment reaches them.
@@ -53,7 +72,12 @@ export function createIncaApp(
 
   return Object.assign(app, {
     mount: (rootContainer?: Element) => {
-      const instance = mountAt(rootContainer ?? core.rootElement());
+      const target = rootContainer ?? container;
+      if (target === null) {
+        warn(`Failed to mount app: mount target selector "#app" returned null.`);
+        return undefined as unknown as ComponentPublicInstance;
+      }
+      const instance = mountAt(target);
       mounted.add(app);
       return instance;
     },

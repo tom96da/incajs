@@ -3,6 +3,7 @@
 
 //! The scene the key tests run on.
 
+use crate::test_support::body;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -41,7 +42,7 @@ pub(crate) struct Scene {
 /// The nodes of a [`Scene`]. The field is an `input` holding `value` for `Some(value)`.
 fn tree(cells: &Cells, value: Option<&str>) -> [NodeId; 5] {
     let mut h = cells.document.borrow_mut();
-    let root = h.root();
+    let root = body(&h);
     let parent = h.create_node("div").unwrap();
     h.append_child(&*cells.window.borrow(), root, parent)
         .unwrap();
@@ -66,6 +67,24 @@ fn tree(cells: &Cells, value: Option<&str>) -> [NodeId; 5] {
         None => h.set_attribute(field, "tabindex", "0").unwrap(),
     }
     [parent, first, second, field, plain]
+}
+
+/// Sends one key to `dispatcher` inside the caller's window update.
+pub(crate) fn send_key(
+    dispatcher: &EventDispatcher,
+    key: &str,
+    up: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let keystroke = Keystroke::parse_with_os(key, cx.platform_info().os).unwrap();
+    let payload = EventPayload::Key(KeyPayload {
+        key: keystroke.key.clone(),
+        repeat: false,
+        modifiers: inca_gpui::modifiers_of(keystroke.modifiers),
+        is_composing: false,
+    });
+    dispatcher.key_input(&keystroke, up, &payload, window, cx);
 }
 
 /// A scene whose script is a [`FakeScript`].
@@ -153,15 +172,7 @@ impl Scene {
     /// Sends one key to the dispatcher inside the caller's window update, so no frame runs
     /// before the next call.
     pub(crate) fn send_key(&self, key: &str, up: bool, window: &mut Window, cx: &mut App) {
-        let keystroke = Keystroke::parse_with_os(key, cx.platform_info().os).unwrap();
-        let payload = EventPayload::Key(KeyPayload {
-            key: keystroke.key.clone(),
-            repeat: false,
-            modifiers: inca_gpui::modifiers_of(keystroke.modifiers),
-            is_composing: false,
-        });
-        self.dispatcher
-            .key_input(&keystroke, up, &payload, window, cx);
+        send_key(&self.dispatcher, key, up, window, cx);
     }
 
     /// Sends the space-separated keystrokes through the window, so a

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The scene of the pointer tests: two nodes under the document root on a fake script.
+//! The scene of the pointer tests: two nodes under `body` on a fake script.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -12,11 +12,10 @@ use inca_gpui::EventSink;
 use inca_node::NodeId;
 
 use super::fake_script::{FakeScript, Walked, fake_dispatcher, release_capture, request_capture};
-use super::scene::{at, mouse_at, node_under_root};
+use super::scene::{at, mouse_at, node_under_body};
 use crate::{Cells, EventDispatcher};
 
-/// Two nodes `a` and `b` under the document root, with the dispatch running on a
-/// [`FakeScript`].
+/// Two nodes `a` and `b` under `body`, with the dispatch running on a [`FakeScript`].
 pub(crate) struct Scene {
     pub(crate) dispatcher: EventDispatcher,
     pub(crate) cells: Rc<Cells>,
@@ -29,7 +28,7 @@ pub(crate) struct Scene {
 
 pub(crate) fn scene(cx: &mut TestAppContext) -> Scene {
     let (dispatcher, cells, fake) = fake_dispatcher();
-    let (a, b) = (node_under_root(&cells), node_under_root(&cells));
+    let (a, b) = (node_under_body(&cells), node_under_body(&cells));
     Scene {
         dispatcher,
         cells,

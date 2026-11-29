@@ -3,10 +3,21 @@
 
 // The style elements of the stylesheets that built code applies.
 
-import { adoptHandle, createElementNode, createTextNode, rootElement } from "./element/handle.mts";
+import {
+  adoptHandle,
+  createElementNode,
+  createTextNode,
+  documentHandle,
+} from "./element/handle.mts";
 import { entered, nodeOf } from "./element/lifecycle.mts";
 import { insert, remove } from "./element/treeOps.mts";
-import { childNodeIds, getAttribute, queryNodes, rootNodeId, setAttribute } from "./ffi/index.mts";
+import {
+  childNodeIds,
+  documentNodeId,
+  getAttribute,
+  queryNodes,
+  setAttribute,
+} from "./ffi/index.mts";
 import type { Element } from "./element/types.mts";
 import type { NodeId } from "./types.mts";
 
@@ -26,7 +37,7 @@ function adopt(id: NodeId): Element {
 /** Finds the elements an earlier evaluation of the app left in the tree. */
 function scan(): void {
   if (scanned) return;
-  for (const id of queryNodes(rootNodeId(), `style[${KEY_ATTRIBUTE}]`)) {
+  for (const id of queryNodes(documentNodeId(), `style[${KEY_ATTRIBUTE}]`)) {
     elements.set(String(getAttribute(id, KEY_ATTRIBUTE)), adopt(id));
   }
   scanned = true;
@@ -43,10 +54,11 @@ function writeText(el: Element, css: string): void {
 }
 
 /**
- * Applies a stylesheet. The first call for `key` appends a `style` element to the root container,
+ * Applies a stylesheet. The first call for `key` appends a `style` element to `document.head`,
  * and later calls replace its text.
  * @param key - the identity of the stylesheet
  * @param css - the text of the stylesheet
+ * @throws {TypeError} when `key` is new and the document has no `head`
  * @internal
  */
 export function updateStyle(key: string, css: string): void {
@@ -57,10 +69,14 @@ export function updateStyle(key: string, css: string): void {
     return;
   }
 
+  const head = documentHandle().head;
+  if (head === null) {
+    throw new TypeError("the document has no head. a stylesheet needs document.head");
+  }
   const el = createElementNode("style");
   setAttribute(el.__node_id, KEY_ATTRIBUTE, key);
   writeText(el, css);
-  insert(el, rootElement());
+  insert(el, head);
   elements.set(key, el);
 }
 

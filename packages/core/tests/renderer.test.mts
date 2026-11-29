@@ -8,7 +8,7 @@ import type { Ref } from "@vue/runtime-core";
 import { document } from "../src/document.mts";
 import { htmlCollectionOver, namedNodeMapOf, nodeListOf } from "../src/element/collections.mts";
 import { createEventTarget } from "../src/eventTarget.mts";
-import { createNode, rootNodeId } from "../src/ffi/index.mts";
+import { createNode } from "../src/ffi/index.mts";
 import { createIncaApp } from "../src/vue/index.mts";
 import { vModelText, withDirectives } from "../src/vue/runtime.mts";
 import { adoptElement } from "./adopt.mts";
@@ -69,7 +69,8 @@ interface FakeNode {
 // builds one.
 function installFakeNative(): Map<NodeId, FakeNode> {
   const nodes = new Map<NodeId, FakeNode>();
-  let nextId = 0;
+  // The document takes id 1, the id of the `document` handle that core built at import.
+  let nextId = 1;
   let nextCallbackId = 0;
 
   function requireNode(id: NodeId): FakeNode {
@@ -107,21 +108,31 @@ function installFakeNative(): Map<NodeId, FakeNode> {
     node.parent = null;
   }
 
-  // The host allocates its root and the document above it along with the tree, before any JS
-  // runs.
-  const rootId = allocate("div");
+  // The host allocates `#document > html > (head, body)` along with the tree, before any JS runs.
   const documentId = allocate("#document");
-  requireNode(rootId).parent = documentId;
-  requireNode(documentId).children.push(rootId);
+  const htmlId = allocate("html");
+  const headId = allocate("head");
+  const bodyId = allocate("body");
+  for (const [parent, child] of [
+    [documentId, htmlId],
+    [htmlId, headId],
+    [htmlId, bodyId],
+  ] as const) {
+    requireNode(child).parent = parent;
+    requireNode(parent).children.push(child);
+  }
 
   vi.stubGlobal(
     "__inca_native__",
     nativeStub({
-      rootNodeId(): NodeId {
-        return rootId;
-      },
       documentNodeId(): NodeId {
         return documentId;
+      },
+      headElement(id: NodeId): NodeId | null {
+        return id === documentId ? headId : null;
+      },
+      bodyElement(id: NodeId): NodeId | null {
+        return id === documentId ? bodyId : null;
       },
       createNode: allocate,
       appendChild(parentId: NodeId, childId: NodeId): number {
@@ -284,8 +295,8 @@ function installFakeNative(): Map<NodeId, FakeNode> {
       releaseNode(): void {},
       focusNode(): void {},
       blurNode(_nodeId: number): void {},
-      focusedNode(): NodeId | null {
-        return focused;
+      activeElement(id: NodeId): NodeId | null {
+        return id === documentId ? (focused ?? bodyId) : null;
       },
       dispatchEvent(): boolean {
         return true;
@@ -585,7 +596,8 @@ describe("v-model on an input", () => {
     inputValues.clear();
     focused = null;
     hostCallbacks.clear();
-    mountRoot = adoptElement(rootNodeId());
+    mountRoot = adoptElement(createNode("div"));
+    document.body!.appendChild(mountRoot);
   });
 
   /** Mounts an `input` bound to `model` with `modifiers`, and returns its node id and handle. */
@@ -605,7 +617,7 @@ describe("v-model on an input", () => {
     };
     createIncaApp(App).mount(mountRoot);
     await nextTick();
-    return { id: nodes.get(rootNodeId())!.children[0]!, element: box.value! };
+    return { id: nodes.get(mountRoot.__node_id)!.children[0]!, element: box.value! };
   }
 
   it("writes the model into the input on mount", async () => {

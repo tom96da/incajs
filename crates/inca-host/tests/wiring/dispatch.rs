@@ -169,7 +169,7 @@ fn listener_errors_of_a_dispatch_in_a_job_are_reported_when_the_jobs_drain(
 fn drain_jobs_and_refresh_shows_js_the_focus_the_window_applied(cx: &mut TestAppContext) {
     let (dispatcher, cells, _reported) = dispatcher_with_engine();
     let node = cells.document.borrow_mut().create_node("div").unwrap();
-    let root = cells.document.borrow().root();
+    let root = body(&cells.document.borrow());
     cells
         .document
         .borrow_mut()
@@ -188,7 +188,12 @@ fn drain_jobs_and_refresh_shows_js_the_focus_the_window_applied(cx: &mut TestApp
     dispatcher
         .engine
         .eval::<()>(
-            "var seen; Promise.resolve().then(() => { seen = __inca_native__.focusedNode(); });",
+            r"
+                var seen;
+                Promise.resolve().then(() => {
+                    seen = __inca_native__.activeElement(__inca_native__.documentNodeId());
+                });
+                ",
         )
         .unwrap();
 
@@ -249,7 +254,9 @@ fn a_turn_sees_the_focus_the_window_moved_to_since_the_last_frame(
             r"
             const s = {{ parent: {}, second: {} }};
             globalThis.seen = undefined;
-            const read = () => {{ globalThis.seen = __inca_native__.focusedNode(); }};
+            const read = () => {{
+                globalThis.seen = __inca_native__.activeElement(__inca_native__.documentNodeId());
+            }};
             {install}
             ",
             s.parent, s.second
@@ -265,5 +272,118 @@ fn a_turn_sees_the_focus_the_window_moved_to_since_the_last_frame(
     assert_eq!(
         s.dispatcher.engine.eval::<Option<NodeId>>("seen").unwrap(),
         Some(s.second)
+    );
+}
+
+/// `html`, `body` and the document of a rig whose `body` is `body_size` square, with `html_style`
+/// run on `html`. A capture listener of the document logs `type:target` of each pointer event.
+fn pointer_page(
+    cx: &mut TestAppContext,
+    html_style: &str,
+    body_size: u32,
+) -> ([NodeId; 3], Rc<inca_jsenv::Engine>, gpui::VisualTestContext) {
+    let host = Rig::default();
+    let engine = engine_for(&host);
+    let ids: Vec<NodeId> = engine
+        .eval(&format!(
+            r"
+            const n = __inca_native__;
+            const doc = n.documentNodeId();
+            const html = n.linkedNode(doc, 'first', true);
+            const body = n.bodyElement(doc);
+            {html_style}
+            n.setStyle(body, 'width', {body_size});
+            n.setStyle(body, 'height', {body_size});
+            globalThis.log = [];
+            const types = [
+                'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click',
+                'pointerover', 'mouseover', 'pointerout', 'mouseout',
+            ];
+            for (const type of types) {{
+                __inca_test_listen__(doc, type, (e) => {{
+                    log.push(type + ':' + e.target);
+                }}, true, false);
+            }}
+            [html, body, doc];
+            "
+        ))
+        .unwrap();
+    let cx = crate::support::pointer::mount_clickable(cx, &host, &engine, ids[0]);
+    ([ids[0], ids[1], ids[2]], engine, cx)
+}
+
+/// The entries of the log of [`pointer_page`] whose type is one of `types`.
+fn logged(engine: &inca_jsenv::Engine, types: &[&str]) -> Vec<String> {
+    let log: Vec<String> = engine.eval("log").unwrap();
+    log.into_iter()
+        .filter(|entry| types.iter().any(|t| entry.starts_with(&format!("{t}:"))))
+        .collect()
+}
+
+const PRESS: &[&str] = &["pointerdown", "mousedown", "pointerup", "mouseup", "click"];
+
+#[gpui_cases]
+#[gpui::test]
+#[case::outside_body(150.0, 0)]
+#[case::inside_body_off_its_child(50.0, 1)]
+fn a_click_where_no_child_is_hit_targets_the_box_around_it(
+    cx: &mut TestAppContext,
+    at: f32,
+    target: usize,
+) {
+    let (ids, engine, mut cx) = pointer_page(cx, "", 100);
+    engine
+        .eval::<()>(
+            r"
+            const child = __inca_native__.createNode('div');
+            __inca_native__.setStyle(child, 'width', 10);
+            __inca_native__.setStyle(child, 'height', 10);
+            __inca_native__.appendChild(__inca_native__.bodyElement(doc), child);
+            ",
+        )
+        .unwrap();
+    cx.run_until_parked();
+
+    cx.simulate_click(
+        gpui::point(gpui::px(at), gpui::px(at)),
+        gpui::Modifiers::none(),
+    );
+    cx.run_until_parked();
+
+    let want: Vec<String> = PRESS
+        .iter()
+        .map(|t| format!("{t}:{}", ids[target]))
+        .collect();
+    assert_eq!(logged(&engine, PRESS), want);
+}
+
+#[gpui::test]
+fn a_press_below_an_auto_height_html_targets_html(cx: &mut TestAppContext) {
+    let (ids, engine, mut cx) = pointer_page(cx, "n.setStyle(html, 'height', 'auto');", 100);
+
+    cx.simulate_click(
+        gpui::point(gpui::px(50.0), gpui::px(300.0)),
+        gpui::Modifiers::none(),
+    );
+    cx.run_until_parked();
+
+    let want: Vec<String> = PRESS.iter().map(|t| format!("{t}:{}", ids[0])).collect();
+    assert_eq!(logged(&engine, PRESS), want);
+}
+
+#[gpui::test]
+fn a_press_with_an_empty_body_reaches_only_html(cx: &mut TestAppContext) {
+    let (ids, engine, mut cx) = pointer_page(cx, "n.setStyle(html, 'height', 'auto');", 0);
+
+    cx.simulate_click(
+        gpui::point(gpui::px(50.0), gpui::px(50.0)),
+        gpui::Modifiers::none(),
+    );
+    cx.run_until_parked();
+
+    let html = ids[0];
+    assert_eq!(
+        logged(&engine, &["pointerdown", "pointerover", "pointerout"]),
+        [format!("pointerover:{html}"), format!("pointerdown:{html}")]
     );
 }

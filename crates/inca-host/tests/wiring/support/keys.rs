@@ -44,7 +44,7 @@ pub struct KeyScene {
 
 fn key_tree(cells: &Cells, value: Option<&str>) -> [NodeId; 5] {
     let mut h = cells.document.borrow_mut();
-    let root = h.root();
+    let root = h.tree().body_element(h.document()).unwrap();
     let parent = h.create_node("div").unwrap();
     h.append_child(&*cells.window.borrow(), root, parent)
         .unwrap();

@@ -129,8 +129,9 @@ export interface InterfacePrototypes {
  * surface.
  */
 interface NativeBindings {
-  rootNodeId(): NodeId;
   documentNodeId(): NodeId;
+  headElement(documentId: NodeId): NodeId | null;
+  bodyElement(documentId: NodeId): NodeId | null;
   interfacePrototypes(): InterfacePrototypes;
   registerUncloneable(map: WeakMap<object, unknown>): void;
   createNode(tag: string): NodeId;
@@ -199,7 +200,7 @@ interface NativeBindings {
   releaseNode(nodeId: NodeId): void;
   focusNode(nodeId: NodeId, preventScroll?: boolean): void;
   blurNode(nodeId: NodeId): void;
-  focusedNode(): NodeId | null;
+  activeElement(documentId: NodeId): NodeId | null;
   layoutOf(nodeId: NodeId): NodeBox | null;
   scrollOf(nodeId: NodeId): NodeScroll | null;
   scrollNode(nodeId: NodeId, left: number | null, top: number | null): void;

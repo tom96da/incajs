@@ -22,9 +22,8 @@ export interface HandleBuilders {
   /** The handle of the document. */
   document: () => Document;
   /**
-   * The handle of a node by id: the live handle, or a new one when none is live. It rebuilds the
-   * handle of the root container when that handle was collected, and gives `undefined` for an id
-   * the host no longer has.
+   * The handle of a node by id: the live handle, or a new one when none is live. It gives
+   * `undefined` for an id the host no longer has.
    * @param id - the native node's id
    */
   node: (id: NodeId) => HandleNode | undefined;
@@ -79,8 +78,6 @@ export interface NodeState {
   bit: number;
   /** The bit of the namespace class of an element, and all bits for any other record. */
   ns: number;
-  /** Whether a document is a copy. */
-  copy?: boolean;
   /** The target of a record of the kind `target`: an id, or a function that gives it. */
   target?: EventTargetId | (() => EventTargetId);
   classList?: DOMTokenList;
@@ -271,13 +268,10 @@ export function isNode(value: unknown): value is HandleNode {
 const strong = createIdTable<Node>();
 
 /**
- * A weak reference to the handle of every other node: a node with no parent, a node below a
- * removed node, and the root container.
+ * A weak reference to the handle of every other node: a node with no parent and a node below a
+ * removed node.
  */
 const weak = createIdTable<WeakRef<Node>>();
-
-/** The id of the root container, which stays weak while it sits under the document. */
-let rootId: NodeId | undefined;
 
 /**
  * Records `node` under its id, weakly. A handle already recorded under the id is replaced.
@@ -289,31 +283,13 @@ export function registerNode(node: Node): void {
 }
 
 /**
- * Records the handle of the root container. The container keeps its weak entry when it enters
- * the tree, so the handle of an unmounted app is collectable.
- * @param node - the root container's handle
- */
-export function registerRoot(node: Element): void {
-  rootId = node.__node_id;
-  registerNode(node);
-}
-
-/**
- * @returns the id of the root container once its handle has been built, `undefined` before
- */
-export function knownRootId(): NodeId | undefined {
-  return rootId;
-}
-
-/**
  * Makes the handle of `node` strong, so it lives while the node has a parent. The handles below a
  * removed node keep their weak entries when the node enters a parent again: the node's handle
- * keeps them alive. The root container stays weak.
+ * keeps them alive.
  * @param node - the handle of a node the host put under a parent
  */
 export function entered(node: Node): void {
   const id = node.__node_id;
-  if (id === rootId) return;
   strong.set(id, node);
   weak.delete(id);
 }

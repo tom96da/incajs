@@ -78,16 +78,21 @@ fn snapshot_of(window: WindowHandle<HostedApp>, cx: &mut App) -> Result<Node, Fa
             snapshot(
                 document.tree(),
                 document.style(),
-                document.root(),
+                document.top(),
                 &mut |id| {
                     window
                         .layout_of(id)
                         .map(|layout| Bounds::from(layout.bounds))
                 },
             )
-            .expect("the host declares a root")
         })
-        .map_err(closed)
+        .map_err(closed)?
+        .ok_or_else(|| {
+            Failure::Message(
+                ErrorCode::Unavailable,
+                "the top node is not drawn".to_owned(),
+            )
+        })
 }
 
 /// The `params` of `click`.
@@ -182,9 +187,9 @@ mod tests {
         n.setStyle(box, 'height', 50);
         n.setStyle(box, 'margin_left', 40);
         n.setStyle(box, 'margin_top', 20);
-        n.appendChild(n.rootNodeId(), box);
+        n.appendChild(n.bodyElement(n.documentNodeId()), box);
         const style = n.createNode('style');
-        n.appendChild(n.rootNodeId(), style);
+        n.appendChild(n.bodyElement(n.documentNodeId()), style);
         globalThis.box = box;
         globalThis.sty = style;
         globalThis.log = [];
@@ -258,7 +263,7 @@ mod tests {
             n.setStyle(parent, 'height', 200);
             n.setStyle(parent, 'margin_top', 10);
             n.setStyle(parent, 'margin_left', 10);
-            n.appendChild(n.rootNodeId(), parent);
+            n.appendChild(n.bodyElement(n.documentNodeId()), parent);
             const box = n.createNode('div');
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
@@ -315,7 +320,7 @@ mod tests {
             const box = n.createNode('div');
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
-            n.appendChild(n.rootNodeId(), box);
+            n.appendChild(n.bodyElement(n.documentNodeId()), box);
             globalThis.box = box;
             globalThis.log = [];
             n.addEventListener(box, 'click', () => {
@@ -389,8 +394,8 @@ mod tests {
             window,
             r"
             const n = __inca_native__;
-            n.removeChild(n.documentNodeId(), n.rootNodeId());
-            globalThis.top = n.rootNodeId();
+            n.removeChild(n.documentNodeId(), n.linkedNode(n.documentNodeId(), 'first', true));
+            globalThis.top = n.documentNodeId();
             '';
             ",
         );
@@ -406,6 +411,31 @@ mod tests {
                 -32001,
                 &format!("node {node} and its ancestors have no box")
             )]
+        );
+    }
+
+    #[gpui::test]
+    fn snapshot_of_an_undrawn_top_node_answers_unavailable(cx: &mut TestAppContext) {
+        let (capturing, _) = capture();
+        let (window, sender) = serve_idle(cx, "", "/test/entry.js", &capturing);
+        eval_in_window(
+            cx,
+            window,
+            r"
+            const n = __inca_native__;
+            const document = n.documentNodeId();
+            n.removeChild(document, n.linkedNode(document, 'first', true));
+            n.appendChild(document, n.createNode('template'));
+            '';
+            ",
+        );
+
+        request_with(&sender, 1, "snapshot", &Value::Null);
+        cx.run_until_parked();
+
+        assert_eq!(
+            written(&capturing),
+            [failure(1, -32001, "the top node is not drawn")]
         );
     }
 
@@ -515,21 +545,23 @@ mod tests {
         let (capturing, _) = capture();
         let source = r"
             const n = __inca_native__;
+            const body = n.bodyElement(n.documentNodeId());
             const box = n.createNode('div');
             n.setAttribute(box, 'class', 'box');
-            n.appendChild(n.rootNodeId(), box);
+            n.appendChild(body, box);
             const label = n.createNode('#text');
             n.setCharacterData(label, 'hi');
             n.appendChild(box, label);
             const style = n.createNode('style');
-            n.appendChild(n.rootNodeId(), style);
+            n.appendChild(body, style);
             const template = n.createNode('template');
-            n.appendChild(n.rootNodeId(), template);
+            n.appendChild(body, template);
             n.appendChild(template, n.createNode('div'));
             const comment = n.createNode('#comment');
             n.setCharacterData(comment, 'note');
-            n.appendChild(n.rootNodeId(), comment);
-            globalThis.root = n.rootNodeId();
+            n.appendChild(body, comment);
+            globalThis.html = n.linkedNode(n.documentNodeId(), 'first', true);
+            globalThis.body = body;
             globalThis.box = box;
         ";
         let (window, sender) = serve_idle(cx, source, "/test/entry.js", &capturing);
@@ -541,15 +573,19 @@ mod tests {
             "JSON.stringify(__inca_native__.layoutOf(globalThis.box));",
         ))
         .unwrap();
-        let (root, box_id) = (id_of(cx, window, "root"), id_of(cx, window, "box"));
+        let [html, body, box_id] = ["html", "body", "box"].map(|name| id_of(cx, window, name));
 
         request_with(&sender, 2, "snapshot", &Value::Null);
         cx.run_until_parked();
 
         let tree = &written(&capturing)[1]["result"];
-        assert_eq!(tree["id"], root);
-        let [boxed] = &tree["children"].as_array().unwrap()[..] else {
-            panic!("the root has one child in the snapshot");
+        assert_eq!(tree["id"], html);
+        let [drawn_body] = &tree["children"].as_array().unwrap()[..] else {
+            panic!("html has one child in the snapshot");
+        };
+        assert_eq!(drawn_body["id"], body);
+        let [boxed] = &drawn_body["children"].as_array().unwrap()[..] else {
+            panic!("body has one child in the snapshot");
         };
         assert_eq!(boxed["id"], box_id);
         assert_eq!(boxed["tag"], "div");
@@ -582,7 +618,7 @@ mod tests {
             const box = n.createNode('div');
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
-            n.appendChild(n.rootNodeId(), box);
+            n.appendChild(n.bodyElement(n.documentNodeId()), box);
             '';
             ",
         );
@@ -590,7 +626,7 @@ mod tests {
         request_with(&sender, 1, "snapshot", &Value::Null);
         cx.run_until_parked();
 
-        let child = &written(&capturing)[0]["result"]["children"][0];
+        let child = &written(&capturing)[0]["result"]["children"][0]["children"][0];
         assert_eq!(
             (&child["tag"], &child["bounds"]),
             (&json!("div"), &Value::Null)
@@ -656,7 +692,7 @@ mod tests {
             r"
             const n = __inca_native__;
             const span = n.createNode('span');
-            n.appendChild(n.rootNodeId(), span);
+            n.appendChild(n.bodyElement(n.documentNodeId()), span);
             {NEVER_SETTLES}
             "
         );
@@ -671,6 +707,9 @@ mod tests {
 
         let sent = written(&capturing);
         assert_eq!(sent[0]["id"], 2);
-        assert_eq!(sent[0]["result"]["children"][0]["tag"], "div");
+        assert_eq!(
+            sent[0]["result"]["children"][0]["children"][0]["tag"],
+            "div"
+        );
     }
 }

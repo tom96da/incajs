@@ -36,7 +36,7 @@ pub fn debug_selector(id: NodeId) -> String {
 /// outside test builds, so a test can look its computed bounds up by
 /// [`NodeId`].
 ///
-/// The root container (`root`) also carries the pointer tracker and the key
+/// The top element (`root`) also carries the pointer tracker and the key
 /// listeners when there is a dispatcher. A scroll container with a handle reserves the
 /// width of its bars as `mode` says and draws them.
 fn build_element_inner<E: EventSink + Clone + 'static>(
@@ -89,7 +89,7 @@ fn build_element_inner<E: EventSink + Clone + 'static>(
 }
 
 /// Applies `spec`'s style and children to a container, whichever kind of
-/// element it turned out to be. The root container (`root`) also carries the
+/// element it turned out to be. The top element (`root`) also carries the
 /// pointer tracker, as its first child, when there is a dispatcher. A scroll
 /// container carries its scroll anchor after the tracker and before the
 /// children, and its bar element after the children when it has a `handle` and
@@ -358,7 +358,7 @@ mod tests {
 
         let bounds = cx
             .debug_bounds("node-0")
-            .expect("root container should be tagged with a debug selector");
+            .expect("the top element should be tagged with a debug selector");
         assert_eq!(bounds.size.width, px(120.0));
         assert_eq!(bounds.size.height, px(80.0));
     }

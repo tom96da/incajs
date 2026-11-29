@@ -12,16 +12,15 @@
 //!
 //! A template owns a fragment as its content. The content has no parent and is never connected.
 //!
-//! A document can be declared with [`VirtualTree::set_document`]. It is the top of the tree and
-//! [`VirtualTree::is_connected`] reads the parent chain up to it. A root declared with
-//! [`VirtualTree::set_root`] is never freed by the sweep. Without a
-//! document, `is_connected` measures against the root.
+//! A document can be declared with [`VirtualTree::set_document`]. It is the top of the tree,
+//! [`VirtualTree::is_connected`] reads the parent chain up to it and the sweep never frees it.
+//! Without a document every node is connected.
 //!
 //! [`VirtualTree::remove_child`] detaches a node and keeps it with its
 //! children.
 //! [`VirtualTree::destroy_node`] frees a subtree on request.
 //!
-//! An orphan is a node with no parent that is neither the root, the document nor held with
+//! An orphan is a node with no parent that is neither the document nor held with
 //! [`VirtualTree::hold`]. [`VirtualTree::sweep`] frees every orphan with its
 //! subtree. A node that is created, detached or released is an orphan until
 //! it is inserted, held or destroyed.

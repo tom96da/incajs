@@ -91,10 +91,10 @@ struct Collected {
     warnings: Vec<String>,
 }
 
-/// The connected `<style>` elements in tree order. None while the tree has no document or root.
+/// The connected `<style>` elements in tree order. None while the tree has no document.
 fn style_elements(tree: &VirtualTree) -> Vec<NodeId> {
     let mut found = Vec::new();
-    let mut pending: Vec<NodeId> = tree.document().or(tree.root()).into_iter().collect();
+    let mut pending: Vec<NodeId> = tree.document().into_iter().collect();
     while let Some(id) = pending.pop() {
         let Some(node) = tree.get(id) else { continue };
         if node.is_style() {
@@ -616,7 +616,7 @@ mod tests {
     }
 
     #[test]
-    fn a_style_applies_while_the_root_hangs_under_the_document() {
+    fn a_style_applies_while_the_document_element_hangs_under_the_document() {
         let (mut f, document) = Fixture::with_document();
         f.sheet(".a { width: 1px }");
         let a = f.boxed("a");
@@ -625,6 +625,42 @@ mod tests {
 
         assert_eq!(hung, Some(text("1px")));
         assert_eq!(f.computed(a, "width"), None);
+    }
+
+    #[test]
+    fn a_style_in_head_applies_its_rules_to_an_element_in_body() {
+        let (mut f, document) = Fixture::with_document();
+        let html = node(&mut f.tree, "html");
+        f.tree.replace_child(document, html, f.root).unwrap();
+        let head = f.add(html, "head", "head");
+        let body = f.add(html, "body", "body");
+        let style = f.add(head, "style", "sheet");
+        let css = node(&mut f.tree, TEXT_TAG);
+        f.tree.set_data(css, ".a { width: 1px }").unwrap();
+        f.tree.append_child(style, css).unwrap();
+        let a = f.add(body, "div", "a");
+        f.attr(a, "class", "a");
+
+        assert_eq!(f.computed(a, "width"), Some(text("1px")));
+    }
+
+    #[test]
+    fn a_tree_without_a_document_collects_no_sheet() {
+        let mut tree = VirtualTree::new();
+        let top = node(&mut tree, "div");
+        let style = node(&mut tree, "style");
+        let css = node(&mut tree, TEXT_TAG);
+        tree.set_data(css, ".a { width: 1px }").unwrap();
+        tree.append_child(style, css).unwrap();
+        tree.append_child(top, style).unwrap();
+        let a = node(&mut tree, "div");
+        tree.set_attribute(a, "class", "a").unwrap();
+        tree.append_child(top, a).unwrap();
+
+        assert_eq!(
+            StyleCache::new().computed_style(&tree, a).get("width"),
+            None
+        );
     }
 
     #[test]
@@ -650,7 +686,7 @@ mod tests {
     }
 
     #[test]
-    fn a_loose_style_applies_its_rule_once_appended_under_the_root() {
+    fn a_loose_style_applies_its_rule_once_appended_under_the_document_element() {
         let mut f = Fixture::new();
         let a = f.add(f.root, "div", "a");
         f.attr(a, "class", "a");

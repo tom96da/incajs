@@ -41,3 +41,10 @@ function onClick() {
     {{ label }}
   </div>
 </template>
+
+<style>
+html {
+  width: 300px;
+  height: 150px;
+}
+</style>

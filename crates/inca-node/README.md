@@ -14,13 +14,13 @@ of it.
 use inca_node::VirtualTree;
 
 let mut tree = VirtualTree::new();
-let root = tree.create_node("div")?;
-let item = tree.create_node("p")?;
-tree.set_root(root);
-tree.append_child(root, item)?;
-tree.set_attribute(item, "class", "note")?;
+let document = tree.create_node("#document")?;
+let html = tree.create_node("html")?;
+tree.set_document(document);
+tree.append_child(document, html)?;
+tree.set_attribute(html, "class", "note")?;
 
-assert_eq!(tree.get(item).unwrap().parent(), Some(root));
+assert_eq!(tree.get(html).unwrap().parent(), Some(document));
 ```
 
 ## The tree
@@ -29,9 +29,9 @@ A node has a local name, attributes kept in insertion order, style props and chi
 one parent: attaching it to a new parent detaches it from the old one. The tag `"#text"` makes a
 text node.
 
-A parentless node that is neither the root, the document, held nor the content of a template is an
-orphan. `VirtualTree::sweep` frees every orphan with its subtree, and a held node stays out of the
-sweep. A node can also be destroyed on its own, and a subtree can be cloned.
+A parentless node that is neither the document, held nor the content of a template is an orphan.
+`VirtualTree::sweep` frees every orphan with its subtree, and a held node stays out of the sweep. A
+node can also be destroyed on its own, and a subtree can be cloned.
 
 A `template` element owns a content fragment. The fragment has no parent, and it goes with the
 template.

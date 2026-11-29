@@ -59,10 +59,10 @@ A fixed entry is deleted and its ID is never reused.
   `Units: bridge,host,core · Size: L · Impact: Medium`
 
   The host takes the window's size and title from the config and the
-  mounted root. Each size axis fits once, when its content size first
+  `html` element. Each size axis fits once, when its content size first
   becomes known (`open()` and `maybe_auto_resize_to_content` in
-  `crates/inca-host/src/app.rs`). A later change of the root's
-  `width`/`height`, or of the title the app wants, leaves the window as it
+  `crates/inca-host/src/app.rs`). A later change of the `width`/`height`
+  of `html`, or of the title the app wants, leaves the window as it
   is, and the app has no binding to move it. A resize by the user stays in
   the window, and the host sends the app no event for it. The target is a
   window that the app and the user can both control at any time. GPUI has
@@ -95,15 +95,6 @@ A fixed entry is deleted and its ID is never reused.
   loss sits in the CLI pipeline (`fileChangedPlugin`, the module runner, the
   50 ms merge of saves) or between the editor save and the watcher. A repro
   records the terminal output and the time between saves.
-
-- **B-048 A multi-root `App` (or a top-level comment) breaks window sizing and `gap`**
-  `Units: host,gpui · Size: M · Impact: Medium`
-
-  Vue marks a Fragment's edges with empty text nodes.
-  `content_window_size` (`crates/inca-host/src/app.rs`) reads the root's
-  first child, so it reads an empty text node, falls back to 800×600, and
-  never auto-resizes. Those text nodes are also real flex children, so
-  `gap` adds space around every `v-for`.
 
 - **B-059 The host sets no time limit, and nothing follows a stop by an engine limit**
   `Units: jsenv,host · Size: M · Impact: Medium`
@@ -831,24 +822,6 @@ A fixed entry is deleted and its ID is never reused.
   `tmp/browser-check/focus-detach-results.md`. A fix fires the pair at the call
   and needs a decision on the engine to follow.
 
-- **B-199 `target` is the mount container where browsers report `body`**
-  `Units: gpui,bridge,core,docs · Size: M–L · Impact: Low`
-
-  A key event while nothing is focused has the mount container as `target`,
-  and its `composedPath()` is `[container, document, window]`. Browsers
-  report `body` as `target`, with `html`, `document` and `window` above it.
-
-  A mouse press or click outside every element has the container as
-  `target`. Chromium and WebKit report `body`, and Firefox reports `html`.
-  Moving the pointer from an element to an empty area fires `mouseout` and
-  `mouseleave` with the container as `relatedTarget`, and `mouseover` at the
-  container. Chromium and WebKit give `body` in both places, and Firefox
-  gives `html`.
-
-  The container stands in for `html` and `body`, and is the only node above
-  the app. Fix: a host-owned body node under the root that the app mounts
-  into and that takes these events.
-
 - **B-202 Chromium drops a wheel step the host passes on**
   `Units: gpui,bridge · Size: S · Impact: Low`
 
@@ -1288,17 +1261,6 @@ A fixed entry is deleted and its ID is never reused.
   JSON configs, which cannot hold one; moving `@vitejs/plugin-vue` from the
   dependencies of `@incajs/cli` to an optional peer of `incajs`.
 
-- **B-268 The `<style>` elements of an app's stylesheets are children of the root container**
-  `Units: core,cli,gpui · Size: M · Impact: Low`
-
-  The build turns a `<style>` block of a `.vue` file and a `.css` import into a
-  `style` element appended to the root container. There the element appears in
-  `childNodes`, `firstChild` and `children` of the container and counts for
-  `:first-child`. A browser puts it in `document.head`. Fix: add
-  `document.head` and attach the elements there. Needs: a host node for the
-  head beside the container, which also changes the `body` equivalent of B-199
-  and B-200.
-
 - **B-269 A style warning names no source file**
   `Units: bridge,cli · Size: M · Impact: Low`
 
@@ -1507,14 +1469,6 @@ A fixed entry is deleted and its ID is never reused.
   In browsers `new Document()` builds an empty document with no element. The host has one
   document. Fix: let the tree hold inert documents that are never connected, then construct one.
 
-- **B-299 `document` has no `html`, `head` or `body` element**
-  `Units: node,bridge,core · Size: L · Impact: Medium`
-
-  The mount container is the element of the document, so `document.body`, `document.head` and
-  `document.documentElement` are missing, and Vue's `Transition` reads `document.body.offsetHeight`.
-  Fix: give the document an `html` element with `head` and `body`, and mount into `body`. `:root`
-  then matches `html`.
-
 - **B-301 `createElement()` ignores its second argument**
   `Units: core · Size: S · Impact: Low`
 
@@ -1654,7 +1608,7 @@ A fixed entry is deleted and its ID is never reused.
   holds: the handle of a removed node keeps the handles below it alive. Fix: let the host keep a
   detached subtree while a node in it has a live handle, and let core hold the top of such a
   subtree until the kept handle is collected. Vue does not meet it: it holds every node it creates
-  and the mount container.
+  and the container it mounts into.
   A removed node whose top has no handle is in the same state as one whose top handle was
   collected.
 
@@ -1665,15 +1619,6 @@ A fixed entry is deleted and its ID is never reused.
   `createElement()`, reads `document`. In browsers it reads the copy. Fix: record the node document
   of each node in the host, set it in the copy and in the creation methods of a copy, and read it in
   `ownerDocument`. B-298 builds on it.
-
-- **B-323 The handle of the mount container can be collected while the container sits in `document`**
-  `Units: core · Size: S · Impact: Low`
-
-  When the script holds no reference to the mount container, its handle is collected, and the next
-  read builds a new object: a property the script set on the old one is gone. In browsers the
-  document keeps the element and its object. Fix: give the container a strong table entry while it
-  has a parent, as every other attached node, and let the unmount test pin that the app and its
-  nodes are collected while the container stays.
 
 - **B-324 One run can create at most 2^32 - 3 nodes**
   `Units: node,bridge,core · Size: M · Impact: Low`
@@ -1726,9 +1671,8 @@ A fixed entry is deleted and its ID is never reused.
   `window` has the event members only. The host fires no `resize` or `load` event at it (`focus` and
   `blur` reach it by capture only). `navigator`, `performance`, `innerWidth`, `innerHeight`,
   `getComputedStyle()` and `ShadowRoot` are absent, so Vue and dependencies that read them take
-  their fallback or throw a `TypeError` (`Transition` reads `window.getComputedStyle`; this entry
-  owns the window part and B-299 owns the `document.body` part). `location` is B-317. Fix: add each
-  member as its own entry when a host feature backs it.
+  their fallback or throw a `TypeError` (`Transition` reads `window.getComputedStyle`). `location`
+  is B-317. Fix: add each member as its own entry when a host feature backs it.
 
 - **B-333 `text_size` stops at 2048px**
   `Units: node · Size: S · Impact: Low`
@@ -1966,13 +1910,13 @@ A fixed entry is deleted and its ID is never reused.
   and Chromium logs `focus:a blur:a focusout:a focus:b focusin:b`. Same mechanism as B-238. Fix:
   apply the request inside the call that makes it.
 
-- **B-369 A release after a key press targets the root container until the pointer moves**
+- **B-369 A release after a key press targets `html` until the pointer moves**
   `Units: gpui · Size: M · Impact: Low`
 
   The `:hover` state that gates a container's mouse-up listener is off after a key press, until
   the next pointer move. A `mouseup` at an unmoved pointer, with or without a press before, then
-  reaches no container: `pointerup` and `mouseup` fire at the root container and the `click` of
-  the press goes there too. UI Events targets `mouseup` at the topmost element under the pointer.
+  reaches no container: `pointerup` and `mouseup` fire at `html` and the `click` of the press goes
+  there too. UI Events targets `mouseup` at the topmost element under the pointer.
   Example: hold the mouse on a `button`, press and release Space, release the mouse. Fix: let the
   release use the hit test of the pointer position whatever the last input was.
 

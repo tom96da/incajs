@@ -319,7 +319,9 @@ mod tests {
 
     #[rstest]
     #[case::freed("__inca_native__.destroyNode(id)")]
-    #[case::detached("__inca_native__.removeChild(__inca_native__.rootNodeId(), id)")]
+    #[case::detached(
+        "__inca_native__.removeChild(__inca_native__.bodyElement(__inca_native__.documentNodeId()), id)"
+    )]
     fn a_scroll_write_to_a_node_without_a_box_changes_nothing(#[case] remove: &str) {
         let (engine, _host, view, id) = with_box_view([0.0; 9]);
         engine.eval::<()>(remove).unwrap();
@@ -340,7 +342,9 @@ mod tests {
 
     #[rstest]
     #[case::freed("__inca_native__.destroyNode(id)")]
-    #[case::detached("__inca_native__.removeChild(__inca_native__.rootNodeId(), id)")]
+    #[case::detached(
+        "__inca_native__.removeChild(__inca_native__.bodyElement(__inca_native__.documentNodeId()), id)"
+    )]
     fn a_scroll_into_view_of_a_node_without_a_box_waits_for_nothing(#[case] remove: &str) {
         let (engine, host, view, id) = with_box_view([0.0; 9]);
         engine.eval::<()>(remove).unwrap();

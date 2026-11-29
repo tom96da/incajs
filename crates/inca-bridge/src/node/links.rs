@@ -248,10 +248,18 @@ mod tests {
     #[case::set_character_data("setCharacterData(999, '')")]
     #[case::split_text("splitText(999, 0)")]
     #[case::root_of("rootOf(999)")]
-    #[case::compare_unknown_node("compareNodePosition(999, __inca_native__.rootNodeId())")]
-    #[case::compare_unknown_other("compareNodePosition(__inca_native__.rootNodeId(), 999)")]
-    #[case::equal_unknown_node("isEqualNode(999, __inca_native__.rootNodeId())")]
-    #[case::equal_unknown_other("isEqualNode(__inca_native__.rootNodeId(), 999)")]
+    #[case::compare_unknown_node(
+        "compareNodePosition(999, __inca_native__.bodyElement(__inca_native__.documentNodeId()))"
+    )]
+    #[case::compare_unknown_other(
+        "compareNodePosition(__inca_native__.bodyElement(__inca_native__.documentNodeId()), 999)"
+    )]
+    #[case::equal_unknown_node(
+        "isEqualNode(999, __inca_native__.bodyElement(__inca_native__.documentNodeId()))"
+    )]
+    #[case::equal_unknown_other(
+        "isEqualNode(__inca_native__.bodyElement(__inca_native__.documentNodeId()), 999)"
+    )]
     fn an_unknown_node_id_throws_type_error(#[case] call: &str) {
         let (engine, _host) = engine_with_bindings();
 
@@ -562,7 +570,7 @@ mod tests {
             const copy = h(n.cloneNode(n.documentNodeId(), true));
             const inner = h(n.childNodeIds(copy.__node_id)[0]);
             const before = b.isConnected;
-            n.removeChild(n.rootNodeId(), b.__node_id);
+            n.removeChild(n.bodyElement(n.documentNodeId()), b.__node_id);
             return [a.isConnected, before, b.isConnected, inner.isConnected];
             ",
         );

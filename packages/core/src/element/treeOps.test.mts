@@ -7,13 +7,7 @@ import { adoptFragment } from "../../tests/adopt.mts";
 import { installFakeHost } from "../../tests/fakeHost.mts";
 import { collectGarbage, collectSentinel } from "../../tests/gc.mts";
 import { addCallback, callbackIdFor, groupOf } from "../callbacks.mts";
-import {
-  createCommentNode,
-  createElementNode,
-  createTextNode,
-  documentHandle,
-  rootElement,
-} from "./handle.mts";
+import { createCommentNode, createElementNode, createTextNode, documentHandle } from "./handle.mts";
 import { isRemoved, markFreed, nodeOf, releaseWhenCollected } from "./lifecycle.mts";
 import * as tree from "./treeOps.mts";
 import type { FakeHost } from "../../tests/fakeHost.mts";
@@ -168,7 +162,7 @@ describe("remove", () => {
     const [releasedListener, keptListener] = [vi.fn<() => void>(), vi.fn<() => void>()];
     const child = div();
     addCallback(groupOf(child.__node_id, "click", false), releasedListener, 501);
-    addCallback(groupOf(host.ROOT, "click", false), keptListener, 502);
+    addCallback(groupOf(host.BODY, "click", false), keptListener, 502);
     host.spies.removeNode.mockReturnValueOnce([[501], [child.__node_id]]);
 
     tree.remove(child);
@@ -176,7 +170,7 @@ describe("remove", () => {
     expect(
       callbackIdFor(groupOf(child.__node_id, "click", false), releasedListener),
     ).toBeUndefined();
-    expect(callbackIdFor(groupOf(host.ROOT, "click", false), keptListener)).toBe(502);
+    expect(callbackIdFor(groupOf(host.BODY, "click", false), keptListener)).toBe(502);
   });
 
   it("marks a descendant removed through the node ids the host returns", () => {
@@ -307,7 +301,7 @@ describe("parentNode and nextSibling", () => {
 
   it("parentNode gives null for a child of the document", () => {
     const comment = createCommentNode();
-    host.natives.insertBefore!(host.DOCUMENT, comment.__node_id, host.ROOT);
+    host.natives.insertBefore!(host.DOCUMENT, comment.__node_id, host.HTML);
 
     expect(tree.parentNode(comment)).toBeNull();
   });
@@ -491,24 +485,13 @@ describe("the handles of the table", () => {
   });
 });
 
-describe("the mount container", () => {
+describe("html", () => {
   it("is the next sibling of a node the script put before it in the document", () => {
     const comment = createCommentNode();
+    const html = documentHandle().documentElement!;
 
-    documentHandle().insertBefore(comment, rootElement());
+    documentHandle().insertBefore(comment, html);
 
-    expect(tree.nextSibling(comment)).toBe(rootElement());
-  });
-
-  it("is collectable after the script put it back under the document", async () => {
-    const container = (() => {
-      const root = rootElement();
-      documentHandle().appendChild(root);
-      return new WeakRef(root);
-    })();
-
-    await collectGarbage(() => container.deref() === undefined);
-
-    expect(container.deref()).toBeUndefined();
+    expect(tree.nextSibling(comment)).toBe(html);
   });
 });

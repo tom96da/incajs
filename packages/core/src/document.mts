@@ -5,8 +5,7 @@ import { documentHandle } from "./element/handle.mts";
 import type { Document } from "./types.mts";
 
 /**
- * The top node of the tree and the parent of the mount container. An event at an element passes
- * through it, and it is the next target after the mount container. A `wheel` listener is passive
- * unless its options say `passive: false`. It is an instance of the global `Document`.
+ * The top node of the tree. An event at an element passes through it. A `wheel` listener is
+ * passive unless its options say `passive: false`. It is an instance of the global `Document`.
  */
 export const document: Document = /* @__PURE__ */ documentHandle();

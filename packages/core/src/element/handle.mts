@@ -7,22 +7,18 @@ import {
   documentNodeId,
   inputValue,
   nodeHandle,
-  rootNodeId,
   setCharacterData,
   setInputValue,
   windowTargetId,
 } from "../ffi/index.mts";
 import { installInterfaces, defineMembers, windowHandlerMembers } from "./interfaces.mts";
 import {
-  elementOf,
   entered,
   existingContent,
   hold,
   isDestroyed,
-  knownRootId,
   nodeOf,
   registerNode,
-  registerRoot,
   withState,
   HTML_ELEMENT_RULE,
   receiverNode,
@@ -72,15 +68,13 @@ const VALUE: PropertyDescriptor = {
 /**
  * Completes the handle of an existing host node: the state, an HTML `input`'s `value`, an HTML
  * `template`'s `content`, and the weak record.
- * @param id - the native node's id
- * @param built - what `nodeHandle` gave for `id`
+ * @param built - what `nodeHandle` gave for the node
  * @returns the handle
  */
-function finishHandle(id: NodeId, built: NonNullable<ReturnType<typeof nodeHandle>>): HandleNode {
+function finishHandle(built: NonNullable<ReturnType<typeof nodeHandle>>): HandleNode {
   const handle = built[0] as HandleNode;
   const special = built[2];
-  const state = withState(handle);
-  if (state.kind === "document") state.copy = id !== documentNodeId();
+  withState(handle);
   if (special === "template") Object.defineProperty(handle, "content", CONTENT);
   if (special === "input") Object.defineProperty(handle, "value", VALUE);
   registerNode(handle);
@@ -95,7 +89,7 @@ function finishHandle(id: NodeId, built: NonNullable<ReturnType<typeof nodeHandl
  * @returns the new handle
  */
 export function adoptHandle(id: NodeId): HandleNode {
-  return finishHandle(id, nodeHandle(id)!);
+  return finishHandle(nodeHandle(id)!);
 }
 
 /**
@@ -139,20 +133,6 @@ export function setElementText(el: ParentNode, text: string): void {
   replaceWithText(el, text);
 }
 
-/**
- * Returns the handle of the host's mount container, which stands between the app's elements and
- * `document` in an event path. A live handle is reused, so a mount and an event see one object.
- * @returns the mount container's handle
- */
-export function rootElement(): HTMLElement {
-  const id = rootNodeId();
-  const live = elementOf(id);
-  if (live) return live as HTMLElement;
-  const root = adoptHandle(id) as HTMLElement;
-  registerRoot(root);
-  return root;
-}
-
 /** The handle of the document, built on first use and kept for the life of the realm. */
 let theDocument: Document | undefined;
 
@@ -184,18 +164,17 @@ export function windowHandle(): Window {
 /**
  * Looks up the handle of a node by id, the document handle included, and builds it when none is
  * live. A built handle of a node with a parent is strong, and a built handle of a node with none
- * is weak and held. A collected handle of the root container is rebuilt.
+ * is weak and held.
  * @param id - the native node's id
  * @returns the handle, or `undefined` for an id the host no longer has
  */
 export function handleOf(id: NodeId): HandleNode | undefined {
   const live = nodeOf(id);
   if (live) return live;
-  if (id === (knownRootId() ?? rootNodeId())) return rootElement();
   if (id === (theDocument?.__node_id ?? documentNodeId())) return documentHandle();
   const built = nodeHandle(id);
   if (built === null) return undefined;
-  const handle = finishHandle(id, built);
+  const handle = finishHandle(built);
   if (built[1]) entered(handle);
   else hold(handle);
   return handle;

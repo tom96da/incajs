@@ -219,11 +219,7 @@ impl Element for Node<'_> {
         if under_document {
             return true;
         }
-        match (self.tree.document(), self.tree.root()) {
-            (Some(_), _) => false,
-            (None, Some(root)) => self.node.id() == root,
-            (None, None) => self.node.parent().is_none(),
-        }
+        self.tree.document().is_none() && self.node.parent().is_none()
     }
 
     fn add_element_unique_hashes(&self, _filter: &mut BloomFilter) -> bool {
@@ -504,7 +500,7 @@ mod tests {
     }
 
     #[test]
-    fn root_falls_back_to_the_parentless_node_without_a_declared_root() {
+    fn root_falls_back_to_the_parentless_node_without_a_document() {
         let mut tree = VirtualTree::new();
         let top = tree.create_node("div").unwrap();
         let child = tree.create_node("p").unwrap();
@@ -512,15 +508,6 @@ mod tests {
 
         assert!(matches_selector(&tree, top, ":root", MatchFocus::Drawn).unwrap());
         assert!(!matches_selector(&tree, child, ":root", MatchFocus::Drawn).unwrap());
-    }
-
-    #[test]
-    fn root_is_the_declared_root_without_a_document() {
-        let mut f = Fixture::new();
-        let loose = f.tree.create_node("div").unwrap();
-
-        assert!(f.matches(f.root, ":root"));
-        assert!(!f.matches(loose, ":root"));
     }
 
     #[test]

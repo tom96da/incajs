@@ -124,7 +124,7 @@ mod tests {
             const field = n.createNode('input');
             n.setStyle(field, 'width', 100);
             n.setStyle(field, 'height', 20);
-            n.appendChild(n.rootNodeId(), field);
+            n.appendChild(n.bodyElement(n.documentNodeId()), field);
             globalThis.field = field;
             globalThis.log = [];
             globalThis.cb = {

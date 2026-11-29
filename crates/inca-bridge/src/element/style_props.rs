@@ -85,7 +85,7 @@ mod tests {
 
         assert_eq!(
             *warnings.borrow(),
-            ["node 2 (div): ignoring unknown style key `flexDirections`"]
+            ["node 4 (div): ignoring unknown style key `flexDirections`"]
         );
     }
 
@@ -103,7 +103,7 @@ mod tests {
 
         assert_eq!(
             *warnings.borrow(),
-            ["node 2 (div): ignoring invalid color for style key `background`"]
+            ["node 4 (div): ignoring invalid color for style key `background`"]
         );
     }
 
@@ -136,8 +136,8 @@ mod tests {
         assert_eq!(
             *warnings.borrow(),
             [
-                "node 2 (div): ignoring unknown style key `bogus`",
-                "node 3 (div): ignoring unknown style key `bogus`",
+                "node 4 (div): ignoring unknown style key `bogus`",
+                "node 5 (div): ignoring unknown style key `bogus`",
             ]
         );
     }
@@ -157,8 +157,8 @@ mod tests {
         assert_eq!(
             *warnings.borrow(),
             [
-                "node 2 (div): ignoring unknown style key `bogus-key`",
-                "node 2 (div): ignoring unknown style key `bogusKey`",
+                "node 4 (div): ignoring unknown style key `bogus-key`",
+                "node 4 (div): ignoring unknown style key `bogusKey`",
             ]
         );
     }
@@ -178,8 +178,8 @@ mod tests {
         assert_eq!(
             *warnings.borrow(),
             [
-                "node 2 (div): ignoring unknown style key `bogus`",
-                "node 2 (div): ignoring unsupported value for style key `width`",
+                "node 4 (div): ignoring unknown style key `bogus`",
+                "node 4 (div): ignoring unsupported value for style key `width`",
             ]
         );
     }
@@ -212,7 +212,7 @@ mod tests {
 
         assert_eq!(
             *warnings.borrow(),
-            ["node 2 (#text): ignoring unknown style key `bogus`"]
+            ["node 4 (#text): ignoring unknown style key `bogus`"]
         );
     }
 

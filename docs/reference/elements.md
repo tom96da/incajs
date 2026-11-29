@@ -62,9 +62,7 @@ An `input` is a one-line text field.
 ### `style`
 
 A `style` element applies its rules to every element of the app and is never
-drawn. The elements of a `<style>` block and of an imported stylesheet are
-children of the mount container. You can also render one with `h("style", css)`
-or `<component is="style">`.
+drawn. You can also render one with `h("style", css)` or `<component is="style">`.
 
 - The declarations take the keys and values of `:style`. The host drops any
   other declaration, see [Why does a rule of my stylesheet have no
@@ -191,9 +189,6 @@ with the differences below.
   anchor throws a `NotFoundError`.
 - `append()`, `prepend()`, `before()`, `after()`, `replaceWith()` and `replaceChildren()` change
   nothing when they throw, also when they get several nodes.
-- The mount container can be collected while it sits in `document` and the script holds no
-  reference to it. A later read returns a new object, without the properties the script set on the
-  old one.
 - One run of the app can create 2^32 - 3 nodes in total. A template counts as two, and a removed
   node still counts. After that, every call that creates a node throws a `TypeError`.
 - A node that a template removes (for example with `v-if`) drops its listeners
@@ -225,10 +220,8 @@ with the differences below.
   - `SVGElement`
   - `MathMLElement`
 - `document` and a fragment have no `getElementById()`.
-- The only element child of `document` is the mount container. These members give it:
-  - `document.firstElementChild`
-  - `document.lastElementChild`
-  - `document.children[0]`
+- `document.body` cannot be assigned.
+- A `head` element is never drawn, whatever its style.
 - The nodes of a copy of `document`, and the nodes its creation methods make, read `document` as
   their `ownerDocument`.
 - The methods below store U+FFFD for each half of a surrogate pair they split:
@@ -325,7 +318,7 @@ import App from "./App.vue";
 createIncaApp(App).mount();
 ```
 
-`createIncaApp(rootComponent, rootProps?)` creates a Vue `App` whose
-`mount()` targets the host's mount container when called with no
-argument; otherwise it behaves exactly like Vue's own
-`App` (`use`, `mixin`, `component`, `directive`, `unmount`, ...).
+`createIncaApp(rootComponent, rootProps?)` creates a Vue `App`. `mount()` with no argument mounts
+into the `div` with `id="app"` that `createIncaApp` adds to `body`. `mount()` keeps the children
+the container already has and sets no `data-v-app` attribute. Otherwise it behaves exactly like
+Vue's own `App` (`use`, `mixin`, `component`, `directive`, `unmount`, ...).

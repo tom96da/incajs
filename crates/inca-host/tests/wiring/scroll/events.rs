@@ -5,48 +5,54 @@ use crate::support::scroll::*;
 
 #[gpui::test]
 fn a_script_offset_set_before_the_first_draw_is_applied(cx: &mut TestAppContext) {
+    let (host, [container, _]) = one_container();
     let scene = Scene::with_bindings(
         cx,
-        one_container(),
+        host,
         "",
-        "__inca_native__.scrollNode(0, null, 40)",
+        &format!("__inca_native__.scrollNode({container}, null, 40)"),
     );
-    assert_eq!(scene.offset(0).y, px(-40.));
-    assert_eq!(scroll_of(&scene, 0), [0., 40., 0., 200.]);
+    assert_eq!(scene.offset(container).y, px(-40.));
+    assert_eq!(scroll_of(&scene, container), [0., 40., 0., 200.]);
 }
 
 #[gpui::test]
 fn a_hidden_container_takes_a_script_offset(cx: &mut TestAppContext) {
+    let (host, container) = styled_container(&[("overflow", "hidden")]);
     let scene = Scene::with_bindings(
         cx,
-        styled_container(&[("overflow", "hidden")]),
+        host,
         "",
-        "__inca_native__.scrollNode(0, 30, 40)",
+        &format!("__inca_native__.scrollNode({container}, 30, 40)"),
     );
-    assert_eq!(scene.offset(0), point(px(-30.), px(-40.)));
-    assert_eq!(scroll_of(&scene, 0), [30., 40., 200., 200.]);
+    assert_eq!(scene.offset(container), point(px(-30.), px(-40.)));
+    assert_eq!(scroll_of(&scene, container), [30., 40., 200., 200.]);
 }
 
 #[gpui::test]
 fn the_getter_clamps_to_the_last_frames_range(cx: &mut TestAppContext) {
-    let scene = Scene::new(cx, one_container(), "");
-    scene.js("__inca_native__.scrollNode(0, null, 999)");
-    assert_eq!(scroll_of(&scene, 0), [0., 200., 0., 200.]);
+    let (host, [container, _]) = one_container();
+    let scene = Scene::new(cx, host, "");
+    scene.js(&format!(
+        "__inca_native__.scrollNode({container}, null, 999)"
+    ));
+    assert_eq!(scroll_of(&scene, container), [0., 200., 0., 200.]);
 }
 
 #[gpui::test]
 fn a_node_with_visible_overflow_ignores_a_script_offset(cx: &mut TestAppContext) {
+    let (host, container) = styled_container(&[]);
     let scene = Scene::with_bindings(
         cx,
-        styled_container(&[]),
+        host,
         "",
-        "__inca_native__.scrollNode(0, 30, 40)",
+        &format!("__inca_native__.scrollNode({container}, 30, 40)"),
     );
-    assert_eq!(scene.offset(0), point(px(0.), px(0.)));
+    assert_eq!(scene.offset(container), point(px(0.), px(0.)));
     assert!(
         scene
             .engine
-            .eval::<bool>("__inca_native__.scrollOf(0) === null")
+            .eval::<bool>(&format!("__inca_native__.scrollOf({container}) === null"))
             .unwrap()
     );
 }
@@ -58,96 +64,120 @@ fn a_wheel_scroll_fires_scroll_once_at_the_container(cx: &mut TestAppContext) {
             ran.push('scroll:' + e.target + ':' + e.currentTarget + ':' + e.bubbles);
         }
     ";
-    let js = listen(2, "scroll", record, false, false);
-    let mut scene = Scene::new(cx, parented_container(), &js);
+    let (host, [_, container]) = parented_container();
+    let js = listen(container, "scroll", record, false, false);
+    let mut scene = Scene::new(cx, host, &js);
     scene.wheel(-50.);
-    assert_eq!(scene.ran(), r#"["scroll:2:2:false"]"#);
+    assert_eq!(
+        scene.ran(),
+        format!(r#"["scroll:{container}:{container}:false"]"#)
+    );
+}
+
+/// The record [`record_scroll`] makes of one `scroll` at `node`.
+fn fired_once(node: NodeId) -> String {
+    format!(r#"["scroll:{node}:false"]"#)
 }
 
 #[gpui::test]
 fn a_script_offset_before_the_first_draw_fires_once_after_it(cx: &mut TestAppContext) {
+    let (host, [_, container]) = parented_container();
     let mut scene = Scene::with_bindings(
         cx,
-        parented_container(),
-        &record_scroll(2),
-        "__inca_native__.scrollNode(2, null, 40)",
+        host,
+        &record_scroll(container),
+        &format!("__inca_native__.scrollNode({container}, null, 40)"),
     );
     scene.frame();
     scene.frame();
-    assert_eq!(scene.ran(), r#"["scroll:2:false"]"#);
+    assert_eq!(scene.ran(), fired_once(container));
 }
 
 #[gpui::test]
 fn removing_the_listener_between_frames_fires_nothing(cx: &mut TestAppContext) {
-    let mut scene = Scene::new(cx, parented_container(), &record_scroll(2));
+    let (host, [_, container]) = parented_container();
+    let mut scene = Scene::new(cx, host, &record_scroll(container));
     scene.wheel(-50.);
+    let target = inca_document::EventTargetId::Node(container);
     let id = scene
         .host
         .document
         .borrow()
         .listeners()
-        .listeners_for(inca_document::EventTargetId::Node(2), "scroll")[0]
+        .listeners_for(target, "scroll")[0]
         .callback;
-    let removed = scene.host.document.borrow_mut().remove_listener(
-        inca_document::EventTargetId::Node(2),
-        "scroll",
-        id,
-    );
+    let removed = scene
+        .host
+        .document
+        .borrow_mut()
+        .remove_listener(target, "scroll", id);
     assert!(removed.is_some());
     scene.wheel(-20.);
-    assert_eq!(scene.ran(), r#"["scroll:2:false"]"#);
+    assert_eq!(scene.ran(), fired_once(container));
 }
 
 #[gpui::test]
 fn destroying_the_container_between_frames_fires_nothing(cx: &mut TestAppContext) {
-    let mut scene = Scene::new(cx, parented_container(), &record_scroll(2));
+    let (host, [_, container]) = parented_container();
+    let mut scene = Scene::new(cx, host, &record_scroll(container));
     scene.wheel(-50.);
-    let stale = scene.dispatcher.scroll_handle(2).unwrap();
-    scene.js("__inca_native__.destroyNode(2)");
+    let stale = scene.dispatcher.scroll_handle(container).unwrap();
+    scene.js(&format!("__inca_native__.destroyNode({container})"));
     stale.set_offset(point(px(0.), px(-30.)));
     scene.frame();
-    assert_eq!(scene.ran(), r#"["scroll:2:false"]"#);
+    assert_eq!(scene.ran(), fired_once(container));
 }
 
 #[gpui::test]
 fn a_script_write_fires_scroll_once(cx: &mut TestAppContext) {
-    let mut scene = Scene::new(cx, parented_container(), &record_scroll(2));
-    scene.js("__inca_native__.scrollNode(2, null, 40)");
+    let (host, [_, container]) = parented_container();
+    let mut scene = Scene::new(cx, host, &record_scroll(container));
+    scene.js(&format!(
+        "__inca_native__.scrollNode({container}, null, 40)"
+    ));
     scene.cx.update(|window, _| window.refresh());
     scene.cx.run_until_parked();
     scene.frame();
     scene.frame();
-    assert_eq!(scene.ran(), r#"["scroll:2:false"]"#);
+    assert_eq!(scene.ran(), fired_once(container));
 }
 
 #[gpui::test]
 fn no_scroll_fires_while_the_offset_is_unchanged(cx: &mut TestAppContext) {
-    let mut scene = Scene::new(cx, parented_container(), &record_scroll(2));
-    scene.js("__inca_native__.scrollNode(2, null, 50)");
+    let (host, [_, container]) = parented_container();
+    let mut scene = Scene::new(cx, host, &record_scroll(container));
+    let write = format!("__inca_native__.scrollNode({container}, null, 50)");
+    scene.js(&write);
     scene.frame();
-    scene.js("__inca_native__.scrollNode(2, null, 50)");
+    scene.js(&write);
     scene.frame();
     scene.frame();
-    assert_eq!(scene.ran(), r#"["scroll:2:false"]"#);
+    assert_eq!(scene.ran(), fired_once(container));
 }
 
 #[gpui::test]
 fn a_scroll_past_the_end_fires_for_the_clamped_offset_once(cx: &mut TestAppContext) {
-    let mut scene = Scene::new(cx, parented_container(), &record_scroll(2));
-    scene.js("__inca_native__.scrollNode(2, null, 999)");
+    let (host, [_, container]) = parented_container();
+    let mut scene = Scene::new(cx, host, &record_scroll(container));
+    scene.js(&format!(
+        "__inca_native__.scrollNode({container}, null, 999)"
+    ));
     scene.frame();
     scene.frame();
-    scene.js("__inca_native__.scrollNode(2, null, 200)");
+    scene.js(&format!(
+        "__inca_native__.scrollNode({container}, null, 200)"
+    ));
     scene.frame();
-    assert_eq!(scene.ran(), r#"["scroll:2:false"]"#);
+    assert_eq!(scene.ran(), fired_once(container));
 }
 
 #[gpui::test]
 fn a_listener_added_later_sees_only_the_scrolling_after_it_was_added(cx: &mut TestAppContext) {
-    let mut scene = Scene::new(cx, one_container(), "");
+    let (host, [container, _]) = one_container();
+    let mut scene = Scene::new(cx, host, "");
     scene.wheel(-50.);
     assert_eq!(scene.ran(), "[]");
-    scene.js(&record_scroll(0));
+    scene.js(&record_scroll(container));
     scene.frame();
     assert_eq!(
         scene.ran(),
@@ -155,23 +185,28 @@ fn a_listener_added_later_sees_only_the_scrolling_after_it_was_added(cx: &mut Te
         "the offset moved before the listener existed"
     );
     scene.wheel(-20.);
-    assert_eq!(scene.ran(), r#"["scroll:0:false"]"#);
+    assert_eq!(scene.ran(), fired_once(container));
 }
 
 #[gpui::test]
 fn an_ancestor_capture_listener_sees_a_listenerless_container_scroll_once(cx: &mut TestAppContext) {
     let record = "(e) => { ran.push('capture:' + e.target + ':' + e.eventPhase); }";
-    let js = listen(0, "scroll", record, true, false);
-    let mut scene = Scene::new(cx, parented_container(), &js);
+    let (host, [root, container]) = parented_container();
+    let js = listen(root, "scroll", record, true, false);
+    let mut scene = Scene::new(cx, host, &js);
     scene.wheel(-50.);
-    assert_eq!(scene.ran(), r#"["capture:2:1"]"#);
+    assert_eq!(scene.ran(), format!(r#"["capture:{container}:1"]"#));
     scene.wheel(-20.);
-    assert_eq!(scene.ran(), r#"["capture:2:1","capture:2:1"]"#);
+    assert_eq!(
+        scene.ran(),
+        format!(r#"["capture:{container}:1","capture:{container}:1"]"#)
+    );
 }
 
 #[gpui::test]
 fn a_scroll_no_listener_reaches_runs_no_js(cx: &mut TestAppContext) {
-    let mut scene = Scene::new(cx, one_container(), "");
+    let (host, [container, _]) = one_container();
+    let mut scene = Scene::new(cx, host, "");
     // Counts each call of the targets hook, which only a walk that reaches
     // a listener makes.
     scene.js(r"
@@ -182,45 +217,53 @@ fn a_scroll_no_listener_reaches_runs_no_js(cx: &mut TestAppContext) {
         };
         ");
     scene.wheel(-50.);
-    assert_eq!(scene.offset(0).y, px(-50.));
+    assert_eq!(scene.offset(container).y, px(-50.));
     assert_eq!(scene.engine.eval::<i32>("globalThis.reads").unwrap(), 0);
 }
 
 #[gpui::test]
 fn scroll_stops_at_the_listening_container(cx: &mut TestAppContext) {
-    let js = [record_scroll(2), RECORD_PARENT.to_owned()].concat();
-    let mut scene = Scene::new(cx, parented_container(), &js);
+    let (host, [root, container]) = parented_container();
+    let js = [record_scroll(container), record_parent(root)].concat();
+    let mut scene = Scene::new(cx, host, &js);
     scene.wheel(-50.);
-    assert_eq!(scene.ran(), r#"["scroll:2:false"]"#);
+    assert_eq!(scene.ran(), fired_once(container));
 }
 
 #[gpui::test]
 fn a_node_appended_in_the_same_tick_scrolls_into_view_once_it_has_a_box(cx: &mut TestAppContext) {
-    let mut scene = Scene::with_bindings(cx, one_container(), "", "");
-    scene.js(r"
-        const n = __inca_native__; const node = n.createNode('div');
-        n.setStyle(node, 'width', 100); n.setStyle(node, 'height', 50);
-        n.appendChild(0, node); n.scrollIntoViewNode(node, 'start', 'nearest');
-        ");
-    assert_eq!(scene.offset(0).y, px(0.));
+    let (host, [container, _]) = one_container();
+    let mut scene = Scene::with_bindings(cx, host, "", "");
+    scene.js(&format!(
+        r"
+        const n = __inca_native__;
+        const node = n.createNode('div');
+        n.setStyle(node, 'width', 100);
+        n.setStyle(node, 'height', 50);
+        n.appendChild({container}, node);
+        n.scrollIntoViewNode(node, 'start', 'nearest');
+        "
+    ));
+    assert_eq!(scene.offset(container).y, px(0.));
 
     scene.draw();
     scene.draw();
 
-    assert_eq!(scene.offset(0).y, px(-250.));
+    assert_eq!(scene.offset(container).y, px(-250.));
 }
 
 #[gpui::test]
 fn a_scroll_listener_run_requests_the_next_frame(cx: &mut TestAppContext) {
+    let (host, [_, container]) = parented_container();
     let mut scene = Scene::with_bindings(
         cx,
-        parented_container(),
-        &record_scroll(2),
-        "__inca_native__.scrollNode(2, null, 40)",
+        host,
+        &record_scroll(container),
+        &format!("__inca_native__.scrollNode({container}, null, 40)"),
     );
     scene.frame();
     let frames = scene.cx.update(gpui::Window::simulate_next_frame);
-    assert_eq!(scene.ran(), r#"["scroll:2:false"]"#);
+    assert_eq!(scene.ran(), fired_once(container));
     assert!(frames > 0);
 }
 
@@ -234,11 +277,11 @@ fn a_script_offset_then_a_reveal_in_the_same_tick_lands_on_the_item(cx: &mut Tes
     let scene = Scene::new(cx, host, "");
     scene.js(&format!(
         r"
-        __inca_native__.scrollNode(0, null, 100);
+        __inca_native__.scrollNode({container}, null, 100);
         __inca_native__.scrollIntoViewNode({item}, 'start', 'nearest');
         "
     ));
-    assert_eq!(scene.offset(0).y, px(-200.));
+    assert_eq!(scene.offset(container).y, px(-200.));
 }
 
 fn scroll_of(scene: &Scene, node: NodeId) -> Vec<f64> {
@@ -254,22 +297,30 @@ fn record_scroll(node: NodeId) -> String {
     listen(node, "scroll", record, false, false)
 }
 
-/// JS recording a `scroll` that reaches node 0, the parent of the container.
-const RECORD_PARENT: &str = "__inca_test_listen__(0, 'scroll', () => { ran.push('parent'); });";
+/// JS recording a `scroll` that reaches `parent`, the parent of the container.
+fn record_parent(parent: NodeId) -> String {
+    listen(
+        parent,
+        "scroll",
+        "() => { ran.push('parent'); }",
+        false,
+        false,
+    )
+}
 
-/// A scrolling node 2 under the plain root 0.
-fn parented_container() -> Rig {
+/// A scrolling container under the plain top element. Returns the rig with `[top, container]`.
+fn parented_container() -> (Rig, [NodeId; 2]) {
     let mut host = Rig::default();
     let root = add_div(&mut host, None, 100.0, false);
     let container = add_div(&mut host, Some(root), 100.0, true);
     add_div(&mut host, Some(container), 300.0, false);
-    host
+    (host, [root, container])
 }
 
 #[gpui::test]
 fn dragging_a_thumb_fires_one_scroll_at_the_container(cx: &mut TestAppContext) {
-    let host = styled_container(&[("overflow_x", "hidden"), ("overflow_y", "scroll")]);
-    let mut scene = Scene::in_mode(cx, host, &record_scroll(0), Scrollbars::Classic);
+    let (host, container) = styled_container(&[("overflow_x", "hidden"), ("overflow_y", "scroll")]);
+    let mut scene = Scene::in_mode(cx, host, &record_scroll(container), Scrollbars::Classic);
     let none = gpui::Modifiers::none();
     scene
         .cx
@@ -279,7 +330,7 @@ fn dragging_a_thumb_fires_one_scroll_at_the_container(cx: &mut TestAppContext) {
         .simulate_mouse_move(point(px(92.), px(30.)), gpui::MouseButton::Left, none);
     scene.frame();
     scene.frame();
-    assert_eq!(scene.ran(), r#"["scroll:0:false"]"#);
+    assert_eq!(scene.ran(), fired_once(container));
 }
 
 /// A node with `overflow: scroll`, the global `n`, and its id.

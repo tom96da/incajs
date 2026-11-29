@@ -12,7 +12,6 @@ use gpui::BackgroundExecutor;
 
 use inca_bridge::{Host, JsScript, install};
 use inca_jsenv::{Clock, Engine, EngineError, ErrorReporter, Limits, console};
-use inca_node::NodeId;
 use inca_window::{Cells, EventDispatcher};
 
 use crate::app::Loading;
@@ -78,11 +77,6 @@ pub(crate) fn clock_of(executor: &BackgroundExecutor) -> Clock {
 }
 
 impl Session {
-    /// The root node of the host's tree.
-    pub(super) fn root(&self) -> NodeId {
-        self.host.document.borrow().root()
-    }
-
     /// Starts an engine rooted at `entry_path`'s directory and gives it
     /// everything an entry expects to find: `console`, the native bindings
     /// and, for the development window (`writer.is_some()`), `__inca_dev__`
@@ -271,6 +265,7 @@ mod tests {
     use gpui::TestAppContext;
     use inca_document::EventPayload;
     use inca_jsenv::stderr_reporter;
+    use inca_node::NodeId;
     use rstest::rstest;
 
     use crate::app::entry::close_writer_on_quit;
@@ -432,13 +427,21 @@ mod tests {
         assert!(closed.get());
     }
 
-    // Attaches one node under the root and registers a listener on it, so a
+    // Attaches one node under `body` and registers a listener on it, so a
     // reload has both tree and registry state that could leak.
     const MOUNTING_BUNDLE: &str = r"
-        const node = __inca_native__.createNode('div');
-        __inca_native__.appendChild(__inca_native__.rootNodeId(), node);
-        __inca_native__.addEventListener(node, 'click', () => {});
+        const n = __inca_native__;
+        const node = n.createNode('div');
+        n.appendChild(n.bodyElement(n.documentNodeId()), node);
+        n.addEventListener(node, 'click', () => {});
     ";
+
+    /// The children of `body` in the tree of `session`.
+    fn body_children(session: &Session) -> Vec<NodeId> {
+        let host = session.host.document.borrow();
+        let body = host.tree().body_element(host.document()).unwrap();
+        host.tree().get(body).unwrap().children().to_vec()
+    }
 
     #[test]
     fn a_reload_leaves_no_stale_nodes_listeners_or_callbacks() {
@@ -447,20 +450,13 @@ mod tests {
             .engine
             .eval::<()>("__inca_native__.addEventListener('$window', 'click', () => {});")
             .unwrap();
-        let first_child = first
-            .host
-            .document
-            .borrow()
-            .tree()
-            .get(first.root())
-            .unwrap()
-            .children()[0];
+        let first_child = body_children(&first)[0];
 
         let second = load(MOUNTING_BUNDLE).unwrap();
         drop(first);
 
+        let children = body_children(&second);
         let host = second.host.document.borrow();
-        let children = host.tree().get(second.root()).unwrap().children();
         assert_eq!(children.len(), 1, "the reloaded tree must not accumulate");
         assert_eq!(
             children[0], first_child,
@@ -486,9 +482,10 @@ mod tests {
     }
 
     const THROWING_LISTENER_BUNDLE: &str = r"
-        const node = __inca_native__.createNode('div');
-        __inca_native__.appendChild(__inca_native__.rootNodeId(), node);
-        __inca_native__.addEventListener(node, 'click', () => {
+        const n = __inca_native__;
+        const node = n.createNode('div');
+        n.appendChild(n.bodyElement(n.documentNodeId()), node);
+        n.addEventListener(node, 'click', () => {
             throw new Error('boom');
         });
     ";
@@ -515,15 +512,7 @@ mod tests {
         cx.update(|cx| {
             window
                 .update(cx, |app: &mut HostedApp, window, cx| {
-                    let node = app
-                        .session
-                        .host
-                        .document
-                        .borrow()
-                        .tree()
-                        .get(app.session.root())
-                        .unwrap()
-                        .children()[0];
+                    let node = body_children(&app.session)[0];
                     app.session
                         .dispatcher
                         .fire(node, "click", &EventPayload::None, window, cx);

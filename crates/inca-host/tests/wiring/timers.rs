@@ -83,7 +83,7 @@ fn a_listener_error_raised_by_a_callback_is_reported_after_its_error(cx: &mut Te
         .eval::<()>(
             r"
                 const n = __inca_native__.createNode('div');
-                __inca_native__.appendChild(__inca_native__.rootNodeId(), n);
+                __inca_native__.appendChild(__inca_native__.bodyElement(__inca_native__.documentNodeId()), n);
                 __inca_test_listen__(n, 'x', () => {
                     throw new Error('listener');
                 });
@@ -137,7 +137,7 @@ fn a_timer_callback_sees_the_focus_the_window_applied(cx: &mut TestAppContext) {
     let node = {
         let mut document = host.document.borrow_mut();
         let node = document.create_node("div").unwrap();
-        let root = document.root();
+        let root = body(&document);
         document
             .append_child(&*host.window.borrow(), root, node)
             .unwrap();
@@ -150,7 +150,7 @@ fn a_timer_callback_sees_the_focus_the_window_applied(cx: &mut TestAppContext) {
         .eval::<()>(
             r"
                 globalThis.log = [];
-                setTimeout(() => log.push(__inca_native__.focusedNode()), 10);
+                setTimeout(() => log.push(__inca_native__.activeElement(__inca_native__.documentNodeId())), 10);
                 ",
         )
         .unwrap();
@@ -279,7 +279,7 @@ fn a_frame_callback_write_is_drawn_in_the_frame_that_ran_it(cx: &mut TestAppCont
                     const box = n.createNode('div');
                     n.setStyle(box, 'width', 40);
                     n.setStyle(box, 'height', 20);
-                    n.appendChild(n.rootNodeId(), box);
+                    n.appendChild(n.bodyElement(n.documentNodeId()), box);
                     globalThis.box = box;
                 });
                 ",

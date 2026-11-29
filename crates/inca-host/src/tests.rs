@@ -108,13 +108,20 @@ pub(crate) fn write_entry(dir: &ScratchDir, source: &str) -> String {
     path.to_str().unwrap().to_owned()
 }
 
+/// The `body` of a snapshot that starts at `html`, its only drawn child.
+pub(crate) fn body_of(snapshot: &Node) -> &Node {
+    &snapshot.children[0]
+}
+
+/// A bundle that appends a `div` to `body` and declares the `width` and `height` of `html`.
 pub(crate) fn mounts_a_div(width: u32, height: u32) -> String {
     format!(
         r"
-            const node = __inca_native__.createNode('div');
-            __inca_native__.appendChild(__inca_native__.rootNodeId(), node);
-            __inca_native__.setStyle(node, 'width', {width});
-            __inca_native__.setStyle(node, 'height', {height});
+            const n = __inca_native__;
+            const html = n.linkedNode(n.documentNodeId(), 'first', true);
+            n.appendChild(n.bodyElement(n.documentNodeId()), n.createNode('div'));
+            n.setStyle(html, 'width', {width});
+            n.setStyle(html, 'height', {height});
         "
     )
 }
@@ -351,7 +358,7 @@ pub(crate) const KEYED: &str = r"
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
             n.setAttribute(box, 'tabindex', '0');
-            n.appendChild(n.rootNodeId(), box);
+            n.appendChild(n.bodyElement(n.documentNodeId()), box);
             globalThis.log = [];
             globalThis.cb = {
                 0: (e) => {

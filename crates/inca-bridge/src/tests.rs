@@ -267,12 +267,12 @@ pub(crate) mod native {
         [outer, parent, child]
     }
 
-    /// A new node under the host root, so an event at it also reaches document and window.
-    pub(crate) fn node_under_root(host: &Rc<Host>) -> NodeId {
+    /// A new node under `body`, so an event at it also reaches document and window.
+    pub(crate) fn node_under_body(host: &Rc<Host>) -> NodeId {
         let mut h = host.document.borrow_mut();
         let node = h.create_node("div").unwrap();
-        let root = h.root();
-        h.append_child(&*host.window.borrow(), root, node).unwrap();
+        let body = h.tree().body_element(h.document()).unwrap();
+        h.append_child(&*host.window.borrow(), body, node).unwrap();
         node
     }
 }
@@ -324,7 +324,7 @@ pub(crate) fn engine_with_setup(setup: &str) -> (Engine, Rc<Host>) {
     (engine, host)
 }
 
-/// An engine with the global `el`, a `div` under the root, whose last box is `b`
+/// An engine with the global `el`, a `div` under `body`, whose last box is `b`
 /// (`x`, `y`, `width`, `height`, `border`, `scroll x`, `scroll y`, `gutter w`, `gutter h`).
 pub(crate) fn with_box(b: [f32; 9]) -> (Engine, Rc<Host>, u32) {
     let (engine, host, _view, id) = with_box_view(b);
@@ -339,7 +339,7 @@ pub(crate) fn with_box_view(b: [f32; 9]) -> (Engine, Rc<Host>, Rc<RefCell<TestVi
             r"
             const n = __inca_native__;
             globalThis.id = n.createNode('div');
-            n.appendChild(n.rootNodeId(), id);
+            n.appendChild(n.bodyElement(n.documentNodeId()), id);
             globalThis.el = n.nodeHandle(id)[0];
             n.setStyle(id, 'overflow', 'scroll');
             id;

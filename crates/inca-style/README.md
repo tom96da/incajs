@@ -15,9 +15,11 @@ use inca_node::VirtualTree;
 use inca_style::{LengthSpec, StyleCache, build_spec, query_selector_all, set_style};
 
 let mut tree = VirtualTree::new();
+let document = tree.create_node("#document")?;
 let root = tree.create_node("div")?;
 let item = tree.create_node("p")?;
-tree.set_root(root);
+tree.set_document(document);
+tree.append_child(document, root)?;
 tree.append_child(root, item)?;
 tree.set_attribute(item, "class", "note")?;
 set_style(&mut tree, item, "width", 120.0)?;

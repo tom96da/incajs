@@ -8,7 +8,8 @@
 use crate::ParsedHtml;
 use crate::tree::{NodeId, NodeKind, TEXT_TAG, VirtualTree};
 
-/// A tree under construction. Every node an `add` call makes gets an `id` attribute of `name`.
+/// A tree under construction: `root`, a `div`, is the element of a declared `#document`. Every
+/// node an `add` call makes gets an `id` attribute of `name`.
 pub(crate) struct Fixture {
     pub(crate) tree: VirtualTree,
     pub(crate) root: NodeId,
@@ -16,20 +17,18 @@ pub(crate) struct Fixture {
 
 impl Fixture {
     pub(crate) fn new() -> Self {
-        let mut tree = VirtualTree::new();
-        let root = tree.create_node("div").unwrap();
-        tree.set_root(root);
-        tree.set_attribute(root, "id", "root").unwrap();
-        Fixture { tree, root }
+        Self::with_document().0
     }
 
-    /// A fixture whose root hangs under a new `#document`. Returns it with the document.
+    /// A new fixture with its document.
     pub(crate) fn with_document() -> (Self, NodeId) {
-        let mut f = Self::new();
-        let document = f.tree.create_node("#document").unwrap();
-        f.tree.set_document(document);
-        f.tree.append_child(document, f.root).unwrap();
-        (f, document)
+        let mut tree = VirtualTree::new();
+        let document = tree.create_node("#document").unwrap();
+        tree.set_document(document);
+        let root = tree.create_node("div").unwrap();
+        tree.set_attribute(root, "id", "root").unwrap();
+        tree.append_child(document, root).unwrap();
+        (Fixture { tree, root }, document)
     }
 
     pub(crate) fn add(&mut self, parent: NodeId, tag: &str, name: &str) -> NodeId {

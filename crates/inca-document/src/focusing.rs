@@ -5,9 +5,10 @@
 //! re-checks a change queues, the plan of each frame and of a Tab move, and the reveals that wait
 //! for a box.
 
-use inca_node::NodeId;
+use inca_node::{NodeId, VirtualNode};
 use inca_style::MatchFocus;
 
+use crate::document::focus_fallback;
 use crate::geometry::Align;
 use crate::{DocumentState, FocusModel, FocusPlan, Reveal, RevealOrigin, Reveals};
 
@@ -22,6 +23,24 @@ impl DocumentState {
     #[must_use]
     pub fn focus(&self) -> &FocusModel {
         &self.focus
+    }
+
+    /// The getter steps of `activeElement` for `document`, any document node of the tree: the
+    /// focused node of the live document, else the body element, else the document element. A
+    /// copy has no focused node. `None` for an id that names no document node.
+    #[must_use]
+    pub fn active_element(&self, document: NodeId) -> Option<NodeId> {
+        if !self
+            .tree
+            .get(document)
+            .is_some_and(VirtualNode::is_document)
+        {
+            return None;
+        }
+        (document == self.document())
+            .then(|| self.focus.active_node(&self.tree, &self.style))
+            .flatten()
+            .or_else(|| focus_fallback(&self.tree, document))
     }
 
     /// Queues that `node_id` should be focused next frame, scrolled into view with `scroll`. See
@@ -62,8 +81,8 @@ impl DocumentState {
     }
 
     /// Records a mouse press on `node_id` as where Tab starts. See [`FocusModel::press_start`].
-    pub fn press_start(&mut self, node_id: NodeId, root: NodeId, focusing: Option<NodeId>) {
-        self.focus.press_start(node_id, root, focusing);
+    pub fn press_start(&mut self, node_id: NodeId, top: NodeId, focusing: Option<NodeId>) {
+        self.focus.press_start(node_id, top, focusing);
     }
 
     /// Records the node the window focuses now. See [`FocusModel::observe_node`].
@@ -135,5 +154,52 @@ impl DocumentState {
     /// Keeps `reveal`, whose node had no box, for one more frame.
     pub fn retry_reveal(&mut self, reveal: Reveal) {
         self.reveals.retry(reveal);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use crate::tests::{RecordingView, html_document};
+
+    #[test]
+    fn active_element_of_the_live_document_is_the_focused_node() {
+        let view = RecordingView::default();
+        let (mut state, nodes) = html_document();
+        let button = state.create_node("button").unwrap();
+        state.append_child(&view, nodes.body, button).unwrap();
+        state.request_focus(button, false);
+
+        assert_eq!(state.active_element(nodes.document), Some(button));
+    }
+
+    #[test]
+    fn active_element_with_nothing_focused_is_the_body() {
+        let (state, nodes) = html_document();
+
+        assert_eq!(state.active_element(nodes.document), Some(nodes.body));
+    }
+
+    #[test]
+    fn active_element_of_a_copy_is_its_body_while_the_live_document_has_focus() {
+        let view = RecordingView::default();
+        let (mut state, nodes) = html_document();
+        let button = state.create_node("button").unwrap();
+        state.append_child(&view, nodes.body, button).unwrap();
+        state.request_focus(button, false);
+        let copy = state.clone_node(nodes.document, true).unwrap();
+        let copied_html = state.tree().html_element(copy).unwrap();
+        let copied_body = state.tree().body_element(copy).unwrap();
+
+        assert_ne!(copied_html, nodes.html);
+        assert_eq!(state.active_element(copy), Some(copied_body));
+    }
+
+    #[test]
+    fn active_element_of_an_element_id_is_none() {
+        let (state, nodes) = html_document();
+
+        assert_eq!(state.active_element(nodes.body), None);
     }
 }

@@ -219,8 +219,7 @@ export interface EventTarget {
 }
 
 /**
- * The top node of the tree, the parent of the mount container. It holds at most one element and
- * any number of comments, and no text.
+ * The top node of the tree. It holds at most one element and any number of comments, and no text.
  */
 export interface Document extends ParentNode, EventHandlers<Document> {
   readonly nodeType: 9;
@@ -228,9 +227,17 @@ export interface Document extends ParentNode, EventHandlers<Document> {
   readonly kind: "document";
   /** Always `null`. An assignment does nothing. */
   textContent: string | null;
+  /** The element child of the document, or `null` when there is none. */
+  readonly documentElement: Element | null;
+  /** The `head` element under `html`, or `null` when there is none. */
+  readonly head: Element | null;
   /**
-   * The element that has focus, or else the element of the document, or `null` when it has none.
-   * A `focus()` or `blur()` call takes effect for this property at once.
+   * The `body` element under `html`, or `null` when there is none. It cannot be assigned.
+   */
+  readonly body: Element | null;
+  /**
+   * The element that has focus, or else the `body` element, or else the document element, or
+   * `null` when there is none. A `focus()` or `blur()` call takes effect for this property at once.
    */
   readonly activeElement: Element | null;
   /**
@@ -304,9 +311,8 @@ export interface Event {
    * The element the event is about. It is the deepest element under the pointer for pointer
    * events (the capturing element while the pointer is captured), the nearest common ancestor of
    * the press and the release for `click`, `dblclick` and `auxclick`, and the focused element for
-   * key events. With no such element it is the mount container's element, or `document` while
-   * the mount container is out of the document. A script dispatch at `document` or `window`
-   * gives that object.
+   * key events. A key event with no focused element goes to the `body` element, or else the
+   * document element. A script dispatch at `document` or `window` gives that object.
    */
   // At run time it is null for an event that no dispatch has reached, and for a node with no live
   // handle, as one made by createNode directly or a collected one.

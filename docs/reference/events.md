@@ -21,12 +21,11 @@ methods of the DOM `Event` interface (see Base fields).
 
 ## Event targets
 
-- The mount container (the container `mount()` targets, see [Elements](./elements.md)) stands in for `html` and `body` in `composedPath()`.
 - A removed node drops its listeners. `addEventListener()` and an
   assignment to a handler property do nothing on it.
 - An attribute that holds code, such as `onclick="count++"`, runs nothing.
-- `document` has no `body`, `head` or `documentElement`. `window` has the event members only, with
-  no `location`, `navigator` or `performance`, and the host fires no `resize` or `load` event at it.
+- `window` has the event members only, with no `location`, `navigator` or `performance`, and the
+  host fires no `resize` or `load` event at it.
 - `document` and `window` need no import. `globalThis.window` and `globalThis.document` stay
   undefined, and `window.window`, `self` and `window.globalThis` are absent.
   A dependency that tests `typeof window` finds a window.
@@ -94,11 +93,6 @@ from [Pointer Events](https://www.w3.org/TR/2026/WD-pointerevents4-20261005/#whe
 - `screenX` and `screenY` add the window position. On Wayland they equal the
   client position.
 - `scrollend` is unsupported.
-- A mouse event outside every element has the mount container as `target`.
-  Moving the pointer between an element and an empty area gives the mount
-  container as `relatedTarget`.
-- While the mount container is removed from `document`, a key event with nothing
-  focused has `document` as `target`.
 
 ## Pointer
 
@@ -120,8 +114,6 @@ never dispatched. The capture methods are in [Elements](./elements.md).
 Keyboard events carry the fields of
 [`KeyboardEvent`](https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent)
 from [UI Events](https://www.w3.org/TR/2026/WD-uievents-20260221/#events-keyboard-types).
-With nothing focused, `keydown`, `keypress` and `keyup` go to the
-mount container.
 
 | Field         | Value                                           |
 | ------------- | ----------------------------------------------- |

@@ -63,17 +63,17 @@ impl Harness {
     ///
     /// # Panics
     ///
-    /// Panics when the app has no root node.
+    /// Panics when the top node is not drawn.
     pub fn snapshot(&mut self) -> Node {
         let cells = Rc::clone(&self.cells);
         let document = cells.document.borrow();
         snapshot(
             document.tree(),
             document.style(),
-            document.root(),
+            document.top(),
             &mut |id| self.bounds_of(id),
         )
-        .expect("the root node exists")
+        .expect("the top node is drawn")
     }
 
     /// Sends space-separated keystrokes, such as `"a cmd-b enter"`, to the
@@ -224,13 +224,31 @@ mod tests {
     #![allow(clippy::float_cmp, clippy::unwrap_used)]
 
     use super::*;
-    use crate::tests::{KEYED, TEST_ENTRY_PATH, eval_f64, id_where, load_listening, log, node};
+    use crate::tests::{
+        KEYED, TEST_ENTRY_PATH, body_of, eval_f64, id_where, load_listening, log, node,
+    };
     use gpui::{point, px};
+
+    #[gpui::test]
+    fn the_snapshot_of_a_new_app_is_html_over_body_alone(cx: &mut TestAppContext) {
+        let mut h = Harness::load(cx, TEST_ENTRY_PATH, "");
+
+        let snap = h.snapshot();
+
+        assert_eq!(snap.tag, "html");
+        assert_eq!(
+            snap.children
+                .iter()
+                .map(|n| n.tag.as_str())
+                .collect::<Vec<_>>(),
+            ["body"]
+        );
+    }
 
     #[gpui::test]
     fn settle_flushes_a_microtask_mount(cx: &mut TestAppContext) {
         let mut h = Harness::load(cx, TEST_ENTRY_PATH, "");
-        let before = h.snapshot().children.len();
+        let before = body_of(&h.snapshot()).children.len();
         h.window
             .read_with(&h.cx, |app, _| {
                 app.session
@@ -242,20 +260,21 @@ mod tests {
                             const d = n.createNode('div');
                             n.setStyle(d, 'width', 40);
                             n.setStyle(d, 'height', 20);
-                            n.appendChild(n.rootNodeId(), d);
+                            n.appendChild(n.bodyElement(n.documentNodeId()), d);
                         });
                         ",
                     )
                     .unwrap();
             })
             .unwrap();
-        assert_eq!(h.snapshot().children.len(), before);
+        assert_eq!(body_of(&h.snapshot()).children.len(), before);
 
         h.settle();
 
         let snap = h.snapshot();
-        assert_eq!(snap.children.len(), before + 1);
-        assert_eq!(snap.children[before].bounds.unwrap().width, 40.0);
+        let body = body_of(&snap);
+        assert_eq!(body.children.len(), before + 1);
+        assert_eq!(body.children[before].bounds.unwrap().width, 40.0);
     }
 
     const SCROLLER: &str = r"
@@ -265,7 +284,7 @@ mod tests {
             n.setStyle(c, 'height', 50);
             n.setStyle(c, 'overflow_y', 'scroll');
             n.setStyle(c, 'overflow_x', 'scroll');
-            n.appendChild(n.rootNodeId(), c);
+            n.appendChild(n.bodyElement(n.documentNodeId()), c);
             const label = n.createNode('#text');
             n.setCharacterData(label, 'hi');
             n.appendChild(c, label);
@@ -325,7 +344,7 @@ mod tests {
                 n.setStyle(c, 'width', 100);
                 n.setStyle(c, 'height', 50);
                 n.setStyle(c, 'overflow_y', 'scroll');
-                n.appendChild(n.rootNodeId(), c);
+                n.appendChild(n.bodyElement(n.documentNodeId()), c);
                 const spacer = n.createNode('div');
                 n.setStyle(spacer, 'width', 100);
                 n.setStyle(spacer, 'height', 200);
@@ -366,7 +385,7 @@ mod tests {
                 n.setStyle(hidden, 'width', 60);
                 n.setStyle(hidden, 'height', 30);
                 n.setStyle(hidden, 'display', 'none');
-                n.appendChild(n.rootNodeId(), hidden);
+                n.appendChild(n.bodyElement(n.documentNodeId()), hidden);
                 const inner = n.createNode('div');
                 n.setStyle(inner, 'width', 10);
                 n.setStyle(inner, 'height', 10);
@@ -374,9 +393,10 @@ mod tests {
                 ",
         );
         let snap = h.snapshot();
-        let inner = snap.children[0].children[0].clone();
+        let hidden = &body_of(&snap).children[0];
+        let inner = hidden.children[0].clone();
         assert_eq!(inner.bounds, None);
-        let ancestor = snap.children[0].bounds.unwrap();
+        let ancestor = hidden.bounds.unwrap();
 
         let at = h.center_of(inner.id);
 
@@ -408,7 +428,7 @@ mod tests {
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
             n.setAttribute(box, 'tabindex', '0');
-            n.appendChild(n.rootNodeId(), box);
+            n.appendChild(n.bodyElement(n.documentNodeId()), box);
             globalThis.log = [];
             globalThis.cb = {
                 0: (e) => {
@@ -445,7 +465,7 @@ mod tests {
             const box = n.createNode('div');
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
-            n.appendChild(n.rootNodeId(), box);
+            n.appendChild(n.bodyElement(n.documentNodeId()), box);
             globalThis.log = [];
             globalThis.cb = {
                 0: (e) => {
@@ -463,7 +483,7 @@ mod tests {
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
             n.setAttribute(box, 'tabindex', '0');
-            n.appendChild(n.rootNodeId(), box);
+            n.appendChild(n.bodyElement(n.documentNodeId()), box);
             globalThis.log = [];
             globalThis.cb = {
                 0: (e) => {
@@ -657,7 +677,7 @@ mod tests {
             n.setStyle(c, 'width', 100);
             n.setStyle(c, 'height', 50);
             n.setStyle(c, 'overflow_y', 'scroll');
-            n.appendChild(n.rootNodeId(), c);
+            n.appendChild(n.bodyElement(n.documentNodeId()), c);
             const inner = n.createNode('div');
             n.setStyle(inner, 'width', 50);
             n.setStyle(inner, 'height', 300);

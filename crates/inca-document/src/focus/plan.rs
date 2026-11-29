@@ -21,7 +21,7 @@ pub struct FocusPlan {
     /// The nodes that no longer take focus. Their handles drop after the steps.
     pub lost: Vec<NodeId>,
     /// Whether the window gives its focus to the handle that maps to no node when it rests on no
-    /// node, so key events reach the root container.
+    /// node, so key events reach the top element.
     pub park: bool,
     /// The transitions to report, in order.
     pub transitions: Vec<FocusTransition>,

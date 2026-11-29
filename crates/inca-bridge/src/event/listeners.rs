@@ -148,7 +148,7 @@ mod tests {
         let host = host.document.borrow();
         let flags: Vec<_> = host
             .listeners()
-            .listeners_for(EventTargetId::Node(2), "a")
+            .listeners_for(EventTargetId::Node(4), "a")
             .iter()
             .map(|l| (l.callback, l.capture, l.passive))
             .collect();
@@ -172,7 +172,7 @@ mod tests {
         let host = host.document.borrow();
         let flags: Vec<_> = host
             .listeners()
-            .listeners_for(EventTargetId::Node(2), "a")
+            .listeners_for(EventTargetId::Node(4), "a")
             .iter()
             .map(|l| (l.capture, l.passive))
             .collect();
@@ -186,13 +186,8 @@ mod tests {
             .eval(
                 r"
                 const n = __inca_native__;
-                const doc = n.documentNodeId();
-                n.removeChild(doc, n.rootNodeId());
-                const html = n.createNode('html');
-                const body = n.createNode('body');
+                const body = n.bodyElement(n.documentNodeId());
                 const div = n.createNode('div');
-                n.appendChild(doc, html);
-                n.appendChild(html, body);
                 n.appendChild(body, div);
                 n.addEventListener(body, 'wheel', () => {});
                 n.addEventListener(div, 'wheel', () => {});
@@ -228,16 +223,16 @@ mod tests {
         let host = host.document.borrow();
 
         assert_eq!(
-            callback_ids(host.listeners(), EventTargetId::Node(2), "click"),
+            callback_ids(host.listeners(), EventTargetId::Node(4), "click"),
             &[1]
         );
         assert_eq!(
-            callback_ids(host.listeners(), EventTargetId::Node(3), "click"),
+            callback_ids(host.listeners(), EventTargetId::Node(5), "click"),
             &[2]
         );
         assert_eq!(
             host.listeners()
-                .listeners_for(EventTargetId::Node(2), "focus"),
+                .listeners_for(EventTargetId::Node(4), "focus"),
             &[Listener {
                 callback: 3,
                 capture: false,
@@ -427,7 +422,7 @@ mod tests {
         assert!(
             callback_ids(
                 host.document.borrow().listeners(),
-                EventTargetId::Node(2),
+                EventTargetId::Node(4),
                 "click"
             )
             .is_empty()
@@ -519,7 +514,7 @@ mod tests {
         assert_eq!(
             callback_ids(
                 host.document.borrow().listeners(),
-                EventTargetId::Node(2),
+                EventTargetId::Node(4),
                 "click"
             ),
             [1, 2],

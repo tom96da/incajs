@@ -7,7 +7,7 @@ import { adoptElement } from "../../tests/adopt.mts";
 import { keep } from "../../tests/keep.mts";
 import { nativeStub } from "../../tests/setup.mts";
 import { document } from "../document.mts";
-import { createCommentNode, createElementNode, createTextNode, rootElement } from "./handle.mts";
+import { createCommentNode, createElementNode, createTextNode } from "./handle.mts";
 import { markFreed } from "./lifecycle.mts";
 import type { NodeLink } from "../ffi/index.mts";
 
@@ -22,7 +22,6 @@ let data: Record<number, string> = {};
 let nextId = 100;
 
 const host = {
-  rootNodeId: vi.fn<() => number>(() => 0),
   createNode: vi.fn<(tag: string) => number>(() => nextId++),
   setCharacterData: vi.fn<(nodeId: number, data: string) => void>(),
   textContent: vi.fn<(nodeId: number) => string>((nodeId) => data[nodeId] ?? ""),
@@ -78,11 +77,12 @@ describe("parentNode", () => {
     expect(createElementNode("div").parentNode).toBeNull();
   });
 
-  it("is the document for the mount container", () => {
-    const root = rootElement();
-    links[root.__node_id] = { parent: DOCUMENT };
+  it("is the document for html", () => {
+    const html = adoptElement(20, "html");
+    links[20] = { parent: DOCUMENT };
 
-    expect(root.parentNode).toBe(document);
+    expect(html.parentNode).toBe(document);
+    markFreed([20]);
   });
 });
 

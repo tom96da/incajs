@@ -18,7 +18,7 @@ and where each is reported.
 | ran where the cached host binary is missing, truncated or not executable | the CLI unpacks it again and prints the directory |
 | ran where the user cache can't take the host binary | the CLI unpacks it into `node_modules/.inca/host` of the app and prints the directory |
 
-For example, a `width` nobody set falls through to the app's root element
+For example, a `width` nobody set falls through to the app's `html` element
 and then to 800 × 600.
 
 `inca dev` with a bundler that has no HMR reloads the whole app on every edit and prints one

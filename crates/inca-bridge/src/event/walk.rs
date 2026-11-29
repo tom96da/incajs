@@ -120,7 +120,7 @@ mod tests {
     use crate::event;
     use crate::tests::{
         dispatcher_with_engine, eval_json, fire_and_read, listen, listen_global, listen_with,
-        node_under_root, read_out, tagged, tree_of_three,
+        node_under_body, read_out, tagged, tree_of_three,
     };
     use inca_document::EventPayload;
     use inca_document::EventTargetId;
@@ -267,7 +267,7 @@ mod tests {
     #[test]
     fn a_cut_silences_the_document_and_window() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let outer = node_under_root(&host);
+        let outer = node_under_body(&host);
         let child = host.document.borrow_mut().create_node("div").unwrap();
         host.document
             .borrow_mut()

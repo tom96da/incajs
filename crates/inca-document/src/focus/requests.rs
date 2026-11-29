@@ -370,7 +370,7 @@ mod tests {
         let (mut tree, [first, _], mut model, mut surface) = tracked_pair();
         model.request_focus(first, false);
         let _ = applied(&mut model, &tree, &mut surface);
-        tree.remove_child(crate::tests::ROOT, first).unwrap();
+        tree.remove_child(crate::tests::BODY, first).unwrap();
         model.mark_tab_dirty(first);
 
         let transitions = applied(&mut model, &tree, &mut surface);

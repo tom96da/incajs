@@ -111,7 +111,7 @@ mod tests {
     }
 
     #[test]
-    fn a_focused_node_of_a_tree_without_a_root_matches() {
+    fn a_focused_node_of_a_tree_without_a_document_matches() {
         let mut tree = VirtualTree::new();
         let node = tree.create_node("input").unwrap();
         tree.set_focus(Some(node));
@@ -121,7 +121,7 @@ mod tests {
     }
 
     #[test]
-    fn a_destroyed_focused_node_is_not_focused_under_a_root() {
+    fn a_destroyed_focused_node_is_not_focused_under_a_document() {
         let mut s = scene();
         s.f.tree.set_focus(Some(s.input));
         s.f.tree.destroy_node(s.input);

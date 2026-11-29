@@ -287,15 +287,15 @@ mod tests {
     #[case::child(
         r"
         const id = n.createNode('div');
-        n.appendChild(n.rootNodeId(), id);
+        n.appendChild(n.bodyElement(n.documentNodeId()), id);
         ",
         true
     )]
     #[case::removed(
         r"
         const id = n.createNode('div');
-        n.appendChild(n.rootNodeId(), id);
-        n.removeChild(n.rootNodeId(), id);
+        n.appendChild(n.bodyElement(n.documentNodeId()), id);
+        n.removeChild(n.bodyElement(n.documentNodeId()), id);
         ",
         false
     )]

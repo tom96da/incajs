@@ -265,12 +265,18 @@ fn a_keystroke() -> Keystroke {
     }
 }
 
-/// With nothing focused, a key goes to the host root, which is the event's
-/// `target`, and bubbles from there.
+/// `body` and `html` of the document of `host`.
+fn top_of(host: &Rig) -> (NodeId, NodeId) {
+    let document = host.document.borrow();
+    (body(&document), document.tree().document_element().unwrap())
+}
+
+/// With nothing focused, a key goes to `body`, which is the event's `target`, and bubbles from
+/// there.
 #[gpui::test]
-fn a_key_event_with_nothing_focused_targets_the_root(cx: &mut TestAppContext) {
+fn a_key_event_with_nothing_focused_targets_body(cx: &mut TestAppContext) {
     let (host, parent, child) = build_key_pair();
-    let root = host.document.borrow().root();
+    let (root, html) = top_of(&host);
     host.document
         .borrow_mut()
         .append_child(&*host.window.borrow(), root, parent)
@@ -296,7 +302,7 @@ fn a_key_event_with_nothing_focused_targets_the_root(cx: &mut TestAppContext) {
             ))
             .unwrap();
     }
-    let window = wiring::mount_active(cx, &host, &engine, root);
+    let window = wiring::mount_active(cx, &host, &engine, html);
 
     cx.simulate_keystrokes(window.into(), "a");
     cx.update_window(window.into(), |_root, window, cx| {
@@ -571,9 +577,9 @@ fn a_modifier_alone_fires_its_key_events_in_flag_order(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
-fn a_modifier_alone_with_nothing_focused_targets_the_root(cx: &mut TestAppContext) {
+fn a_modifier_alone_with_nothing_focused_targets_body(cx: &mut TestAppContext) {
     let (host, parent, child) = build_key_pair();
-    let root = host.document.borrow().root();
+    let (root, html) = top_of(&host);
     host.document
         .borrow_mut()
         .append_child(&*host.window.borrow(), root, parent)
@@ -590,7 +596,7 @@ fn a_modifier_alone_with_nothing_focused_targets_the_root(cx: &mut TestAppContex
             "
         ))
         .unwrap();
-    let window = wiring::mount_active(cx, &host, &engine, root);
+    let window = wiring::mount_active(cx, &host, &engine, html);
     let mut visual = VisualTestContext::from_window(window.into(), cx);
 
     visual.simulate_modifiers_change(gpui::Modifiers::shift());

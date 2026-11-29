@@ -15,11 +15,11 @@ use rquickjs::convert::Coerced;
 use rquickjs::{Ctx, FromJs, Object, Result as JsResult, Value};
 use std::rc::Rc;
 
-/// Requesting and releasing focus, and reading the focused node and the box of a node.
+/// Requesting and releasing focus, and reading the active element and the box of a node.
 pub(crate) fn install_focus(n: &Natives<'_, '_>) -> JsResult<()> {
     n.set("focusNode", focus_node)?;
     n.set("blurNode", blur_node)?;
-    n.set("focusedNode", focused_node)?;
+    n.set("activeElement", active_element)?;
     n.set("layoutOf", super::layout_boxes::layout_of)
 }
 
@@ -36,10 +36,13 @@ fn blur_node(host: Rc<Host>) -> impl Fn(JsNodeId) {
     move |JsNodeId(node_id)| host.document.borrow_mut().request_blur(node_id)
 }
 
-fn focused_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>) -> JsResult<Value<'js>> {
-    move |ctx| {
-        let host = host.document.borrow();
-        or_null(&ctx, host.focus().active_node(host.tree(), host.style()))
+/// The id of the active element of the document `id`; `null` for a node that is no document or
+/// a document with neither a focused node, a body element nor a document element.
+fn active_element<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Value<'js>> {
+    move |ctx, JsNodeId(node_id)| {
+        let document = host.document.borrow();
+        existing_node(&ctx, document.tree(), node_id)?;
+        or_null(&ctx, document.active_element(node_id))
     }
 }
 
@@ -109,7 +112,7 @@ pub(super) fn install<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>)
 mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::bindings::Host;
-    use crate::test_support::engine_with_bindings;
+    use crate::test_support::{engine_with_bindings, error_name};
     use inca_jsenv::Engine;
     use inca_node::AttributeValue;
     use rstest::rstest;
@@ -165,35 +168,112 @@ mod tests {
     }
 
     #[test]
-    fn focused_node_follows_focus_node_and_blur_node() {
+    fn active_element_follows_focus_node_and_blur_node() {
         let (engine, _host) = engine_with_bindings();
 
         let flags: Vec<bool> = engine
             .eval(
                 r"
                 const n = __inca_native__;
+                const doc = n.documentNodeId();
+                const body = n.bodyElement(doc);
                 const node = n.createNode('div');
                 const other = n.createNode('div');
                 const plain = n.createNode('div');
                 for (const id of [node, other, plain]) {
-                    n.appendChild(n.rootNodeId(), id);
+                    n.appendChild(body, id);
                 }
                 n.setAttribute(node, 'tabindex', 0);
                 n.setAttribute(other, 'tabindex', 0);
-                const before = n.focusedNode() === null;
+                const before = n.activeElement(doc) === body;
                 n.focusNode(plain);
-                const plainSkipped = n.focusedNode() === null;
+                const plainSkipped = n.activeElement(doc) === body;
                 n.focusNode(node);
-                const focused = n.focusedNode() === node;
+                const focused = n.activeElement(doc) === node;
                 n.blurNode(other);
-                const kept = n.focusedNode() === node;
+                const kept = n.activeElement(doc) === node;
                 n.blurNode(node);
-                [before, plainSkipped, focused, kept, n.focusedNode() === null];
+                [before, plainSkipped, focused, kept, n.activeElement(doc) === body];
                 ",
             )
             .unwrap();
 
         assert_eq!(flags, [true; 5]);
+    }
+
+    #[test]
+    fn active_element_of_an_unknown_id_throws_type_error() {
+        let (engine, _host) = engine_with_bindings();
+
+        assert_eq!(
+            error_name(&engine, "__inca_native__.activeElement(999)"),
+            "TypeError"
+        );
+    }
+
+    #[test]
+    fn active_element_of_an_element_id_is_null() {
+        let (engine, _host) = engine_with_bindings();
+
+        let is_null: bool = engine
+            .eval(
+                r"
+                const n = __inca_native__;
+                n.activeElement(n.bodyElement(n.documentNodeId())) === null;
+                ",
+            )
+            .unwrap();
+
+        assert!(is_null);
+    }
+
+    #[test]
+    fn active_element_falls_back_to_body_then_html_then_null() {
+        let (engine, _host) = engine_with_bindings();
+
+        let flags: Vec<bool> = engine
+            .eval(
+                r"
+                const n = __inca_native__;
+                const doc = n.documentNodeId();
+                const html = n.linkedNode(doc, 'first', true);
+                const body = n.bodyElement(doc);
+                const withBody = n.activeElement(doc) === body;
+                n.removeChild(html, body);
+                const withHtml = n.activeElement(doc) === html;
+                n.removeChild(doc, html);
+                [withBody, withHtml, n.activeElement(doc) === null];
+                ",
+            )
+            .unwrap();
+
+        assert_eq!(flags, [true; 3]);
+    }
+
+    #[test]
+    fn active_element_of_a_copied_document_is_its_body_while_a_node_has_focus() {
+        let (engine, _host) = engine_with_bindings();
+
+        let flags: Vec<bool> = engine
+            .eval(
+                r"
+                const n = __inca_native__;
+                const doc = n.documentNodeId();
+                const button = n.createNode('button');
+                n.appendChild(n.bodyElement(doc), button);
+                n.focusNode(button);
+                const copy = n.cloneNode(doc, true);
+                const copiedBody = n.bodyElement(copy);
+                [
+                    n.activeElement(doc) === button,
+                    copiedBody !== n.bodyElement(doc),
+                    n.activeElement(copy) === copiedBody,
+                ];
+                ",
+            )
+            .unwrap();
+
+        assert_eq!(flags, [true; 3]);
     }
 
     #[test]

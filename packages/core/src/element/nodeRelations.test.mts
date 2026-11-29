@@ -16,7 +16,6 @@ let mask = 0;
 let top = DOCUMENT;
 
 const host = {
-  rootNodeId: vi.fn<() => number>(() => 0),
   rootOf: vi.fn<(nodeId: number) => number>(() => top),
   compareNodePosition: vi.fn<(nodeId: number, otherId: number) => number>(() => mask),
   isEqualNode: vi.fn<(nodeId: number, otherId: number) => boolean>(() => true),
