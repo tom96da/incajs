@@ -17,5 +17,4 @@ mod walk;
 mod walk_containers;
 
 pub(crate) use globals::install;
-pub use intrinsics::register_uncloneable;
 pub(crate) use walk::clone_value;

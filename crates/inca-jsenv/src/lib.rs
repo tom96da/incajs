@@ -70,7 +70,6 @@ pub use frames::{Frames, run_frames};
 pub use limits::Limits;
 pub use quickjs::FunctionAccessor;
 pub use sourcemap::StackPaths;
-pub use structured_clone::register_uncloneable;
 pub use time::now;
 pub use timers::{Clock, Timers, run_timers, system_clock};
 pub use vault::{required_prototype, store_prototype, stored_prototype, vault};

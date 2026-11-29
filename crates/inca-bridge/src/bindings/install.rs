@@ -53,9 +53,6 @@ pub fn install(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
         crate::interfaces::interface_prototypes()
     })?;
     natives.set("signalId", |_host| crate::abort::signal_id_native)?;
-    natives.set("registerUncloneable", |_host| {
-        crate::interfaces::register_uncloneable()
-    })?;
     inca_jsenv::timers::install(ctx, &host.js.borrow().timers)?;
     inca_jsenv::frames::install(ctx, &host.js.borrow().frames)?;
     crate::event::install(ctx)?;
