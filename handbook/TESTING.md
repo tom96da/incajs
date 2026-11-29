@@ -71,8 +71,8 @@ All of the following must pass:
 - **Tests that need both languages**: the root `tests/` package, see
   [Cross-language tests](#cross-language-tests-tests).
 - **QuickJS run**: `pnpm -F incajs test:quickjs [<file>...]` runs the test files of `packages/core`,
-  `src/**/*.test.mts` and `tests/*.test.mts`, in QuickJS through `vitest-pool-quickjs`, configured
-  in `vitest.quickjs.config.mts`. The run is not part of `pnpm test`.
+  `src/**/*.test.mts` and `tests/**/*.test.mts`, in QuickJS through `vitest-pool-quickjs`,
+  configured in `vitest.quickjs.config.mts`. The run is not part of `pnpm test`.
 
 ### Required checks
 

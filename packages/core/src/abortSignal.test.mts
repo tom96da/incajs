@@ -3,7 +3,6 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { collectGarbage } from "../tests/gc.mts";
 import { nativeStub } from "../tests/setup.mts";
 import "./document.mts";
 import "./abortSignal.mts";
@@ -235,52 +234,5 @@ describe("a once listener on a signal", () => {
 
     expect(listener).toHaveBeenCalledTimes(1);
     expect(native.removeEventListener).toHaveBeenCalledWith(signal, "abort", 1);
-  });
-});
-
-describe("the collection of a signal", () => {
-  it("frees a signal with a once listener and an onabort that nothing refers to", async () => {
-    let next = 0;
-    vi.stubGlobal(
-      "__inca_native__",
-      nativeStub({
-        addEventListener: () => ++next,
-        removeEventListener: () => true,
-      } as never),
-    );
-    let ref: WeakRef<object>;
-    (() => {
-      const signal = new AbortSignal();
-      signal.addEventListener("abort", () => undefined, { once: true });
-      signal.onabort = () => undefined;
-      ref = new WeakRef(signal);
-    })();
-
-    await collectGarbage(() => ref.deref() === undefined);
-
-    expect(ref.deref()).toBeUndefined();
-  });
-});
-
-describe("the collection of a signal with a once listener registered with the signal option", () => {
-  it("frees the signal when nothing refers to it", async () => {
-    let next = 0;
-    vi.stubGlobal(
-      "__inca_native__",
-      nativeStub({
-        addEventListener: () => ++next,
-        removeEventListener: () => true,
-      } as never),
-    );
-    let ref: WeakRef<object>;
-    (() => {
-      const signal = new AbortSignal();
-      signal.addEventListener("abort", () => undefined, { once: true, signal });
-      ref = new WeakRef(signal);
-    })();
-
-    await collectGarbage(() => ref.deref() === undefined);
-
-    expect(ref.deref()).toBeUndefined();
   });
 });

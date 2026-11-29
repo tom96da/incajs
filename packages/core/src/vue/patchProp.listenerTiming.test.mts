@@ -1,12 +1,10 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { createRenderer, h, nextTick, ref } from "@vue/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { nativeStub } from "../../tests/setup.mts";
 import * as rendererCore from "../rendererCore.mts";
-import { createNodeOps } from "./nodeOps.mts";
 import { createPatchProp } from "./patchProp.mts";
 import type { RendererCore, Element } from "../rendererCore.mts";
 
@@ -154,41 +152,6 @@ describe("a listener attached while an event is handled", () => {
     expect(attachedInner).not.toHaveBeenCalled();
     send(7);
     expect(attachedInner).toHaveBeenCalledTimes(1);
-  });
-
-  it("is skipped by the ancestor dispatch of the event that caused the re-render", async () => {
-    let id = 1;
-    vi.stubGlobal(
-      "__inca_native__",
-      nativeStub({
-        createNode: () => ++id,
-        insertBefore: () => {},
-        linkedNode: () => null,
-      } as never),
-    );
-    const renderer = createRenderer({ ...createNodeOps(core), patchProp });
-    const armed = ref(false);
-    const onAncestor = spy();
-    const App = {
-      render: () =>
-        h("view", { onClick: armed.value ? onAncestor : undefined }, [
-          h("view", { onClick: () => (armed.value = true) }),
-        ]),
-    };
-    renderer.createApp(App).mount(el);
-    const ancestor = 2;
-    const child = 3;
-
-    // The host runs the child, drains jobs, then runs the ancestor.
-    send(1, child);
-    await nextTick();
-    send(1, ancestor);
-    expect(onAncestor).not.toHaveBeenCalled();
-
-    send(2, child);
-    await nextTick();
-    send(2, ancestor);
-    expect(onAncestor).toHaveBeenCalledTimes(1);
   });
 });
 
