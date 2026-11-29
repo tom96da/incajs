@@ -247,9 +247,9 @@ be passed, and `undefined` there counts as `null`.
 | `activeElement` | `(documentId: number) => number \| null` | The id of the active element of a document node: the focused node of the live document, else its body element, else its document element. A copy has no focused node. `null` for a node that is no document or a document with none of the three. Throws a `TypeError` for an unknown node. |
 | `blurNode` | `(nodeId: number) => void` | Request that `nodeId` lose focus. Takes effect next frame, and does nothing if `nodeId` is not the focused node by then. |
 | `layoutOf` | `(nodeId: number) => [x, y, width, height, border, scrollX, scrollY, gutterWidth, gutterHeight] \| null` | Read the border box of `nodeId` in window pixels as the last drawn frame placed it, with `border` the uniform border width. `scrollX` and `scrollY` are the positive scroll offset the parent applied to that box. `gutterWidth` and `gutterHeight` are the strips the vertical and the horizontal scrollbar reserve inside the border. `null` for a node with no recorded box, for a node that is not connected, whatever the last frame recorded, and for an id that names no node. |
-| `scrollOf` | `(nodeId: number) => [left, top, maxLeft, maxTop] \| null` | Read the scroll offset (positive) and its maximum as of the last drawn frame, with the offset clamped to that maximum. `null` for a node whose `overflow` is `visible` or `clip` on both axes. |
+| `scrollOf` | `(nodeId: number) => [left, top, maxLeft, maxTop] \| null` | Read the scroll offset (positive) and its maximum as of the last drawn frame, with the offset clamped to that maximum. `null` for a node whose used `overflow` is `visible` or `clip` on both axes: the document element takes the overflow of the viewport, and a `body` whose overflow goes to the viewport counts as `visible`. |
 | `scrollIntoViewNode` | `(nodeId: number, block: string, inline: string) => void` | Scroll every scroll container above `nodeId` until the node shows in its client rectangle, innermost first. `block` is the vertical and `inline` the horizontal alignment: `"start"`, `"center"`, `"end"` or `"nearest"`. `"nearest"` keeps a node that shows in place. A node shorter than the client rectangle aligns the edge that lies outside it, and a longer node aligns its end when its start lies before the rectangle, and its start when its end lies after the rectangle. Uses the boxes of the last drawn frame. A node with no recorded box is retried once on the next frame. |
-| `scrollNode` | `(nodeId: number, left: number \| null, top: number \| null) => void` | Set the scroll offset of the axes given, a `null` axis keeps its value. Values below 0 become 0, and the host clamps the upper end at the next frame. A node whose `overflow` is `visible` or `clip` on both axes ignores the call. |
+| `scrollNode` | `(nodeId: number, left: number \| null, top: number \| null) => void` | Set the scroll offset of the axes given, a `null` axis keeps its value. Values below 0 become 0, and the host clamps the upper end at the next frame. A node whose used `overflow` is `visible` or `clip` on both axes ignores the call. |
 
 Shared throw rules, all as a `TypeError` except where noted:
 
@@ -501,12 +501,11 @@ its number, or `null` for a value that is no signal.
   `mouseup`, and a right press also `contextmenu`. It moves no focus, records no press and fires
   no `click`. The corner between two scrollbars is part of the content.
 - An inert node and its subtree stay outside hit testing and hover.
-- The host applies one scroll step for each `wheel` after its listeners ran.
-  The step goes to the first container under the pointer that is live
-  (connected, displayed, not `hidden`, not inert, `overflow` `scroll` or `auto`
-  on the axis) and can still move. It clamps at the end and the remainder goes
-  nowhere. The root takes the step only when no container below it could move
-  before the listeners. A container that scrolls on both axes takes the larger
+- The host applies one scroll step for each `wheel` after its listeners ran. The step goes to the
+  first container under the pointer that is live (connected, displayed, not `hidden`, not inert,
+  `overflow` `scroll` or `auto` on the axis) and can still move. It clamps at the end and the
+  remainder goes nowhere. The viewport (the document element) takes the step only when no container
+  below it could move before the listeners. A container that scrolls on both axes takes the larger
   delta, and a tie moves along y.
 - A canceled `wheel` applies no step and leaves offsets as the listeners left
   them. A script's write stays, and an uncanceled step adds to it.

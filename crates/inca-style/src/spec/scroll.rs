@@ -1,12 +1,13 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The scroll container rules and the axes a wheel step can scroll.
+//! The scroll container rules, the overflow the viewport takes from `html` or `body`, and the axes
+//! a wheel step can scroll.
 
 use super::parse::style_spec_from_props;
-use super::{DisplaySpec, OverflowSpec, StyleSpec, hidden_by_attribute};
+use super::{DisplaySpec, OverflowSpec, StyleSpec, hidden_by_attribute, is_display_none};
 use crate::StyleCache;
-use inca_node::tree::{NodeId, VirtualTree};
+use inca_node::tree::{NodeId, VirtualNode, VirtualTree};
 
 /// The axes a wheel step can scroll.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,7 +20,7 @@ pub struct WheelAxes {
 
 /// The axes along which a wheel step can scroll `id` now. `None` when the node
 /// is unknown or not connected, or it or an ancestor is a template or has `display: none`, a
-/// hiding `hidden` attribute or `inert`. Otherwise an axis is `true` when its
+/// hiding `hidden` attribute or `inert`. Otherwise an axis is `true` when its used
 /// overflow is `scroll` or `auto`; a container with any other overflow gives
 /// `Some(WheelAxes { x: false, y: false })`.
 #[must_use]
@@ -41,7 +42,87 @@ pub fn wheel_axes(tree: &VirtualTree, cache: &StyleCache, id: NodeId) -> Option<
     if out {
         return None;
     }
-    Some(style_spec_from_props(&cache.computed_style(tree, id)).scroll_axes())
+    Some(used_style(tree, cache, id).scroll_axes())
+}
+
+/// The element whose overflow goes to the viewport. `None` without a document element or when it
+/// is not displayed. The first displayed `body` child of an `html` whose overflow is `visible` on
+/// both axes, else the document element.
+fn viewport_source(tree: &VirtualTree, cache: &StyleCache) -> Option<NodeId> {
+    let root = tree.document_element()?;
+    if is_display_none(tree, cache, root) {
+        return None;
+    }
+    if tree
+        .document()
+        .and_then(|document| tree.html_element(document))
+        == Some(root)
+    {
+        let style = style_spec_from_props(&cache.computed_style(tree, root));
+        let visible = |axis| matches!(axis, None | Some(OverflowSpec::Visible));
+        if visible(style.overflow_x) && visible(style.overflow_y) {
+            let body = tree.child_ids(root, false).into_iter().find(|&child| {
+                tree.get(child).is_some_and(|node| node.is_html("body"))
+                    && !is_display_none(tree, cache, child)
+            });
+            if body.is_some() {
+                return body;
+            }
+        }
+    }
+    Some(root)
+}
+
+/// The overflow of the viewport, x first: each axis of the source with `visible` read as `auto`
+/// and `clip` as `hidden`, and `auto` on both axes without a source.
+fn viewport_overflow(tree: &VirtualTree, cache: &StyleCache) -> (OverflowSpec, OverflowSpec) {
+    let Some(source) = viewport_source(tree, cache) else {
+        return (OverflowSpec::Auto, OverflowSpec::Auto);
+    };
+    let style = style_spec_from_props(&cache.computed_style(tree, source));
+    let used = |axis| match axis {
+        None | Some(OverflowSpec::Visible) => OverflowSpec::Auto,
+        Some(OverflowSpec::Clip) => OverflowSpec::Hidden,
+        Some(axis) => axis,
+    };
+    (used(style.overflow_x), used(style.overflow_y))
+}
+
+/// Turns the computed `style` of `id` into its used value. The document element takes the
+/// overflow of the viewport and no size, so it fills the window. A `body` whose overflow goes to
+/// the viewport takes `visible`. Every other node keeps `style`.
+pub(super) fn apply_used_overflow(
+    tree: &VirtualTree,
+    cache: &StyleCache,
+    id: NodeId,
+    style: &mut StyleSpec,
+) {
+    let Some(root) = tree.document_element() else {
+        return;
+    };
+    if id == root {
+        let (x, y) = viewport_overflow(tree, cache);
+        style.overflow_x = Some(x);
+        style.overflow_y = Some(y);
+        style.width = None;
+        style.height = None;
+        style.min_width = None;
+        style.min_height = None;
+        style.max_width = None;
+        style.max_height = None;
+    } else if tree.get(id).and_then(VirtualNode::parent) == Some(root)
+        && viewport_source(tree, cache) == Some(id)
+    {
+        style.overflow_x = Some(OverflowSpec::Visible);
+        style.overflow_y = Some(OverflowSpec::Visible);
+    }
+}
+
+/// The computed style of `id` with its used overflow.
+fn used_style(tree: &VirtualTree, cache: &StyleCache, id: NodeId) -> StyleSpec {
+    let mut style = style_spec_from_props(&cache.computed_style(tree, id));
+    apply_used_overflow(tree, cache, id, &mut style);
+    style
 }
 
 impl StyleSpec {
@@ -77,11 +158,12 @@ impl StyleSpec {
     }
 }
 
-/// Whether script can scroll `id`: either overflow axis is `hidden`,
-/// `scroll` or `auto`.
+/// Whether script can scroll `id`: either axis of its used overflow is `hidden`, `scroll` or
+/// `auto`. The document element takes the overflow of the viewport, and a `body` whose overflow
+/// goes to the viewport scrolls nothing.
 #[must_use]
 pub fn is_scroll_container(tree: &VirtualTree, cache: &StyleCache, id: NodeId) -> bool {
-    style_spec_from_props(&cache.computed_style(tree, id)).is_scroll_container()
+    used_style(tree, cache, id).is_scroll_container()
 }
 
 #[cfg(test)]
@@ -92,7 +174,7 @@ mod tests {
 
     use super::*;
     use crate::set_style;
-    use crate::tests::{Fixture, SVG, classed};
+    use crate::tests::{Fixture, SVG, classed, html_and_body};
 
     /// A chain `[grandparent, parent, node]` under a declared document.
     fn chain() -> (VirtualTree, [NodeId; 3]) {
@@ -253,6 +335,195 @@ mod tests {
 
         assert!(is_scroll_container(&f.tree, &f.cache, node));
         assert!(!is_scroll_container(&f.tree, &f.cache, plain));
+    }
+
+    /// Sets each style prop of `styles` on `node`.
+    fn styled(tree: &mut VirtualTree, node: NodeId, styles: &[(&str, &str)]) {
+        for (key, value) in styles {
+            set_style(tree, node, *key, *value).unwrap();
+        }
+    }
+
+    fn source(tree: &VirtualTree) -> Option<NodeId> {
+        viewport_source(tree, &StyleCache::new())
+    }
+
+    fn used_overflow(
+        tree: &VirtualTree,
+        id: NodeId,
+    ) -> (Option<OverflowSpec>, Option<OverflowSpec>) {
+        let style = crate::build_spec(tree, &StyleCache::new(), id)
+            .unwrap()
+            .style;
+        (style.overflow_x, style.overflow_y)
+    }
+
+    #[test]
+    fn a_tree_without_a_document_element_gives_the_viewport_auto_from_no_source() {
+        let mut tree = VirtualTree::new();
+        let document = tree.create_node("#document").unwrap();
+        tree.set_document(document);
+
+        assert_eq!(source(&tree), None);
+        assert_eq!(
+            viewport_overflow(&tree, &StyleCache::new()),
+            (OverflowSpec::Auto, OverflowSpec::Auto)
+        );
+    }
+
+    fn display_none(tree: &mut VirtualTree, node: NodeId) {
+        set_style(tree, node, "display", "none").unwrap();
+    }
+
+    fn hidden(tree: &mut VirtualTree, node: NodeId) {
+        tree.set_attribute(node, "hidden", true).unwrap();
+    }
+
+    #[rstest]
+    #[case::display_none(display_none)]
+    #[case::hidden_attribute(hidden)]
+    fn an_html_that_is_not_displayed_gives_no_source(#[case] hide: fn(&mut VirtualTree, NodeId)) {
+        let (mut tree, [html, _]) = html_and_body();
+        hide(&mut tree, html);
+        assert_eq!(source(&tree), None);
+    }
+
+    #[test]
+    fn an_inert_html_passes_the_viewport_overflow_to_its_body() {
+        let (mut tree, [html, body]) = html_and_body();
+        tree.set_attribute(html, "inert", true).unwrap();
+        assert_eq!(source(&tree), Some(body));
+    }
+
+    #[test]
+    fn a_visible_html_passes_the_viewport_overflow_to_its_body() {
+        let (tree, [_, body]) = html_and_body();
+        assert_eq!(source(&tree), Some(body));
+    }
+
+    #[test]
+    fn the_first_displayed_body_child_is_the_source() {
+        let (mut tree, [html, first]) = html_and_body();
+        display_none(&mut tree, first);
+        let second = tree.create_node("body").unwrap();
+        tree.append_child(html, second).unwrap();
+
+        assert_eq!(source(&tree), Some(second));
+    }
+
+    #[rstest]
+    #[case::no_child(None)]
+    #[case::a_div_child(Some("div"))]
+    fn a_visible_html_without_a_body_child_is_the_source(#[case] child: Option<&str>) {
+        let (mut tree, [html, body]) = html_and_body();
+        tree.remove_child(html, body).unwrap();
+        if let Some(tag) = child {
+            let node = tree.create_node(tag).unwrap();
+            tree.append_child(html, node).unwrap();
+        }
+        assert_eq!(source(&tree), Some(html));
+    }
+
+    #[rstest]
+    #[case::hidden(&[("overflow", "hidden")])]
+    #[case::x_hidden_alone(&[("overflow_x", "hidden")])]
+    #[case::clip_visible(&[("overflow", "clip visible")])]
+    fn an_html_with_overflow_that_is_not_visible_is_the_source(#[case] styles: &[(&str, &str)]) {
+        let (mut tree, [html, _]) = html_and_body();
+        styled(&mut tree, html, styles);
+        assert_eq!(source(&tree), Some(html));
+    }
+
+    #[rstest]
+    #[case::svg_html(Some(SVG), "html")]
+    #[case::div(None, "div")]
+    fn a_document_element_that_is_no_html_element_never_passes_to_body(
+        #[case] namespace: Option<&str>,
+        #[case] tag: &str,
+    ) {
+        let mut tree = VirtualTree::new();
+        let document = tree.create_node("#document").unwrap();
+        tree.set_document(document);
+        let root = tree.create_element_ns(namespace, None, tag).unwrap();
+        let body = tree.create_node("body").unwrap();
+        tree.append_child(document, root).unwrap();
+        tree.append_child(root, body).unwrap();
+
+        assert_eq!(source(&tree), Some(root));
+    }
+
+    #[rstest]
+    #[case::visible("visible", "visible", (OverflowSpec::Auto, OverflowSpec::Auto))]
+    #[case::clip("clip", "clip", (OverflowSpec::Hidden, OverflowSpec::Hidden))]
+    #[case::hidden("hidden", "scroll", (OverflowSpec::Hidden, OverflowSpec::Scroll))]
+    #[case::scroll("scroll", "auto", (OverflowSpec::Scroll, OverflowSpec::Auto))]
+    #[case::auto("auto", "scroll", (OverflowSpec::Auto, OverflowSpec::Scroll))]
+    fn the_viewport_reads_each_axis_of_the_source(
+        #[case] x: &str,
+        #[case] y: &str,
+        #[case] want: (OverflowSpec, OverflowSpec),
+    ) {
+        let (mut tree, [html, body]) = html_and_body();
+        tree.remove_child(html, body).unwrap();
+        styled(&mut tree, html, &[("overflow_x", x), ("overflow_y", y)]);
+
+        assert_eq!(viewport_overflow(&tree, &StyleCache::new()), want);
+    }
+
+    #[test]
+    fn the_document_element_reads_the_overflow_of_the_viewport() {
+        let (mut tree, [html, body]) = html_and_body();
+        styled(
+            &mut tree,
+            body,
+            &[("overflow_x", "hidden"), ("overflow_y", "scroll")],
+        );
+        let cache = StyleCache::new();
+
+        assert!(is_scroll_container(&tree, &cache, html));
+        assert_eq!(wheel(&tree, html), Some((false, true)));
+        assert_eq!(
+            used_overflow(&tree, html),
+            (Some(OverflowSpec::Hidden), Some(OverflowSpec::Scroll))
+        );
+    }
+
+    #[test]
+    fn a_body_that_is_the_source_reads_visible() {
+        let (mut tree, [_, body]) = html_and_body();
+        set_style(&mut tree, body, "overflow", "scroll").unwrap();
+
+        assert!(!is_scroll_container(&tree, &StyleCache::new(), body));
+        assert_eq!(wheel(&tree, body), Some((false, false)));
+        assert_eq!(
+            used_overflow(&tree, body),
+            (Some(OverflowSpec::Visible), Some(OverflowSpec::Visible))
+        );
+    }
+
+    #[test]
+    fn a_body_that_is_not_the_source_keeps_its_overflow() {
+        let (mut tree, [html, body]) = html_and_body();
+        set_style(&mut tree, html, "overflow", "hidden").unwrap();
+        set_style(&mut tree, body, "overflow", "scroll").unwrap();
+
+        assert_eq!(
+            used_overflow(&tree, body),
+            (Some(OverflowSpec::Scroll), Some(OverflowSpec::Scroll))
+        );
+    }
+
+    #[test]
+    fn a_node_below_body_keeps_its_overflow() {
+        let (mut tree, [_, body]) = html_and_body();
+        let node = tree.create_node("div").unwrap();
+        tree.append_child(body, node).unwrap();
+        set_style(&mut tree, node, "overflow", "scroll").unwrap();
+
+        assert_eq!(
+            used_overflow(&tree, node),
+            (Some(OverflowSpec::Scroll), Some(OverflowSpec::Scroll))
+        );
     }
 
     #[test]

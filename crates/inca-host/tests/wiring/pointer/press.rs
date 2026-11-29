@@ -388,7 +388,8 @@ fn mount_bar_container(cx: &mut TestAppContext) -> (VisualTestContext, Rc<Engine
         .eval::<Vec<NodeId>>(
             r"
             const n = __inca_native__;
-            const container = n.bodyElement(n.documentNodeId());
+            const container = n.createNode('div');
+            n.appendChild(n.bodyElement(n.documentNodeId()), container);
             n.setStyle(container, 'width', 100);
             n.setStyle(container, 'height', 100);
             n.setStyle(container, 'overflow', 'scroll');

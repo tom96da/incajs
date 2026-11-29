@@ -773,18 +773,6 @@ A fixed entry is deleted and its ID is never reused.
   style keys, and subtract them from the client rectangle in the reveal geometry
   before aligning.
 
-- **B-177 A root taller than the window is cut off**
-  `Units: gpui,host · Size: M · Impact: Medium`
-
-  The host draws the root node with the default `overflow: visible`, so content
-  below the window edge is clipped, and the wheel moves it only inside a
-  container with `overflow` set to `scroll` or `auto`. A browser scrolls the
-  document, so the same content scrolls under the wheel and under focus.
-
-  Fix: give the host root a scroll handle (`overflow: auto`) with an opt-out.
-  That also lets focus and `scrollIntoView` reach content below the window. The
-  default and the opt-out are design decisions for the owner.
-
 - **B-178 A queued scroll into view waits for any later frame**
   `Units: bridge · Size: S–M · Impact: Low`
 
@@ -913,9 +901,9 @@ A fixed entry is deleted and its ID is never reused.
 - **B-217 Content that overflows a child is outside the scroll range**
   `Units: gpui · Size: L · Impact: Low`
 
-  A child of a scroll container that is smaller than its own content, with
-  `overflow` `visible`, adds only its own box to the range. Browsers add the
-  overflowing content.
+  A child of a scroll container or of the viewport that is smaller than its own content, with
+  `overflow` `visible`, adds only its own box to the range. Content that overflows a `body` with a
+  fixed height is outside the range of the viewport. Browsers add the overflowing content.
 
   Fix: `gpui` measures the direct children only. The range needs the overflow
   of the descendants, computed in the host from the recorded boxes or in
@@ -2002,3 +1990,33 @@ A fixed entry is deleted and its ID is never reused.
   handled before a removed node that still holds the window focus, the pass reports a focus
   transition for the removed node and then blurs it silently. Fix: release the window focus of every
   removed node before the pass reports a transition.
+
+- **B-382 The box of `html` is the window**
+  `Units: style,gpui,host · Size: M · Impact: Low`
+
+  `getBoundingClientRect()`, `offsetTop` and `offsetHeight` of `html` give the window box,
+  `clientLeft` and `clientTop` read `0`, and its border and padding stay in place while the content
+  scrolls. A browser lays out `html` at its content size and moves it with the scroll. Fix: a
+  viewport box of its own above `html`, once lengths take percentages (B-085) so an app can still
+  fill the window.
+
+- **B-383 No key scrolls**
+  `Units: window · Size: M · Impact: Medium`
+
+  `PageDown`, `PageUp`, `Space`, `Home`, `End` and the arrow keys scroll neither the viewport nor a
+  scroll container. No key default scrolls, and Tab scrolls only through the reveal of the node it
+  focuses. A browser scrolls the nearest scroll container of the focused node, or the viewport, by
+  a line or a page. Fix: a key default in `inca-window` that scrolls by the step of the key after
+  the listeners did not cancel.
+
+- **B-384 The scroll natives have no caller outside the tests**
+  `Units: bridge,core,host · Size: S · Impact: Low`
+
+  `scrollOf`, `scrollNode` and `scrollIntoViewNode` of `__inca_native__` and their wrappers in
+  `packages/core/src/ffi/layout.mts` are re-exported by `rendererCore.mts`, but no code of
+  `packages/core` calls them outside its tests; the scroll members of elements and of `window` live
+  on the Rust prototypes. Only the wiring tests of `inca-host` (`scroll/events.rs`, `reveal.rs`,
+  `wheel.rs`), the bridge tests of `element/scroll.rs` and the fakes of `packages/core` reach them.
+  Fix: delete the three natives, their wrappers, declarations, re-exports and FFI.md rows, and move
+  each test to the prototype members (`scrollTop`, `scrollLeft`, `scrollTo`, `scrollIntoView`,
+  `window.scrollTo`); a test that passes a null axis or a raw alignment gets the form of the member.
