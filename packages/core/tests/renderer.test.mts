@@ -418,9 +418,10 @@ describe("incajs/vue renderer, driven end to end through real core internals", (
       scrollTop: 0,
       scrollWidth: 0,
       scrollHeight: 0,
-      scrollTo: () => {},
-      scrollBy: () => {},
-      scrollIntoView: () => {},
+      scroll: () => Promise.resolve(),
+      scrollTo: () => Promise.resolve(),
+      scrollBy: () => Promise.resolve(),
+      scrollIntoView: () => Promise.resolve(),
       getRootNode: () => root,
     };
   });

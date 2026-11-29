@@ -41,8 +41,11 @@ import type {
   NonDocumentTypeChildNode as NonDocumentTypeChildNodeType,
   ParentNode as ParentNodeType,
   PointerEvent as PointerEventType,
+  ScrollBehavior as ScrollBehaviorType,
   ScrollIntoViewOptions as ScrollIntoViewOptionsType,
+  ScrollLogicalPosition as ScrollLogicalPositionType,
   ScrollOptions as ScrollOptionsType,
+  ScrollToOptions as ScrollToOptionsType,
   Text as TextType,
   UIEvent as UIEventType,
   WheelEvent as WheelEventType,
@@ -104,6 +107,7 @@ type ElementMembers = ParentMembers &
     | "scrollTop"
     | "scrollWidth"
     | "scrollHeight"
+    | "scroll"
     | "scrollTo"
     | "scrollBy"
     | "scrollIntoView"
@@ -172,8 +176,11 @@ declare global {
   interface DOMStringMap extends DOMStringMapType {}
   interface DOMTokenList extends DOMTokenListType {}
   interface NamedNodeMap extends NamedNodeMapType {}
+  type ScrollBehavior = ScrollBehaviorType;
+  type ScrollLogicalPosition = ScrollLogicalPositionType;
   interface ScrollIntoViewOptions extends ScrollIntoViewOptionsType {}
   interface ScrollOptions extends ScrollOptionsType {}
+  interface ScrollToOptions extends ScrollToOptionsType {}
   interface GlobalEventHandlersEventMap extends GlobalEventHandlersEventMapType {}
   interface EventListenerOptions extends EventListenerOptionsType {}
   interface AddEventListenerOptions extends AddEventListenerOptionsType {}

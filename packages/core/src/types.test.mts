@@ -15,6 +15,10 @@ import type {
   EventHandler,
   HTMLElement,
   HTMLInputElement,
+  ScrollBehavior,
+  ScrollIntoViewOptions,
+  ScrollOptions,
+  ScrollToOptions,
   Text,
 } from "./element/types.mts";
 import type {
@@ -30,6 +34,7 @@ import type {
   MouseEvent,
   PointerEvent,
   Px,
+  ScrollLogicalPosition,
   StyleProps,
   UIEvent,
   WheelEvent,
@@ -437,5 +442,50 @@ describe("the rect type", () => {
     };
     expectTypeOf(move).returns.toBeVoid();
     expectTypeOf<DOMRect>().toExtend<DOMRectReadOnly>();
+  });
+});
+
+describe("the scroll types", () => {
+  it("name the values of behavior and of an alignment", () => {
+    expectTypeOf<ScrollBehavior>().toEqualTypeOf<"auto" | "instant" | "smooth">();
+    expectTypeOf<ScrollLogicalPosition>().toEqualTypeOf<"start" | "center" | "end" | "nearest">();
+  });
+
+  it("give ScrollOptions behavior only", () => {
+    expectTypeOf<ScrollOptions>().toEqualTypeOf<{ behavior?: ScrollBehavior }>();
+  });
+
+  it("extend ScrollOptions with the target and the alignments", () => {
+    expectTypeOf<ScrollToOptions>().toEqualTypeOf<{
+      behavior?: ScrollBehavior;
+      left?: number;
+      top?: number;
+    }>();
+    expectTypeOf<ScrollIntoViewOptions>().toEqualTypeOf<{
+      behavior?: ScrollBehavior;
+      block?: ScrollLogicalPosition;
+      inline?: ScrollLogicalPosition;
+    }>();
+  });
+
+  it("return a promise from the scroll methods of an element", () => {
+    const scroll = (el: Element) => [
+      el.scroll(),
+      el.scroll({ top: 1 }),
+      el.scrollTo(1, 2),
+      el.scrollBy({ left: 1, behavior: "smooth" }),
+      el.scrollIntoView({ block: "center" }),
+    ];
+    expectTypeOf(scroll).returns.toEqualTypeOf<Promise<void>[]>();
+  });
+
+  it("take both numbers or none in the scroll methods of an element", () => {
+    const scroll = (el: Element) => {
+      // @ts-expect-error a single number is no target
+      void el.scrollTo(5);
+      // @ts-expect-error a single number is no amount
+      void el.scrollBy(5);
+    };
+    expectTypeOf(scroll).returns.toBeVoid();
   });
 });

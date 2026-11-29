@@ -8,8 +8,10 @@
 use super::layout_boxes::{client_height, client_width, rounded};
 use crate::bindings::Host;
 use crate::bindings::Natives;
-use crate::bindings::convert::{JsAlign, JsNodeId, existing_node, or_null};
-use crate::bindings::members::{Shared, accessor, getter, method};
+use crate::bindings::convert::{
+    JsAlign, JsNodeId, existing_node, or_null, scroll_into_view_options, scroll_to_options,
+};
+use crate::bindings::members::{Shared, accessor, getter, promise_method};
 use crate::node::handle::ELEMENT;
 use inca_document::ScrollRange;
 use inca_document::geometry::Align;
@@ -81,89 +83,52 @@ fn scroll_into_view(host: &Host, id: NodeId, block: Align, inline: Align) {
 }
 
 /// The scroll state of the node `id`, `None` for a node that is not connected or scrolls nothing.
-fn connected_scroll(host: &Shared, id: NodeId) -> Option<[f64; 4]> {
+pub(crate) fn connected_scroll(host: &Shared, id: NodeId) -> Option<[f64; 4]> {
     let connected = host.document.borrow().tree().is_connected(id);
     connected.then(|| node_scroll(host, id)).flatten()
 }
 
-/// The value of the property `name` of an options argument, `undefined` for any other argument.
-pub(super) fn option_of<'js>(
-    ctx: &Ctx<'js>,
-    arg: Option<&Value<'js>>,
-    name: &str,
-) -> JsResult<Value<'js>> {
-    match arg.and_then(|arg| arg.as_object()) {
-        Some(options) => options.get(name),
-        None => Ok(Value::new_undefined(ctx.clone())),
-    }
-}
-
-/// The new offset on one axis: `None` for an omitted value, else the number of the value, `0`
-/// for a non-finite one, added to `from` for a relative move.
-fn axis<'js>(
-    ctx: &Ctx<'js>,
-    value: &Value<'js>,
+/// Moves the scroll offset of the node `id` to the converted `target`, added to the current offset
+/// for a `relative` move. A node that is not connected does not move.
+pub(crate) fn move_scroll(
+    host: &Shared,
+    id: NodeId,
+    target: (Option<f64>, Option<f64>),
     relative: bool,
-    from: f64,
-) -> JsResult<Option<f64>> {
-    if value.is_undefined() {
-        return Ok(None);
+) {
+    if !host.document.borrow().tree().is_connected(id) {
+        return;
     }
-    let amount = Coerced::<f64>::from_js(ctx, value.clone())?.0;
-    let amount = if amount.is_finite() { amount } else { 0.0 };
-    Ok(Some(if relative { from + amount } else { amount }))
+    let (left, top) = if relative {
+        let [left, top, ..] = connected_scroll(host, id).unwrap_or([0.0; 4]);
+        (target.0.map(|x| left + x), target.1.map(|y| top + y))
+    } else {
+        target
+    };
+    scroll_to(host, id, left, top);
 }
 
-/// Moves the scroll offset of the node `id`. The arguments are `(left, top)` or an options object.
-fn move_scroll<'js>(
+/// Moves one axis of the node `id` to `value`, converted to a number with a non-finite one as `0`.
+fn move_axis<'js>(
     ctx: &Ctx<'js>,
     host: &Shared,
     id: NodeId,
-    args: &[Value<'js>],
-    relative: bool,
+    value: Value<'js>,
+    vertical: bool,
 ) -> JsResult<()> {
-    if !host.document.borrow().tree().is_connected(id) {
-        return Ok(());
-    }
-    let undefined = Value::new_undefined(ctx.clone());
-    let first = args.first().unwrap_or(&undefined);
-    let is_options = first.is_null() || (first.is_object() && !first.is_function());
-    let (x, y) = if is_options {
-        (
-            option_of(ctx, Some(first), "left")?,
-            option_of(ctx, Some(first), "top")?,
-        )
-    } else {
-        (first.clone(), args.get(1).unwrap_or(&undefined).clone())
-    };
-    let [left, top, ..] = connected_scroll(host, id).unwrap_or([0.0; 4]);
-    let target = (
-        axis(ctx, &x, relative, left)?,
-        axis(ctx, &y, relative, top)?,
+    let Coerced(amount) = Coerced::<f64>::from_js(ctx, value)?;
+    let amount = Some(if amount.is_finite() { amount } else { 0.0 });
+    move_scroll(
+        host,
+        id,
+        if vertical {
+            (None, amount)
+        } else {
+            (amount, None)
+        },
+        false,
     );
-    scroll_to(host, id, target.0, target.1);
     Ok(())
-}
-
-/// The alignment `value` names, `default` for any other value.
-fn alignment(value: &Value<'_>, default: Align) -> Align {
-    value
-        .as_string()
-        .and_then(|name| name.to_string().ok())
-        .and_then(|name| Align::from_name(&name))
-        .unwrap_or(default)
-}
-
-/// The `(block, inline)` alignments of the argument of `scrollIntoView`.
-fn alignments<'js>(ctx: &Ctx<'js>, arg: Option<&Value<'js>>) -> JsResult<(Align, Align)> {
-    match arg {
-        Some(arg) if arg.is_object() => Ok((
-            alignment(&option_of(ctx, Some(arg), "block")?, Align::Start),
-            alignment(&option_of(ctx, Some(arg), "inline")?, Align::Nearest),
-        )),
-        Some(arg) if arg.as_bool() == Some(false) => Ok((Align::End, Align::Nearest)),
-        _ => Ok((Align::Start, Align::Nearest)),
-    }
 }
 
 /// Defines the scroll members on `proto`, the prototype of `Element`.
@@ -175,7 +140,7 @@ pub(super) fn install<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>)
         "scrollLeft",
         &ELEMENT,
         |_, host, id, _| Ok(connected_scroll(host, id).map_or(0.0, |s| s[0])),
-        |ctx, host, id, _, value| move_scroll(ctx, host, id, &[value], false),
+        |ctx, host, id, _, value| move_axis(ctx, host, id, value, false),
     )?;
     accessor(
         ctx,
@@ -184,10 +149,7 @@ pub(super) fn install<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>)
         "scrollTop",
         &ELEMENT,
         |_, host, id, _| Ok(connected_scroll(host, id).map_or(0.0, |s| s[1])),
-        |ctx, host, id, _, value| {
-            let undefined = Value::new_undefined(ctx.clone());
-            move_scroll(ctx, host, id, &[undefined, value], false)
-        },
+        |ctx, host, id, _, value| move_axis(ctx, host, id, value, true),
     )?;
     getter(
         ctx,
@@ -209,25 +171,21 @@ pub(super) fn install<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>)
             Ok(client_height(host, id) + connected_scroll(host, id).map_or(0.0, |s| rounded(s[3])))
         },
     )?;
-    method(
-        ctx,
-        proto,
-        host,
-        "scrollTo",
-        0,
-        &ELEMENT,
-        |ctx, host, id, _, args| move_scroll(ctx, host, id, args, false),
-    )?;
-    method(
-        ctx,
-        proto,
-        host,
-        "scrollBy",
-        0,
-        &ELEMENT,
-        |ctx, host, id, _, args| move_scroll(ctx, host, id, args, true),
-    )?;
-    method(
+    for (name, relative) in [("scroll", false), ("scrollTo", false), ("scrollBy", true)] {
+        promise_method(
+            ctx,
+            proto,
+            host,
+            name,
+            0,
+            &ELEMENT,
+            move |ctx, host, id, _, args| {
+                move_scroll(host, id, scroll_to_options(ctx, args)?, relative);
+                Ok(())
+            },
+        )?;
+    }
+    promise_method(
         ctx,
         proto,
         host,
@@ -235,11 +193,10 @@ pub(super) fn install<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>)
         0,
         &ELEMENT,
         |ctx, host, id, _, args| {
-            if !host.document.borrow().tree().is_connected(id) {
-                return Ok(());
+            let (block, inline) = scroll_into_view_options(ctx, args.first())?;
+            if host.document.borrow().tree().is_connected(id) {
+                scroll_into_view(host, id, block, inline);
             }
-            let (block, inline) = alignments(ctx, args.first())?;
-            scroll_into_view(host, id, block, inline);
             Ok(())
         },
     )
@@ -250,8 +207,8 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::bindings::Host;
     use crate::test_support::TestView;
-    use crate::test_support::{engine_with_bindings, engine_with_view};
-    use crate::tests::with_box_view;
+    use crate::test_support::{engine_with_bindings, engine_with_view, error_name};
+    use crate::tests::{settled, with_box_view};
     use inca_document::geometry::Align;
     use rstest::rstest;
     use std::cell::RefCell;
@@ -296,7 +253,6 @@ mod tests {
         assert_eq!(caught, [true, true, true, false]);
     }
 
-    /// The offset the last scroll write left on the node `id`.
     /// The `scrollIntoView` calls the document queued for the next frame.
     fn queued(host: &Host) -> Vec<(u32, Align, Align)> {
         host.document
@@ -308,6 +264,7 @@ mod tests {
             .collect()
     }
 
+    /// The offset the last scroll write left on the node `id`.
     fn offset(view: &Rc<RefCell<TestView>>, id: u32) -> (f32, f32) {
         view.borrow()
             .offsets
@@ -319,9 +276,7 @@ mod tests {
 
     #[rstest]
     #[case::freed("__inca_native__.destroyNode(id)")]
-    #[case::detached(
-        "__inca_native__.removeChild(__inca_native__.bodyElement(__inca_native__.documentNodeId()), id)"
-    )]
+    #[case::detached(DETACH)]
     fn a_scroll_write_to_a_node_without_a_box_changes_nothing(#[case] remove: &str) {
         let (engine, _host, view, id) = with_box_view([0.0; 9]);
         engine.eval::<()>(remove).unwrap();
@@ -342,9 +297,7 @@ mod tests {
 
     #[rstest]
     #[case::freed("__inca_native__.destroyNode(id)")]
-    #[case::detached(
-        "__inca_native__.removeChild(__inca_native__.bodyElement(__inca_native__.documentNodeId()), id)"
-    )]
+    #[case::detached(DETACH)]
     fn a_scroll_into_view_of_a_node_without_a_box_waits_for_nothing(#[case] remove: &str) {
         let (engine, host, view, id) = with_box_view([0.0; 9]);
         engine.eval::<()>(remove).unwrap();
@@ -393,14 +346,16 @@ mod tests {
     #[case::default("el.scrollIntoView()", Align::Start, Align::Nearest)]
     #[case::true_value("el.scrollIntoView(true)", Align::Start, Align::Nearest)]
     #[case::false_value("el.scrollIntoView(false)", Align::End, Align::Nearest)]
+    #[case::zero("el.scrollIntoView(0)", Align::End, Align::Nearest)]
+    #[case::null("el.scrollIntoView(null)", Align::Start, Align::Nearest)]
     #[case::empty_options("el.scrollIntoView({})", Align::Start, Align::Nearest)]
     #[case::start_and_end(
         "el.scrollIntoView({ block: 'start', inline: 'end' })",
         Align::Start,
         Align::End
     )]
-    #[case::center_and_unknown(
-        "el.scrollIntoView({ block: 'center', inline: 'bogus' })",
+    #[case::center(
+        "el.scrollIntoView({ block: 'center' })",
         Align::Center,
         Align::Nearest
     )]
@@ -459,5 +414,130 @@ mod tests {
 
         assert_eq!(read, [0.0, 0.0]);
         assert_eq!(offset(&view, body), (5.0, 5.0));
+    }
+
+    /// Detaches the node `id` of `with_box_view` from `body`.
+    const DETACH: &str = concat!(
+        "__inca_native__.removeChild(",
+        "__inca_native__.bodyElement(__inca_native__.documentNodeId()), id)"
+    );
+
+    #[rstest]
+    #[case::scroll("el.scroll(1, 1)")]
+    #[case::scroll_to("el.scrollTo(1, 1)")]
+    #[case::scroll_by("el.scrollBy(1, 1)")]
+    #[case::scroll_into_view("el.scrollIntoView()")]
+    fn a_scroll_method_returns_a_promise_resolved_with_undefined(#[case] call: &str) {
+        let (engine, _host, _view, _id) = with_box_view([0.0; 9]);
+
+        assert_eq!(settled(&engine, call), "resolved: undefined");
+    }
+
+    #[test]
+    fn scroll_moves_the_offset_as_scroll_to_does() {
+        let (engine, _host, view, id) = with_box_view([0.0; 9]);
+
+        engine.eval::<()>("el.scroll(5, 7)").unwrap();
+
+        assert_eq!(offset(&view, id), (5.0, 7.0));
+    }
+
+    #[test]
+    fn scroll_to_with_two_arguments_reads_numbers_from_both() {
+        let (engine, _host, view, id) = with_box_view([0.0; 9]);
+
+        engine.eval::<()>("el.scrollTo({ left: 1 }, 5)").unwrap();
+
+        assert_eq!(offset(&view, id), (0.0, 5.0));
+    }
+
+    #[rstest]
+    #[case::one_number("el.scrollTo(5)")]
+    #[case::bad_behavior("el.scrollTo({ behavior: 'bogus' })")]
+    #[case::other_receiver("__inca_native__.interfacePrototypes().Element.scrollTo.call({})")]
+    #[case::other_receiver_of_scroll_into_view(
+        "__inca_native__.interfacePrototypes().Element.scrollIntoView.call({})"
+    )]
+    fn a_scroll_call_with_a_bad_argument_or_receiver_rejects(#[case] call: &str) {
+        let (engine, _host, view, id) = with_box_view([0.0; 9]);
+
+        assert_eq!(settled(&engine, call), "rejected: TypeError");
+        assert_eq!(offset(&view, id), (0.0, 0.0));
+    }
+
+    #[rstest]
+    #[case::from_numbers("el.scrollBy(0, -5)", 5.0)]
+    #[case::from_options("el.scrollBy({ top: -50 })", 0.0)]
+    fn scroll_by_clamps_the_sum_and_not_the_amount(#[case] call: &str, #[case] top: f32) {
+        let (engine, _host, view, id) = with_box_view([0.0; 9]);
+        view.borrow_mut().max.insert(id, (50.0, 50.0));
+        view.borrow().offsets.borrow_mut().insert(id, (0.0, 10.0));
+
+        engine.eval::<()>(call).unwrap();
+
+        assert_eq!(offset(&view, id), (0.0, top));
+    }
+
+    #[rstest]
+    #[case::one_number("el.scrollTo(5)", "rejected: TypeError")]
+    #[case::bad_behavior("el.scrollBy({ behavior: 'bogus' })", "rejected: TypeError")]
+    #[case::two_numbers("el.scrollTo(5, 7)", "resolved: undefined")]
+    fn a_scroll_call_on_a_node_that_is_not_connected_converts_first(
+        #[case] call: &str,
+        #[case] outcome: &str,
+    ) {
+        let (engine, ..) = with_box_view([0.0; 9]);
+        engine.eval::<()>(DETACH).unwrap();
+
+        assert_eq!(settled(&engine, call), outcome);
+    }
+
+    #[rstest]
+    #[case::top_string("el.scrollTop = '7'", (3.0, 7.0))]
+    #[case::left_nan("el.scrollLeft = NaN", (0.0, 4.0))]
+    fn a_scroll_setter_moves_its_axis_to_the_converted_value(
+        #[case] write: &str,
+        #[case] want: (f32, f32),
+    ) {
+        let (engine, _host, view, id) = with_box_view([0.0; 9]);
+        view.borrow_mut().max.insert(id, (50.0, 50.0));
+        view.borrow().offsets.borrow_mut().insert(id, (3.0, 4.0));
+
+        engine.eval::<()>(write).unwrap();
+
+        assert_eq!(offset(&view, id), want);
+    }
+
+    #[test]
+    fn a_scroll_setter_on_a_node_that_is_not_connected_throws_for_a_symbol() {
+        let (engine, _host, _view, _id) = with_box_view([0.0; 9]);
+        engine.eval::<()>(DETACH).unwrap();
+
+        assert_eq!(error_name(&engine, "el.scrollTop = Symbol()"), "TypeError");
+    }
+
+    #[rstest]
+    #[case::block("el.scrollIntoView({ block: 'middle' })")]
+    #[case::inline("el.scrollIntoView({ inline: 'bogus' })")]
+    #[case::behavior("el.scrollIntoView({ behavior: 'bogus' })")]
+    fn scroll_into_view_with_a_bad_option_rejects_before_queuing_a_reveal(#[case] call: &str) {
+        let (engine, host, view, id) = with_box_view([0.0; 9]);
+        view.borrow_mut().boxes.remove(&id);
+
+        assert_eq!(settled(&engine, call), "rejected: TypeError");
+        assert!(queued(&host).is_empty());
+    }
+
+    #[rstest]
+    #[case::good("el.scrollIntoView()", "resolved: undefined")]
+    #[case::bad("el.scrollIntoView({ block: 'middle' })", "rejected: TypeError")]
+    fn scroll_into_view_of_a_node_that_is_not_connected_converts_first(
+        #[case] call: &str,
+        #[case] outcome: &str,
+    ) {
+        let (engine, _host, _view, _id) = with_box_view([0.0; 9]);
+        engine.eval::<()>(DETACH).unwrap();
+
+        assert_eq!(settled(&engine, call), outcome);
     }
 }

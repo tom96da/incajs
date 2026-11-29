@@ -23,7 +23,7 @@ export type CallbackId = number;
 export type AttributeValue = string | number | boolean;
 
 /** Where `scrollIntoView` aligns a node on one axis. */
-export type ScrollAlignment = "start" | "center" | "end" | "nearest";
+export type ScrollLogicalPosition = "start" | "center" | "end" | "nearest";
 
 /** How {@link NativeBindings.linkedNode} names the node to reach from a node. */
 export type NodeLink = "parent" | "first" | "last" | "previous" | "next";
@@ -205,7 +205,11 @@ interface NativeBindings {
   layoutOf(nodeId: NodeId): NodeBox | null;
   scrollOf(nodeId: NodeId): NodeScroll | null;
   scrollNode(nodeId: NodeId, left: number | null, top: number | null): void;
-  scrollIntoViewNode(nodeId: NodeId, block: ScrollAlignment, inline: ScrollAlignment): void;
+  scrollIntoViewNode(
+    nodeId: NodeId,
+    block: ScrollLogicalPosition,
+    inline: ScrollLogicalPosition,
+  ): void;
   dispatchEvent(target: EventTargetId, event: EventLike): boolean;
   windowTargetId(): WindowTargetId;
   signalId(value: unknown): number | null;
