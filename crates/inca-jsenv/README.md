@@ -23,9 +23,6 @@ installs `Performance`, `PerformanceEntry`, `PerformanceMark`, `PerformanceMeasu
 `console`, the timer functions and the frame functions. `console` writes wherever the caller points
 it, because the process embedding it may already be using stdout for something else.
 
-`structuredClone` refuses an ordinary object that is a key of a `WeakMap` passed to
-`register_uncloneable`, unless its prototype is `Object.prototype` or `null`.
-
 ```rust
 use std::rc::Rc;
 use inca_jsenv::console;

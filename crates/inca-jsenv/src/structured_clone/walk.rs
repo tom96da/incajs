@@ -191,10 +191,13 @@ pub(super) fn has_own<'js>(source: &Object<'js>, key: &Atom<'js>) -> JsResult<bo
 mod tests {
     #![allow(clippy::unwrap_used)]
 
+    use rquickjs::{Context, Object, Runtime};
     use rstest::rstest;
 
+    use super::clone_value;
     use crate::Engine;
     use crate::tests::{around, run, thrown};
+    use crate::vault::create_vault;
 
     #[test]
     fn a_primitive_returns_the_same_value() {
@@ -334,6 +337,29 @@ mod tests {
             thrown(&format!("structuredClone({value})")),
             "DataCloneError: the object cannot be cloned. pass plain data"
         );
+    }
+
+    #[test]
+    fn cloning_an_object_without_stored_state_throws_a_type_error() {
+        let runtime = Runtime::new().unwrap();
+        let context = Context::full(&runtime).unwrap();
+        context.with(|ctx| {
+            create_vault(&ctx).unwrap();
+            let object = Object::new(ctx.clone()).unwrap().into_value();
+            clone_value(&ctx, &object, &[]).unwrap_err();
+            let error: Object = ctx.catch().into_object().unwrap();
+
+            assert_eq!(
+                (
+                    error.get::<_, String>("name").unwrap(),
+                    error.get::<_, String>("message").unwrap()
+                ),
+                (
+                    "TypeError".to_string(),
+                    "no structuredClone state is stored. install it first".to_string()
+                )
+            );
+        });
     }
 
     #[test]

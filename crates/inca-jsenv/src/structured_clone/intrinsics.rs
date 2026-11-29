@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! What the walk reads from the realm: the intrinsics captured before any script ran, the class
-//! ids of the ordinary kinds, the kind of a value and the maps of platform objects.
+//! ids of the ordinary kinds and the kind of a value.
 
 use rquickjs::function::{Constructor, This};
 use rquickjs::prelude::IntoArgs;
@@ -54,7 +54,6 @@ const INTRINSICS_JS: &str = r"
         return {
             __proto__: null,
             Object,
-            objectPrototype: Object.prototype,
             Map,
             Set,
             Date,
@@ -84,8 +83,6 @@ const INTRINSICS_JS: &str = r"
             maxByteLength: get(ArrayBuffer.prototype, 'maxByteLength'),
             typedLength: get(typed, 'length'),
             typedOffset: get(typed, 'byteOffset'),
-            weakHas: WeakMap.prototype.has,
-            records: [],
             samples: {
                 __proto__: null,
                 ordinary: {},
@@ -95,7 +92,6 @@ const INTRINSICS_JS: &str = r"
                 bigint: Object(0n),
                 dom: new DOMException(),
                 rect: new DOMRect(),
-                weakMap: new WeakMap(),
             },
         };
     }
@@ -120,7 +116,6 @@ pub(super) struct Ids {
     bigint: u32,
     dom: u32,
     rect: u32,
-    weak_map: u32,
     shared: u32,
 }
 
@@ -163,7 +158,7 @@ pub(crate) fn install(ctx: &Ctx<'_>) -> JsResult<()> {
     let id = |key: &str| -> JsResult<u32> { Ok(class_id(&samples.get::<_, Value>(key)?)) };
     let ids = Object::new(ctx.clone())?;
     for key in [
-        "ordinary", "number", "string", "boolean", "bigint", "dom", "rect", "weakMap",
+        "ordinary", "number", "string", "boolean", "bigint", "dom", "rect",
     ] {
         ids.set(key, id(key)?)?;
     }
@@ -192,7 +187,6 @@ impl<'js> Toolkit<'js> {
             bigint: id("bigint")?,
             dom: id("dom")?,
             rect: id("rect")?,
-            weak_map: id("weakMap")?,
             shared: shared_class(&store(ctx)?)?,
         };
         Ok(Self { object, ids })
@@ -306,195 +300,5 @@ impl<'js> Toolkit<'js> {
         } else {
             "bigintValueOf"
         }
-    }
-
-    /// Whether `object` is a key of a registered map. An object whose prototype is
-    /// `Object.prototype` or `null` is never asked.
-    pub(super) fn is_platform(&self, object: &Object<'js>) -> JsResult<bool> {
-        let proto = object.get_prototype();
-        let plain: Object = self.get("objectPrototype")?;
-        if proto.is_none_or(|proto| proto == plain) {
-            return Ok(false);
-        }
-        let records: Array = self.get("records")?;
-        for map in records.iter::<Value>() {
-            let found: bool = self.call("weakHas", (This(map?), object.clone()))?;
-            if found {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
-}
-
-/// Registers `map`, a `WeakMap`, for `structuredClone`. An ordinary object whose prototype is
-/// neither `Object.prototype` nor `null` is refused when it is a key of the map, and any other
-/// object is cloned as usual. A map stays registered for the life of the realm.
-///
-/// # Errors
-///
-/// Returns a `TypeError` if `map` is no `WeakMap` or if the realm has no stored state.
-pub fn register_uncloneable<'js>(ctx: &Ctx<'js>, map: &Value<'js>) -> JsResult<()> {
-    let toolkit = Toolkit::load(ctx)?;
-    if class_id(map) != toolkit.ids.weak_map {
-        return Err(Exception::throw_type(
-            ctx,
-            "the value is not a WeakMap. pass a WeakMap",
-        ));
-    }
-    let records: Array = toolkit.get("records")?;
-    records.set(records.len(), map.clone())
-}
-
-#[cfg(test)]
-mod tests {
-    #![allow(clippy::unwrap_used)]
-
-    use rquickjs::{Context, Runtime, Value};
-    use rstest::rstest;
-
-    use super::*;
-    use crate::Engine;
-    use crate::vault::create_vault;
-
-    /// An engine whose script `setup` ran and whose `WeakMap`s `maps` are registered.
-    fn registered(setup: &str, maps: &[&str]) -> Engine {
-        let engine = Engine::new().unwrap();
-        engine.eval::<()>(setup).unwrap();
-        engine.with(|ctx| {
-            for name in maps {
-                let map: Value = ctx.globals().get(*name).unwrap();
-                register_uncloneable(&ctx, &map).unwrap();
-            }
-        });
-        engine
-    }
-
-    /// What `structuredClone(expression)` gives: `ok` and the prototype test, or the error text.
-    fn cloned(engine: &Engine, expression: &str) -> String {
-        engine
-            .eval(&format!(
-                r"
-                try {{
-                    const r = structuredClone({expression});
-                    `ok ${{Object.getPrototypeOf(r) === Object.prototype}}`;
-                }} catch (e) {{
-                    `${{e.name}}: ${{e.message}}`;
-                }}
-                "
-            ))
-            .unwrap()
-    }
-
-    const REFUSED: &str = "DataCloneError: the object cannot be cloned. pass plain data";
-    const SETUP: &str = r"
-        class P {}
-        globalThis.a = new P();
-        globalThis.b = new P();
-        globalThis.m1 = new WeakMap([[a, 1]]);
-        globalThis.m2 = new WeakMap([[b, 1]]);
-        ";
-
-    #[test]
-    fn an_object_that_is_a_key_of_a_registered_map_is_refused() {
-        assert_eq!(cloned(&registered(SETUP, &["m1"]), "a"), REFUSED);
-    }
-
-    #[test]
-    fn every_registered_map_is_asked() {
-        assert_eq!(cloned(&registered(SETUP, &["m1", "m2"]), "b"), REFUSED);
-    }
-
-    #[test]
-    fn a_map_registered_after_a_clone_refuses_its_objects() {
-        let engine = registered(SETUP, &["m1"]);
-        assert_eq!(cloned(&engine, "{}"), "ok true");
-        engine.with(|ctx| {
-            let map: Value = ctx.globals().get("m2").unwrap();
-            register_uncloneable(&ctx, &map).unwrap();
-        });
-
-        assert_eq!(cloned(&engine, "b"), REFUSED);
-    }
-
-    #[rstest]
-    #[case::no_record("new P()")]
-    #[case::created_from_a_registered_object("Object.create(a)")]
-    #[case::same_prototype_as_a_registered_object("Object.create(Object.getPrototypeOf(a))")]
-    fn an_object_with_no_record_is_cloned_as_a_plain_object(#[case] expression: &str) {
-        let engine = registered(SETUP, &["m1"]);
-
-        assert_eq!(cloned(&engine, expression), "ok true");
-    }
-
-    #[test]
-    fn a_replaced_has_is_not_called() {
-        let engine = registered(
-            r"
-            class P {}
-            globalThis.a = new P();
-            globalThis.m1 = new WeakMap([[a, 1]]);
-            globalThis.calls = 0;
-            WeakMap.prototype.has = function () {
-                calls += 1;
-                return false;
-            };
-            ",
-            &["m1"],
-        );
-
-        assert_eq!(
-            engine
-                .eval::<String>(
-                    r"
-                    let text;
-                    try {
-                        structuredClone(a);
-                    } catch (e) {
-                        text = e.message;
-                    }
-                    `${text}|${calls}`;
-                    "
-                )
-                .unwrap(),
-            "the object cannot be cloned. pass plain data|0"
-        );
-    }
-
-    #[rstest]
-    #[case::object("({})")]
-    #[case::map("new Map()")]
-    #[case::number("5")]
-    fn registering_a_value_that_is_no_weak_map_throws(#[case] source: &str) {
-        let engine = Engine::new().unwrap();
-        engine.with(|ctx| {
-            let value: Value = ctx.eval(source).unwrap();
-
-            assert!(register_uncloneable(&ctx, &value).is_err());
-            assert!(ctx.catch().is_error());
-        });
-    }
-
-    #[test]
-    fn registering_without_stored_state_throws_a_type_error() {
-        let runtime = Runtime::new().unwrap();
-        let context = Context::full(&runtime).unwrap();
-        context.with(|ctx| {
-            create_vault(&ctx).unwrap();
-            let map: Value = ctx.eval("new WeakMap()").unwrap();
-            register_uncloneable(&ctx, &map).unwrap_err();
-            let error: Object = ctx.catch().into_object().unwrap();
-
-            assert_eq!(
-                (
-                    error.get::<_, String>("name").unwrap(),
-                    error.get::<_, String>("message").unwrap()
-                ),
-                (
-                    "TypeError".to_string(),
-                    "no structuredClone state is stored. install it first".to_string()
-                )
-            );
-        });
     }
 }

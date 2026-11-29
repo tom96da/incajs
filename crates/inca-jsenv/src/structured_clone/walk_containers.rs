@@ -11,7 +11,6 @@ use rquickjs::object::{Filter, Property};
 use rquickjs::{Array, Atom, Function, Object, Result as JsResult, Value};
 
 use super::walk::{Frame, Walk, has_own};
-use crate::structured_clone::globals::{Cause, refuse};
 use crate::structured_clone::intrinsics::Kind;
 
 impl<'js> Walk<'js> {
@@ -24,12 +23,7 @@ impl<'js> Walk<'js> {
                 array.set("length", source.get::<_, f64>("length")?)?;
                 array
             }
-            Kind::Ordinary => {
-                if self.tk.is_platform(source)? {
-                    return Err(refuse(&ctx, Cause::Object));
-                }
-                Object::new(ctx.clone())?
-            }
+            Kind::Ordinary => Object::new(ctx.clone())?,
             Kind::Map => self.tk.construct("Map", ())?,
             _ => self.tk.construct("Set", ())?,
         };

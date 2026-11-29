@@ -1774,14 +1774,6 @@ A fixed entry is deleted and its ID is never reused.
   that the signal owns, and drop them with the signal. The same commit drops the matching line of
   `docs/reference/built-ins.md`.
 
-- **B-350 `register_uncloneable` and the TypeScript logic that fills its map are to be removed**
-  `Units: jsenv,core · Size: M · Impact: Low`
-
-  The handle of a node is an instance of a host class, so `structuredClone` refuses it as an unknown
-  class, and the map still holds it. The handles of the window and of the event targets are ordinary
-  JS objects, so `register_uncloneable` needs the map for them. Fix: make `window` and the targets
-  host class instances, then remove the function and the logic that fills the map.
-
 - **B-351 The quota error of `getRandomValues()` is a `DOMException`, where Chromium throws a `QuotaExceededError` class**
   `Units: jsenv · Size: S · Impact: Low`
 
