@@ -433,6 +433,10 @@ export async function hmr(
       ...fileChangedPlugins(changed),
     ],
   });
+  // A retry of a failed start reads every file from disk, also one whose save the watcher missed.
+  server.environments.client.hot.on("inca:retry", () =>
+    server.environments.client.moduleGraph.invalidateAll(),
+  );
 
   let entryFile: string;
   try {
