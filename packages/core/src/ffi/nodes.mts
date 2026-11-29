@@ -42,21 +42,12 @@ export function bodyElement(documentId: NodeId): NodeId | null {
 }
 
 /**
- * Returns the prototypes of the node interfaces that the host defines.
+ * Returns the prototypes of the interfaces that the host defines.
  * @returns a new object at each call, with no prototype, that holds each prototype under the
  *   name of its interface
  */
 export function interfacePrototypes(): InterfacePrototypes {
   return native().interfacePrototypes();
-}
-
-/**
- * Registers the map whose keys `structuredClone` refuses to copy: an object with a prototype of its
- * own that the map holds is no data to copy.
- * @param map - the `WeakMap` of the handles
- */
-export function registerUncloneable(map: WeakMap<object, unknown>): void {
-  native().registerUncloneable(map);
 }
 
 /**
@@ -92,6 +83,15 @@ export function createElementNS(namespace: string | null, qualifiedName: string)
  */
 export function nodeHandle(nodeId: NodeId): NodeHandleResult | null {
   return native().nodeHandle(nodeId);
+}
+
+/**
+ * Makes the handle of the window: a new instance of the host class on the prototype of `Window`,
+ * with no own property. The call records nothing in the host.
+ * @returns the handle
+ */
+export function windowHandle(): object {
+  return native().windowHandle();
 }
 
 /**

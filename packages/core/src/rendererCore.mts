@@ -4,7 +4,6 @@
 import "./abortSignal.mts";
 import "./targets.mts";
 
-export { createEventTarget } from "./eventTarget.mts";
 export { document } from "./document.mts";
 export { window } from "./window.mts";
 export { addEventListener, removeEventListener, latestEventId } from "./events.mts";

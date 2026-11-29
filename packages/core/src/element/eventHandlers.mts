@@ -65,9 +65,9 @@ interface HandlerSlot {
 }
 
 /**
- * Builds the event handler properties as accessors, for one prototype or for `window`. A value
- * assigned while a property holds `null` registers a bubble listener through `addEventListener`
- * of the receiver, and `null` removes it. Each call builds its own getters and setters.
+ * Builds the event handler properties as accessors for one prototype. A value assigned while a
+ * property holds `null` registers a bubble listener through `addEventListener` of the receiver,
+ * and `null` removes it. Each call builds its own getters and setters.
  * @param receive - checks the receiver of an accessor and gives its record
  * @returns the accessors, enumerable and configurable
  */

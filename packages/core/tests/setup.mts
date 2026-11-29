@@ -8,12 +8,13 @@ import type { ElementName } from "../src/ffi/index.mts";
 // The globals the host defines before an app runs.
 
 // A test file imports this module for `nativeStub`, so the QuickJS run evaluates it a second time
-// after its own stubs. The chain of node interfaces is made once per realm, under a shared key,
-// so a second evaluation gives the same objects.
+// after its own stubs. The chain of interfaces is made once per realm, under a shared key, so a
+// second evaluation gives the same objects.
 
-/** The prototypes of the node interfaces, each with the name of its parent. */
-const NODE_INTERFACES = [
+/** The prototypes of the interfaces, each with the name of its parent. */
+const INTERFACES = [
   ["EventTarget", null],
+  ["Window", "EventTarget"],
   ["Node", "EventTarget"],
   ["CharacterData", "Node"],
   ["Text", "CharacterData"],
@@ -26,7 +27,7 @@ const NODE_INTERFACES = [
   ["HTMLDocument", "Document"],
 ] as const;
 
-type InterfaceChain = Record<(typeof NODE_INTERFACES)[number][0], object>;
+type InterfaceChain = Record<(typeof INTERFACES)[number][0], object>;
 
 const CHAIN_KEY = Symbol.for("incajs.test.interfaceChain");
 
@@ -300,14 +301,14 @@ export function standInNodeHandle(
 }
 
 /**
- * The stand-in for the prototypes of the host: plain objects in the inheritance of the node
- * interfaces. Each has the string tag of its name, the foreign element prototype excepted.
+ * The stand-in for the prototypes of the host: plain objects in the inheritance of the interfaces.
+ * Each has the string tag of its name, the foreign element prototype excepted.
  */
 function interfaceChain(): InterfaceChain {
   const shared = globalThis as { [CHAIN_KEY]?: InterfaceChain };
   if (shared[CHAIN_KEY]) return shared[CHAIN_KEY];
   const chain: Record<string, object> = {};
-  for (const [name, parent] of NODE_INTERFACES) {
+  for (const [name, parent] of INTERFACES) {
     const prototype = Object.create(parent === null ? Object.prototype : chain[parent]!);
     if (name !== "ForeignElement") {
       Object.defineProperty(prototype, Symbol.toStringTag, { value: name, configurable: true });
@@ -318,7 +319,7 @@ function interfaceChain(): InterfaceChain {
   return (shared[CHAIN_KEY] = chain as InterfaceChain);
 }
 
-for (const [name] of NODE_INTERFACES) {
+for (const [name] of INTERFACES) {
   if (name === "ForeignElement" || name in globalThis) continue;
   const interfaceObject = function () {};
   Object.defineProperty(interfaceObject, "name", { value: name });
@@ -402,9 +403,9 @@ Object.defineProperty(globalThis, "AbortSignal", {
 type Native = typeof globalThis.__inca_native__;
 
 /**
- * A stand-in for `__inca_native__` with the calls core makes while it builds `document`, the
- * prototypes of the node interfaces, and the release that the collection of a handle makes at any
- * time.
+ * A stand-in for `__inca_native__` with the calls core makes while it builds `document` and
+ * `window`, the prototypes of the interfaces, and the release that the collection of a handle
+ * makes at any time.
  * @param extra - the calls and values a test adds or replaces
  * @returns the stand-in, in which `documentNodeId()` gives 1
  */
@@ -439,11 +440,11 @@ export function nativeStub(extra: Partial<Native> = {}): Native {
     holdNode: () => undefined,
     textContent: (id) => dataStore().get(id) ?? "",
     setCharacterData: (id, data) => void dataStore().set(id, data),
-    registerUncloneable: () => undefined,
     windowTargetId: () => "window-target",
     signalId: (value) => signalKit().ids.get(value as object) ?? null,
     interfacePrototypes: () => Object.assign(Object.create(null), interfaceChain()),
     nodeHandle: (id) => standInNodeHandle(id),
+    windowHandle: () => Object.create(interfaceChain().Window),
     ...extra,
     ...declaring,
   } as Native;

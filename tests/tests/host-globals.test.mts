@@ -29,10 +29,10 @@ const RELOAD_TIMEOUT_MS = 10_000;
 /**
  * What the app prints: a hiragana letter decoded from bytes, a resolved URL, a query string and
  * the types of the injected `document` and of `globalThis.document`, then the same two for
- * `window`.
+ * `window`, the type of `Window` and whether `window` is an instance of it.
  */
 const EXPECTED =
-  "[e2e] function function function function function function function あ http://example.com/a%20b?x=1#h a=1+2 object undefined object undefined";
+  "[e2e] function function function function function function function あ http://example.com/a%20b?x=1#h a=1+2 object undefined object undefined function true";
 
 const ENTRY = dedent`
   console.log(
@@ -63,43 +63,13 @@ const ENTRY = dedent`
       " " +
       typeof window +
       " " +
-      typeof globalThis.window,
+      typeof globalThis.window +
+      " " +
+      typeof Window +
+      " " +
+      (window instanceof Window),
   );
 `;
-
-/** The events that have a handler property, in the order the host defines them on `window`. */
-const HANDLER_EVENTS = [
-  "auxclick",
-  "beforeinput",
-  "blur",
-  "change",
-  "click",
-  "contextmenu",
-  "dblclick",
-  "focus",
-  "gotpointercapture",
-  "input",
-  "keydown",
-  "keypress",
-  "keyup",
-  "lostpointercapture",
-  "mousedown",
-  "mouseenter",
-  "mouseleave",
-  "mousemove",
-  "mouseout",
-  "mouseover",
-  "mouseup",
-  "pointerdown",
-  "pointerenter",
-  "pointerleave",
-  "pointermove",
-  "pointerout",
-  "pointerover",
-  "pointerup",
-  "scroll",
-  "wheel",
-];
 
 /** The repository's built CLI runtime, which the development server loads in the host. */
 const RUNTIME_DIST = path.resolve(import.meta.dirname, "../../packages/cli/dist/vite-runtime.js");
@@ -308,7 +278,7 @@ it(
 );
 
 it(
-  "prints a node as its interface and its own properties",
+  "prints a node and window as their interface and own properties",
   async () => {
     const printEntry = path.join(appDir, "print.mts");
     await writeFile(
@@ -326,11 +296,9 @@ it(
         );
       `,
     );
-    const handlers = HANDLER_EVENTS.map((event) => `on${event}: [Getter/Setter]`).join(", ");
-
     expect(await runInHost(printEntry)).toBe(
       "[e2e] HTMLElement {} Text {} HTMLElement { value: [Getter/Setter] } " +
-        `HTMLElement { content: [Getter] } Element {} EventTarget { ${handlers} }`,
+        "HTMLElement { content: [Getter] } Element {} Window {}",
     );
   },
   WAIT_TIMEOUT_MS * 2,

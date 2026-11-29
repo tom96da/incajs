@@ -1,7 +1,6 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { createEventTarget } from "../eventTarget.mts";
 import {
   createNode,
   documentNodeId,
@@ -9,9 +8,9 @@ import {
   nodeHandle,
   setCharacterData,
   setInputValue,
-  windowTargetId,
+  windowHandle as hostWindowHandle,
 } from "../ffi/index.mts";
-import { installInterfaces, defineMembers, windowHandlerMembers } from "./interfaces.mts";
+import { installInterfaces } from "./interfaces.mts";
 import {
   entered,
   existingContent,
@@ -152,13 +151,17 @@ let theWindow: Window | undefined;
  * @returns the handle, which names the same object on every call
  */
 export function windowHandle(): Window {
-  if (theWindow === undefined) {
-    const handle = createEventTarget(windowTargetId);
-    defineMembers(handle, windowHandlerMembers());
-    Object.defineProperty(handle, Symbol.toStringTag, { value: "Window" });
-    theWindow = handle as Window;
-  }
-  return theWindow;
+  return (theWindow ??= adoptWindow());
+}
+
+/**
+ * Builds the handle of the window in the host and records its state.
+ * @returns the new handle
+ */
+function adoptWindow(): Window {
+  const handle = hostWindowHandle();
+  withState(handle);
+  return handle as Window;
 }
 
 /**

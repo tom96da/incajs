@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { nativeStub } from "../tests/setup.mts";
+import { document } from "./document.mts";
 import { windowHandle } from "./element/handle.mts";
 import { window } from "./window.mts";
 import type { HostCallback } from "./ffi/index.mts";
@@ -38,6 +39,25 @@ describe("window", () => {
     expect(windowHandle()).toBe(window);
   });
 
+  it("is an instance of Window", () => {
+    expect(window).toBeInstanceOf(Window);
+  });
+
+  it("has no own property", () => {
+    expect(Reflect.ownKeys(window)).toEqual([]);
+  });
+
+  it.each([
+    ["a node", () => document],
+    ["an object of the window prototype", () => Object.create(Window.prototype) as object],
+  ])("throws a TypeError for a receiver that is not the window, %s", (_name, make) => {
+    const onfocus = Object.getOwnPropertyDescriptor(Window.prototype, "onfocus")!;
+
+    expect(() => onfocus.get!.call(make())).toThrow(
+      new TypeError("the receiver is not a Window. call the method on an instance"),
+    );
+  });
+
   it("listens on the window target", () => {
     const listener = vi.fn<() => void>();
 
@@ -60,11 +80,11 @@ describe("window", () => {
     );
   });
 
-  it("dispatches at the window target", () => {
+  it("returns the host's answer to a dispatch at the window target", () => {
     const event = new Event("x");
+    native.dispatchEvent.mockReturnValueOnce(false);
 
-    window.dispatchEvent(event);
-
+    expect(window.dispatchEvent(event)).toBe(false);
     expect(native.dispatchEvent).toHaveBeenCalledExactlyOnceWith("window-target", event);
   });
 
