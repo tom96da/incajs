@@ -108,7 +108,7 @@ describe("element handler properties", () => {
       "click",
       expect.any(Function),
       false,
-      false,
+      undefined,
       undefined,
     );
   });

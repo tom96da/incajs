@@ -160,7 +160,7 @@ describe("document", () => {
       "keydown",
       expect.any(Function),
       false,
-      false,
+      undefined,
       undefined,
     );
   });
@@ -187,14 +187,6 @@ describe("document", () => {
     expect(native.dispatchEvent).toHaveBeenCalledExactlyOnceWith(DOCUMENT, event);
   });
 
-  it("makes wheel listeners passive unless the options say otherwise", () => {
-    document.addEventListener("wheel", vi.fn<() => void>());
-    document.addEventListener("wheel", vi.fn<() => void>(), { passive: false });
-    document.addEventListener("scroll", vi.fn<() => void>());
-
-    expect(native.addEventListener.mock.calls.map((call) => call[4])).toEqual([true, false, false]);
-  });
-
   it("carries every HANDLER_EVENTS property", () => {
     const missing = HANDLER_EVENTS.filter((event) => !(`on${event}` in document));
 
@@ -214,7 +206,7 @@ describe("document", () => {
       "keydown",
       expect.any(Function),
       false,
-      false,
+      undefined,
       undefined,
     );
     expect(keys[0]).toBe(document);

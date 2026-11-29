@@ -78,7 +78,7 @@ export function addEventListener(
     event,
     tracking(run),
     options.capture === true,
-    options.passive === true,
+    options.passive === undefined ? undefined : Boolean(options.passive),
     signal as SignalTarget | undefined,
   );
   if (callbackId === null) return;

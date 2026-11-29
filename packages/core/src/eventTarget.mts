@@ -5,7 +5,6 @@ import {
   isDestroyed,
   isRemoved,
   EVENT_TARGET_RULE,
-  NO_EVENTS,
   prototypes,
   receiverOf,
   stateOf,
@@ -76,12 +75,7 @@ export function eventTargetMembers(): EventTarget {
       const once = given.once;
       const passive = given.passive;
       const signal = given.signal;
-      addEventListener(target, type, listener, {
-        capture,
-        once,
-        passive: passive ?? stateOf(this)?.passive.includes(type) ?? false,
-        signal,
-      });
+      addEventListener(target, type, listener, { capture, once, passive, signal });
     },
 
     removeEventListener(
@@ -115,17 +109,8 @@ export function eventTargetMembers(): EventTarget {
 /**
  * Creates an event target that is no node: an object of `EventTarget.prototype`.
  * @param target - the target id, or a function that resolves it each time a method runs
- * @param passiveByDefault - event names whose listeners are passive unless
- * their options say `passive: false`
  * @returns the target
  */
-export function createEventTarget(
-  target: EventTargetId | (() => EventTargetId),
-  passiveByDefault: readonly string[] = NO_EVENTS,
-): EventTarget {
-  return withTargetState(
-    Object.create(prototypes().EventTarget) as EventTarget,
-    target,
-    passiveByDefault,
-  );
+export function createEventTarget(target: EventTargetId | (() => EventTargetId)): EventTarget {
+  return withTargetState(Object.create(prototypes().EventTarget) as EventTarget, target);
 }
