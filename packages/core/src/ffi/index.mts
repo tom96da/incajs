@@ -3,6 +3,7 @@
 
 export {
   appendChild,
+  bodyElement,
   childAt,
   childCount,
   childNames,
@@ -14,6 +15,7 @@ export {
   createElementNS,
   createNode,
   documentNodeId,
+  headElement,
   holdNode,
   insertAdjacentHtml,
   insertBefore,
@@ -31,7 +33,6 @@ export {
   removeNode,
   replaceChild,
   replaceWithText,
-  rootNodeId,
   rootOf,
   setCharacterData,
   setInnerHtml,
@@ -64,8 +65,8 @@ export { layoutOf, scrollIntoViewNode, scrollNode, scrollOf } from "./layout.mts
 export {
   addListener,
   click,
+  activeElement,
   dispatchEvent,
-  focusedNode,
   removeListener,
   signalId,
   windowTargetId,

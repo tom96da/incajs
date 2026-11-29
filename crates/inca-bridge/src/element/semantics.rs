@@ -198,7 +198,7 @@ mod tests {
                 (() => {
                     const n = __inca_native__;
                     const id = n.createNode('div');
-                    n.appendChild(n.rootNodeId(), id);
+                    n.appendChild(n.bodyElement(n.documentNodeId()), id);
                     const e = n.nodeHandle(id)[0];
                     let name = 'none';
                     try {

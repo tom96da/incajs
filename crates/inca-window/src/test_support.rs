@@ -151,18 +151,28 @@ pub fn tree_of_three(cells: &Rc<Cells>) -> [NodeId; 3] {
     [outer, parent, child]
 }
 
-/// A new node under the document root, so an event at it also reaches document and window.
+/// A new node under `body`, so an event at it also reaches document and window.
 ///
 /// # Panics
 ///
 /// Panics when the tree rejects a node.
 #[must_use]
-pub fn node_under_root(cells: &Rc<Cells>) -> NodeId {
+pub fn node_under_body(cells: &Rc<Cells>) -> NodeId {
     let mut h = cells.document.borrow_mut();
     let node = h.create_node("div").unwrap();
-    let root = h.root();
-    h.append_child(&*cells.window.borrow(), root, node).unwrap();
+    let body = body(&h);
+    h.append_child(&*cells.window.borrow(), body, node).unwrap();
     node
+}
+
+/// The body element of the live document of `document`.
+///
+/// # Panics
+///
+/// Panics when the document has no body element.
+#[must_use]
+pub fn body(document: &DocumentState) -> NodeId {
+    document.tree().body_element(document.document()).unwrap()
 }
 
 /// Whether `node` matches the state class `class` in the drawn interaction state.
@@ -176,7 +186,7 @@ pub fn state(document: &DocumentState, node: NodeId, class: &str) -> bool {
         .unwrap()
 }
 
-/// Appends a `<style>` element that holds `css` under the root.
+/// Appends a `<style>` element that holds `css` under `body`.
 ///
 /// # Panics
 ///
@@ -187,8 +197,8 @@ pub fn add_sheet(cells: &Cells, css: &str) {
     document.set_data(text, css).unwrap();
     let view = cells.window.borrow();
     document.append_child(&*view, style, text).unwrap();
-    let root = document.root();
-    document.append_child(&*view, root, style).unwrap();
+    let body = body(document);
+    document.append_child(&*view, body, style).unwrap();
 }
 
 #[must_use]

@@ -5,10 +5,9 @@ import { describe, expect, it } from "vitest";
 
 import { adoptElement } from "../../tests/adopt.mts";
 import { installFakeHost } from "../../tests/fakeHost.mts";
-import { collectGarbage } from "../../tests/gc.mts";
 import { keep } from "../../tests/keep.mts";
 import { installMembersHost } from "../../tests/setup.mts";
-import { createElementNode, rootElement } from "./handle.mts";
+import { createElementNode, documentHandle } from "./handle.mts";
 import { markFreed } from "./lifecycle.mts";
 
 type Box = readonly [number, number, number, number, number, number, number, number, number];
@@ -55,22 +54,15 @@ describe("offsetParent", () => {
   });
 });
 
-describe("offsetParent of a top-level element", () => {
-  it("is the mount container after the handle of the container was collected", async () => {
+describe("offsetParent of an element under body", () => {
+  it("is body", () => {
     const boxes: Record<number, Box> = {};
     const host = installFakeHost({ layoutOf: (nodeId: number) => boxes[nodeId] ?? null });
     const top = createElementNode("div");
-    const root = (() => {
-      const container = rootElement();
-      container.appendChild(top);
-      return new WeakRef(container);
-    })();
-    boxes[host.ROOT] = [0, 0, 200, 100, 0, 0, 0, 0, 0];
+    documentHandle().body!.appendChild(top);
+    boxes[host.BODY] = [0, 0, 200, 100, 0, 0, 0, 0, 0];
     boxes[top.__node_id] = [10, 10, 20, 20, 0, 0, 0, 0, 0];
 
-    await collectGarbage(() => root.deref() === undefined);
-    expect(root.deref()).toBeUndefined();
-
-    expect(top.offsetParent?.__node_id).toBe(host.ROOT);
+    expect(top.offsetParent?.__node_id).toBe(host.BODY);
   });
 });

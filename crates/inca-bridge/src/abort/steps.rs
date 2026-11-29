@@ -370,7 +370,7 @@ mod tests {
     #[rstest]
     #[case::window_capture("__inca_native__.windowTargetId()", true)]
     #[case::window_bubble("__inca_native__.windowTargetId()", false)]
-    #[case::node_capture("__inca_native__.rootNodeId()", true)]
+    #[case::node_capture("__inca_native__.bodyElement(__inca_native__.documentNodeId())", true)]
     fn no_other_target_hears_the_abort(#[case] target: &str, #[case] capture: bool) {
         let got = json(&format!(
             "(__inca_native__.addEventListener({target}, 'abort', () => log.push('other'), {capture}), listen(() => log.push('signal')), c.abort(), log)"

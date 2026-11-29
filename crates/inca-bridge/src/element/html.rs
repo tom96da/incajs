@@ -170,12 +170,12 @@ mod tests {
         HTML, LISTEN_JS, MATHML, SVG, engine_with_bindings, error_name, member_json,
     };
 
-    /// `host` is a `div` under the root. `rows(id)` lists the descendants of `id` in pre-order as
+    /// `host` is a `div` under `body`. `rows(id)` lists the descendants of `id` in pre-order as
     /// `[tag, index of the parent row or -1, namespace, data]`.
     const SETUP: &str = r"
         const n = __inca_native__;
         const host = n.createNode('div');
-        n.appendChild(n.rootNodeId(), host);
+        n.appendChild(n.bodyElement(n.documentNodeId()), host);
         const protos = n.interfacePrototypes();
         const rows = (root) => {
             const out = [];
@@ -424,7 +424,10 @@ mod tests {
         let (engine, _host) = engine();
 
         assert_eq!(
-            name_and_skipped_ids(&engine, "n.setOuterHtml(n.rootNodeId(), '<i></i>')"),
+            name_and_skipped_ids(
+                &engine,
+                "n.setOuterHtml(n.linkedNode(n.documentNodeId(), 'first', true), '<i></i>')"
+            ),
             r#"["NoModificationAllowedError",0]"#
         );
     }
@@ -513,13 +516,15 @@ mod tests {
     #[rstest]
     #[case::after_end("afterend")]
     #[case::before_begin("beforebegin")]
-    fn a_sibling_position_on_the_attached_root_throws_before_parsing(#[case] position: &str) {
+    fn a_sibling_position_on_html_throws_before_parsing(#[case] position: &str) {
         let (engine, _host) = engine();
 
         assert_eq!(
             name_and_skipped_ids(
                 &engine,
-                &format!("n.insertAdjacentHtml(n.rootNodeId(), '{position}', 'x')")
+                &format!(
+                    "n.insertAdjacentHtml(n.linkedNode(n.documentNodeId(), 'first', true), '{position}', 'x')"
+                )
             ),
             r#"["NoModificationAllowedError",0]"#
         );
@@ -568,7 +573,10 @@ mod tests {
         let (engine, _host) = engine();
         engine.eval::<()>(FOCUSED).unwrap();
 
-        let _ = error_name(&engine, "n.setOuterHtml(n.rootNodeId(), '<i></i>')");
+        let _ = error_name(
+            &engine,
+            "n.setOuterHtml(n.linkedNode(n.documentNodeId(), 'first', true), '<i></i>')",
+        );
 
         assert_eq!(eval(&engine, "return out;"), "[]");
     }
@@ -605,12 +613,13 @@ mod tests {
             &format!(
                 r"
                 {call};
-                return [out, n.focusedNode()];
+                const doc = n.documentNodeId();
+                return [out, n.activeElement(doc) === n.bodyElement(doc)];
                 "
             ),
         );
 
-        assert_eq!(got, r#"[["blur","focusout"],null]"#);
+        assert_eq!(got, r#"[["blur","focusout"],true]"#);
     }
 
     #[test]
@@ -626,7 +635,7 @@ mod tests {
                 n.appendChild(host, other);
                 n.setInnerHtml(other, '<i></i>');
                 n.insertAdjacentHtml(host, 'beforeend', '<u></u>');
-                return [out, n.focusedNode() === btn];
+                return [out, n.activeElement(n.documentNodeId()) === btn];
                 "
             ),
         );

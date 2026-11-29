@@ -159,7 +159,7 @@ mod tests {
             .eval::<()>(
                 r"
                 globalThis.n = __inca_native__.createNode('div');
-                __inca_native__.appendChild(__inca_native__.rootNodeId(), n);
+                __inca_native__.appendChild(__inca_native__.bodyElement(__inca_native__.documentNodeId()), n);
                 ",
             )
             .unwrap();

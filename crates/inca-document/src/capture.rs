@@ -54,7 +54,7 @@ mod tests {
 
     use rstest::rstest;
 
-    use crate::tests::mounted;
+    use crate::tests::{BODY, mounted};
 
     #[rstest]
     #[case::held(1, true, (true, true))]
@@ -80,9 +80,7 @@ mod tests {
     fn a_capture_release_drops_only_the_request_of_its_node() {
         let (mut document, view, node) = mounted();
         let other = document.create_node("div").unwrap();
-        document
-            .append_child(&view, document.root(), other)
-            .unwrap();
+        document.append_child(&view, BODY, other).unwrap();
         assert!(document.request_capture(&view, node));
 
         document.release_capture_request(other);
@@ -96,14 +94,13 @@ mod tests {
     fn a_capture_request_of_a_node_that_left_the_tree_is_dropped() {
         let (mut document, view, node) = mounted();
         assert!(document.request_capture(&view, node));
-        let root = document.root();
-        document.remove_child(&view, root, node).unwrap();
+        document.remove_child(&view, BODY, node).unwrap();
         let removed = (
             document.has_capture_request(node),
             document.drop_stale_capture_request(),
         );
 
-        document.append_child(&view, root, node).unwrap();
+        document.append_child(&view, BODY, node).unwrap();
 
         assert_eq!(removed, (false, None));
         assert_eq!(document.drop_stale_capture_request(), None);

@@ -96,9 +96,12 @@ export function click(nodeId: NodeId): void {
 }
 
 /**
- * Returns the id of the focused node.
- * @returns the focused node's id, or `null` when no node has focus
+ * Returns the id of the active element of a document: the focused node of the live document, else
+ * its body element, else its document element.
+ * @param documentId - the id of a document node, the live one or a copy
+ * @returns the id, or `null` for a node that is no document or a document with none of the three
+ * @throws TypeError when `documentId` names no node
  */
-export function focusedNode(): NodeId | null {
-  return native().focusedNode();
+export function activeElement(documentId: NodeId): NodeId | null {
+  return native().activeElement(documentId);
 }

@@ -22,7 +22,7 @@ fn hover_dispatches_enter_then_leave(cx: &mut TestAppContext) {
         let node = host.create_node("div").unwrap();
         host.set_style_prop(node, "width", 100.0).unwrap();
         host.set_style_prop(node, "height", 100.0).unwrap();
-        let root = host.root();
+        let root = crate::support::body(&host);
         host.append_child(&*view, root, node).unwrap();
         node
     };
@@ -352,7 +352,7 @@ fn a_node_replacing_the_hovered_one_gets_enter_events_under_a_resting_pointer(
         host.set_style_prop(old, "width", 100.0).unwrap();
         host.set_style_prop(old, "height", 100.0).unwrap();
         host.append_child(&*view, parent, old).unwrap();
-        let root = host.root();
+        let root = crate::support::body(&host);
         host.append_child(&*view, root, parent).unwrap();
         (parent, old)
     };

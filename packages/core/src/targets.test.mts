@@ -14,13 +14,9 @@ import type { Element } from "./element/types.mts";
 
 /** The id `nativeStub` gives the document. */
 const DOCUMENT = 1;
-const ROOT = 77;
 
 beforeEach(() => {
-  vi.stubGlobal(
-    "__inca_native__",
-    nativeStub({ rootNodeId: vi.fn<() => number>(() => ROOT) } as never),
-  );
+  vi.stubGlobal("__inca_native__", nativeStub());
 });
 
 describe("globals", () => {
@@ -35,7 +31,6 @@ describe("globals", () => {
 describe("__inca_targets__", () => {
   afterEach(() => {
     markFreed([5]);
-    markFreed([ROOT]);
     markFreed([8]);
     markFreed([6]);
   });
@@ -85,20 +80,6 @@ describe("__inca_targets__", () => {
     const [missing] = globalThis.__inca_targets__([6]);
 
     expect(missing).toBeNull();
-  });
-
-  it("creates the element of the host root on first use", () => {
-    const [root] = globalThis.__inca_targets__([ROOT]) as [Element];
-
-    expect(root.__node_id).toBe(ROOT);
-    expect(elementOf(ROOT)).toBe(root);
-  });
-
-  it("gives the live element of the host root again", () => {
-    const [first] = globalThis.__inca_targets__([ROOT]);
-    const [second] = globalThis.__inca_targets__([ROOT]);
-
-    expect(second).toBe(first);
   });
 
   it("stays in place when a script assigns to it", () => {

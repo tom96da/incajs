@@ -115,7 +115,7 @@ mod tests {
     use crate::tests::EventDispatcher;
     use crate::tests::{
         dispatcher_with_engine, eval_json, fire_and_read, listen, listen_global, listen_with,
-        node_under_root, read_out, tree_of_three,
+        node_under_body, read_out, tree_of_three,
     };
     use inca_document::EventPayload;
     use inca_node::NodeId;
@@ -602,7 +602,7 @@ mod tests {
     #[test]
     fn element_dispatch_bubbles_through_document_and_window() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = node_under_root(&host);
+        let node = node_under_body(&host);
 
         let document = host.document.borrow().document();
 
@@ -621,7 +621,7 @@ mod tests {
     #[test]
     fn document_dispatch_bubbles_to_window() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = node_under_root(&host);
+        let node = node_under_body(&host);
 
         let document = host.document.borrow().document();
 
@@ -639,7 +639,7 @@ mod tests {
     #[test]
     fn window_dispatch_stays_at_window() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = node_under_root(&host);
+        let node = node_under_body(&host);
 
         let out = ping_from(&dispatcher, node, "'$window'");
 
@@ -695,7 +695,7 @@ mod tests {
     #[test]
     fn lose_focus_reaches_the_document_with_focusout_only() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = node_under_root(&host);
+        let node = node_under_body(&host);
         let document = host.document.borrow().document();
         for event in ["blur", "focusout"] {
             listen(&dispatcher, document, event, "(e) => out.push(e.type)");

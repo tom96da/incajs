@@ -174,7 +174,7 @@ pub fn read(entry_path: &Path) -> AppConfig {
 /// What an app is called when nothing named it.
 pub(crate) const DEFAULT_APP_NAME: &str = "Inca";
 
-/// Window size to fall back to when neither the app's config nor its root
+/// Window size to fall back to when neither the app's config nor its `html`
 /// element gives one.
 pub(crate) const DEFAULT_WINDOW_SIZE: (f32, f32) = (800.0, 600.0);
 
@@ -257,7 +257,7 @@ pub(crate) fn is_resizable(window: Option<&WindowConfig>) -> bool {
 }
 
 /// The size to open the window at: what the app's config asks for, then
-/// what its root element declares, then [`DEFAULT_WINDOW_SIZE`]. A window
+/// what its `html` element declares, then [`DEFAULT_WINDOW_SIZE`]. A window
 /// never opens below the minimum it declared.
 pub(crate) fn window_size(
     window: Option<&WindowConfig>,
@@ -290,7 +290,7 @@ pub(crate) fn stack_paths(config: &AppConfig, entry_path: &Path) -> StackPaths {
 
 /// The settings the host applies for `config`, as pretty-printed JSON. A
 /// `null` marks a value the config leaves to the host's own choice: the
-/// app's root element sizes the window, and an unset limit stays open.
+/// app's `html` element sizes the window, and an unset limit stays open.
 pub(crate) fn effective_config(config: &AppConfig) -> String {
     let window = config.window.as_ref();
     let effective = serde_json::json!({

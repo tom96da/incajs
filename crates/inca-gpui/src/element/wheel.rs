@@ -17,7 +17,7 @@ pub(crate) struct WheelChain(pub(crate) Vec<(NodeId, ScrollHandle)>);
 
 impl Global for WheelChain {}
 
-/// The wheel delta the root container may still apply. The pointer tracker
+/// The wheel delta the top element may still apply. The pointer tracker
 /// sets it after the listeners ran, and the root's own listener, which runs
 /// last in the bubble phase and only when the pointer is over the root, takes it.
 #[derive(Default)]
@@ -469,7 +469,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_wheel_outside_the_root_container_leaves_it_alone(cx: &mut TestAppContext) {
+    fn a_wheel_outside_the_top_element_leaves_it_alone(cx: &mut TestAppContext) {
         let mut scene = Wheels::new(cx, one_container());
         scene.wheel_at(150., -50.);
         assert_eq!(scene.offset(0).y, px(0.));

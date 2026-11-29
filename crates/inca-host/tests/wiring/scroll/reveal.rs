@@ -31,7 +31,7 @@ fn reveal_fixture(overflow: &str, nested: bool) -> String {
             const n = __inca_native__;
             const pad = n.createNode('div');
             n.setStyle(pad, 'padding', 20);
-            n.appendChild(n.rootNodeId(), pad);
+            n.appendChild(n.bodyElement(n.documentNodeId()), pad);
             globalThis.mkBox = (parent, overflow) => {{
                 const box = n.createNode('div');
                 n.setStyle(box, 'width', 100);
@@ -111,7 +111,10 @@ fn a_focus_that_prevents_scroll_keeps_the_offset(cx: &mut TestAppContext) {
     let mut h = mount(cx, "scroll", false);
     run(&mut h, "__inca_native__.focusNode(items[6], true);");
     assert_eq!(num(&h, "top(box)"), 0.0);
-    assert!(holds(&h, "__inca_native__.focusedNode() === items[6]"));
+    assert!(holds(
+        &h,
+        "__inca_native__.activeElement(__inca_native__.documentNodeId()) === items[6]"
+    ));
 }
 
 #[gpui::test]
@@ -135,7 +138,10 @@ fn tab_centers_the_node_it_focuses(cx: &mut TestAppContext) {
     );
     h.cx.simulate_keystrokes("tab");
     h.draw();
-    assert!(holds(&h, "__inca_native__.focusedNode() === items[7]"));
+    assert!(holds(
+        &h,
+        "__inca_native__.activeElement(__inca_native__.documentNodeId()) === items[7]"
+    ));
     assert!(near(&h, "gap(items[7], box)"));
 }
 
@@ -148,7 +154,10 @@ fn a_press_that_focuses_a_partly_shown_node_leaves_the_container_in_place(cx: &m
     let center = point(px((x + width / 2.0) as f32), px((y + height / 2.0) as f32));
     h.cx.simulate_click(center, gpui::Modifiers::none());
     h.draw();
-    assert!(holds(&h, "__inca_native__.focusedNode() === items[1]"));
+    assert!(holds(
+        &h,
+        "__inca_native__.activeElement(__inca_native__.documentNodeId()) === items[1]"
+    ));
     assert_eq!(num(&h, "top(box)"), 0.0);
 }
 
@@ -398,8 +407,10 @@ fn destroying_a_node_drops_its_waiting_scroll_into_view() {
     engine
         .eval::<()>(
             r"
-                const n = __inca_native__; const node = n.createNode('div');
-                n.appendChild(0, node); n.scrollIntoViewNode(node, 'start', 'start');
+                const n = __inca_native__;
+                const node = n.createNode('div');
+                n.appendChild(n.bodyElement(n.documentNodeId()), node);
+                n.scrollIntoViewNode(node, 'start', 'start');
                 n.destroyNode(node);
                 ",
         )
@@ -417,7 +428,7 @@ fn draw(cx: &mut TestAppContext, window: gpui::WindowHandle<TestRoot>) {
     .unwrap();
 }
 
-/// Mounts a scroll container 100 high with ten focusable children 50 high under the root and
+/// Mounts a scroll container 100 high with ten focusable children 50 high under `body` and
 /// runs `call`, whose `el` is the seventh child, then draws the frame that applies it. Returns
 /// the vertical scroll offset of the container and whether `el` is focused.
 fn scroll_after(cx: &mut TestAppContext, call: &str) -> (f32, bool) {
@@ -430,7 +441,7 @@ fn scroll_after(cx: &mut TestAppContext, call: &str) -> (f32, bool) {
                 const box = n.createNode('div');
                 n.setStyle(box, 'height', 100);
                 n.setStyle(box, 'overflow_y', 'scroll');
-                n.appendChild(n.rootNodeId(), box);
+                n.appendChild(n.bodyElement(n.documentNodeId()), box);
                 globalThis.ids = [];
                 for (let i = 0; i < 10; i++) {
                     const item = n.createNode('div');
@@ -444,7 +455,7 @@ fn scroll_after(cx: &mut TestAppContext, call: &str) -> (f32, bool) {
                 ",
         )
         .unwrap();
-    let root = host.cells.document.borrow().root();
+    let root = crate::support::body(&host.cells.document.borrow());
     let window = mount_active(cx, &host, &engine, root);
 
     engine.eval::<()>(call).unwrap();
@@ -452,7 +463,7 @@ fn scroll_after(cx: &mut TestAppContext, call: &str) -> (f32, bool) {
 
     let offset = host.cells.window.borrow().scroll_handle(container).offset();
     let focused = engine
-        .eval::<bool>("__inca_native__.focusedNode() === ids[6]")
+        .eval::<bool>("__inca_native__.activeElement(__inca_native__.documentNodeId()) === ids[6]")
         .unwrap();
     (f32::from(offset.y), focused)
 }

@@ -276,8 +276,8 @@ mod tests {
             .eval(&format!(
                 r"
                 {TREE}
-                n.appendChild(n.rootNodeId(), outer);
-                n.removeChild(n.rootNodeId(), outer);
+                n.appendChild(n.bodyElement(n.documentNodeId()), outer);
+                n.removeChild(n.bodyElement(n.documentNodeId()), outer);
                 n.nodeHandle(inner)[0].matches('div > span');
                 "
             ))
@@ -292,7 +292,7 @@ mod tests {
         const field = n.createNode('div');
         n.setAttribute(field, 'tabindex', 0);
         n.appendChild(card, field);
-        n.appendChild(n.rootNodeId(), card);
+        n.appendChild(n.bodyElement(n.documentNodeId()), card);
         ";
 
     #[rstest]

@@ -152,7 +152,7 @@ pub(crate) fn open(
     menu::install(cx, app_config.name.as_deref().unwrap_or(DEFAULT_APP_NAME));
 
     let window_config = app_config.window.as_ref();
-    let content = content_window_size(&session.host.document.borrow(), session.root());
+    let content = content_window_size(&session.host.document.borrow());
     let (width, height) = window_size(window_config, content);
     let title = window_title(window_config, app_config.name.as_deref());
 
@@ -271,24 +271,35 @@ mod tests {
         })
     }
 
+    /// Keeps the id of `html` in `globalThis.html` and shortens the natives to `n`.
+    const HTML: &str = r"
+        globalThis.n = __inca_native__;
+        globalThis.html = n.linkedNode(n.documentNodeId(), 'first', true);
+    ";
+
     #[gpui::test]
-    fn the_root_has_a_box_only_while_the_document_holds_it(cx: &mut TestAppContext) {
+    fn html_has_a_box_only_while_the_document_holds_it(cx: &mut TestAppContext) {
         cx.update(|cx| start(cx, TEST_ENTRY_PATH, "", stderr_reporter()).unwrap());
         cx.run_until_parked();
         let window = cx.update(|cx| cx.windows()[0].downcast::<HostedApp>().unwrap());
         let drawn_box = |cx: &mut TestAppContext, script: &str| -> bool {
-            let read = "String(__inca_native__.layoutOf(__inca_native__.rootNodeId()) !== null)";
-            after_draw(cx, window, script, read) == "true"
+            after_draw(cx, window, script, "String(n.layoutOf(html) !== null)") == "true"
         };
-        assert!(drawn_box(cx, ""));
+        assert!(drawn_box(cx, HTML));
 
+        // The hold keeps the removed `html` out of the sweep.
         let removed = drawn_box(
             cx,
-            "__inca_native__.removeChild(__inca_native__.documentNodeId(), __inca_native__.rootNodeId());",
+            r"
+                n.holdNode(html);
+                n.removeChild(n.documentNodeId(), html);
+                ",
         );
         let appended = drawn_box(
             cx,
-            "__inca_native__.appendChild(__inca_native__.documentNodeId(), __inca_native__.rootNodeId());",
+            r"
+                n.appendChild(n.documentNodeId(), html);
+                ",
         );
 
         assert_eq!((removed, appended), (false, true));
@@ -298,7 +309,7 @@ mod tests {
     #[gpui::test]
     #[case::scroll("scroll", "15,15")]
     #[case::auto("auto", "0,0")]
-    fn the_root_box_records_the_strips_of_its_own_overflow(
+    fn the_box_of_html_records_the_strips_of_its_own_overflow(
         cx: &mut TestAppContext,
         overflow: &str,
         strips: &str,
@@ -306,10 +317,8 @@ mod tests {
         cx.update(|cx| start(cx, TEST_ENTRY_PATH, "", stderr_reporter()).unwrap());
         cx.run_until_parked();
         let window = cx.update(|cx| cx.windows()[0].downcast::<HostedApp>().unwrap());
-        let script = format!(
-            "__inca_native__.setStyle(__inca_native__.rootNodeId(), 'overflow', '{overflow}');"
-        );
-        let read = "String(__inca_native__.layoutOf(__inca_native__.rootNodeId()).slice(7))";
+        let script = format!("{HTML} n.setStyle(html, 'overflow', '{overflow}');");
+        let read = "String(n.layoutOf(html).slice(7))";
         assert_eq!(after_draw(cx, window, &script, read), strips);
     }
 }

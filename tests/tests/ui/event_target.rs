@@ -6,10 +6,12 @@
 use super::common::{click, load, text_of};
 use gpui::TestAppContext;
 
-const CLICK: &str =
-    "click:inner>outer[inner,outer,app,root,document,window] this:true ref:true reactive:true";
+const CLICK: &str = concat!(
+    "click:inner>outer[inner,outer,app,app,body,html,document,window] ",
+    "this:true ref:true reactive:true"
+);
 
-// The path holds the root container `root` and no `body` or `html` element.
+// The path holds the fixture's own `app`, the container `app` under `body`, `body` and `html`.
 #[gpui::test]
 fn a_script_click_carries_the_ref_objects_and_this(cx: &mut TestAppContext) {
     let mut h = load(cx, "event-target");
@@ -34,17 +36,17 @@ fn a_dispatched_event_targets_its_element(cx: &mut TestAppContext) {
     click(&mut h, "ping");
     assert_eq!(
         text_of(&mut h, "log"),
-        "ping:inner>inner[inner,outer,app,root,document,window]"
+        "ping:inner>inner[inner,outer,app,app,body,html,document,window]"
     );
 }
 
 #[gpui::test]
-fn a_key_with_nothing_focused_targets_the_root_container(cx: &mut TestAppContext) {
+fn a_key_with_nothing_focused_targets_body(cx: &mut TestAppContext) {
     let mut h = load(cx, "event-target");
     h.keystrokes("x");
     assert_eq!(
         text_of(&mut h, "log"),
-        "key:root>window[root,document,window]"
+        "key:body>window[body,html,document,window]"
     );
 }
 
@@ -55,7 +57,7 @@ fn a_key_on_a_focused_node_reaches_window_with_that_target(cx: &mut TestAppConte
     h.keystrokes("x");
     assert_eq!(
         text_of(&mut h, "log"),
-        "key:inner>window[inner,outer,app,root,document,window]"
+        "key:inner>window[inner,outer,app,app,body,html,document,window]"
     );
 }
 

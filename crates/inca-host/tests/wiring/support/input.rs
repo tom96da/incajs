@@ -36,7 +36,7 @@ pub fn js_input_scene_of(cx: &mut TestAppContext, value: &str) -> InputScene {
     let rig = Rig::default();
     let [parent, input, button] = {
         let mut h = rig.cells.document.borrow_mut();
-        let root = h.root();
+        let root = h.tree().body_element(h.document()).unwrap();
         let [parent, input, button] =
             ["div", "input", "button"].map(|tag| h.create_node(tag).unwrap());
         h.append_child(&*rig.cells.window.borrow(), root, parent)

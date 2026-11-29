@@ -109,9 +109,9 @@ fn the_hook_receives_the_freed_ids_once(cx: &mut TestAppContext) {
 
     assert_eq!(
         scene.json("[globalThis.released, [top, leaf, cb]]"),
-        serde_json::json!([[[[2, 3], [1]]], [2, 3, 1]])
+        serde_json::json!([[[[4, 5], [1]]], [4, 5, 1]])
     );
-    assert!(scene.cells.document.borrow().tree().get(2).is_none());
+    assert!(scene.cells.document.borrow().tree().get(4).is_none());
 }
 
 #[gpui::test]
@@ -153,7 +153,7 @@ fn the_hook_receives_the_content_ids_of_a_swept_template(cx: &mut TestAppContext
 
     assert_eq!(
         scene.json("[globalThis.released.map(([n]) => n), [template, content]]"),
-        serde_json::json!([[[2, 3]], [2, 3]])
+        serde_json::json!([[[4, 5]], [4, 5]])
     );
 }
 
@@ -179,7 +179,7 @@ fn the_released_hook_receives_its_ids_past_an_inherited_index_setter(cx: &mut Te
 
     assert_eq!(
         scene.json("[globalThis.last, [top, cb], globalThis.caught === undefined]"),
-        serde_json::json!([[[2], [1]], [2, 1], true])
+        serde_json::json!([[[4], [1]], [4, 1], true])
     );
 }
 
@@ -275,21 +275,21 @@ fn a_hook_that_creates_nodes_and_fires_events_leaves_the_next_frame_to_free_them
                 globalThis.released.push(nodes);
                 if (globalThis.released.length > 1) return;
                 __inca_native__.createNode('div');
-                __inca_native__.click(__inca_native__.rootNodeId());
+                __inca_native__.click(__inca_native__.bodyElement(__inca_native__.documentNodeId()));
             };
             ",
     );
     scene.js("__inca_native__.createNode('div');");
 
     draw(cx, scene.window);
-    assert_eq!(scene.json("globalThis.released"), serde_json::json!([[2]]));
+    assert_eq!(scene.json("globalThis.released"), serde_json::json!([[4]]));
     assert!(scene.requested_frames(cx) > 0);
     assert!(scene.reported.borrow().is_empty());
 
     draw(cx, scene.window);
     assert_eq!(
         scene.json("globalThis.released"),
-        serde_json::json!([[2], [3]])
+        serde_json::json!([[4], [5]])
     );
     assert_eq!(scene.requested_frames(cx), 0);
 }
@@ -304,7 +304,7 @@ fn without_a_hook_a_frame_still_frees_the_orphans(cx: &mut TestAppContext) {
 
     draw(cx, scene.window);
 
-    assert!(scene.cells.document.borrow().tree().get(2).is_none());
+    assert!(scene.cells.document.borrow().tree().get(4).is_none());
     assert!(scene.cells.document.borrow().listeners().is_empty());
 }
 
@@ -343,7 +343,7 @@ fn a_removed_focused_node_is_swept_without_a_blur(cx: &mut TestAppContext) {
     scene.js("globalThis.seen = [];");
 
     scene.js(&format!(
-        "__inca_native__.removeChild(__inca_native__.rootNodeId(), {node});"
+        "__inca_native__.removeChild(__inca_native__.bodyElement(__inca_native__.documentNodeId()), {node});"
     ));
     draw(cx, scene.window);
 
@@ -359,7 +359,7 @@ fn a_removed_focused_node_is_swept_without_a_blur(cx: &mut TestAppContext) {
 fn a_frame_without_orphans_does_not_call_the_hook(cx: &mut TestAppContext) {
     let scene = scene(cx, RELEASED);
     scene.js(
-            "__inca_native__.appendChild(__inca_native__.rootNodeId(), __inca_native__.createNode('div'));",
+            "__inca_native__.appendChild(__inca_native__.bodyElement(__inca_native__.documentNodeId()), __inca_native__.createNode('div'));",
         );
 
     draw(cx, scene.window);
@@ -385,7 +385,7 @@ fn focus_and_query_in_a_focus_listener(cx: &mut TestAppContext) -> (Scene, NodeI
                 globalThis.out = [
                     n.nodeHandle({first})[0].matches(':focus'),
                     n.nodeHandle({second})[0].matches(':focus'),
-                    n.querySelector(n.rootNodeId(), ':focus') === {second},
+                    n.querySelector(n.bodyElement(n.documentNodeId()), ':focus') === {second},
                     n.closest({second}, ':focus') === {second},
                 ];
             }}"

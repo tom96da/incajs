@@ -437,7 +437,6 @@ export function nativeStub(extra: Partial<Native> = {}): Native {
     documentNodeId: () => 1,
     releaseNode: () => undefined,
     holdNode: () => undefined,
-    rootNodeId: () => -1,
     textContent: (id) => dataStore().get(id) ?? "",
     setCharacterData: (id, data) => void dataStore().set(id, data),
     registerUncloneable: () => undefined,

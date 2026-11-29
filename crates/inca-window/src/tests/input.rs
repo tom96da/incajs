@@ -6,6 +6,7 @@
 
 #![allow(clippy::unwrap_used)]
 
+use crate::test_support::body;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -46,7 +47,7 @@ pub(crate) struct InputScene {
 /// The nodes of a scene, with `value` in the input.
 fn tree(cells: &Cells, value: &str) -> [NodeId; 3] {
     let mut h = cells.document.borrow_mut();
-    let root = h.root();
+    let root = body(&h);
     let [parent, input, button] = ["div", "input", "button"].map(|tag| h.create_node(tag).unwrap());
     h.append_child(&*cells.window.borrow(), root, parent)
         .unwrap();

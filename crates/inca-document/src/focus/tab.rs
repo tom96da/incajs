@@ -133,7 +133,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use crate::tests::{FakeWindow, ROOT, apply_frame, rooted_tree};
+    use crate::tests::{BODY, DOCUMENT_ELEMENT, FakeWindow, apply_frame, rooted_tree};
     use rstest::rstest;
 
     // Nodes 1 to 6 have tabindex 3, 1, 0, 0, -1 and the largest value.
@@ -207,7 +207,7 @@ mod tests {
         assert_eq!(next_stop(&[(1, -1)], None, backward), None);
     }
 
-    /// Three tab stops under the root, all with a handle, and a model that applied them.
+    /// Three tab stops under `body`, all with a handle, and a model that applied them.
     fn three_stops() -> (VirtualTree, [NodeId; 3], FocusModel, FakeWindow) {
         let (tree, ids) = rooted_tree(3);
         let mut model = FocusModel::default();
@@ -224,7 +224,7 @@ mod tests {
         backward: bool,
     ) -> Option<NodeId> {
         model.observe_node(surface.focus);
-        let (target, plan) = model.plan_tab(tree, &StyleCache::new(), ROOT, backward);
+        let (target, plan) = model.plan_tab(tree, &StyleCache::new(), BODY, backward);
         surface.apply(&plan);
         target
     }
@@ -257,7 +257,7 @@ mod tests {
     fn tab_after_a_press_on_a_stop_continues_from_it(#[case] backward: bool, #[case] stop: usize) {
         let mut stops = three_stops();
         let pressed = stops.1[1];
-        stops.2.press_start(pressed, ROOT, None);
+        stops.2.press_start(pressed, DOCUMENT_ELEMENT, None);
         let expected = stops.1[stop];
 
         assert_eq!(tab(&mut stops, backward), Some(expected));
@@ -267,7 +267,7 @@ mod tests {
     fn tab_past_the_last_stop_blurs_and_forgets_where_tab_started() {
         let mut stops = three_stops();
         stops.3.focus = Some(stops.1[2]);
-        stops.2.press_start(stops.1[2], ROOT, None);
+        stops.2.press_start(stops.1[2], DOCUMENT_ELEMENT, None);
 
         assert_eq!(tab(&mut stops, false), None);
         assert_eq!(stops.3.focus, None);

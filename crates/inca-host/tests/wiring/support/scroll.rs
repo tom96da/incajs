@@ -30,10 +30,11 @@ impl Render for Root {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.dispatcher.begin_frame(window, cx);
         let host = self.host.document.borrow();
+        let top = host.tree().document_element().unwrap();
         let element =
-            render_tree_with_events(host.tree(), host.style(), 0, &self.dispatcher, self.mode)
+            render_tree_with_events(host.tree(), host.style(), top, &self.dispatcher, self.mode)
                 .unwrap();
-        // The walk records only the children of node 0, which is 100x100.
+        // The walk records only the children of the top element, which is 100x100.
         let bounds = Bounds::new(Point::default(), gpui::size(px(100.), px(100.)));
         let (border, scroll) = (px(0.), Point::default());
         let layout = NodeLayout {
@@ -42,7 +43,7 @@ impl Render for Root {
             scroll,
             gutter: gpui::Size::default(),
         };
-        self.dispatcher.record_layout(0, layout);
+        self.dispatcher.record_layout(top, layout);
         element
     }
 }
@@ -56,7 +57,7 @@ pub struct Scene {
 }
 
 impl Scene {
-    /// Renders node 0 of `host` after running `js`, which registers listeners.
+    /// Renders the top element of `host` after running `js`, which registers listeners.
     pub fn new(cx: &mut TestAppContext, host: Rig, js: &str) -> Self {
         Self::with_bindings(cx, host, js, "")
     }
@@ -157,12 +158,17 @@ pub fn on_wheel(node: NodeId, f: &str) -> String {
     listen(node, "wheel", f, false, false)
 }
 
-/// Adds a sized div under `parent`, or styles the root when there is none.
+/// The document element of `host`, the top element a [`Scene`] draws.
+pub fn top(host: &Rig) -> NodeId {
+    host.document.borrow().tree().document_element().unwrap()
+}
+
+/// Adds a sized div under `parent`, or styles the top element when there is none.
 pub fn add_div(host: &mut Rig, parent: Option<NodeId>, height: f64, scrolls: bool) -> NodeId {
     let node = if parent.is_some() {
         host.document.borrow_mut().create_node("div").unwrap()
     } else {
-        host.document.borrow_mut().root()
+        top(host)
     };
     host.document
         .borrow_mut()
@@ -187,29 +193,31 @@ pub fn add_div(host: &mut Rig, parent: Option<NodeId>, height: f64, scrolls: boo
     node
 }
 
-/// Node 0 scrolls (100px over 300px of content, node 2).
-pub fn one_container() -> Rig {
+/// The top element scrolls 100px over a 300px child. Returns the rig with `[top, child]`.
+pub fn one_container() -> (Rig, [NodeId; 2]) {
     let mut host = Rig::default();
     let container = add_div(&mut host, None, 100.0, true);
-    add_div(&mut host, Some(container), 300.0, false);
-    host
+    let child = add_div(&mut host, Some(container), 300.0, false);
+    (host, [container, child])
 }
 
-/// Node 0 scrolls 200px over node 2, which scrolls 200px over node 3, and
-/// node 4 fills the rest of node 0.
-pub fn nested_containers() -> Rig {
+/// The top element scrolls 200px over an inner container, which scrolls 200px over a 300px
+/// child, and a filler takes the rest of the top element. Returns the rig with
+/// `[top, inner, child, filler]`.
+pub fn nested_containers() -> (Rig, [NodeId; 4]) {
     let mut host = Rig::default();
     let outer = add_div(&mut host, None, 100.0, true);
     let inner = add_div(&mut host, Some(outer), 100.0, true);
-    add_div(&mut host, Some(inner), 300.0, false);
-    add_div(&mut host, Some(outer), 200.0, false);
-    host
+    let child = add_div(&mut host, Some(inner), 300.0, false);
+    let filler = add_div(&mut host, Some(outer), 200.0, false);
+    (host, [outer, inner, child, filler])
 }
 
-/// A container of 100x100 with `styles` over a 300x300 child.
-pub fn styled_container(styles: &[(&str, &str)]) -> Rig {
+/// The top element at 100x100 with `styles` over a 300x300 child. Returns the rig with the top
+/// element.
+pub fn styled_container(styles: &[(&str, &str)]) -> (Rig, NodeId) {
     let host = Rig::default();
-    let root = host.document.borrow_mut().root();
+    let root = top(&host);
     host.document
         .borrow_mut()
         .set_style_prop(root, "width", 100.0)
@@ -237,5 +245,5 @@ pub fn styled_container(styles: &[(&str, &str)]) -> Rig {
         .borrow_mut()
         .append_child(&*host.window.borrow(), root, child)
         .unwrap();
-    host
+    (host, root)
 }

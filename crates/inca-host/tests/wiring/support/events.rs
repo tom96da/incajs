@@ -112,11 +112,11 @@ const SEEN: &str = r"
     globalThis.mark = (e) => { globalThis.seen.push(e.type + ':' + e.target); };
     ";
 
-/// A focusable node under the root whose `focus` and `blur` are recorded into `seen`.
+/// A focusable node under `body` whose `focus` and `blur` are recorded into `seen`.
 pub fn focusable_node(dispatcher: &Wired, cells: &Rc<Cells>) -> NodeId {
     let mut document = cells.document.borrow_mut();
     let node = document.create_node("div").unwrap();
-    let root = document.root();
+    let root = document.tree().body_element(document.document()).unwrap();
     document
         .append_child(&*cells.window.borrow(), root, node)
         .unwrap();

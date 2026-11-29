@@ -94,11 +94,13 @@ mod tests {
     use crate::set_style;
     use crate::tests::{Fixture, SVG, classed};
 
-    /// A chain `[grandparent, parent, node]` rooted at the grandparent.
+    /// A chain `[grandparent, parent, node]` under a declared document.
     fn chain() -> (VirtualTree, [NodeId; 3]) {
         let mut tree = VirtualTree::new();
+        let document = tree.create_node("#document").unwrap();
+        tree.set_document(document);
         let ids = ["div"; 3].map(|tag| tree.create_node(tag).unwrap());
-        tree.set_root(ids[0]);
+        tree.append_child(document, ids[0]).unwrap();
         tree.append_child(ids[0], ids[1]).unwrap();
         tree.append_child(ids[1], ids[2]).unwrap();
         (tree, ids)

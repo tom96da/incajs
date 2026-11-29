@@ -9,7 +9,6 @@ import { collectGarbage } from "../../tests/gc.mts";
 import { document } from "../document.mts";
 import { window } from "../window.mts";
 import { HANDLER_EVENTS } from "./eventHandlers.mts";
-import { rootElement } from "./handle.mts";
 import { defineMembers } from "./interfaces.mts";
 import { prototypes } from "./lifecycle.mts";
 import { insert, remove } from "./treeOps.mts";
@@ -181,6 +180,9 @@ const MEMBERS: Record<string, string[]> = {
   ForeignElement: shared,
   DocumentFragment: [...parentNode, ...parentInsertion, "kind"],
   Document: [
+    "documentElement",
+    "head",
+    "body",
     "activeElement",
     "createDocumentFragment",
     "createElement",
@@ -340,6 +342,18 @@ describe("the receiver check", () => {
       "a Document",
     ],
     [
+      "documentElement on an element",
+      () => read(all.Document, "documentElement", adoptElement(39)),
+      "a Document",
+    ],
+    ["head on an element", () => read(all.Document, "head", adoptElement(39)), "a Document"],
+    ["body on an element", () => read(all.Document, "body", adoptElement(39)), "a Document"],
+    [
+      "activeElement on an element",
+      () => read(all.Document, "activeElement", adoptElement(39)),
+      "a Document",
+    ],
+    [
       "a ParentNode member on a text node",
       () => read(all.Element, "children", text()),
       "an Element, Document or DocumentFragment",
@@ -478,7 +492,7 @@ describe("the collection of a handle whose cached members were read", () => {
       "its onclick returns the element and it is removed",
       (element: ReturnType<typeof document.createElement>) => {
         (element as unknown as { onclick: unknown }).onclick = () => element;
-        insert(element, rootElement());
+        insert(element, document.body!);
         remove(element);
       },
     ],

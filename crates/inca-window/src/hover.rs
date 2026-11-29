@@ -93,8 +93,8 @@ impl EventDispatcher {
         let live = |id: &NodeId| self.path_from(*id).last().copied() == top;
         let removed = old_path.first().is_some_and(|id| !live(id));
         let old_path: Vec<_> = old_path.into_iter().skip_while(|id| !live(id)).collect();
-        // A pointer over a removed root leaves the document alone in the old path. It sends no
-        // event.
+        // A pointer over a removed document element leaves the document alone in the old path. It
+        // sends no event.
         if next.is_none() && old_path == [self.cells.document.borrow().document()] {
             self.state.hover_prev.replace(old_path);
             return;
@@ -161,12 +161,13 @@ impl EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+    use crate::test_support::body;
     use std::rc::Rc;
 
     use super::hover_path_difference;
     use crate::EventDispatcher;
     use crate::tests::{
-        FakeScript, Walked, add_sheet, fake_dispatcher, node_under_root, state, tree_of_three,
+        FakeScript, Walked, add_sheet, fake_dispatcher, node_under_body, state, tree_of_three,
     };
     use gpui::TestAppContext;
     use inca_document::{EventPayload, MousePayload};
@@ -230,23 +231,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn entering_a_nested_node_fires_over_then_enter_on_each_ancestor(cx: &mut TestAppContext) {
-        let (rig, [a, b, c, _]) = hover_tree();
-
-        let got = rig.hover(cx, Some(c));
-
-        assert_eq!(
-            got,
-            [
-                format!("mouseover@{c}/x"),
-                format!("mouseenter@{a}/x"),
-                format!("mouseenter@{b}/x"),
-                format!("mouseenter@{c}/x"),
-            ]
-        );
-    }
-
-    #[gpui::test]
     fn moving_to_a_sibling_fires_out_leave_over_enter_with_related_targets(
         cx: &mut TestAppContext,
     ) {
@@ -267,24 +251,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn leaving_everything_fires_out_then_leave_from_the_inside_out(cx: &mut TestAppContext) {
-        let (rig, [a, b, _, d]) = hover_tree();
-        rig.hover(cx, Some(d));
-
-        let got = rig.hover(cx, None);
-
-        assert_eq!(
-            got,
-            [
-                format!("mouseout@{d}/x"),
-                format!("mouseleave@{d}/x"),
-                format!("mouseleave@{b}/x"),
-                format!("mouseleave@{a}/x"),
-            ]
-        );
-    }
-
-    #[gpui::test]
     fn reporting_the_same_hover_again_fires_nothing(cx: &mut TestAppContext) {
         let (rig, [_, _, c, _]) = hover_tree();
         rig.hover(cx, Some(c));
@@ -295,13 +261,10 @@ mod tests {
     }
 
     #[gpui::test]
-    fn entering_the_root_fires_mouseenter_at_the_document_then_the_root(cx: &mut TestAppContext) {
+    fn entering_a_node_fires_mouseenter_from_the_document_down(cx: &mut TestAppContext) {
         let rig = rig();
-        let node = node_under_root(&rig.dispatcher.cells);
-        let (root, document) = {
-            let cells = rig.dispatcher.cells.document.borrow();
-            (cells.root(), cells.document())
-        };
+        let node = node_under_body(&rig.dispatcher.cells);
+        let (body, html, document) = path_above_body(&rig);
 
         let got = rig.hover(cx, Some(node));
 
@@ -310,19 +273,20 @@ mod tests {
             [
                 format!("mouseover@{node}/x"),
                 format!("mouseenter@{document}/x"),
-                format!("mouseenter@{root}/x"),
+                format!("mouseenter@{html}/x"),
+                format!("mouseenter@{body}/x"),
                 format!("mouseenter@{node}/x"),
             ]
         );
     }
 
     #[gpui::test]
-    fn leaving_a_node_under_the_host_root_gives_the_root_as_the_related_target(
+    fn leaving_a_node_under_body_for_body_gives_body_as_the_related_target(
         cx: &mut TestAppContext,
     ) {
         let rig = rig();
-        let node = node_under_root(&rig.dispatcher.cells);
-        let root = rig.dispatcher.cells.document.borrow().root();
+        let node = node_under_body(&rig.dispatcher.cells);
+        let root = body(&rig.dispatcher.cells.document.borrow());
         rig.hover(cx, Some(node));
 
         let got = rig.hover(cx, Some(root));
@@ -334,6 +298,37 @@ mod tests {
             [
                 &format!("mouseout@{node}/{root}"),
                 &format!("mouseleave@{node}/{root}"),
+            ]
+        );
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::body(false)]
+    #[case::a_div_in_body(true)]
+    fn leaving_body_for_an_empty_area_moves_out_to_html(cx: &mut TestAppContext, div: bool) {
+        let rig = rig();
+        let (body, html, _) = path_above_body(&rig);
+        let left = if div {
+            node_under_body(&rig.dispatcher.cells)
+        } else {
+            body
+        };
+        rig.hover(cx, Some(left));
+        let cx = cx.add_empty_window();
+
+        cx.update(|window, cx| rig.dispatcher.report_hover(Some(html), window, cx));
+
+        let got: Vec<_> = rig.fake.take().iter().map(label).collect();
+        assert_eq!(
+            got.iter()
+                .filter(|row| row.contains("out@") || row.contains("over@"))
+                .collect::<Vec<_>>(),
+            [
+                &format!("pointerout@{left}/{html}"),
+                &format!("pointerover@{html}/{left}"),
+                &format!("mouseout@{left}/{html}"),
+                &format!("mouseover@{html}/{left}"),
             ]
         );
     }
@@ -407,7 +402,7 @@ mod tests {
         let [outer, parent, _] = tree_of_three(&rig.dispatcher.cells);
         {
             let mut cells = rig.dispatcher.cells.document.borrow_mut();
-            let root = cells.root();
+            let root = body(&cells);
             cells
                 .append_child(&*rig.dispatcher.cells.window.borrow(), root, outer)
                 .unwrap();
@@ -455,7 +450,7 @@ mod tests {
         let [outer, parent, child] = tree_of_three(&cells);
         {
             let mut document = cells.document.borrow_mut();
-            let root = document.root();
+            let root = body(&document);
             document
                 .append_child(&*cells.window.borrow(), root, outer)
                 .unwrap();
@@ -497,12 +492,12 @@ mod tests {
         assert_eq!(boundary(&rig), Vec::<String>::new());
     }
 
-    /// [`hover_tree`] with `a` attached under the cells root.
+    /// [`hover_tree`] with `a` attached under `body`.
     fn connected_hover_tree() -> (Rig, [NodeId; 4]) {
         let (rig, ids) = hover_tree();
         {
             let mut cells = rig.dispatcher.cells.document.borrow_mut();
-            let root = cells.root();
+            let root = body(&cells);
             cells
                 .append_child(&*rig.dispatcher.cells.window.borrow(), root, ids[0])
                 .unwrap();
@@ -610,13 +605,10 @@ mod tests {
     }
 
     #[gpui::test]
-    fn leaving_the_window_fires_mouseleave_at_the_root_then_the_document(cx: &mut TestAppContext) {
+    fn leaving_the_window_fires_mouseleave_up_to_the_document(cx: &mut TestAppContext) {
         let rig = rig();
-        let node = node_under_root(&rig.dispatcher.cells);
-        let (root, document) = {
-            let cells = rig.dispatcher.cells.document.borrow();
-            (cells.root(), cells.document())
-        };
+        let node = node_under_body(&rig.dispatcher.cells);
+        let (body, html, document) = path_above_body(&rig);
         rig.hover(cx, Some(node));
 
         let got = rig.hover(cx, None);
@@ -626,10 +618,18 @@ mod tests {
             [
                 format!("mouseout@{node}/x"),
                 format!("mouseleave@{node}/x"),
-                format!("mouseleave@{root}/x"),
+                format!("mouseleave@{body}/x"),
+                format!("mouseleave@{html}/x"),
                 format!("mouseleave@{document}/x"),
             ]
         );
+    }
+
+    /// `body`, `html` and the document of the rig.
+    fn path_above_body(rig: &Rig) -> (NodeId, NodeId, NodeId) {
+        let cells = rig.dispatcher.cells.document.borrow();
+        let html = cells.tree().document_element().unwrap();
+        (body(&cells), html, cells.document())
     }
 
     /// The pointer rests over `c` of the connected tree.
@@ -647,19 +647,22 @@ mod tests {
         rig.fake.take().iter().map(label).collect()
     }
 
-    fn remove_the_root(dispatcher: &EventDispatcher) {
+    /// Removes `html` from the document and returns it.
+    fn remove_html(dispatcher: &EventDispatcher) -> NodeId {
         let cells = &mut *dispatcher.cells.document.borrow_mut();
-        let (document, root) = (cells.document(), cells.root());
+        let document = cells.document();
+        let html = cells.tree().document_element().unwrap();
         cells
-            .remove_child(&*dispatcher.cells.window.borrow(), document, root)
+            .remove_child(&*dispatcher.cells.window.borrow(), document, html)
             .unwrap();
+        html
     }
 
     #[gpui::test]
-    fn removing_the_root_under_the_pointer_fires_no_event(cx: &mut TestAppContext) {
+    fn removing_html_under_the_pointer_fires_no_event(cx: &mut TestAppContext) {
         let (rig, _ids) = resting_pointer();
         report_deepest(cx, &rig);
-        remove_the_root(&rig.dispatcher);
+        remove_html(&rig.dispatcher);
 
         let got = report_deepest(cx, &rig);
 
@@ -667,19 +670,19 @@ mod tests {
     }
 
     #[gpui::test]
-    fn appending_the_root_back_under_the_pointer_fires_no_enter_at_the_document(
+    fn appending_html_back_under_the_pointer_fires_no_enter_at_the_document(
         cx: &mut TestAppContext,
     ) {
         let (rig, [_, _, c, _]) = resting_pointer();
         report_deepest(cx, &rig);
-        remove_the_root(&rig.dispatcher);
+        let html = remove_html(&rig.dispatcher);
         report_deepest(cx, &rig);
         rig.dispatcher.state.hovered.borrow_mut().insert(c);
         {
             let cells = &mut *rig.dispatcher.cells.document.borrow_mut();
-            let (document, root) = (cells.document(), cells.root());
+            let document = cells.document();
             cells
-                .append_child(&*rig.dispatcher.cells.window.borrow(), document, root)
+                .append_child(&*rig.dispatcher.cells.window.borrow(), document, html)
                 .unwrap();
         }
         let document = rig.dispatcher.cells.document.borrow().document();
@@ -698,10 +701,7 @@ mod tests {
     #[gpui::test]
     fn an_inner_node_removed_under_the_pointer_leaves_its_live_ancestors(cx: &mut TestAppContext) {
         let (rig, [a, b, c, _]) = resting_pointer();
-        let (root, document) = {
-            let cells = rig.dispatcher.cells.document.borrow();
-            (cells.root(), cells.document())
-        };
+        let (body, html, document) = path_above_body(&rig);
         report_deepest(cx, &rig);
         rig.dispatcher
             .cells
@@ -718,9 +718,15 @@ mod tests {
             got.iter()
                 .filter(|row| row.starts_with("mouseleave"))
                 .collect::<Vec<_>>(),
-            [leave(b), leave(a), leave(root), leave(document)]
-                .iter()
-                .collect::<Vec<_>>()
+            [
+                leave(b),
+                leave(a),
+                leave(body),
+                leave(html),
+                leave(document)
+            ]
+            .iter()
+            .collect::<Vec<_>>()
         );
     }
 

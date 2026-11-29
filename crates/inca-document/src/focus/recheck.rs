@@ -115,7 +115,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use crate::tests::{ROOT, rooted_tree, tree_with};
+    use crate::tests::{BODY, rooted_tree, tree_with};
     use inca_style::{remove_style, set_style};
     use rstest::rstest;
     use std::collections::HashSet;
@@ -217,7 +217,7 @@ mod tests {
     fn rooted_button(disabled: bool) -> (VirtualTree, NodeId) {
         let (mut tree, _) = rooted_tree(0);
         let id = tree.create_node("button").unwrap();
-        tree.append_child(ROOT, id).unwrap();
+        tree.append_child(BODY, id).unwrap();
         if disabled {
             tree.set_attribute(id, "disabled", true).unwrap();
         }
@@ -228,7 +228,7 @@ mod tests {
     fn a_button_under_a_template_has_no_tab_index() {
         let (mut tree, button) = rooted_button(false);
         let template = tree.create_node("template").unwrap();
-        tree.append_child(ROOT, template).unwrap();
+        tree.append_child(BODY, template).unwrap();
         tree.append_child(template, button).unwrap();
 
         assert_eq!(
@@ -237,12 +237,12 @@ mod tests {
         );
     }
 
-    /// A rooted tree with a `head` under the root and a `tag` node in it, inside a `div` when
+    /// A rooted tree with a `head` under `body` and a `tag` node in it, inside a `div` when
     /// `wrapped`, with `tabindex` when given.
     fn node_in_head(tag: &str, wrapped: bool, tabindex: Option<&str>) -> (VirtualTree, NodeId) {
         let (mut tree, _) = rooted_tree(0);
         let head = tree.create_node("head").unwrap();
-        tree.append_child(ROOT, head).unwrap();
+        tree.append_child(BODY, head).unwrap();
         let mut parent = head;
         if wrapped {
             parent = tree.create_node("div").unwrap();
@@ -275,7 +275,7 @@ mod tests {
     fn a_focus_request_on_a_button_in_head_leaves_the_focus_where_it_was() {
         let (mut tree, button) = node_in_head("button", false, None);
         let other = tree.create_node("div").unwrap();
-        tree.append_child(ROOT, other).unwrap();
+        tree.append_child(BODY, other).unwrap();
         tree.set_attribute(other, "tabindex", "0").unwrap();
         let mut registry = FocusModel::default();
         registry.mark_tab_dirty(other);
@@ -356,10 +356,10 @@ mod tests {
         assert!(mismatches.is_empty(), "{mismatches:#?}");
     }
 
-    /// A `<style>` element under the root with a rule that hides `.h`.
+    /// A `<style>` element under `body` with a rule that hides `.h`.
     fn hide_class_h(tree: &mut VirtualTree) {
         let style = tree.create_node("style").unwrap();
-        tree.append_child(ROOT, style).unwrap();
+        tree.append_child(BODY, style).unwrap();
         let css = tree.create_node("#text").unwrap();
         tree.set_data(css, ".h { display: none }").unwrap();
         tree.append_child(style, css).unwrap();
@@ -370,7 +370,7 @@ mod tests {
         let (mut tree, _) = rooted_tree(0);
         hide_class_h(&mut tree);
         let parent = tree.create_node("div").unwrap();
-        tree.append_child(ROOT, parent).unwrap();
+        tree.append_child(BODY, parent).unwrap();
         tree.set_attribute(parent, "class", "h").unwrap();
         let child = tree.create_node("div").unwrap();
         tree.append_child(parent, child).unwrap();
@@ -387,7 +387,7 @@ mod tests {
         let (mut tree, _) = rooted_tree(0);
         hide_class_h(&mut tree);
         let node = tree.create_node("div").unwrap();
-        tree.append_child(ROOT, node).unwrap();
+        tree.append_child(BODY, node).unwrap();
         tree.set_attribute(node, "class", "h").unwrap();
         tree.set_attribute(node, "tabindex", "0").unwrap();
 
@@ -426,7 +426,7 @@ mod tests {
     fn an_svg_control_has_no_default_tab_index(#[case] tag: &str) {
         let (mut tree, _) = rooted_tree(0);
         let id = tree.create_element_ns(Some(SVG), None, tag).unwrap();
-        tree.append_child(ROOT, id).unwrap();
+        tree.append_child(BODY, id).unwrap();
         assert_eq!(
             FocusModel::tab_index_of(&tree, &StyleCache::new(), id),
             None,
@@ -438,7 +438,7 @@ mod tests {
     fn an_svg_template_ancestor_leaves_the_tab_index_of_its_subtree() {
         let (mut tree, button) = rooted_button(false);
         let template = tree.create_element_ns(Some(SVG), None, "template").unwrap();
-        tree.append_child(ROOT, template).unwrap();
+        tree.append_child(BODY, template).unwrap();
         tree.append_child(template, button).unwrap();
         assert_eq!(
             FocusModel::tab_index_of(&tree, &StyleCache::new(), button),
@@ -501,8 +501,8 @@ mod tests {
         let (mut tree, _) = rooted_tree(0);
         let with_href = tree.create_node("a").unwrap();
         let without = tree.create_node("a").unwrap();
-        tree.append_child(ROOT, with_href).unwrap();
-        tree.append_child(ROOT, without).unwrap();
+        tree.append_child(BODY, with_href).unwrap();
+        tree.append_child(BODY, without).unwrap();
         tree.set_attribute(with_href, "href", "u").unwrap();
         assert_eq!(
             FocusModel::tab_index_of(&tree, &StyleCache::new(), with_href),

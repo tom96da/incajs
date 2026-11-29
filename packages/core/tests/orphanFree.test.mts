@@ -243,7 +243,13 @@ describe("a host that frees orphans, driven by the Inca renderer", () => {
     expect(host.nodes.has(spanId)).toBe(false);
     expect(registeredGroupCount()).toBe(groups);
     expect(isDestroyed(span)).toBe(true);
-    expect(host.nodes.size).toBe(2);
+    expect([...host.nodes.values()].map((node) => node.tag)).toEqual([
+      "#document",
+      "html",
+      "head",
+      "body",
+      "div",
+    ]);
   });
 });
 

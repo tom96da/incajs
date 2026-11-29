@@ -85,9 +85,9 @@ The host keeps a retained tree of nodes. JS names each node by a `u32` id.
   `TypeError`.
 - `destroyNode` frees a node and its subtree at once. It frees nothing for the content of a
   template. At the start of each frame the host also frees every node that has no parent and is
-  neither the root, the document, held with `holdNode` nor the content of a template, with its
-  subtree. The content of a template goes with the template. The root and the document stay,
-  detached, with everything below them.
+  neither the document, held with `holdNode` nor the content of a template, with its subtree. The
+  content of a template goes with the template. The document stays, detached, with everything
+  below it.
 
 ### Tag vocabulary
 
@@ -98,7 +98,7 @@ The host knows eight kinds of node:
 | `"#text"` | The tag core gives to text content. Its content is its data. Its children are not rendered. |
 | `"button"` | A styled container. The host reads its `tabindex` with a default of 0. [Elements](../docs/reference/elements.md#button) covers its key clicks. |
 | `"input"` | One line of editable text in a styled container. The host keeps its text; `inputValue` and `setInputValue` read and write it. Its children are not rendered. [Elements](../docs/reference/elements.md#input) covers the rest. |
-| `"#document"` | The top of the tree, the parent of the root container. It has no parent and holds at most one element and any number of comments. It is never laid out, painted or matched. |
+| `"#document"` | The top of the tree. The host starts it as `#document > html > (head, body)`. It has no parent and holds at most one element and any number of comments. It is never laid out, painted or matched. |
 | `"#comment"` | A node that holds data, has no children and is never laid out, painted or matched. |
 | `"#fragment"` | A node that holds children and never has a parent. It is never connected, so layout, paint and focus skip it. Selector matching treats it as no element. The content of a template is a fragment that the template owns. |
 | `"template"` | A node that is never laid out or painted, with its children. It owns a `#fragment` as its content, created with it. `templateContent` returns its id. The content has no parent and never counts as connected. |
@@ -176,8 +176,9 @@ be passed, and `undefined` there counts as `null`.
 
 | Function | Signature | Purpose |
 | --- | --- | --- |
-| `rootNodeId` | `() => number` | Return the id of the host-allocated root container, the node a mounting app attaches itself under. |
 | `documentNodeId` | `() => number` | The id of the document node. |
+| `headElement` | `(documentId: number) => number \| null` | The id of the first `head` child of the `html` element of a document node, the live one or a copy. `null` for a node that is no document or a document without one. Throws a `TypeError` for an unknown node. |
+| `bodyElement` | `(documentId: number) => number \| null` | The id of the body element of a document node: the first `body` or `frameset` child of its `html` element. `null` for a node that is no document or a document without one. Throws a `TypeError` for an unknown node. |
 | `interfacePrototypes` | `() => Record<string, object>` | A new object with no prototype at each call, holding the prototypes of the node interfaces under the keys `EventTarget`, `Node`, `CharacterData`, `Text`, `Comment`, `Element`, `HTMLElement`, `ForeignElement`, `DocumentFragment`, `Document` and `HTMLDocument`. `ForeignElement` is the prototype of an SVG or MathML element; it inherits `Element.prototype`, and no global names it. Core builds its handles on these objects and reads no global. |
 | `registerUncloneable` | `(map: WeakMap) => void` | Registers the `WeakMap` of the handles of nodes, of `window` and of the event targets. `structuredClone` throws a `DataCloneError` for an object whose prototype is neither `Object.prototype` nor `null` when the map holds it, and clones any other object as usual. A map stays registered for the life of the realm. |
 | `windowTargetId` | `() => string` | The target that names the window in `addEventListener`, `removeEventListener`, `dispatchEvent` and `__inca_targets__`. |
@@ -236,13 +237,13 @@ be passed, and `undefined` there counts as `null`.
 | `releasePointerCapture` | `(nodeId: number, pointerId: number) => void` | Clear the pending capture when `nodeId` holds it. Throws `NotFoundError` for a `pointerId` other than 1. |
 | `hasPointerCapture` | `(nodeId: number, pointerId: number) => boolean` | Whether `nodeId` is the pending capture and still mounted. `false` for a `pointerId` other than 1. |
 | `templateContent` | `(nodeId: number) => number \| null` | The id of the content fragment of the template `nodeId`, the same id on every call. `null` for a node that is no template. Throws a `TypeError` for an unknown node. |
-| `destroyNode` | `(nodeId: number) => number[]` | Free `nodeId` and its subtree, and the content of a template, release the table entries of every `callbackId` registered in it and return the ids. An unknown id returns `[]`. Destroying the document, the root or a node above the root throws. Also drops the hold and the waiting `scrollIntoViewNode` calls of the destroyed nodes. |
+| `destroyNode` | `(nodeId: number) => number[]` | Free `nodeId` and its subtree, and the content of a template, release the table entries of every `callbackId` registered in it and return the ids. An unknown id returns `[]`. Destroying the document throws. Also drops the hold and the waiting `scrollIntoViewNode` calls of the destroyed nodes. |
 | `removeNode` | `(nodeId: number) => [number[], number[]]` | Detach `nodeId` from its parent (see `removeChild`), hold it (see `holdNode`), drop every listener registered on it and on the nodes below it, release their table entries and return their `callbackId`s and the ids of `nodeId` and every node below it in pre-order. The content of a template and its nodes follow the template, before its children. The nodes stay readable until the host frees them. An unknown id returns `[[], []]`. |
 | `closest` | `(nodeId: number, selector: string) => number \| null` | The id of the nearest element at or above `nodeId` that matches. A `#text` node starts at its nearest element ancestor and a `#comment` start gives `null`. Throws a `SyntaxError` for an invalid selector, checked first. An unknown node gives `null`. |
 | `querySelector` | `(nodeId: number, selector: string) => number \| null` | The id of the first descendant of `nodeId` that matches the selector list, in document order. `nodeId` is never a result. `:scope` and a top-level `&` are `nodeId`, and the whole tree takes part in the match. The document has no scope element, so `:scope` selects the element of the document. A `#fragment` start finds its descendants, and `:scope` selects no element there, so a selector that starts with `:scope` finds nothing. Text and `#comment` nodes are never results, and a `#text` or `#comment` start finds nothing. Throws a `SyntaxError` for an invalid selector, also for a `#text` or `#comment` start, an unknown node gives `null` after the selector check. |
 | `querySelectorAll` | `(nodeId: number, selector: string) => number[]` | The ids of every descendant of `nodeId` that matches, each once, in document order. Follows the rules of `querySelector`; an unknown node gives `[]` after the selector check. |
 | `focusNode` | `(nodeId: number, preventScroll?: boolean) => void` | Request focus for `nodeId`, next frame. Only a connected node with a `tabindex` that is not hidden takes it, and a `button`, an `input` or a link (an `a` with `href`, or an SVG `a` with `href` or `xlink:href`) defaults to `0`. Unless `preventScroll` is `true`, the scroll containers above the node then scroll it into view: a node that shows stays put, a node outside the client rectangle of a container centres, and a node that shows partly moves the least vertically and stays put horizontally. A node with no box yet is retried next frame. |
-| `focusedNode` | `() => number \| null` | The id of the focused node, or `null` when none has focus. |
+| `activeElement` | `(documentId: number) => number \| null` | The id of the active element of a document node: the focused node of the live document, else its body element, else its document element. A copy has no focused node. `null` for a node that is no document or a document with none of the three. Throws a `TypeError` for an unknown node. |
 | `blurNode` | `(nodeId: number) => void` | Request that `nodeId` lose focus. Takes effect next frame, and does nothing if `nodeId` is not the focused node by then. |
 | `layoutOf` | `(nodeId: number) => [x, y, width, height, border, scrollX, scrollY, gutterWidth, gutterHeight] \| null` | Read the border box of `nodeId` in window pixels as the last drawn frame placed it, with `border` the uniform border width. `scrollX` and `scrollY` are the positive scroll offset the parent applied to that box. `gutterWidth` and `gutterHeight` are the strips the vertical and the horizontal scrollbar reserve inside the border. `null` for a node with no recorded box, for a node that is not connected, whatever the last frame recorded, and for an id that names no node. |
 | `scrollOf` | `(nodeId: number) => [left, top, maxLeft, maxTop] \| null` | Read the scroll offset (positive) and its maximum as of the last drawn frame, with the offset clamped to that maximum. `null` for a node whose `overflow` is `visible` or `clip` on both axes. |
@@ -358,7 +359,7 @@ global is skipped.
 
 Each frame runs the `requestAnimationFrame` callbacks before its draw. The draw then starts by
 running, in order, the focus requests and their transitions, the sweep of nodes with no parent that
-are neither the root, the document, held nor the content of a template, the `__inca_released__`
+are neither the document, held nor the content of a template, the `__inca_released__`
 call, the focus reveal and the `scroll` events.
 
 - The host calls `__inca_released__` at most once per frame for the sweep, and also when a signal
@@ -387,9 +388,8 @@ keeps nothing.
 - A throw, or a result that is not an array, is reported and the walk runs no listener.
   `dispatchEvent` throws it.
 - Core gives the handle of every node the host has, building it when none is live, the `document`
-  export for the document node, the `window` export for the value `windowTargetId()` returns, the
-  element of the host root, which it creates on first use and `mount()`
-  reuses, and `null` for an id the host no longer has.
+  export for the document node, the `window` export for the value `windowTargetId()` returns, and
+  `null` for an id the host no longer has.
 
 #### Tagged targets
 

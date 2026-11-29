@@ -208,7 +208,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::tests::{RecordingView, rooted_tree};
+    use crate::tests::{BODY, RecordingView, rooted_tree};
 
     fn state_of(count: usize) -> (DocumentState, Vec<NodeId>) {
         let (tree, ids) = rooted_tree(count);
@@ -229,7 +229,7 @@ mod tests {
     fn replace_children_settles_each_old_child_before_the_new_nodes() {
         let (mut state, ids) = state_of(2);
         let view = RecordingView::default();
-        let (container, parsed) = state.parse_inner(0, "<i></i>").unwrap();
+        let (container, parsed) = state.parse_inner(BODY, "<i></i>").unwrap();
 
         let old = state.replace_children(&view, container, &parsed).unwrap();
 
@@ -276,10 +276,10 @@ mod tests {
     fn parse_outer_under_a_document_is_refused() {
         let (mut state, _ids) = state_of(0);
 
-        assert_eq!(state.parse_outer(0, "x"), Err(TreeError::DocumentParent(0)));
+        assert_eq!(state.parse_outer(1, "x"), Err(TreeError::DocumentParent(1)));
     }
 
-    /// `container` and `reference` index `[root, first, second]`, the nodes of `rooted_tree(2)`.
+    /// `container` and `reference` index `[body, first, second]`, the nodes of `rooted_tree(2)`.
     #[rstest]
     #[case::before_begin(Position::BeforeBegin, 0, Some(1))]
     #[case::after_begin(Position::AfterBegin, 1, None)]
@@ -291,7 +291,7 @@ mod tests {
         #[case] reference: Option<usize>,
     ) {
         let (mut state, ids) = state_of(2);
-        let nodes = [0, ids[0], ids[1]];
+        let nodes = [BODY, ids[0], ids[1]];
 
         let (got_container, got_reference, _parsed) =
             state.parse_adjacent(ids[0], position, "x").unwrap();
@@ -321,7 +321,7 @@ mod tests {
         let view = RecordingView::default();
         let lines = state.record_warnings();
         let (container, parsed) = state
-            .parse_inner(0, r#"<p style="bogus:1;width:2px"></p>"#)
+            .parse_inner(BODY, r#"<p style="bogus:1;width:2px"></p>"#)
             .unwrap();
 
         state.replace_children(&view, container, &parsed).unwrap();
@@ -338,7 +338,7 @@ mod tests {
     fn a_parsed_element_has_its_style_props_before_it_is_inserted() {
         let (mut state, _ids) = state_of(0);
         let (_, parsed) = state
-            .parse_inner(0, r#"<p style="width:2px"></p>"#)
+            .parse_inner(BODY, r#"<p style="width:2px"></p>"#)
             .unwrap();
 
         let props = state.tree().get(parsed.nodes[0].id).unwrap().style_props();
@@ -369,7 +369,7 @@ mod tests {
     fn a_parsed_input_takes_the_value_attribute_as_typed_text() {
         let (mut state, _ids) = state_of(0);
         let view = RecordingView::default();
-        let (container, parsed) = state.parse_inner(0, "<input value=a>").unwrap();
+        let (container, parsed) = state.parse_inner(BODY, "<input value=a>").unwrap();
 
         state.replace_children(&view, container, &parsed).unwrap();
 

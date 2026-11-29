@@ -56,3 +56,10 @@ const colors = ["#ff0000", "#00ff00", "#0000ff", "#ffff00", "#000000", "#ffffff"
     </div>
   </div>
 </template>
+
+<style>
+html {
+  width: 500px;
+  height: 500px;
+}
+</style>

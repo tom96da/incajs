@@ -7,22 +7,26 @@ import { keep } from "../tests/keep.mts";
 import { declareNode, nativeStub } from "../tests/setup.mts";
 import { document } from "./document.mts";
 import { HANDLER_EVENTS } from "./element/eventHandlers.mts";
-import { createElementNode, rootElement } from "./element/handle.mts";
+import { createElementNode } from "./element/handle.mts";
 import { isHeld, markFreed, registerNode } from "./element/lifecycle.mts";
 import "./targets.mts";
 import { HTML_NAMESPACE } from "./ffi/index.mts";
 import type { Element } from "./element/types.mts";
 import type { ElementEntry, HostCallback, NodeLink } from "./ffi/index.mts";
-import type { Document } from "./types.mts";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
 /** The id `nativeStub` gives the document. */
 const DOCUMENT = 1;
+/** The ids of `html`, `head` and `body`, undeclared and so `div` handles in the stand-in. */
+const [HTML, HEAD, BODY] = [2, 3, 4];
 
 let nextCallbackId = 0;
 let nextId = 100;
-let focused: number | null = null;
+/** The `head`, `body` and active element the host reports for each document. */
+let heads = new Map<number, number>();
+let bodies = new Map<number, number>();
+let actives = new Map<number, number>();
 /** The data of each text node or comment. */
 let data: Record<number, string> = {};
 /** The parent each node reaches through `linkedNode`. */
@@ -39,7 +43,9 @@ let firstChildren = new Map<number, number>();
 let childrenOf = new Map<number, number[]>();
 
 const native = {
-  focusedNode: vi.fn<() => number | null>(() => focused),
+  headElement: vi.fn<(documentId: number) => number | null>((id) => heads.get(id) ?? null),
+  bodyElement: vi.fn<(documentId: number) => number | null>((id) => bodies.get(id) ?? null),
+  activeElement: vi.fn<(documentId: number) => number | null>((id) => actives.get(id) ?? null),
   addEventListener: vi.fn<
     (
       target: number | string,
@@ -53,7 +59,6 @@ const native = {
     (target: number | string, event: string, callbackId: number) => boolean
   >(() => true),
   dispatchEvent: vi.fn<(target: number | string, event: unknown) => boolean>(() => true),
-  rootNodeId: vi.fn<() => number>(() => 0),
   createNode: vi.fn<(tag: string) => number>(() => nextId++),
   createElement: vi.fn<(localName: string) => [number, string]>((localName) => [
     nextId++,
@@ -103,7 +108,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   nextCallbackId = 0;
   nextId = 100;
-  focused = null;
+  heads = new Map();
+  bodies = new Map();
+  actives = new Map();
   data = {};
   parents = new Map();
   found = null;
@@ -116,7 +123,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  markFreed([5, ...Array.from({ length: nextId - 100 }, (_, i) => 100 + i)]);
+  markFreed([HTML, HEAD, BODY, 5, ...Array.from({ length: nextId - 100 }, (_, i) => 100 + i)]);
 });
 
 const elementOfId5 = { __node_id: 5, kind: "element" } as unknown as Element;
@@ -126,27 +133,19 @@ describe("document", () => {
     expect(document).toBeInstanceOf(Document);
   });
 
-  it.each([
-    ["the focused element", 5, () => elementOfId5],
-    ["the mount container when nothing has focus", null, () => rootElement()],
-  ])("reads %s as activeElement", (_name, focus, expected) => {
+  it.each<[string, [number, number][], Element | null]>([
+    ["the element the host names", [[DOCUMENT, 5]], elementOfId5],
+    ["null where the host names none", [], null],
+  ])("reads %s as activeElement", (_name, entries, expected) => {
     registerNode(elementOfId5);
-    firstElements.set(DOCUMENT, 0);
-    focused = focus;
+    actives = new Map(entries);
 
-    expect(document.activeElement).toBe(expected());
+    expect(document.activeElement).toBe(expected);
+    expect(native.activeElement).toHaveBeenCalledExactlyOnceWith(DOCUMENT);
   });
 
-  it("reads the mount container as activeElement when a comment comes before it", () => {
-    firstChildren.set(DOCUMENT, 77);
-    firstElements.set(DOCUMENT, 0);
-
-    expect(document.activeElement).toBe(rootElement());
-  });
-
-  it("builds the handle of a focused element that had none for activeElement", () => {
-    focused = 999;
-    firstElements.set(DOCUMENT, 0);
+  it("builds the handle of an active element that had none", () => {
+    actives.set(DOCUMENT, 999);
 
     expect(document.activeElement?.__node_id).toBe(999);
     markFreed([999]);
@@ -214,6 +213,47 @@ describe("document", () => {
   });
 });
 
+describe("the tree accessors of document", () => {
+  beforeEach(() => {
+    firstElements.set(DOCUMENT, HTML);
+    heads.set(DOCUMENT, HEAD);
+    bodies.set(DOCUMENT, BODY);
+  });
+
+  it.each([
+    ["documentElement", HTML],
+    ["head", HEAD],
+    ["body", BODY],
+  ] as const)("reads %s as one handle of the node the host names", (member, id) => {
+    const first = document[member];
+
+    expect(first?.__node_id).toBe(id);
+    expect(document[member]).toBe(first);
+  });
+
+  it("reads null as documentElement once html is gone", () => {
+    firstElements.delete(DOCUMENT);
+
+    expect(document.documentElement).toBeNull();
+  });
+
+  it.each(["head", "body"] as const)("reads null as %s where the host names none", (member) => {
+    heads.clear();
+    bodies.clear();
+
+    expect(document[member]).toBeNull();
+  });
+
+  it("throws at an assignment to body and keeps body", () => {
+    const body = document.body;
+
+    expect(() => {
+      (document as { body: unknown }).body = createElementNode("body");
+    }).toThrow(TypeError);
+    expect(document.body).toBe(body);
+  });
+});
+
 describe("node members", () => {
   it("reads 9 as nodeType", () => {
     expect(document.nodeType).toBe(9);
@@ -248,14 +288,15 @@ describe("node members", () => {
     expect(native.setAttribute).not.toHaveBeenCalled();
   });
 
-  it("takes the mount container out of the host and puts it back", () => {
-    const root = rootElement();
+  it("takes its element out of the host and puts it back", () => {
+    firstElements.set(DOCUMENT, HTML);
+    const html = document.documentElement!;
 
-    document.removeChild(root);
-    document.appendChild(root);
+    document.removeChild(html);
+    document.appendChild(html);
 
-    expect(native.removeChild).toHaveBeenCalledExactlyOnceWith(DOCUMENT, 0);
-    expect(native.appendChild).toHaveBeenCalledExactlyOnceWith(DOCUMENT, 0);
+    expect(native.removeChild).toHaveBeenCalledExactlyOnceWith(DOCUMENT, HTML);
+    expect(native.appendChild).toHaveBeenCalledExactlyOnceWith(DOCUMENT, HTML);
   });
 });
 
@@ -569,28 +610,27 @@ describe("a node inside a fragment", () => {
 });
 
 describe("the child members of document", () => {
-  it("reads the mount container as children", () => {
-    childrenOf.set(DOCUMENT, [0]);
+  it("reads html as children", () => {
+    childrenOf.set(DOCUMENT, [HTML]);
 
-    expect([...document.children].map((node) => node.__node_id)).toEqual(
-      [rootElement()].map((node) => node.__node_id),
-    );
+    expect([...document.children].map((node) => node.__node_id)).toEqual([HTML]);
   });
 
   it("reads the first element child the host names", () => {
-    firstElements.set(DOCUMENT, 0);
+    firstElements.set(DOCUMENT, HTML);
 
-    expect(document.firstElementChild).toBe(rootElement());
+    expect(document.firstElementChild).toBe(document.documentElement);
   });
 
   it("reads the last element child the host names", () => {
-    lastElements.set(DOCUMENT, 0);
+    lastElements.set(DOCUMENT, HTML);
+    firstElements.set(DOCUMENT, HTML);
 
-    expect(document.lastElementChild).toBe(rootElement());
+    expect(document.lastElementChild).toBe(document.documentElement);
   });
 
   it("counts the child elements the host lists", () => {
-    childrenOf.set(DOCUMENT, [0]);
+    childrenOf.set(DOCUMENT, [HTML]);
 
     expect(document.childElementCount).toBe(1);
   });
@@ -617,12 +657,6 @@ describe("queries", () => {
       [first, second].map((node) => node.__node_id),
     );
     expect(native.querySelectorAll).toHaveBeenCalledExactlyOnceWith(DOCUMENT, "div");
-  });
-
-  it("finds the mount container when it matches", () => {
-    found = 0;
-
-    expect(document.querySelector("div")).toBe(rootElement());
   });
 
   it.each(["querySelector", "querySelectorAll"] as const)("%s needs an argument", (method) => {
@@ -675,28 +709,24 @@ describe("a copy of the document", () => {
     expect(isHeld(document.cloneNode(true))).toBe(true);
   });
 
-  it.each([
-    ["after cloneNode(true)", true, [CHILD], (copy: Document) => copy.childNodes[0]],
-    ["after cloneNode()", false, [], () => null],
-  ])(
-    "reads the element child of the copy as activeElement %s",
-    (_name, deep, children, expected) => {
-      childrenOf.set(COPY, children);
-      for (const child of children) firstElements.set(COPY, child);
-      const copy = document.cloneNode(deep);
-
-      expect(copy.activeElement).toBe(expected(copy));
-    },
-  );
-
-  it("reads the element child of the copy as activeElement while the host document has focus", () => {
-    registerNode(elementOfId5);
-    focused = 5;
+  it("reads the element child of the copy as documentElement", () => {
     firstElements.set(COPY, CHILD);
     childrenOf.set(COPY, [CHILD]);
     const copy = document.cloneNode(true);
 
-    expect(copy.activeElement).toBe(copy.childNodes[0]);
+    expect(copy.documentElement).toBe(copy.childNodes[0]);
+  });
+
+  it.each([
+    ["head", "headElement"],
+    ["body", "bodyElement"],
+    ["activeElement", "activeElement"],
+  ] as const)("passes the id of the copy to the host for %s", (member, call) => {
+    const copy = document.cloneNode(true);
+
+    void copy[member];
+
+    expect(native[call]).toHaveBeenCalledExactlyOnceWith(COPY);
   });
 
   it("reads document as the ownerDocument of a node of the copy", () => {

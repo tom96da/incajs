@@ -217,11 +217,11 @@ mod tests {
     }
 
     #[gpui::test]
-    fn contextmenu_key_outside_every_box_targets_the_root(cx: &mut TestAppContext) {
+    fn contextmenu_key_outside_every_box_targets_html(cx: &mut TestAppContext) {
         let s = scene(cx);
-        let root = s.cells.document.borrow().root();
+        let html = s.cells.document.borrow().tree().document_element().unwrap();
         s.key(cx, "menu", false, false);
-        assert_eq!(contextmenu(&s).target, EventTargetId::Node(root));
+        assert_eq!(contextmenu(&s).target, EventTargetId::Node(html));
     }
 
     #[gpui_cases]

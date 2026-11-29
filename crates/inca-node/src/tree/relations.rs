@@ -102,8 +102,7 @@ impl VirtualTree {
         ids
     }
 
-    /// The top of the parent chain of `id`. A connected node gives the document, or the root
-    /// while no document is declared.
+    /// The top of the parent chain of `id`. A connected node gives the document.
     ///
     /// # Errors
     ///
@@ -458,11 +457,11 @@ mod tests {
     }
 
     #[test]
-    fn root_of_a_connected_node_is_the_root() {
-        let (mut tree, ids) = shape();
-        tree.set_root(ids[0]);
+    fn root_of_a_connected_node_is_the_document() {
+        let (mut f, document) = Fixture::with_document();
+        let leaf = f.add(f.root, "span", "leaf");
 
-        assert_eq!(tree.root_of(ids[6]), Ok(ids[0]));
+        assert_eq!(f.tree.root_of(leaf), Ok(document));
     }
 
     #[test]

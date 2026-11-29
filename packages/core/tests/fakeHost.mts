@@ -26,7 +26,9 @@ interface FakeNode {
 /** The fake host and what a test reads from it. */
 export interface FakeHost {
   readonly DOCUMENT: number;
-  readonly ROOT: number;
+  readonly HTML: number;
+  readonly HEAD: number;
+  readonly BODY: number;
   /** The nodes by id. */
   readonly nodes: Map<number, FakeNode>;
   /** The nodes `holdNode` keeps. */
@@ -52,15 +54,17 @@ export interface FakeHost {
   create(tag: string): number;
   /** The ids of the nodes with the tag. */
   idsOf(tag: string): number[];
-  /** The nodes the next frame frees: no parent, not held, not the root or the document. */
+  /** The nodes the next frame frees: no parent, not held and not the document. */
   orphans(): number[];
   /** Frees the orphans with their subtrees, as the host does at a frame. */
   frame(): void;
 }
 
-/** The ids of the document and the mount container, the same in every fake host. */
+/** The ids of the document, `html`, `head` and `body`, the same in every fake host. */
 const DOCUMENT_ID = 1;
-const ROOT_ID = 2;
+const HTML_ID = 2;
+const HEAD_ID = 3;
+const BODY_ID = 4;
 
 /** Ids stay unique across fake hosts, so a handle collected late frees no node of a later test. */
 let nextId = 10;
@@ -68,7 +72,8 @@ let nextId = 10;
 /**
  * Builds a fake of the host tree with its orphan model: a created node has no parent, `removeNode`
  * holds the node it takes out, and `frame()` frees every parentless node nothing holds with its
- * subtree and reports the freed ids to `__inca_released__`. The document holds the root container.
+ * subtree and reports the freed ids to `__inca_released__`. The tree starts as
+ * `#document > html > (head, body)`.
  * @param extra - natives a test replaces
  * @returns the fake, installed as `__inca_native__`
  */
@@ -77,8 +82,7 @@ export function installFakeHost(extra: Partial<Native> = {}): FakeHost {
   const held = new Set<number>();
   const freed = new Set<number>();
   const callbacks = new Map<number, HostCallback>();
-  const DOCUMENT = DOCUMENT_ID;
-  const ROOT = ROOT_ID;
+  const [DOCUMENT, HTML, HEAD, BODY] = [DOCUMENT_ID, HTML_ID, HEAD_ID, BODY_ID];
   let nextCallbackId = 1;
 
   const create = (tag: string): number => {
@@ -99,24 +103,22 @@ export function installFakeHost(extra: Partial<Native> = {}): FakeHost {
     }
     return id;
   };
-  nodes.set(DOCUMENT, {
-    tag: "#document",
-    parent: null,
-    children: [ROOT],
-    listeners: [],
-    content: null,
-    data: null,
-    attrs: new Map(),
-  });
-  nodes.set(ROOT, {
-    tag: "div",
-    parent: DOCUMENT,
-    children: [],
-    listeners: [],
-    content: null,
-    data: null,
-    attrs: new Map(),
-  });
+  const start = (id: number, tag: string, parent: number | null, children: number[]): void => {
+    nodes.set(id, {
+      tag,
+      parent,
+      children,
+      listeners: [],
+      content: null,
+      data: null,
+      attrs: new Map(),
+    });
+    declareNode(id, KINDS[tag] ?? { kind: "element", name: tag });
+  };
+  start(DOCUMENT, "#document", null, [HTML]);
+  start(HTML, "html", DOCUMENT, [HEAD, BODY]);
+  start(HEAD, "head", HTML, []);
+  start(BODY, "body", HTML, []);
 
   const nodeOf = (id: number): FakeNode => {
     const node = nodes.get(id);
@@ -182,8 +184,25 @@ export function installFakeHost(extra: Partial<Native> = {}): FakeHost {
     if (link === "next") return siblings.slice(at + 1).find(wanted) ?? null;
     return siblings.slice(0, at).reverse().find(wanted) ?? null;
   };
-  const matching = (id: number, tag: string): number[] =>
-    subtree(id).filter((found) => found !== id && nodeOf(found).tag === tag);
+  /** Whether `id` matches `part`: a tag, `#id` or `tag#id`. */
+  const matchesPart = (id: number, part: string): boolean => {
+    const [tag, name] = part.split("#");
+    const node = nodeOf(id);
+    return (
+      (tag === "" || node.tag === tag) && (name === undefined || node.attrs.get("id") === name)
+    );
+  };
+  /** Whether `id` matches `selector`, parts joined by ` > `. */
+  const matchesSelector = (id: number, selector: string): boolean => {
+    let at: number | null = id;
+    for (const part of selector.split(" > ").reverse()) {
+      if (at === null || !matchesPart(at, part)) return false;
+      at = nodeOf(at).parent;
+    }
+    return true;
+  };
+  const matching = (id: number, selector: string): number[] =>
+    subtree(id).filter((found) => found !== id && matchesSelector(found, selector));
 
   const copyOf = (original: number, deep: boolean): number => {
     const { tag, content, children, data, attrs } = nodeOf(original);
@@ -203,11 +222,7 @@ export function installFakeHost(extra: Partial<Native> = {}): FakeHost {
     return [...nodes]
       .filter(
         ([id, node]) =>
-          node.parent === null &&
-          !held.has(id) &&
-          id !== ROOT &&
-          id !== DOCUMENT &&
-          !contents.has(id),
+          node.parent === null && !held.has(id) && id !== DOCUMENT && !contents.has(id),
       )
       .map(([id]) => id);
   };
@@ -255,9 +270,22 @@ export function installFakeHost(extra: Partial<Native> = {}): FakeHost {
     }),
   };
 
+  /** The first child of the `html` element of the document `id` whose tag is one of `tags`. */
+  const htmlChild = (id: number, tags: string[]): number | null => {
+    if (nodeOf(id).tag !== "#document") return null;
+    const html = linked(id, "first", true);
+    if (html === null || nodeOf(html).tag !== "html") return null;
+    return nodeOf(html).children.find((child) => tags.includes(nodeOf(child).tag)) ?? null;
+  };
+
   const natives: Partial<Native> = {
-    rootNodeId: () => ROOT,
     documentNodeId: () => DOCUMENT,
+    headElement: (id) => htmlChild(id, ["head"]),
+    bodyElement: (id) => htmlChild(id, ["body", "frameset"]),
+    activeElement: (id) =>
+      nodeOf(id).tag === "#document"
+        ? (htmlChild(id, ["body", "frameset"]) ?? linked(id, "first", true))
+        : null,
     createNode: create,
     createElement: (name) => [create(name), name],
     createElementNS: (namespace, name) => [create(name), name, namespace, null, name],
@@ -297,8 +325,8 @@ export function installFakeHost(extra: Partial<Native> = {}): FakeHost {
       }
       return null;
     },
-    querySelector: (id, tag) => matching(id, tag)[0] ?? null,
-    querySelectorAll: (id, tag) => matching(id, tag),
+    querySelector: (id, selector) => matching(id, selector)[0] ?? null,
+    querySelectorAll: (id, selector) => matching(id, selector),
     addEventListener(id, _event, callback) {
       const callbackId = nextCallbackId++;
       nodeOf(id as number).listeners.push(callbackId);
@@ -315,7 +343,6 @@ export function installFakeHost(extra: Partial<Native> = {}): FakeHost {
     attributeNames: (id) => (nodeOf(id), []),
     inputValue: (id) => (nodeOf(id), ""),
     setInputValue: (id) => void nodeOf(id),
-    focusedNode: () => null,
     layoutOf: () => null,
     scrollOf: () => null,
     getAttribute: (id, key) => (nodeOf(id).attrs.get(key) ?? null) as never,
@@ -347,7 +374,9 @@ export function installFakeHost(extra: Partial<Native> = {}): FakeHost {
 
   return {
     DOCUMENT,
-    ROOT,
+    HTML,
+    HEAD,
+    BODY,
     nodes,
     held,
     callbacks,

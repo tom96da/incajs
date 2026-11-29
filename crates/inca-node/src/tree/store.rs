@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The store of the nodes: the root, the document, the lookups and the walk between neighbours,
+//! The store of the nodes: the document, the lookups and the walk between neighbours,
 //! and the errors of the tree operations.
 
 use std::collections::{HashMap, HashSet};
@@ -94,12 +94,11 @@ impl std::error::Error for TreeError {}
 pub struct VirtualTree {
     pub(super) nodes: HashMap<NodeId, VirtualNode>,
     pub(super) next_id: NodeId,
-    pub(super) root: Option<NodeId>,
     pub(super) document: Option<NodeId>,
     pub(super) held: HashSet<NodeId>,
     pub(super) orphans: HashSet<NodeId>,
-    /// Bumped by every change to a node, a link, the root or the document, so a cache built from
-    /// the tree can tell that it is stale.
+    /// Bumped by every change to a node, a link or the document, so a cache built from the tree
+    /// can tell that it is stale.
     pub(super) generation: u64,
     pub(super) interaction: state::InteractionState,
 }
@@ -110,24 +109,11 @@ impl VirtualTree {
         Self::default()
     }
 
-    /// The change counter: it grows with every change to a node, a link, the root or the
-    /// document, so a cache built from the tree can tell that it is stale.
+    /// The change counter: it grows with every change to a node, a link or the document, so a
+    /// cache built from the tree can tell that it is stale.
     #[must_use]
     pub fn generation(&self) -> u64 {
         self.generation
-    }
-
-    /// Declares `id` the root: the sweep never frees it.
-    pub fn set_root(&mut self, id: NodeId) {
-        self.generation += 1;
-        self.root = Some(id);
-        self.orphans.remove(&id);
-    }
-
-    /// The root declared with [`set_root`](Self::set_root), if any.
-    #[must_use]
-    pub fn root(&self) -> Option<NodeId> {
-        self.root
     }
 
     /// Declares `id` the document that [`is_connected`](Self::is_connected) measures against.

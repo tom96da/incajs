@@ -30,7 +30,7 @@ fn a_freed_input_drops_its_state() {
             r"
                 const n = __inca_native__;
                 const node = n.createNode('input');
-                n.appendChild(0, node);
+                n.appendChild(n.bodyElement(n.documentNodeId()), node);
                 n.setInputValue(node, 'a');
                 globalThis.node = node;
                 ",

@@ -12,8 +12,8 @@ use inca_style::StyleCache;
 use crate::warnings::StyleWarnings;
 use crate::{EventListeners, FocusModel, InputState, RevealQueue, Signals};
 
-/// A tree with a root element under a document node. The root is the node a mounting app
-/// attaches under.
+/// The standard empty document: a declared `#document` with one `html` child, which holds `head`
+/// and `body` in that order.
 ///
 /// # Panics
 ///
@@ -21,17 +21,24 @@ use crate::{EventListeners, FocusModel, InputState, RevealQueue, Signals};
 #[must_use]
 pub fn new_document_tree() -> VirtualTree {
     let mut tree = VirtualTree::new();
-    let root = tree
-        .create_node("div")
-        .expect("a new tree has free node ids");
-    let document = tree
-        .create_node("#document")
-        .expect("a new tree has free node ids");
-    tree.append_child(document, root)
+    let [document, html, head, body] = ["#document", "html", "head", "body"]
+        .map(|tag| tree.create_node(tag).expect("a new tree has free node ids"));
+    tree.append_child(document, html)
         .expect("a new document takes its first element");
-    tree.set_root(root);
+    for child in [head, body] {
+        tree.append_child(html, child)
+            .expect("a new html element takes its children");
+    }
     tree.set_document(document);
     tree
+}
+
+/// The node that stands in for the focused element of `document`, any document node of `tree`:
+/// its body element, else its document element. `None` with neither.
+#[must_use]
+pub fn focus_fallback(tree: &VirtualTree, document: NodeId) -> Option<NodeId> {
+    tree.body_element(document)
+        .or_else(|| tree.document_element_of(document))
 }
 
 /// The retained tree a document mutates, the cascade over it, the listeners registered on it and
@@ -75,7 +82,7 @@ impl Default for DocumentState {
 
 impl DocumentState {
     /// A document over `tree`, with no listener, signal, focus, reveal or text state yet. `tree`
-    /// declares its root and its document, as [`new_document_tree`] builds them. The hover path,
+    /// declares its document, as [`new_document_tree`] builds it. The hover path,
     /// the pressed path and the drawn focus that `tree` holds are taken as they are.
     #[must_use]
     pub fn from_tree(tree: VirtualTree) -> Self {
@@ -117,18 +124,7 @@ impl std::fmt::Debug for DocumentState {
 }
 
 impl DocumentState {
-    /// The node a mounting app attaches under. Allocated with the tree, so `rootNodeId` always
-    /// resolves.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the tree has no root. [`DocumentState::default`] always declares one.
-    #[must_use]
-    pub fn root(&self) -> NodeId {
-        self.tree.root().expect("the document declares a root")
-    }
-
-    /// The document, the parent of the node a mounting app attaches under.
+    /// The document node of the tree.
     ///
     /// # Panics
     ///
@@ -147,21 +143,123 @@ impl DocumentState {
             .document_element()
             .unwrap_or_else(|| self.document())
     }
+
+    /// The target of a key event while no node holds focus: the body element, else the document
+    /// element (UI Events). `None` dispatches no key event.
+    #[must_use]
+    pub fn key_target_fallback(&self) -> Option<NodeId> {
+        focus_fallback(&self.tree, self.document())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
 
+    use rstest::rstest;
+
     use super::*;
+    use crate::tests::{RecordingView, html_document};
+
+    /// The local names of the children of `id`.
+    fn child_tags(tree: &VirtualTree, id: NodeId) -> Vec<String> {
+        tree.get(id)
+            .unwrap()
+            .children()
+            .iter()
+            .map(|&child| tree.get(child).unwrap().local_name().to_owned())
+            .collect()
+    }
 
     #[test]
-    fn the_root_is_the_only_child_of_the_document() {
+    fn a_new_document_tree_is_the_standard_empty_document() {
         let tree = new_document_tree();
+        let document = tree.document().unwrap();
+        let html = tree.html_element(document).unwrap();
+        let [head, body] = [0, 1].map(|at| tree.get(html).unwrap().children()[at]);
 
-        let (root, document) = (tree.root().unwrap(), tree.document().unwrap());
+        assert_eq!(child_tags(&tree, document), ["html"]);
+        assert_eq!(child_tags(&tree, html), ["head", "body"]);
+        for id in [html, head, body] {
+            assert!(tree.get(id).unwrap().attributes().is_empty());
+        }
+        assert!(child_tags(&tree, head).is_empty());
+        assert!(child_tags(&tree, body).is_empty());
+    }
 
-        assert_eq!(tree.get(document).unwrap().children(), [root]);
-        assert_eq!(tree.get(root).unwrap().parent(), Some(document));
+    /// How the document of a [`focus_fallback`] case looks.
+    #[derive(Clone, Copy)]
+    enum Shape {
+        Body,
+        Frameset,
+        NoBody,
+        DivElement,
+        Empty,
+    }
+
+    /// A declared document of `shape`, and the node [`focus_fallback`] gives for it.
+    fn shaped(shape: Shape) -> (VirtualTree, NodeId, Option<NodeId>) {
+        let mut tree = VirtualTree::new();
+        let document = tree.create_node("#document").unwrap();
+        tree.set_document(document);
+        let top = match shape {
+            Shape::Empty => return (tree, document, None),
+            Shape::DivElement => "div",
+            _ => "html",
+        };
+        let top = tree.create_node(top).unwrap();
+        tree.append_child(document, top).unwrap();
+        let head = tree.create_node("head").unwrap();
+        tree.append_child(top, head).unwrap();
+        let expected = match shape {
+            Shape::Body | Shape::Frameset => {
+                let tag = if matches!(shape, Shape::Body) {
+                    "body"
+                } else {
+                    "frameset"
+                };
+                let body = tree.create_node(tag).unwrap();
+                tree.append_child(top, body).unwrap();
+                body
+            }
+            _ => top,
+        };
+        (tree, document, Some(expected))
+    }
+
+    #[rstest]
+    #[case::body(Shape::Body)]
+    #[case::frameset(Shape::Frameset)]
+    #[case::html_without_body(Shape::NoBody)]
+    #[case::a_div_document_element(Shape::DivElement)]
+    #[case::no_document_element(Shape::Empty)]
+    fn focus_fallback_gives_the_body_else_the_document_element(#[case] shape: Shape) {
+        let (tree, document, expected) = shaped(shape);
+
+        assert_eq!(focus_fallback(&tree, document), expected);
+    }
+
+    #[test]
+    fn focus_fallback_reads_the_body_of_a_copied_document() {
+        let (mut tree, document, _) = shaped(Shape::Body);
+        let made = tree.clone_subtree(document, true).unwrap();
+        let (copy, copied_body) = (made[0].1, made[3].1);
+
+        assert_eq!(focus_fallback(&tree, copy), Some(copied_body));
+    }
+
+    #[test]
+    fn the_key_target_fallback_is_the_body_then_html_then_none() {
+        let view = RecordingView::default();
+        let (mut state, nodes) = html_document();
+        let body = state.key_target_fallback();
+        state.remove_child(&view, nodes.html, nodes.body).unwrap();
+        let html = state.key_target_fallback();
+        state
+            .remove_child(&view, nodes.document, nodes.html)
+            .unwrap();
+
+        assert_eq!((body, html), (Some(nodes.body), Some(nodes.html)));
+        assert_eq!(state.key_target_fallback(), None);
     }
 }

@@ -93,14 +93,16 @@ fn which_of_a_press_or_a_wheel_skips_the_held_buttons(
 }
 
 #[gpui::test]
-fn a_key_event_with_nothing_focused_starts_at_the_host_root(cx: &mut TestAppContext) {
+fn a_key_event_with_nothing_focused_starts_at_body(cx: &mut TestAppContext) {
     let (dispatcher, host, _reported) = dispatcher_with_engine();
-    let (root, document) = {
+    let (body, html, document) = {
         let host = host.document.borrow();
-        (host.root(), host.document())
+        let html = host.tree().document_element().unwrap();
+        (body(&host), html, host.document())
     };
     dispatcher.engine.eval::<()>(HOOK).unwrap();
-    listen(&dispatcher, root, "keydown", &note_walk("root"));
+    listen(&dispatcher, body, "keydown", &note_walk("body"));
+    listen(&dispatcher, html, "keydown", &note_walk("html"));
     listen(&dispatcher, document, "keydown", &note_walk("document"));
     listen_global(
         &dispatcher,
@@ -117,13 +119,14 @@ fn a_key_event_with_nothing_focused_starts_at_the_host_root(cx: &mut TestAppCont
         sink.key_input(&key, false, &EventPayload::None, window, cx);
     });
 
-    let path = serde_json::json!([root, document, "$window"]);
+    let path = serde_json::json!([body, html, document, "$window"]);
     assert_eq!(
         read_out(&dispatcher),
         serde_json::json!([
-            ["root", root, root, 2, path],
-            ["document", root, document, 3, path],
-            ["window", root, "$window", 3, path],
+            ["body", body, body, 2, path],
+            ["html", body, html, 3, path],
+            ["document", body, document, 3, path],
+            ["window", body, "$window", 3, path],
         ])
     );
 }

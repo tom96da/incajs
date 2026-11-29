@@ -6,14 +6,12 @@ import { describe, expect, it, vi } from "vitest";
 import { adoptElement } from "../../tests/adopt.mts";
 import { keep } from "../../tests/keep.mts";
 import { nativeStub } from "../../tests/setup.mts";
-import { rootElement } from "./handle.mts";
 import { markRemoved } from "./lifecycle.mts";
 
 describe("element selectors", () => {
   /** A fake host whose `closest` answers `found`; the queries find nothing. */
   function installSelectors(found: number | null = null) {
     const host = {
-      rootNodeId: vi.fn<() => number>(() => 0),
       closest: vi.fn<(nodeId: number, selector: string) => number | null>(() => found),
       querySelector: vi.fn<(nodeId: number, selector: string) => number | null>(() => null),
       querySelectorAll: vi.fn<(nodeId: number, selector: string) => number[]>(() => []),
@@ -63,14 +61,6 @@ describe("element selectors", () => {
     const { leaf } = chain();
 
     expect(leaf.closest("div")).toBe(leaf);
-  });
-
-  it("closest resolves the mount container before any handle of it exists", () => {
-    const host = installSelectors(91);
-    vi.stubGlobal("__inca_native__", nativeStub({ ...host, rootNodeId: () => 91 } as never));
-    const { leaf } = chain();
-
-    expect(leaf.closest("div")).toBe(rootElement());
   });
 
   it("closest builds the handle of a matched ancestor that has none", () => {

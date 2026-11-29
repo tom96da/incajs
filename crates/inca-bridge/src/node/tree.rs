@@ -14,13 +14,15 @@ use crate::bindings::convert::{
 };
 use crate::bindings::{Host, Natives};
 
-/// The retained tree itself: allocating nodes, plus the collection reads `childCount`, `childAt`,
-/// `namedChild` and `childNames` (a freed node has no children), `templateContent`, `destroyNode`,
-/// `holdNode` and `releaseNode`. Freeing a subtree is a tree operation first, even though it also
-/// releases the listener/focus state that named its nodes.
+/// The retained tree itself: the document and its `head` and `body`, allocating nodes, plus the
+/// collection reads `childCount`, `childAt`, `namedChild` and `childNames` (a freed node has no
+/// children), `templateContent`, `destroyNode`, `holdNode` and `releaseNode`. Freeing a subtree is
+/// a tree operation first, even though it also releases the listener/focus state that named its
+/// nodes.
 pub(crate) fn install_tree(n: &Natives<'_, '_>) -> JsResult<()> {
-    n.set("rootNodeId", root_node_id)?;
     n.set("documentNodeId", document_node_id)?;
+    n.set("headElement", head_element)?;
+    n.set("bodyElement", body_element)?;
     n.set("createNode", create_node)?;
     n.set("childCount", child_count)?;
     n.set("childAt", child_at)?;
@@ -32,12 +34,28 @@ pub(crate) fn install_tree(n: &Natives<'_, '_>) -> JsResult<()> {
     n.set("releaseNode", release_node)
 }
 
-fn root_node_id(host: Rc<Host>) -> impl Fn() -> NodeId {
-    move || host.document.borrow().root()
-}
-
 fn document_node_id(host: Rc<Host>) -> impl Fn() -> NodeId {
     move || host.document.borrow().document()
+}
+
+/// The id of the head element of the document `id`; `null` for a node that is no document or a
+/// document without one.
+fn head_element<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Value<'js>> {
+    move |ctx, JsNodeId(node_id)| {
+        let document = host.document.borrow();
+        existing_node(&ctx, document.tree(), node_id)?;
+        or_null(&ctx, document.tree().head_element(node_id))
+    }
+}
+
+/// The id of the body element of the document `id`; `null` for a node that is no document or a
+/// document without one.
+fn body_element<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Value<'js>> {
+    move |ctx, JsNodeId(node_id)| {
+        let document = host.document.borrow();
+        existing_node(&ctx, document.tree(), node_id)?;
+        or_null(&ctx, document.tree().body_element(node_id))
+    }
 }
 
 fn create_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, String) -> JsResult<NodeId> {
@@ -104,16 +122,6 @@ fn template_content<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsRes
 fn destroy_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Vec<u32>> {
     move |ctx, JsNodeId(node_id)| {
         let mut document = host.document.borrow_mut();
-        if document
-            .tree()
-            .ancestors(document.root())
-            .any(|id| id == node_id)
-        {
-            return Err(Exception::throw_type(
-                &ctx,
-                "the root node belongs to the host. neither it nor a node above it can be destroyed",
-            ));
-        }
         if node_id == document.document() {
             return Err(Exception::throw_type(
                 &ctx,
@@ -208,10 +216,10 @@ mod tests {
         let released: Vec<u32> = engine
             .eval(
                 r"
-                const root = __inca_native__.rootNodeId();
+                const body = __inca_native__.bodyElement(__inca_native__.documentNodeId());
                 const branch = __inca_native__.createNode('div');
                 const leaf = __inca_native__.createNode('#text');
-                __inca_native__.appendChild(root, branch);
+                __inca_native__.appendChild(body, branch);
                 __inca_native__.appendChild(branch, leaf);
                 __inca_native__.addEventListener(branch, 'click', () => {});
                 __inca_native__.addEventListener(leaf, 'click', () => {});
@@ -230,12 +238,12 @@ mod tests {
         );
     }
 
-    /// Builds `root > branch > leaf` with a click listener on each of the two lower nodes.
+    /// Builds `body > branch > leaf` with a click listener on each of the two lower nodes.
     const BRANCH_WITH_LISTENERS: &str = r"
-        const root = __inca_native__.rootNodeId();
+        const body = __inca_native__.bodyElement(__inca_native__.documentNodeId());
         const branch = __inca_native__.createNode('div');
         const leaf = __inca_native__.createNode('div');
-        __inca_native__.appendChild(root, branch);
+        __inca_native__.appendChild(body, branch);
         __inca_native__.appendChild(branch, leaf);
         __inca_native__.addEventListener(branch, 'click', () => {});
         __inca_native__.addEventListener(leaf, 'click', () => {});
@@ -262,28 +270,30 @@ mod tests {
     fn destroy_node_frees_its_subtree() {
         let (engine, host) = engine_with_bindings();
 
-        let _: Vec<u32> = engine
+        let branch: NodeId = engine
             .eval(
                 r"
-                const root = __inca_native__.rootNodeId();
+                const body = __inca_native__.bodyElement(__inca_native__.documentNodeId());
                 const branch = __inca_native__.createNode('div');
                 const leaf = __inca_native__.createNode('#text');
-                __inca_native__.appendChild(root, branch);
+                __inca_native__.appendChild(body, branch);
                 __inca_native__.appendChild(branch, leaf);
                 __inca_native__.addEventListener(branch, 'click', () => {});
                 __inca_native__.addEventListener(leaf, 'click', () => {});
 
                 __inca_native__.destroyNode(branch);
+                branch;
                 ",
             )
             .unwrap();
 
         let host = host.document.borrow();
-        assert!(host.tree().get(host.root()).unwrap().children().is_empty());
+        let body = host.tree().body_element(host.document()).unwrap();
+        assert!(host.tree().get(body).unwrap().children().is_empty());
         assert!(
             callback_ids(
                 host.listeners(),
-                inca_document::EventTargetId::Node(1),
+                inca_document::EventTargetId::Node(branch),
                 "click"
             )
             .is_empty()
@@ -296,13 +306,13 @@ mod tests {
         let ids: Vec<NodeId> = engine
             .eval(
                 r"
-                const root = __inca_native__.rootNodeId();
+                const body = __inca_native__.bodyElement(__inca_native__.documentNodeId());
                 const branch = __inca_native__.createNode('div');
                 const leaf = __inca_native__.createNode('div');
                 const kept = __inca_native__.createNode('div');
-                __inca_native__.appendChild(root, branch);
+                __inca_native__.appendChild(body, branch);
                 __inca_native__.appendChild(branch, leaf);
-                __inca_native__.appendChild(root, kept);
+                __inca_native__.appendChild(body, kept);
                 [branch, leaf, kept]
                 ",
             )
@@ -347,66 +357,26 @@ mod tests {
     }
 
     #[test]
-    fn destroying_a_node_above_the_root_throws_and_keeps_the_root() {
+    fn destroying_body_frees_it() {
         let (engine, host) = engine_with_bindings();
 
-        let caught: bool = engine
+        let freed: Vec<u32> = engine
             .eval(
                 r"
-                const loose = __inca_native__.createNode('div');
-                __inca_native__.appendChild(loose, __inca_native__.rootNodeId());
-                let caught = false;
-                try {
-                    __inca_native__.destroyNode(loose);
-                } catch (e) {
-                    caught = true;
-                }
-                caught;
+                const n = __inca_native__;
+                const body = n.bodyElement(n.documentNodeId());
+                n.destroyNode(body);
+                [body];
                 ",
             )
             .unwrap();
 
-        assert!(caught);
-        let host = host.document.borrow();
-        assert!(host.tree().get(host.root()).is_some());
-    }
-
-    #[test]
-    fn destroying_the_root_throws_a_catchable_exception() {
-        let (engine, host) = engine_with_bindings();
-
-        let caught: bool = engine
-            .eval(
-                r"
-                let caught = false;
-                try {
-                    __inca_native__.destroyNode(__inca_native__.rootNodeId());
-                } catch (e) {
-                    caught = true;
-                }
-                caught;
-                ",
-            )
-            .unwrap();
-
-        assert!(caught, "the root belongs to the host, not to the app");
-        let host = host.document.borrow();
-        assert!(host.tree().get(host.root()).is_some());
+        assert!(host.document.borrow().tree().get(freed[0]).is_none());
     }
 
     #[test]
     fn destroying_the_document_throws_a_type_error() {
         let (engine, host) = engine_with_bindings();
-        engine
-            .eval::<()>(
-                r"
-                __inca_native__.removeChild(
-                    __inca_native__.documentNodeId(),
-                    __inca_native__.rootNodeId()
-                );
-                ",
-            )
-            .unwrap();
 
         let name = error_name(
             &engine,
@@ -418,17 +388,81 @@ mod tests {
         assert!(host.tree().get(host.document()).is_some());
     }
 
-    #[test]
-    fn the_document_node_is_the_parent_of_the_root_node() {
+    #[rstest]
+    #[case::head("headElement", "head")]
+    #[case::body("bodyElement", "body")]
+    fn a_document_native_gives_the_child_of_html(#[case] native: &str, #[case] tag: &str) {
         let (engine, host) = engine_with_bindings();
 
-        let ids: Vec<u32> = engine
-            .eval("[__inca_native__.documentNodeId(), __inca_native__.rootNodeId()]")
+        let id: NodeId = engine
+            .eval(&format!(
+                "__inca_native__.{native}(__inca_native__.documentNodeId())"
+            ))
             .unwrap();
 
-        let host = host.document.borrow();
-        assert_eq!(ids, [host.document(), host.root()]);
-        assert_eq!(host.tree().get(ids[1]).unwrap().parent(), Some(ids[0]));
+        let document = host.document.borrow();
+        let node = document.tree().get(id).unwrap();
+        assert_eq!(node.local_name(), tag);
+        assert_eq!(
+            node.parent(),
+            document.tree().html_element(document.document())
+        );
+    }
+
+    #[rstest]
+    #[case::head_of_an_unknown_id("headElement(999)")]
+    #[case::body_of_an_unknown_id("bodyElement(999)")]
+    fn a_document_native_throws_for_an_unknown_id(#[case] call: &str) {
+        let (engine, _host) = engine_with_bindings();
+
+        assert_eq!(
+            error_name(&engine, &format!("__inca_native__.{call}")),
+            "TypeError"
+        );
+    }
+
+    #[rstest]
+    #[case::head("headElement")]
+    #[case::body("bodyElement")]
+    fn a_document_native_of_an_element_id_is_null(#[case] native: &str) {
+        let (engine, _host) = engine_with_bindings();
+
+        let is_null: bool = engine
+            .eval(&format!(
+                r"
+                const n = __inca_native__;
+                n.{native}(n.bodyElement(n.documentNodeId())) === null;
+                "
+            ))
+            .unwrap();
+
+        assert!(is_null);
+    }
+
+    #[rstest]
+    #[case::head("headElement", 2)]
+    #[case::body("bodyElement", 3)]
+    fn a_document_native_of_a_copied_document_gives_its_own_child(
+        #[case] native: &str,
+        #[case] at: usize,
+    ) {
+        let (engine, host) = engine_with_bindings();
+
+        let ids: Vec<NodeId> = engine
+            .eval(&format!(
+                r"
+                const n = __inca_native__;
+                const button = n.createNode('button');
+                n.appendChild(n.bodyElement(n.documentNodeId()), button);
+                n.focusNode(button);
+                const copy = n.cloneNode(n.documentNodeId(), true);
+                [copy, n.{native}(copy)];
+                "
+            ))
+            .unwrap();
+
+        let document = host.document.borrow();
+        assert_eq!(ids[1], document.tree().subtree(ids[0])[at]);
     }
 
     #[test]
@@ -479,24 +513,6 @@ mod tests {
             .unwrap();
 
         assert!(caught);
-    }
-
-    #[test]
-    fn root_node_id_returns_the_host_root() {
-        let (engine, host) = engine_with_bindings();
-
-        let root_id: NodeId = engine.eval("__inca_native__.rootNodeId();").unwrap();
-
-        assert_eq!(root_id, host.document.borrow().root());
-        assert_eq!(
-            host.document
-                .borrow()
-                .tree()
-                .get(root_id)
-                .unwrap()
-                .local_name(),
-            "div"
-        );
     }
 
     #[test]

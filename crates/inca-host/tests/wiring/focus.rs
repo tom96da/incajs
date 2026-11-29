@@ -436,13 +436,15 @@ struct Ids {
 }
 
 struct Outcome {
-    /// `focusedNode()` read right after the script, before any frame.
+    /// `activeElement` of the document read right after the script, before any frame.
     at_call: Option<NodeId>,
     /// The window's focused node after one drawn frame.
     after_frame: Option<NodeId>,
     /// Focus events the leaf received after the script.
     seen: String,
     leaf: NodeId,
+    /// The `body` of the document, the active element with nothing focused.
+    body: NodeId,
 }
 
 /// Focuses the leaf, runs the script `build` returns, then draws one frame.
@@ -453,7 +455,7 @@ fn focus_then_run(
 ) -> Outcome {
     let (host, parent, children) = wiring::focusable_tree(2, false);
     let (leaf, sibling) = (children[0], children[1]);
-    let root = host.document.borrow().root();
+    let root = crate::support::body(&host.document.borrow());
     let mut top = leaf;
     if nested {
         let mut host_mut = host.document.borrow_mut();
@@ -493,7 +495,10 @@ fn focus_then_run(
         top,
         sibling,
     };
-    let script = format!("{}; __inca_native__.focusedNode();", build(&ids));
+    let script = format!(
+        "{}; __inca_native__.activeElement(__inca_native__.documentNodeId());",
+        build(&ids)
+    );
     let at_call = engine.eval::<Option<NodeId>>(&script).unwrap();
     let after_frame = cx
         .update_window(window.into(), |_root, window, cx| {
@@ -510,6 +515,7 @@ fn focus_then_run(
         after_frame,
         seen,
         leaf,
+        body: root,
     }
 }
 
@@ -519,7 +525,7 @@ fn native(call: &str, args: &[NodeId]) -> String {
 }
 
 fn assert_dropped(out: &Outcome) {
-    assert_eq!(out.at_call, None);
+    assert_eq!(out.at_call, Some(out.body));
     assert_eq!(out.after_frame, None);
     assert_eq!(out.seen, "[]");
 }
@@ -701,6 +707,7 @@ fn a_move_that_leaves_the_order_alone_still_drops_focus(
 #[gpui::test]
 fn a_node_that_was_never_attached_cannot_take_focus(cx: &mut TestAppContext) {
     let (host, parent, _) = wiring::focusable_tree(0, false);
+    let body = crate::support::body(&host.document.borrow());
     let engine = wiring::engine_for(&host);
     let window = wiring::mount_active(cx, &host, &engine, parent);
     engine
@@ -715,9 +722,11 @@ fn a_node_that_was_never_attached_cannot_take_focus(cx: &mut TestAppContext) {
 
     assert_eq!(
         engine
-            .eval::<Option<NodeId>>("__inca_native__.focusedNode()")
+            .eval::<Option<NodeId>>(
+                "__inca_native__.activeElement(__inca_native__.documentNodeId())"
+            )
             .unwrap(),
-        None
+        Some(body)
     );
 }
 
@@ -769,7 +778,7 @@ fn a_node_focused_before_its_first_insert_takes_focus_when_inserted(cx: &mut Tes
         .eval::<NodeId>(
             "const n = __inca_native__; const x = n.createNode('div');\
              n.setAttribute(x, 'tabindex', '0'); n.focusNode(x);\
-             n.appendChild(n.rootNodeId(), x); x;",
+             n.appendChild(n.bodyElement(n.documentNodeId()), x); x;",
         )
         .unwrap();
     cx.update_window(window.into(), |_root, window, cx| window.draw(cx).clear(cx))
@@ -778,7 +787,9 @@ fn a_node_focused_before_its_first_insert_takes_focus_when_inserted(cx: &mut Tes
 
     assert_eq!(
         engine
-            .eval::<Option<NodeId>>("__inca_native__.focusedNode()")
+            .eval::<Option<NodeId>>(
+                "__inca_native__.activeElement(__inca_native__.documentNodeId())"
+            )
             .unwrap(),
         Some(node)
     );

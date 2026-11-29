@@ -94,6 +94,7 @@ impl EventDispatcher {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::Cells;
+    use crate::test_support::body;
     use crate::tests::{
         FakeScript, Frame, draw, fake_dispatcher, fake_focus_scene, fake_focusable_node, is_focused,
     };
@@ -106,7 +107,7 @@ mod tests {
         let printed = cells.document.borrow_mut().record_warnings();
         {
             let mut document = cells.document.borrow_mut();
-            let root = document.root();
+            let root = body(&document);
             let style = document.create_node("style").unwrap();
             let text = document.create_node("#text").unwrap();
             document.set_data(text, ".a { bogus: 1 }").unwrap();

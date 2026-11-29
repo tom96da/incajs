@@ -86,7 +86,7 @@ When both flags are given, `--no-sourcemap` wins.
 ## `inca config`
 
 Prints the settings the host applies to your app as JSON. A `null` marks a
-value left to the host: the root element sizes the window, and an unset
+value left to the host: `html` sizes the window, and an unset
 limit stays open. It reads the config as `inca build` does, builds nothing
 and opens no window.
 

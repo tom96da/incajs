@@ -703,7 +703,7 @@ describe("the handles below a removed child", () => {
   it("keeps a removed child with a handle in the host at the next frame", () => {
     const { parent, children } = family(1);
 
-    host.natives.appendChild!(host.ROOT, parent.__node_id);
+    host.natives.appendChild!(host.BODY, parent.__node_id);
     parent.removeChild(children[0]!);
     host.frame();
 

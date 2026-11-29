@@ -381,29 +381,30 @@ impl Cells {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
+    use crate::test_support::body;
     use gpui::{Bounds, point, px};
     use inca_document::{ScrollRange, View};
 
     use crate::test_support::cells;
 
     #[test]
-    fn container_at_without_a_box_gives_the_root_while_it_is_in_the_document() {
+    fn container_at_without_a_box_gives_the_top_node() {
         let (cells, _wake) = cells();
 
-        assert_eq!(cells.container_at(1.0, 1.0), cells.document.borrow().root());
+        assert_eq!(cells.container_at(1.0, 1.0), cells.document.borrow().top());
     }
 
     #[test]
-    fn container_at_without_a_box_gives_the_document_after_the_root_left() {
+    fn container_at_without_a_box_gives_the_document_after_the_document_element_left() {
         let (cells, _wake) = cells();
-        let (document, root) = {
+        let (document, html) = {
             let state = cells.document.borrow();
-            (state.document(), state.root())
+            (state.document(), state.tree().document_element().unwrap())
         };
         cells
             .document
             .borrow_mut()
-            .remove_child(&*cells.window.borrow(), document, root)
+            .remove_child(&*cells.window.borrow(), document, html)
             .unwrap();
 
         assert_eq!(cells.container_at(1.0, 1.0), document);
@@ -428,7 +429,7 @@ mod tests {
     fn a_scroll_moves_the_recorded_boxes_below_the_container() {
         let (cells, _wake) = crate::test_support::cells();
         let mut document = cells.document.borrow_mut();
-        let container = document.root();
+        let container = body(&document);
         let child = document.create_node("div").unwrap();
         let grandchild = document.create_node("div").unwrap();
         document

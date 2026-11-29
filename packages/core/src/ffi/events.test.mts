@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { nativeStub } from "../../tests/setup.mts";
 import {
+  activeElement,
   addListener,
   click,
-  focusedNode,
   removeListener,
   signalId,
   windowTargetId,
@@ -28,7 +28,7 @@ const native = {
   removeEventListener: vi.fn<(nodeId: number, event: string, callbackId: number) => boolean>(
     () => true,
   ),
-  focusedNode: vi.fn<() => number | null>(() => null),
+  activeElement: vi.fn<(documentId: number) => number | null>(() => null),
   click: vi.fn<(nodeId: number) => void>(),
   windowTargetId: vi.fn<() => WindowTargetId>(() => "window-target" as WindowTargetId),
   signalId: vi.fn<(value: unknown) => number | null>(() => 7),
@@ -68,9 +68,10 @@ describe("wrapper functions forward to __inca_native__", () => {
     expect(native.windowTargetId).toHaveBeenCalledTimes(1);
   });
 
-  it("focusedNode gives the id the host reports", () => {
-    native.focusedNode.mockReturnValueOnce(7);
-    expect(focusedNode()).toBe(7);
+  it("activeElement passes the document on and gives the id the host reports", () => {
+    native.activeElement.mockReturnValueOnce(7);
+    expect(activeElement(3)).toBe(7);
+    expect(native.activeElement).toHaveBeenCalledExactlyOnceWith(3);
   });
 });
 

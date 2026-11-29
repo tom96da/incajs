@@ -102,7 +102,7 @@ impl VirtualTree {
     /// # Errors
     ///
     /// The checks of [`insert_before`](Self::insert_before) for inserting `from` into `to`.
-    // The sources are nodes the current parse created, so none is the root or the document.
+    // The sources are nodes the current parse created, so none is the document.
     pub(crate) fn move_children(&mut self, from: NodeId, to: NodeId) -> Result<(), TreeError> {
         self.check_insertion(to, from, None, None)?;
         let nodes = self.nodes.get(&from).map(|node| node.children.clone());

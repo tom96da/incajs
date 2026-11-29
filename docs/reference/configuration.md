@@ -86,8 +86,7 @@ Every key here is covered in prose by
 ### window.width / window.height
 
 - Type: `number`, in pixels
-- Default: the `width`/`height` the app's root element declares, then
-  800 × 600
+- Default: the `width`/`height` that `html` declares, then 800 × 600
 
 The size the window opens at. Each dimension falls through on its own.
 

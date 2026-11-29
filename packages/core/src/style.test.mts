@@ -47,9 +47,9 @@ function installNatives(): void {
   });
 }
 
-/** The style elements below the root, as `[key, text]` pairs in tree order. */
+/** The style elements below `head`, as `[key, text]` pairs in tree order. */
 function styles(): [unknown, string][] {
-  return descendants(fake.ROOT)
+  return descendants(fake.HEAD)
     .filter((id) => fake.nodes.get(id)!.tag === "style")
     .map((id) => [
       fake.nodes.get(id)!.attrs.get("data-inca-style"),
@@ -61,7 +61,7 @@ function styles(): [unknown, string][] {
 }
 
 /** Builds a style element as an earlier evaluation of the app left it. */
-function leftStyle(key: string, text: string, parent = fake.ROOT): number {
+function leftStyle(key: string, text: string, parent = fake.HEAD): number {
   const id = fake.create("style");
   fake.nodes.get(id)!.attrs.set("data-inca-style", key);
   const textId = fake.create("#text");
@@ -82,7 +82,7 @@ beforeEach(() => {
 });
 
 describe("updateStyle", () => {
-  it("appends a style element with the text to the root container", async () => {
+  it("appends a style element with the text to head", async () => {
     const { updateStyle } = await load();
 
     updateStyle("a.css", ".a { width: 1px }");
@@ -137,6 +137,15 @@ describe("updateStyle", () => {
 
     expect(styles()).toEqual([["a.css", "new"]]);
   });
+
+  it("throws a TypeError for a new key without head and creates no node", async () => {
+    fake.natives.removeChild!(fake.HTML, fake.HEAD);
+    const { updateStyle } = await load();
+    const before = fake.nodes.size;
+
+    expect(() => updateStyle("a.css", "a")).toThrow(TypeError);
+    expect(fake.nodes.size).toBe(before);
+  });
 });
 
 /** The kind and tag of a handle and of every handle below it. */
@@ -146,45 +155,45 @@ function shape(value: Node): unknown {
   return node.kind === "text" ? tag : [tag, ...Array.from(node.childNodes).map(shape)];
 }
 
-describe("the tree of the root container", () => {
+describe("the tree of head", () => {
   it("holds the text of a created style element", async () => {
     const { updateStyle } = await load();
-    const { rootElement } = await import("./element/handle.mts");
+    const { documentHandle } = await import("./element/handle.mts");
     updateStyle("a.css", "a");
 
-    const copy = rootElement().cloneNode(true);
+    const copy = documentHandle().head!.cloneNode(true);
 
-    expect(shape(copy)).toEqual(["DIV", ["STYLE", "text"]]);
+    expect(shape(copy)).toEqual(["HEAD", ["STYLE", "text"]]);
   });
 
   it("holds a found style element and its text", async () => {
     leftStyle("a.css", "old");
     const { updateStyle } = await load();
-    const { rootElement } = await import("./element/handle.mts");
+    const { documentHandle } = await import("./element/handle.mts");
     updateStyle("b.css", "b");
 
-    const copy = rootElement().cloneNode(true);
+    const copy = documentHandle().head!.cloneNode(true);
 
-    expect(shape(copy)).toEqual(["DIV", ["STYLE", "text"], ["STYLE", "text"]]);
+    expect(shape(copy)).toEqual(["HEAD", ["STYLE", "text"], ["STYLE", "text"]]);
   });
 
   it("reads STYLE as the tag name of a found style element", async () => {
     leftStyle("a.css", "old");
     const { updateStyle } = await load();
-    const { rootElement } = await import("./element/handle.mts");
+    const { documentHandle } = await import("./element/handle.mts");
     updateStyle("b.css", "b");
 
-    expect((rootElement().firstChild as Element).tagName).toBe("STYLE");
+    expect((documentHandle().head!.firstChild as Element).tagName).toBe("STYLE");
   });
 
   it("reaches the text children of a found style element", async () => {
     leftStyle("a.css", "old");
     const { updateStyle } = await load();
-    const { rootElement } = await import("./element/handle.mts");
+    const { documentHandle } = await import("./element/handle.mts");
     updateStyle("b.css", "b");
     await collectSentinel();
 
-    const found = rootElement().firstChild as Element;
+    const found = documentHandle().head!.firstChild as Element;
 
     expect((found.firstChild as Text).textContent).toBe("old");
   });
@@ -193,9 +202,9 @@ describe("the tree of the root container", () => {
 describe("the text nodes of an updated style element", () => {
   it("lets the old text node be collected", async () => {
     const { updateStyle } = await load();
-    const { rootElement } = await import("./element/handle.mts");
+    const { documentHandle } = await import("./element/handle.mts");
     updateStyle("a.css", "old");
-    const old = new WeakRef(rootElement().firstChild!.firstChild!);
+    const old = new WeakRef(documentHandle().head!.firstChild!.firstChild!);
 
     updateStyle("a.css", "new");
     await collectGarbage(() => old.deref() === undefined);
@@ -242,9 +251,9 @@ describe("updateStyle after a failing native", () => {
 describe("removeStyle", () => {
   it("removes a created element through its handle", async () => {
     const { updateStyle, removeStyle } = await load();
-    const { rootElement } = await import("./element/handle.mts");
+    const { documentHandle } = await import("./element/handle.mts");
     updateStyle("a.css", "a");
-    const root = rootElement();
+    const root = documentHandle().head!;
 
     removeStyle("a.css");
 
@@ -281,7 +290,7 @@ describe("removeStyle", () => {
 
   it("removes a found element from its own parent", async () => {
     const wrapper = fake.create("div");
-    fake.natives.appendChild!(fake.ROOT, wrapper);
+    fake.natives.appendChild!(fake.BODY, wrapper);
     const id = leftStyle("a.css", "a", wrapper);
     const { removeStyle } = await load();
 
@@ -302,10 +311,10 @@ describe("removeStyle", () => {
 
   it("reads the removed element as removed", async () => {
     const { updateStyle, removeStyle } = await load();
-    const { rootElement } = await import("./element/handle.mts");
+    const { documentHandle } = await import("./element/handle.mts");
     const { isRemoved } = await import("./element/lifecycle.mts");
     updateStyle("a.css", "a");
-    const el = rootElement().firstChild!;
+    const el = documentHandle().head!.firstChild!;
 
     removeStyle("a.css");
 
@@ -316,16 +325,16 @@ describe("removeStyle", () => {
     const id = leftStyle("a.css", "a");
     const { removeStyle, updateStyle } = await load();
     updateStyle("scan.css", "x");
-    fake.natives.removeChild!(fake.ROOT, id);
+    fake.natives.removeChild!(fake.HEAD, id);
 
     expect(() => removeStyle("a.css")).not.toThrow();
   });
 
   it("lets the handle of the removed element be collected", async () => {
     const { updateStyle, removeStyle } = await load();
-    const { rootElement } = await import("./element/handle.mts");
+    const { documentHandle } = await import("./element/handle.mts");
     updateStyle("a.css", "a");
-    const handle = new WeakRef(rootElement().firstChild!);
+    const handle = new WeakRef(documentHandle().head!.firstChild!);
 
     removeStyle("a.css");
     await collectGarbage(() => handle.deref() === undefined);

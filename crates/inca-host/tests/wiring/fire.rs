@@ -90,9 +90,9 @@ fn an_unlistened_pointer_or_key_input_leaves_the_engine_untouched(cx: &mut TestA
     assert!(!ran(&dispatcher), "no listener, no drain");
 
     for event in ["mousemove", "wheel", "keydown"] {
-        // A key goes to the root when nothing is focused.
+        // A key goes to `body` when nothing is focused.
         let listener = if event == "keydown" {
-            cells.document.borrow().root()
+            body(&cells.document.borrow())
         } else {
             node
         };

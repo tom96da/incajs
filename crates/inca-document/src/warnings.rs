@@ -101,7 +101,7 @@ mod tests {
     use std::cell::RefCell;
 
     use super::*;
-    use crate::tests::mounted;
+    use crate::tests::{BODY, mounted};
 
     /// A `StyleWarnings` that sends each line to a list the caller reads.
     fn collecting() -> (StyleWarnings, Rc<RefCell<Vec<String>>>) {
@@ -160,9 +160,7 @@ mod tests {
         let text = document.create_node("#text").unwrap();
         document.set_data(text, ".a { bogus: 1 }").unwrap();
         document.append_child(&view, style, text).unwrap();
-        document
-            .append_child(&view, document.root(), style)
-            .unwrap();
+        document.append_child(&view, BODY, style).unwrap();
 
         document.report_sheet_warnings();
 

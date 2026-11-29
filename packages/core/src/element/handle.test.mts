@@ -5,10 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { adoptComment, adoptElement } from "../../tests/adopt.mts";
 import { installFakeHost } from "../../tests/fakeHost.mts";
-import { collectGarbage } from "../../tests/gc.mts";
+import { collectSentinel } from "../../tests/gc.mts";
 import { declareNode, nativeStub } from "../../tests/setup.mts";
 import { document } from "../document.mts";
-import { createCommentNode, createElementNode, handleOf, rootElement } from "./handle.mts";
+import { createCommentNode, createElementNode, handleOf } from "./handle.mts";
 import { elementOf, markFreed, markRemoved, nodeOf } from "./lifecycle.mts";
 import type { ElementName } from "../ffi/index.mts";
 import type { Element, HTMLInputElement } from "./types.mts";
@@ -164,12 +164,6 @@ describe("event target methods", () => {
 });
 
 describe("handleOf", () => {
-  it("finds the mount container by its id before any handle of it exists", () => {
-    vi.stubGlobal("__inca_native__", nativeStub({ rootNodeId: () => 91 } as never));
-
-    expect(handleOf(91)).toBe(rootElement());
-  });
-
   it("builds a handle for an id with none, and gives the same object on a second call", () => {
     const first = handleOf(81);
 
@@ -181,17 +175,6 @@ describe("handleOf", () => {
     vi.stubGlobal("__inca_native__", nativeStub({ nodeHandle: () => null } as never));
 
     expect(handleOf(82)).toBeUndefined();
-  });
-
-  it("builds the root container with one call of nodeHandle, as its own handle", () => {
-    const real = nativeStub();
-    const nodeHandle = vi.fn<(nodeId: number) => ReturnType<typeof real.nodeHandle>>((n) =>
-      real.nodeHandle(n),
-    );
-    vi.stubGlobal("__inca_native__", nativeStub({ rootNodeId: () => 92, nodeHandle } as never));
-
-    expect([handleOf(92), nodeHandle.mock.calls.length]).toEqual([rootElement(), 1]);
-    markFreed([92]);
   });
 
   it.each([
@@ -378,19 +361,21 @@ describe("element id", () => {
   });
 });
 
-describe("the handle of the mount container after a collection", () => {
-  it("is read as the parent of a top-level element", async () => {
-    const host = installFakeHost();
-    const top = createElementNode("div");
-    const root = (() => {
-      const container = rootElement();
-      container.appendChild(top);
-      return new WeakRef(container);
-    })();
+describe("the handles of html, head and body", () => {
+  it.each(["documentElement", "head", "body"] as const)(
+    "keep a property set on %s through a collection",
+    async (member) => {
+      installFakeHost();
+      const kept = (() => {
+        const handle = document[member] as unknown as { marker?: number };
+        handle.marker = 1;
+        return new WeakRef(handle);
+      })();
 
-    await collectGarbage(() => root.deref() === undefined);
-    expect(root.deref()).toBeUndefined();
+      await collectSentinel();
 
-    expect(top.parentNode?.__node_id).toBe(host.ROOT);
-  });
+      const again = document[member] as unknown as { marker?: number };
+      expect([kept.deref() === again, again.marker]).toEqual([true, 1]);
+    },
+  );
 });

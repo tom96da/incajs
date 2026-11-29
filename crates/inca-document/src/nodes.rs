@@ -275,7 +275,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use crate::tests::{RecordingView, rooted_tree};
+    use crate::tests::{BODY, RecordingView, rooted_tree};
     use crate::{Align, EventTargetId, Reveal, RevealOrigin};
     use inca_node::VirtualTree;
 
@@ -295,7 +295,7 @@ mod tests {
     fn an_attached_node_that_leaves_moves_the_tab_start_to_its_before() {
         let (mut tree, ids) = rooted_tree(2);
         let removals = tree.removals(&[ids[1]]);
-        tree.remove_child(0, ids[1]).unwrap();
+        tree.remove_child(BODY, ids[1]).unwrap();
 
         let state = settled(tree, &removals, |state| state.press_start(ids[1], 0, None));
 
@@ -306,22 +306,11 @@ mod tests {
     fn an_attached_node_that_leaves_drops_the_focus_it_held() {
         let (mut tree, ids) = rooted_tree(2);
         let removals = tree.removals(&[ids[1]]);
-        tree.remove_child(0, ids[1]).unwrap();
+        tree.remove_child(BODY, ids[1]).unwrap();
 
         let state = settled(tree, &removals, |state| state.observe_focus(Some(ids[1])));
 
         assert_eq!(state.focus().held_node(Some(ids[1])), None);
-    }
-
-    #[test]
-    fn a_first_node_that_leaves_clears_the_tab_start() {
-        let (mut tree, ids) = rooted_tree(2);
-        let removals = tree.removals(&[ids[0]]);
-        tree.remove_child(0, ids[0]).unwrap();
-
-        let state = settled(tree, &removals, |state| state.press_start(ids[0], 0, None));
-
-        assert_eq!(state.focus().start_node(), None);
     }
 
     #[test]
@@ -351,7 +340,7 @@ mod tests {
     fn an_attached_node_that_leaves_drops_the_reveals_its_focus_asked_for() {
         let (mut tree, ids) = rooted_tree(1);
         let removals = tree.removals(&[ids[0]]);
-        tree.remove_child(0, ids[0]).unwrap();
+        tree.remove_child(BODY, ids[0]).unwrap();
 
         let mut state = settled(tree, &removals, |state| {
             state.reveals.queue(Reveal::focus(ids[0]));

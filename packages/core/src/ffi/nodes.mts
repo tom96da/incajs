@@ -13,22 +13,32 @@ import type {
 } from "./native.mts";
 
 /**
- * Returns the host-allocated root container's id, the node an app attaches
- * itself under. The host allocates it with the tree, so this resolves from
- * the first call and names the same node for the engine's lifetime.
- * @returns the root node's id
- */
-export function rootNodeId(): NodeId {
-  return native().rootNodeId();
-}
-
-/**
- * Returns the id of the document node, the parent of the root container. The host allocates it
- * with the tree and it names the same node for the engine's lifetime.
+ * Returns the id of the document node. The host allocates it with the tree and it names the same
+ * node for the engine's lifetime.
  * @returns the document node's id
  */
 export function documentNodeId(): NodeId {
   return native().documentNodeId();
+}
+
+/**
+ * Returns the id of the `head` element of a document.
+ * @param documentId - the id of a document node, the live one or a copy
+ * @returns the id, or `null` for a node that is no document or a document without one
+ * @throws TypeError when `documentId` names no node
+ */
+export function headElement(documentId: NodeId): NodeId | null {
+  return native().headElement(documentId);
+}
+
+/**
+ * Returns the id of the body element of a document: its first `body` or `frameset` under `html`.
+ * @param documentId - the id of a document node, the live one or a copy
+ * @returns the id, or `null` for a node that is no document or a document without one
+ * @throws TypeError when `documentId` names no node
+ */
+export function bodyElement(documentId: NodeId): NodeId | null {
+  return native().bodyElement(documentId);
 }
 
 /**

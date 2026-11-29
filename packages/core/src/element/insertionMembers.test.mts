@@ -206,15 +206,13 @@ describe("the node table", () => {
     expect([removed.deref(), nodeOf(id)?.__node_id]).toEqual([undefined, id]);
   });
 
-  it.each([
-    ["an id nobody has a handle for", () => host.create("div")],
-    ["the collected mount container", () => host.ROOT],
-  ])("skips %s among the removed nodes", (_name, id) => {
-    reply([], [[id()]]);
+  it("skips an id nobody has a handle for among the removed nodes", () => {
+    const id = host.create("div");
+    reply([], [[id]]);
 
     div().remove();
 
-    expect([nodeOf(host.ROOT), host.spies.holdNode.mock.calls]).toEqual([undefined, []]);
+    expect([nodeOf(id), host.spies.holdNode.mock.calls]).toEqual([undefined, []]);
   });
 
   it.each([

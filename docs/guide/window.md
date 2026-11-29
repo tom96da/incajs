@@ -24,19 +24,18 @@ These apply to the development window and to a packaged app alike.
 
 The window opens at `window.width` × `window.height`.
 
-With neither set, it takes the `width` and `height` your app's root element
-declares, so a fixed-size app gets a window that fits it:
+With neither set, it takes the `width` and `height` that `html` declares, so a fixed-size app gets
+a window that fits it:
 
 ```vue [src/App.vue]
-<template>
-  <div :style="{ width: 400, height: 300 }">…</div>
-</template>
+<style>
+  html { width: 400px; height: 300px }
+</style>
 ```
 
-Each dimension falls through on its own: a config that sets only `width`
-still takes its height from the root element. With neither source giving
-one, the window opens at 800 × 600. A root of `33554428px` or more in a dimension gives the
-default size.
+Each dimension falls through on its own: a config that sets only `width` still takes its height
+from `html`. With neither source giving one, the window opens at 800 × 600. An `html` of
+`33554428px` or more in a dimension gives the default size.
 
 `window.minWidth` and `window.minHeight` set the smallest the window can
 be. A window opens at least that size, and a dimension you leave out is
@@ -47,8 +46,8 @@ unconstrained.
 A window holds the size it opened at unless `window.resizable` is `true`.
 
 An element sizes in pixels or to its content, with no way to fill the
-window, so a window grown past the app's root element shows empty space
-around it. Let a user resize one whose layout survives it:
+window, so a window grown past the app's elements shows empty space
+around them. Let a user resize one whose layout survives it:
 
 ```ts [inca.config.ts]
 window: { width: 400, height: 300, resizable: true },  // [!code ++]

@@ -122,22 +122,23 @@ pub fn json_of(engine: &Engine, expr: &str) -> serde_json::Value {
     serde_json::from_str(&text).unwrap()
 }
 
-/// The helpers of a member test: `n` is the native object, `h(id)` the handle of a node, `mk(tag)`
-/// a handle of a new element under the root, `loose(tag)` one with no parent, `txt(data)` a text
-/// node under the root and `free(handle)` frees the node of a handle.
+/// The helpers of a member test: `n` is the native object, `body` the id of `body`, `h(id)` the
+/// handle of a node, `mk(tag)` a handle of a new element under `body`, `loose(tag)` one with no
+/// parent, `txt(data)` a text node under `body` and `free(handle)` frees the node of a handle.
 const MEMBER_PRELUDE: &str = r"
     const n = __inca_native__;
+    const body = n.bodyElement(n.documentNodeId());
     const h = (id) => n.nodeHandle(id)[0];
     const mk = (tag) => {
         const id = n.createNode(tag);
-        n.appendChild(n.rootNodeId(), id);
+        n.appendChild(body, id);
         return h(id);
     };
     const loose = (tag) => h(n.createNode(tag));
     const txt = (data) => {
         const id = n.createNode('#text');
         n.setCharacterData(id, data);
-        n.appendChild(n.rootNodeId(), id);
+        n.appendChild(body, id);
         return h(id);
     };
     const free = (handle) => n.destroyNode(handle.__node_id);

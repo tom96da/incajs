@@ -427,7 +427,7 @@ export interface Element
   readonly kind: "element";
   /**
    * The qualified name of the element. An element of the HTML namespace reads in ASCII upper case,
-   * such as `"BUTTON"`, and the mount container reads `"DIV"`.
+   * such as `"BUTTON"`.
    */
   readonly tagName: string;
   /** The name of the element without its prefix. */

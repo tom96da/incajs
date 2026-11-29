@@ -16,14 +16,16 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ops::Range;
 
-/// The root of a tree `rooted_tree` builds: the first node created. The document is node 1.
-pub(crate) const ROOT: NodeId = 0;
+/// The `html` of a tree `rooted_tree` builds. The document is node 0 and `head` node 2.
+pub(crate) const DOCUMENT_ELEMENT: NodeId = 1;
 
-/// A tree whose document holds the root, with `count` nodes attached under the root, each
-/// `tabindex="0"`.
+/// The `body` of a tree `rooted_tree` builds, where its nodes go.
+pub(crate) const BODY: NodeId = 3;
+
+/// The standard empty document with `count` nodes attached under `body`, each `tabindex="0"`.
 pub(crate) fn rooted_tree(count: usize) -> (VirtualTree, Vec<NodeId>) {
     let mut tree = new_document_tree();
-    let root = tree.root().unwrap();
+    let root = tree.body_element(tree.document().unwrap()).unwrap();
     let ids = (0..count)
         .map(|_| {
             let id = tree.create_node("div").unwrap();
@@ -42,19 +44,14 @@ pub(crate) struct HtmlDocument {
     pub(crate) body: NodeId,
 }
 
-/// A document over a tree `#document > html > (head, body)`, with the document declared.
+/// A document over the standard empty document.
 pub(crate) fn html_document() -> (DocumentState, HtmlDocument) {
-    let mut tree = VirtualTree::new();
-    let [document, html, head, body] =
-        ["#document", "html", "head", "body"].map(|tag| tree.create_node(tag).unwrap());
-    tree.append_child(document, html).unwrap();
-    tree.append_child(html, head).unwrap();
-    tree.append_child(html, body).unwrap();
-    tree.set_document(document);
+    let tree = new_document_tree();
+    let document = tree.document().unwrap();
     let nodes = HtmlDocument {
         document,
-        html,
-        body,
+        html: tree.document_element_of(document).unwrap(),
+        body: tree.body_element(document).unwrap(),
     };
     (DocumentState::from_tree(tree), nodes)
 }
@@ -181,7 +178,7 @@ impl View for RecordingView {
     }
 }
 
-/// A document with one node under its root, and a view holding the left button.
+/// A document with one node under its `body`, and a view holding the left button.
 pub(crate) fn mounted() -> (DocumentState, RecordingView, NodeId) {
     let view = RecordingView {
         held: 1,
@@ -189,6 +186,6 @@ pub(crate) fn mounted() -> (DocumentState, RecordingView, NodeId) {
     };
     let mut document = DocumentState::default();
     let node = document.create_node("div").unwrap();
-    document.append_child(&view, document.root(), node).unwrap();
+    document.append_child(&view, BODY, node).unwrap();
     (document, view, node)
 }

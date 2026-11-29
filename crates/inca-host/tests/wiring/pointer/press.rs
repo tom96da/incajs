@@ -388,7 +388,7 @@ fn mount_bar_container(cx: &mut TestAppContext) -> (VisualTestContext, Rc<Engine
         .eval::<Vec<NodeId>>(
             r"
             const n = __inca_native__;
-            const container = n.rootNodeId();
+            const container = n.bodyElement(n.documentNodeId());
             n.setStyle(container, 'width', 100);
             n.setStyle(container, 'height', 100);
             n.setStyle(container, 'overflow', 'scroll');
@@ -438,7 +438,9 @@ fn mount_bar_container(cx: &mut TestAppContext) -> (VisualTestContext, Rc<Engine
 
 fn focused(engine: &Engine, node: NodeId) -> bool {
     engine
-        .eval::<bool>(&format!("__inca_native__.focusedNode() === {node}"))
+        .eval::<bool>(&format!(
+            "__inca_native__.activeElement(__inca_native__.documentNodeId()) === {node}"
+        ))
         .unwrap()
 }
 

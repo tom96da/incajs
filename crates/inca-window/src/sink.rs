@@ -99,7 +99,9 @@ impl EventSink for EventDispatcher {
             .held_modifiers
             .replace(Some(modifiers))
             .unwrap_or(modifiers);
-        let start = self.key_target(window, cx);
+        let Some(start) = self.key_target(window, cx) else {
+            return;
+        };
         let is_composing = self.composing_at_focus(window, cx);
         for (key, was, is) in [
             ("Shift", before.shift, modifiers.shift),
@@ -224,7 +226,9 @@ impl EventSink for EventDispatcher {
         cx: &mut App,
     ) {
         self.turn(window, cx, |window, cx| {
-            let target = self.key_target(window, cx);
+            let Some(target) = self.key_target(window, cx) else {
+                return;
+            };
             let event = if up { "keyup" } else { "keydown" };
             let target = EventTargetId::Node(target);
             let mut payload = payload.clone();
@@ -274,8 +278,15 @@ impl EventSink for EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
-    use crate::tests::{fake_dispatcher, tree_of_three};
-    use gpui::TestAppContext;
+    use crate::EventDispatcher;
+    use crate::test_support::{body, cells};
+    use crate::tests::keys::{Scene, scene, send_key};
+    use crate::tests::{FakeScript, Walked, fake_dispatcher};
+    use gpui::{Keystroke, Modifiers, TestAppContext, VisualTestContext};
+    use inca_document::{DocumentState, EventPayload};
+    use inca_gpui::EventSink;
+    use inca_node::NodeId;
+    use std::rc::Rc;
 
     /// `inca-gpui` only ever produces a `button` index in `0..=4`, but
     /// `update_held_buttons` takes a plain `u8`. A value outside that
@@ -311,39 +322,165 @@ mod tests {
     fn the_element_of_the_document_answers_with_the_parked_handle(cx: &mut TestAppContext) {
         let (dispatcher, cells, _fake) = fake_dispatcher();
         park(cx, &dispatcher);
-        let root = cells.document.borrow().root();
+        let html = cells.document.borrow().tree().document_element().unwrap();
 
-        assert!(inca_gpui::EventSink::focus_handle(&dispatcher, root).is_some());
+        assert!(inca_gpui::EventSink::focus_handle(&dispatcher, html).is_some());
     }
 
     #[gpui::test]
-    fn the_root_outside_the_document_answers_with_no_handle(cx: &mut TestAppContext) {
+    fn html_outside_the_document_answers_with_no_handle(cx: &mut TestAppContext) {
         let (dispatcher, cells, _fake) = fake_dispatcher();
         park(cx, &dispatcher);
-        let root = {
+        let html = {
             let state = &mut *cells.document.borrow_mut();
-            let (document, root) = (state.document(), state.root());
+            let document = state.document();
+            let html = state.tree().document_element().unwrap();
             state
-                .remove_child(&*cells.window.borrow(), document, root)
+                .remove_child(&*cells.window.borrow(), document, html)
                 .unwrap();
-            root
+            html
         };
 
-        assert!(inca_gpui::EventSink::focus_handle(&dispatcher, root).is_none());
+        assert!(inca_gpui::EventSink::focus_handle(&dispatcher, html).is_none());
     }
 
-    #[test]
-    fn a_target_gone_from_the_tree_falls_back_to_the_current_target() {
-        let (dispatcher, cells, _fake) = fake_dispatcher();
-        let [_, parent, child] = tree_of_three(&cells);
-        assert_eq!(dispatcher.resolve(Some(child), parent), child);
+    /// `html`, `body` and the document of the scene.
+    fn top_nodes(s: &Scene) -> (NodeId, NodeId, NodeId) {
+        let document = s.cells.document.borrow();
+        let html = document.tree().document_element().unwrap();
+        (html, body(&document), document.document())
+    }
+
+    /// Takes `child` out of `parent` in the document of the scene.
+    fn remove(s: &Scene, parent: NodeId, child: NodeId) {
+        s.cells
+            .document
+            .borrow_mut()
+            .remove_child(&*s.cells.window.borrow(), parent, child)
+            .unwrap();
+    }
+
+    /// `type@target:key` of each key walk in `walks`.
+    fn key_labels(walks: &[Walked]) -> Vec<String> {
+        walks
+            .iter()
+            .filter_map(|walked| match &walked.payload {
+                EventPayload::Key(key) => Some(format!("{}:{}", walked.label(), key.key)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// `type@target:key` of each key walk of the scene.
+    fn key_walks(s: &Scene) -> Vec<String> {
+        key_labels(&s.walks())
+    }
+
+    /// A dispatcher over the default document with `child` of `parent` removed, in an empty
+    /// window that draws no node, so the detached tree is never rendered.
+    fn detached(
+        cx: &mut TestAppContext,
+        removed: impl Fn(&DocumentState) -> (NodeId, NodeId),
+    ) -> (
+        EventDispatcher,
+        Rc<FakeScript>,
+        NodeId,
+        &mut VisualTestContext,
+    ) {
+        let (dispatcher, cells, fake) = fake_dispatcher();
+        let html = cells.document.borrow().tree().document_element().unwrap();
+        let (parent, child) = removed(&cells.document.borrow());
+        cells
+            .document
+            .borrow_mut()
+            .remove_child(&*cells.window.borrow(), parent, child)
+            .unwrap();
+        (dispatcher, fake, html, cx.add_empty_window())
+    }
+
+    #[gpui::test]
+    fn a_key_with_nothing_focused_and_no_body_targets_html(cx: &mut TestAppContext) {
+        let (dispatcher, fake, html, cx) =
+            detached(cx, |document| (document.top(), body(document)));
+
+        cx.update(|window, cx| send_key(&dispatcher, "f5", false, window, cx));
+
+        assert_eq!(key_labels(&fake.take()), [format!("keydown@{html}:f5")]);
+    }
+
+    #[gpui::test]
+    fn a_key_without_a_document_element_is_left_to_the_platform(cx: &mut TestAppContext) {
+        let (dispatcher, fake, _, cx) =
+            detached(cx, |document| (document.document(), document.top()));
+        fake.on_walk(|_| true);
+
+        let prevented = cx.update(|window, cx| {
+            // A keystroke through the empty window clears the flag that a window starts with.
+            let keystroke = Keystroke::parse_with_os("f5", cx.platform_info().os).unwrap();
+            window.dispatch_keystroke(keystroke, cx);
+            send_key(&dispatcher, "a", false, window, cx);
+            send_key(&dispatcher, "a", true, window, cx);
+            window.default_prevented()
+        });
+
+        assert_eq!(key_labels(&fake.take()), Vec::<String>::new());
+        assert!(!prevented);
+    }
+
+    #[gpui::test]
+    fn a_modifier_change_without_a_document_element_only_updates_the_flags(
+        cx: &mut TestAppContext,
+    ) {
+        let s = scene(cx);
+        let (html, body, document) = top_nodes(&s);
+        let shift = Modifiers {
+            shift: true,
+            ..Modifiers::none()
+        };
+        let both = Modifiers {
+            control: true,
+            ..shift
+        };
+        s.in_window(cx, |s, window, cx| {
+            s.dispatcher
+                .modifiers_changed(Modifiers::none(), window, cx);
+        });
+        remove(&s, document, html);
+        s.in_window(cx, |s, window, cx| {
+            s.dispatcher.modifiers_changed(shift, window, cx);
+        });
+        let without = key_walks(&s);
+        s.cells
+            .document
+            .borrow_mut()
+            .append_child(&*s.cells.window.borrow(), document, html)
+            .unwrap();
+
+        s.in_window(cx, |s, window, cx| {
+            s.dispatcher.modifiers_changed(both, window, cx);
+        });
+
+        assert_eq!(without, Vec::<String>::new());
+        assert_eq!(key_walks(&s), [format!("keydown@{body}:Control")]);
+    }
+
+    #[gpui::test]
+    fn a_key_after_the_focused_node_left_the_tree_targets_body(cx: &mut TestAppContext) {
+        let s = scene(cx);
+        let (_, body, _) = top_nodes(&s);
+        s.focus(cx, s.first);
+        let (other, _wake) = cells();
+        // A view other than the window's keeps the handle, so the platform focus names a gone node.
         drop(
-            cells
+            s.cells
                 .document
                 .borrow_mut()
-                .destroy_node(&mut *cells.window.borrow_mut(), child),
+                .destroy_node(&mut *other.window.borrow_mut(), s.first),
         );
-        assert_eq!(dispatcher.resolve(Some(child), parent), parent);
-        assert_eq!(dispatcher.resolve(None, parent), parent);
+        s.forget();
+
+        s.key(cx, "f5", false, false);
+
+        assert_eq!(key_walks(&s), [format!("keydown@{body}:f5")]);
     }
 }

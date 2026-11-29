@@ -194,7 +194,7 @@ mod tests {
     #![allow(clippy::float_cmp, clippy::unwrap_used)]
 
     use super::*;
-    use crate::tests::{TEST_ENTRY_PATH, eval_f64, id_where, load_listening, log, node};
+    use crate::tests::{TEST_ENTRY_PATH, body_of, eval_f64, id_where, load_listening, log, node};
     use gpui::TestAppContext;
 
     /// A 100x50 box holding a text leaf, with a click listener that counts.
@@ -203,7 +203,7 @@ mod tests {
             const box = n.createNode('div');
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
-            n.appendChild(n.rootNodeId(), box);
+            n.appendChild(n.bodyElement(n.documentNodeId()), box);
             const label = n.createNode('#text');
             n.setCharacterData(label, 'hi');
             n.appendChild(box, label);
@@ -219,7 +219,11 @@ mod tests {
 
         let width = eval_f64(
             &h,
-            "__inca_native__.layoutOf(__inca_native__.rootNodeId())[2]",
+            r"
+                __inca_native__.layoutOf(
+                    __inca_native__.linkedNode(__inca_native__.documentNodeId(), 'first', true)
+                )[2]
+                ",
         );
         let viewport =
             h.cx.update(|window, _| f64::from(f32::from(window.viewport_size().width)));
@@ -276,11 +280,13 @@ mod tests {
     }
 
     #[gpui::test]
-    #[should_panic(expected = "the root node exists")]
-    fn snapshot_panics_without_a_root_node(cx: &mut TestAppContext) {
+    #[should_panic(expected = "the top node is drawn")]
+    fn snapshot_panics_when_the_top_node_is_not_drawn(cx: &mut TestAppContext) {
         let mut h = Harness::load(cx, TEST_ENTRY_PATH, "");
-        let mut tree = inca_document::new_document_tree();
-        tree.set_root(9999);
+        let mut tree = inca_node::VirtualTree::new();
+        let [document, style] = ["#document", "style"].map(|tag| tree.create_node(tag).unwrap());
+        tree.append_child(document, style).unwrap();
+        tree.set_document(document);
         *h.cells.document.borrow_mut() = inca_document::DocumentState::from_tree(tree);
         h.snapshot();
     }
@@ -291,7 +297,7 @@ mod tests {
             const box = n.createNode('div');
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
-            n.appendChild(n.rootNodeId(), box);
+            n.appendChild(n.bodyElement(n.documentNodeId()), box);
             globalThis.box = box;
             globalThis.log = [];
             n.addEventListener(box, 'auxclick', (e) => {
@@ -316,7 +322,7 @@ mod tests {
             const frame = n.createNode('div');
             n.setStyle(frame, 'width', 200);
             n.setStyle(frame, 'height', 200);
-            n.appendChild(n.rootNodeId(), frame);
+            n.appendChild(n.bodyElement(n.documentNodeId()), frame);
             const spacer = n.createNode('div');
             n.setStyle(spacer, 'width', 60);
             n.setStyle(spacer, 'height', 50);
@@ -375,7 +381,7 @@ mod tests {
                 n.setStyle(box, 'width', 100);
                 n.setStyle(box, 'height', 50);
                 n.setStyle(box, 'margin_left', 200);
-                n.appendChild(n.rootNodeId(), box);
+                n.appendChild(n.bodyElement(n.documentNodeId()), box);
                 globalThis.leaves = 0;
                 n.addEventListener(box, 'mouseleave', () => {
                     globalThis.leaves++;
@@ -419,11 +425,11 @@ mod tests {
                 const z = n.createNode('div');
                 n.setStyle(z, 'width', 0);
                 n.setStyle(z, 'height', 0);
-                n.appendChild(n.rootNodeId(), z);
+                n.appendChild(n.bodyElement(n.documentNodeId()), z);
                 ",
         );
         let snap = h.snapshot();
-        let z = snap.children[0].clone();
+        let z = body_of(&snap).children[0].clone();
         let b = z.bounds.unwrap();
         assert_eq!((b.width, b.height), (0.0, 0.0));
 
@@ -437,7 +443,7 @@ mod tests {
             const box = n.createNode('div');
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
-            n.appendChild(n.rootNodeId(), box);
+            n.appendChild(n.bodyElement(n.documentNodeId()), box);
             globalThis.log = [];
             globalThis.cb = {
                 0: (e) => {
@@ -455,7 +461,7 @@ mod tests {
             const box = n.createNode('div');
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
-            n.appendChild(n.rootNodeId(), box);
+            n.appendChild(n.bodyElement(n.documentNodeId()), box);
             globalThis.log = [];
             globalThis.cb = {
                 0: (e) => {
@@ -473,7 +479,7 @@ mod tests {
             n.setStyle(box, 'height', 100);
             n.setStyle(box, 'overflow_x', 'hidden');
             n.setStyle(box, 'overflow_y', 'scroll');
-            n.appendChild(n.rootNodeId(), box);
+            n.appendChild(n.bodyElement(n.documentNodeId()), box);
             const inner = n.createNode('div');
             n.setStyle(inner, 'width', 300);
             n.setStyle(inner, 'height', 300);
@@ -482,7 +488,7 @@ mod tests {
         ";
 
     fn box_bounds(h: &mut Harness) -> Bounds {
-        h.snapshot().children[0].bounds.unwrap()
+        body_of(&h.snapshot()).children[0].bounds.unwrap()
     }
 
     fn center(h: &mut Harness) -> Point<Pixels> {
@@ -672,7 +678,7 @@ mod tests {
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
             n.setStyle(box, 'overflow_y', 'scroll');
-            n.appendChild(n.rootNodeId(), box);
+            n.appendChild(n.bodyElement(n.documentNodeId()), box);
             const child = n.createNode('div');
             n.setStyle(child, 'width', 100);
             n.setStyle(child, 'height', 200);

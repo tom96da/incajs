@@ -160,14 +160,6 @@ impl EventDispatcher {
         payload
     }
 
-    /// `found` when that node is still in the tree, else `node_id`.
-    pub(super) fn resolve(&self, found: Option<NodeId>, node_id: NodeId) -> NodeId {
-        let document = self.cells.document.borrow();
-        found
-            .filter(|id| document.tree().get(*id).is_some())
-            .unwrap_or(node_id)
-    }
-
     /// `target` and its ancestors up to the document, nearest first.
     pub(super) fn path_from(&self, target: NodeId) -> Vec<NodeId> {
         self.cells
@@ -261,14 +253,16 @@ impl EventDispatcher {
         }
     }
 
-    pub(super) fn key_target(&self, window: &mut Window, cx: &mut App) -> NodeId {
-        let (top, focused) = {
-            let document = self.cells.document.borrow();
-            let platform = self.cells.window.borrow().focus.focused_node(window, cx);
-            let focused = document.focus().held_node(platform);
-            (document.top(), focused)
-        };
-        self.resolve(focused, top)
+    /// The target of a key event: the node of the platform focus while it is in the tree, else
+    /// the key target fallback of the document. `None` dispatches no key event.
+    pub(super) fn key_target(&self, window: &mut Window, cx: &mut App) -> Option<NodeId> {
+        let document = self.cells.document.borrow();
+        let platform = self.cells.window.borrow().focus.focused_node(window, cx);
+        document
+            .focus()
+            .held_node(platform)
+            .filter(|id| document.tree().get(*id).is_some())
+            .or_else(|| document.key_target_fallback())
     }
 }
 
@@ -277,6 +271,7 @@ mod tests {
     #![allow(clippy::float_cmp, clippy::unwrap_used)]
     use super::with_screen;
     use crate::Cells;
+    use crate::test_support::body;
     use crate::tests::{FakeScript, Walked, fake_dispatcher, tree_of_three, wheel_at};
     use gpui::{AppContext as _, TestAppContext, point, px};
     use inca_document::{EventPayload, MousePayload};
@@ -289,7 +284,7 @@ mod tests {
     fn tracks_pointer_only_with_a_listener_or_a_focusable_node(cx: &mut TestAppContext) {
         let (dispatcher, cells, _fake) = fake_dispatcher();
         let node = cells.document.borrow_mut().create_node("div").unwrap();
-        let root = cells.document.borrow().root();
+        let root = body(&cells.document.borrow());
         cells
             .document
             .borrow_mut()
