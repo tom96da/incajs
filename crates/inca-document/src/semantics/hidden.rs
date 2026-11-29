@@ -1,0 +1,164 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! Whether a node is hidden from accessibility, ARIA's "hidden": excluded from the accessibility
+//! tree.
+
+use crate::DocumentState;
+use inca_node::tree::{NodeId, VirtualNode};
+use inca_style::{is_display_none, is_drawn_kind};
+
+impl DocumentState {
+    /// Whether `node` is excluded from the accessibility tree. It is when the node or an ancestor
+    /// is not drawn, has `display: none` or a hiding `hidden`, is `inert`, or has
+    /// `aria-hidden="true"`. `aria-hidden` hides nothing on the `html` and `body` elements and on
+    /// the focused node itself. A text node is hidden when an ancestor is. `false` for an unknown
+    /// id.
+    #[must_use]
+    pub fn is_hidden(&self, node: NodeId) -> bool {
+        let focused = self.focus.active_node(&self.tree, &self.style);
+        self.hidden_for(node, focused)
+    }
+
+    /// [`Self::is_hidden`] with the focused node passed in, so a walk over many nodes reads the
+    /// focus once.
+    pub(crate) fn hidden_for(&self, node: NodeId, focused: Option<NodeId>) -> bool {
+        let tree = &self.tree;
+        let document = self.document();
+        let exempt = [tree.html_element(document), tree.body_element(document)];
+        let test_aria = focused != Some(node);
+        tree.ancestors(node).any(|id| {
+            tree.get(id).is_some_and(|element| {
+                !is_drawn_kind(element)
+                    || element.attributes().contains_key("inert")
+                    || (test_aria && aria_hidden(element) && !exempt.contains(&Some(id)))
+            }) || is_display_none(tree, &self.style, id)
+        })
+    }
+}
+
+/// Whether `element` has `aria-hidden` whose value, without its leading and trailing ASCII
+/// whitespace, is `true` ASCII case-insensitively.
+fn aria_hidden(element: &VirtualNode) -> bool {
+    element
+        .attributes()
+        .get("aria-hidden")
+        .is_some_and(|value| value.text().trim_ascii().eq_ignore_ascii_case("true"))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use crate::tests::{BODY, DOCUMENT_ELEMENT, page};
+    use inca_node::tree::NodeId;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case::inline(r#"<div id="t" style="display: none">x</div>"#)]
+    #[case::sheet(r#"<style>.h { display: none }</style><div id="t" class="h">x</div>"#)]
+    fn an_element_with_display_none_and_its_text_are_hidden(#[case] markup: &str) {
+        let (document, ids) = page(markup);
+        let text = document.tree().first_child(ids["t"]).unwrap();
+
+        assert!(document.is_hidden(ids["t"]));
+        assert!(document.is_hidden(text));
+    }
+
+    #[rstest]
+    #[case::hidden(r#"<div id="t" hidden></div>"#, true)]
+    #[case::hidden_with_display(r#"<div id="t" hidden style="display: flex"></div>"#, false)]
+    #[case::until_found(r#"<div id="t" hidden="until-found"></div>"#, false)]
+    fn the_hidden_attribute_hides_unless_display_is_set_or_until_found(
+        #[case] markup: &str,
+        #[case] hidden: bool,
+    ) {
+        let (document, ids) = page(markup);
+
+        assert_eq!(document.is_hidden(ids["t"]), hidden);
+    }
+
+    #[test]
+    fn an_element_under_an_inert_ancestor_is_hidden() {
+        let (document, ids) = page(r#"<div inert><span id="t"></span></div>"#);
+
+        assert!(document.is_hidden(ids["t"]));
+    }
+
+    #[test]
+    fn aria_hidden_false_below_a_true_does_not_unhide_it() {
+        let (document, ids) =
+            page(r#"<div aria-hidden="true"><span id="undo" aria-hidden="false"></span></div>"#);
+
+        assert!(document.is_hidden(ids["undo"]));
+    }
+
+    #[rstest]
+    #[case::upper_case("TRUE")]
+    #[case::leading_space(" true")]
+    #[case::trailing_space("true ")]
+    fn aria_hidden_true_is_read_ascii_case_insensitively_and_trimmed(#[case] value: &str) {
+        let (document, ids) = page(&format!(r#"<div id="t" aria-hidden="{value}"></div>"#));
+
+        assert!(document.is_hidden(ids["t"]));
+    }
+
+    #[test]
+    fn the_focused_node_under_aria_hidden_is_not_hidden() {
+        let (mut document, ids) =
+            page(r#"<div aria-hidden="true"><button id="t">x</button></div>"#);
+        document.request_focus(ids["t"], false);
+
+        assert!(!document.is_hidden(ids["t"]));
+    }
+
+    #[rstest]
+    #[case::child("child")]
+    #[case::sibling("sibling")]
+    fn the_focused_exception_covers_the_focused_node_alone(#[case] node: &str) {
+        let (mut document, ids) = page(concat!(
+            r#"<div aria-hidden="true"><button id="t"><span id="child"></span></button>"#,
+            r#"<button id="sibling"></button></div>"#,
+        ));
+        document.request_focus(ids["t"], false);
+
+        assert!(document.is_hidden(ids[node]));
+    }
+
+    #[rstest]
+    #[case::html(DOCUMENT_ELEMENT)]
+    #[case::body(BODY)]
+    fn aria_hidden_on_html_and_body_hides_nothing(#[case] exempt: NodeId) {
+        let (mut document, ids) = page(r#"<div id="t"></div>"#);
+        document
+            .set_attribute(exempt, "aria-hidden", "true")
+            .unwrap();
+
+        assert!(!document.is_hidden(exempt));
+        assert!(!document.is_hidden(ids["t"]));
+    }
+
+    #[rstest]
+    #[case::style(r#"<style id="t"></style>"#)]
+    #[case::template(r#"<template id="t"></template>"#)]
+    fn an_element_that_is_not_drawn_is_hidden(#[case] markup: &str) {
+        let (document, ids) = page(markup);
+
+        assert!(document.is_hidden(ids["t"]));
+    }
+
+    #[test]
+    fn head_is_hidden() {
+        let (document, _) = page("");
+        let head = document.tree().head_element(document.document()).unwrap();
+
+        assert!(document.is_hidden(head));
+    }
+
+    #[test]
+    fn an_unknown_id_is_not_hidden() {
+        let (document, _) = page("");
+
+        assert!(!document.is_hidden(9999));
+    }
+}

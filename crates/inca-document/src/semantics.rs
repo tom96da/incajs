@@ -4,6 +4,7 @@
 //! What an element means beyond its attributes. The tests of each part sit in its file.
 
 mod aria;
+mod hidden;
 mod tab_index;
 
 pub use aria::{
