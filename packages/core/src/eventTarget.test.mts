@@ -188,8 +188,8 @@ describe("the listener methods of the nodes", () => {
   );
 
   it.each([
-    ["window", () => window],
-    ["document", () => document],
+    ["window", (): EventTarget => window],
+    ["document", (): EventTarget => document],
   ] as const)("run addEventListener of %s through the host", (_name, make) => {
     make().addEventListener("click", vi.fn<() => void>());
 
@@ -197,8 +197,8 @@ describe("the listener methods of the nodes", () => {
   });
 
   it.each([
-    ["window", () => window],
-    ["document", () => document],
+    ["window", (): EventTarget => window],
+    ["document", (): EventTarget => document],
   ] as const)("run removeEventListener of %s through the host", (_name, make) => {
     const listener = vi.fn<() => void>();
     make().addEventListener("click", listener);

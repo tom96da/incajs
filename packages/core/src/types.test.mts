@@ -488,4 +488,31 @@ describe("the scroll types", () => {
     };
     expectTypeOf(scroll).returns.toBeVoid();
   });
+
+  it("give the window read-only offsets", () => {
+    expectTypeOf<Window["scrollX"]>().toEqualTypeOf<number>();
+    expectTypeOf<Window["pageYOffset"]>().toEqualTypeOf<number>();
+    const write = (w: Window) => {
+      // @ts-expect-error the offset is read-only
+      w.scrollY = 1;
+    };
+    expectTypeOf(write).returns.toBeVoid();
+  });
+
+  it("give the window scroll methods that return a promise", () => {
+    const scroll = (w: Window) => [
+      w.scroll(),
+      w.scroll({ top: 1 }),
+      w.scrollTo(1, 2),
+      w.scrollBy({ left: 1, behavior: "smooth" }),
+    ];
+    expectTypeOf(scroll).returns.toEqualTypeOf<Promise<void>[]>();
+    const call = (w: Window) => {
+      // @ts-expect-error a single number is no target
+      void w.scrollTo(5);
+      // @ts-expect-error a single number is no amount
+      void w.scrollBy(5);
+    };
+    expectTypeOf(call).returns.toBeVoid();
+  });
 });

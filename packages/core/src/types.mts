@@ -10,6 +10,7 @@ import type {
   Element,
   EventHandlers,
   HTMLElement,
+  ScrollToOptions,
   Text,
 } from "./element/types.mts";
 import type { AttributeValue, CallbackId, NodeId, ScrollLogicalPosition } from "./ffi/index.mts";
@@ -284,9 +285,64 @@ export interface Document extends ParentNode, EventHandlers<Document> {
 }
 
 /**
- * The event target at the top of every event path.
+ * The event target at the top of every event path. Its scroll members read and move the viewport.
  */
-export interface Window extends EventTarget, EventHandlers<Window> {}
+export interface Window extends EventTarget, EventHandlers<Window> {
+  /** The horizontal offset of the viewport, clamped to the last frame's maximum. */
+  readonly scrollX: number;
+  /** The vertical offset of the viewport, clamped to the last frame's maximum. */
+  readonly scrollY: number;
+  /** The same as {@link scrollX}. */
+  readonly pageXOffset: number;
+  /** The same as {@link scrollY}. */
+  readonly pageYOffset: number;
+  /**
+   * Sets the offset of the viewport to the `left` and `top` of `options`, the same as
+   * {@link scrollTo}.
+   * @param options - The target. An omitted axis keeps its offset.
+   * @returns A promise resolved once the offset is set, or rejected with a `TypeError` for a bad
+   * argument.
+   */
+  scroll(options?: ScrollToOptions): Promise<void>;
+  /**
+   * Sets the offset of the viewport to `(x, y)`, the same as {@link scrollTo}.
+   * @param x - The horizontal offset.
+   * @param y - The vertical offset.
+   * @returns A promise resolved once the offset is set, or rejected with a `TypeError` for a bad
+   * argument.
+   */
+  scroll(x: number, y: number): Promise<void>;
+  /**
+   * Sets the offset of the viewport to the `left` and `top` of `options`.
+   * @param options - The target. An omitted axis keeps its offset.
+   * @returns A promise resolved once the offset is set, or rejected with a `TypeError` for a bad
+   * argument.
+   */
+  scrollTo(options?: ScrollToOptions): Promise<void>;
+  /**
+   * Sets the offset of the viewport to `(x, y)`.
+   * @param x - The horizontal offset.
+   * @param y - The vertical offset.
+   * @returns A promise resolved once the offset is set, or rejected with a `TypeError` for a bad
+   * argument.
+   */
+  scrollTo(x: number, y: number): Promise<void>;
+  /**
+   * Adds the `left` and `top` of `options` to the offset of the viewport.
+   * @param options - The amounts. An omitted axis keeps its offset.
+   * @returns A promise resolved once the offset is set, or rejected with a `TypeError` for a bad
+   * argument.
+   */
+  scrollBy(options?: ScrollToOptions): Promise<void>;
+  /**
+   * Adds `(x, y)` to the offset of the viewport.
+   * @param x - The horizontal amount.
+   * @param y - The vertical amount.
+   * @returns A promise resolved once the offset is set, or rejected with a `TypeError` for a bad
+   * argument.
+   */
+  scrollBy(x: number, y: number): Promise<void>;
+}
 
 /**
  * The fields every event carries. {@link GlobalEventHandlersEventMap} gives the event type of

@@ -724,10 +724,11 @@ A fixed entry is deleted and its ID is never reused.
   through `%c` with a gray `color`. The handler an app sets itself takes
   precedence.
 
-- **B-172 Scroll members of a template `ref` read the last drawn layout**
+- **B-172 Scroll members of a template `ref` and of `window` read the last drawn layout**
   `Units: gpui,bridge,core · Size: M · Impact: Low`
 
-  The scroll maxima come from the last drawn frame. Two differences from a
+  The scroll maxima of an element and of the viewport (`window.scrollX`, `window.scrollTo()` and
+  the other scroll members of `window`) come from the last drawn frame. Two differences from a
   browser remain:
   - An offset set beyond the end, or before the first draw, is clamped at the
     next frame, so a read right after the set returns a smaller offset. A
@@ -742,8 +743,8 @@ A fixed entry is deleted and its ID is never reused.
 - **B-174 `behavior: "smooth"` scrolls jump**
   `Units: gpui,bridge,core · Size: M · Impact: Low`
 
-  `scrollTo`, `scrollBy` and `scrollIntoView` apply every scroll at once. A
-  browser animates a `smooth` scroll.
+  The scroll methods of an element and of `window` (`scrollTo`, `scrollBy`, `scrollIntoView` and
+  the like) apply every scroll at once. A browser animates a `smooth` scroll.
 
   Fix: an animation the host drives per frame, because the JS runtime does not
   run per frame.
@@ -1635,10 +1636,10 @@ A fixed entry is deleted and its ID is never reused.
   `Units: cli · Size: M · Impact: Low`
 
   The build binds `document` and `window` in every module, dependencies included. A dependency that
-  tests `typeof window` takes its browser branch and finds a window with the event members only. The
-  injection adds no build time (170 ms before and after). Fix: an exclude list or an
-  allow list per package and per name, applied in the inject plugin by the module's package. Needs:
-  B-266, which decides where the list is configured.
+  tests `typeof window` takes its browser branch and finds a window with the event members and the
+  viewport scroll members only. The injection adds no build time (170 ms before and after). Fix: an
+  exclude list or an allow list per package and per name, applied in the inject plugin by the
+  module's package. Needs: B-266, which decides where the list is configured.
 
 - **B-329 `window` and `document` are not global properties**
   `Units: cli,core · Size: M · Impact: Low`
@@ -1659,11 +1660,12 @@ A fixed entry is deleted and its ID is never reused.
 - **B-330 `window` lacks the members of the browser scope**
   `Units: core · Size: M · Impact: Low`
 
-  `window` has the event members only. The host fires no `resize` or `load` event at it (`focus` and
-  `blur` reach it by capture only). `navigator`, `performance`, `innerWidth`, `innerHeight`,
-  `getComputedStyle()` and `ShadowRoot` are absent, so Vue and dependencies that read them take
-  their fallback or throw a `TypeError` (`Transition` reads `window.getComputedStyle`). `location`
-  is B-317. Fix: add each member as its own entry when a host feature backs it.
+  `window` has the event members and the viewport scroll members only. The host fires no `resize`
+  or `load` event at it (`focus` and `blur` reach it by capture only). `navigator`, `performance`,
+  `innerWidth`, `innerHeight`, `getComputedStyle()` and `ShadowRoot` are absent, so Vue and
+  dependencies that read them take their fallback or throw a `TypeError` (`Transition` reads
+  `window.getComputedStyle`). `location` is B-317. Fix: add each member as its own entry when a
+  host feature backs it.
 
 - **B-333 `text_size` stops at 2048px**
   `Units: node · Size: S · Impact: Low`

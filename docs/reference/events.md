@@ -24,8 +24,8 @@ methods of the DOM `Event` interface (see Base fields).
 - A removed node drops its listeners. `addEventListener()` and an
   assignment to a handler property do nothing on it.
 - An attribute that holds code, such as `onclick="count++"`, runs nothing.
-- `window` has the event members only, with no `location`, `navigator` or `performance`, and the
-  host fires no `resize` or `load` event at it.
+- `window` has the event members and the viewport scroll members only, with no `location`,
+  `navigator` or `performance`, and the host fires no `resize` or `load` event at it.
 - `document` and `window` need no import. `globalThis.window` and `globalThis.document` stay
   undefined, and `window.window`, `self` and `window.globalThis` are absent.
   A dependency that tests `typeof window` finds a window.
