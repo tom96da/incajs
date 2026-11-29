@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Scrolling a container by wheel and by script, and the `scroll` event it fires.
+//! Scrolling a container or the viewport by wheel and by script, and the `scroll` event it fires.
 
 #![allow(clippy::unwrap_used)]
 
@@ -292,4 +292,25 @@ fn writing_the_current_offset_in_a_later_click_fires_no_scroll(cx: &mut TestAppC
     click(&mut h, "set40");
 
     assert_eq!(appended(&before, &text_of(&mut h, "log")), "write");
+}
+
+#[gpui::test]
+fn a_wheel_over_an_app_taller_than_the_window_moves_its_content_up(cx: &mut TestAppContext) {
+    let mut h = load(cx, "viewport-scroll");
+    let tall = y(&mut h, "tall");
+    let log = node_id(&mut h, "log");
+
+    h.scroll(log, 0.0, -30.0);
+
+    near(y(&mut h, "tall"), tall - 30.0);
+}
+
+#[gpui::test]
+fn a_viewport_wheel_step_fires_scroll_at_document_with_the_new_scroll_y(cx: &mut TestAppContext) {
+    let mut h = load(cx, "viewport-scroll");
+    let log = node_id(&mut h, "log");
+
+    h.scroll(log, 0.0, -30.0);
+
+    assert_eq!(text_of(&mut h, "log"), "scroll:30");
 }
