@@ -27,6 +27,28 @@ const overrides: OxlintOverride[] = [
               message:
                 "Import the host calls from the ffi barrel. Only the ffi directory calls native().",
             },
+            {
+              group: ["**/tests/**"],
+              message:
+                "A unit test imports nothing from the integration test support. Fake the natives it calls, or move it to the integration tests.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/ffi/**/*.test.mts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["**/tests/**"],
+              message:
+                "A unit test imports nothing from the integration test support. Fake the natives it calls, or move it to the integration tests.",
+            },
           ],
         },
       ],
@@ -75,9 +97,13 @@ const overrides: OxlintOverride[] = [
         {
           patterns: [
             {
-              group: ["../**", "!../rendererCore.mts", "!../../tests/*.mts", "incajs", "incajs/**"],
+              group: ["../**", "!../rendererCore.mts", "incajs", "incajs/**"],
+              message: "The renderer uses core features only through the injected core.",
+            },
+            {
+              group: ["**/tests/**"],
               message:
-                "The renderer uses core features only through the injected core. Test support lives in tests/.",
+                "A unit test imports nothing from the integration test support. Fake the natives it calls, or move it to the integration tests.",
             },
           ],
         },

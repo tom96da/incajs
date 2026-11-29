@@ -68,6 +68,10 @@ All of the following must pass:
   modules carry the tests.
 - **Integration tests**: a `tests/` directory at the package root, for what a package's unit tests
   can't reach with mocks.
+- **`incajs` (`packages/core`)**: a unit test under `src/` imports nothing from `tests/` and fakes
+  the natives it calls with a narrowed object through `vi.stubGlobal`. A test that needs the fake
+  host, node handles or the collector sits under `tests/`, at the path of the module it tests with
+  `tests/` in place of `src/`.
 - **Tests that need both languages**: the root `tests/` package, see
   [Cross-language tests](#cross-language-tests-tests).
 - **QuickJS run**: `pnpm -F incajs test:quickjs [<file>...]` runs the test files of `packages/core`,
