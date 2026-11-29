@@ -30,6 +30,9 @@ function isServerFailure(error: unknown): boolean {
  * so an update never meets a module that is still loading. A successful attempt then delivers
  * them in order, and a failed one drops them, since the retry loads every module again.
  *
+ * Before each retry the runner clears its cache and sends an `inca:retry` payload, on which the
+ * development server transforms every module the retry fetches again from disk.
+ *
  * Every inlined module runs through `__inca_dev__.compile`; the import fails
  * when the host lacks it.
  *
@@ -85,6 +88,7 @@ export async function start(
     }
     // Clears every cached module, so loaded dependencies evaluate again.
     runner.clearCache();
+    void transport.send({ type: "custom", event: "inca:retry" });
     globalThis.__inca_dev__?.setLoadFailed?.(false);
   }
 }

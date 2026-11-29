@@ -21,7 +21,45 @@ import { TEST_INTEGRATION, writeIncajs } from "./scratchApp.mts";
 import type { HmrOptions } from "../../src/types.mts";
 
 const { hmr, makeApp, channels, builtRuntimePath } = useHmr("hmr");
+
+/**
+ * Loads `node_modules/text.mjs` of a new app, a file the watcher ignores, through a runner,
+ * rewrites it on disk, dispatches a custom payload of `event` and loads the module again.
+ * @param event - the event of the custom payload
+ * @returns the default export of the second load
+ */
+async function textAfter(event: string): Promise<string> {
+  const { entry, streams } = await makeApp(`<template><div /></template>\n`);
+  const file = path.join(path.dirname(entry), "node_modules/text.mjs");
+  await writeFile(file, `export default "old";\n`);
+  const channel = await hmr({
+    entry,
+    cwd: path.dirname(entry),
+    ...streams,
+    notify: (payload) => client.notify(payload as HotPayload),
+    reload: () => {},
+    onError: () => {},
+  });
+  channels.push(channel);
+  const client = connectRunner(channel.dispatch);
+  await client.runner.import(file);
+
+  await writeFile(file, `export default "new";\n`);
+  channel.dispatch({ type: "custom", event });
+  client.runner.clearCache();
+
+  return (await client.runner.import<{ default: string }>(file)).default;
+}
+
 describe("hmr", () => {
+  it("serves a file changed with no watcher event anew after inca:retry", async () => {
+    expect(await textAfter("inca:retry")).toBe("new");
+  }, 20000);
+
+  it("keeps the served text of a file on another custom event", async () => {
+    expect(await textAfter("inca:other")).toBe("old");
+  }, 20000);
+
   it("sends a Vue HMR update (not a reload) for a template-only edit, quiet", async () => {
     const { entry, vuePath, streams, logs } = await makeApp(
       `<script setup>\nconst msg = "first";\n</script>\n<template><div>{{ msg }}</div></template>\n`,

@@ -54,19 +54,26 @@ function captureLog(): string[] {
 /**
  * Installs a fake `__inca_dev__` that answers each `fetchModule` with the
  * next of `fetches` (a thrown value becomes an error response), records the
- * fetched urls in `urls` and every `setLoadFailed` call in `calls`.
+ * fetched urls in `urls`, every `setLoadFailed` call in `calls`, and each other custom event
+ * the runtime sends in `sent`, with the number of fetches made before it.
  */
 function installDev(fetches: Fetch[]) {
   const calls: boolean[] = [];
   const urls: string[] = [];
+  const sent: [string, number][] = [];
   let fetched = 0;
   const dev: NonNullable<typeof globalThis.__inca_dev__> = {
     setLoadFailed: (failed) => calls.push(failed),
     compile: (params, body) => new AsyncFunction(...params, body),
     send(_method, paramsJson) {
-      const { data } = JSON.parse(paramsJson) as {
+      const { event, data } = JSON.parse(paramsJson) as {
+        event: string;
         data: { id: string; name: string; data: unknown[] };
       };
+      if (event !== "vite:invoke") {
+        sent.push([event, fetched]);
+        return;
+      }
       if (data.name === "fetchModule") urls.push(data.data[0] as string);
       const id = `response:${data.id.slice("send:".length)}`;
       const reply = (body: object): void =>
@@ -87,6 +94,7 @@ function installDev(fetches: Fetch[]) {
   return {
     calls,
     urls,
+    sent,
     fetched: () => fetched,
     edit: () =>
       dev.receive?.(
@@ -213,6 +221,29 @@ describe("start", () => {
     expect(dev.calls).toEqual([true, false, true, false]);
     expect(dev.fetched()).toBe(3);
     expect(rejected).toEqual([]);
+  });
+
+  it("sends inca:retry between each retry's settle wait and its first fetch", async () => {
+    const fail = (): never => {
+      throw new Error("compile error");
+    };
+    const dev = installDev([fail, fail, () => module("return 1")]);
+
+    const started = start("/entry.js");
+    await vi.waitFor(() => expect(dev.calls).toEqual([true]));
+    dev.edit();
+    await vi.advanceTimersByTimeAsync(SETTLE_MS - 1);
+    expect(dev.sent).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    await vi.waitFor(() => expect(dev.calls).toEqual([true, false, true]));
+    dev.edit();
+    await vi.advanceTimersByTimeAsync(SETTLE_MS);
+    await started;
+
+    expect(dev.sent).toEqual([
+      ["inca:retry", 1],
+      ["inca:retry", 2],
+    ]);
   });
 
   it("reports a thrown non-Error value once, then recovers after an edit", async () => {
