@@ -8,6 +8,7 @@ use gpui::{
     MouseUpEvent, WindowHandle,
 };
 use inca_node::NodeId;
+use inca_window::WindowState;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -15,7 +16,7 @@ use super::ErrorCode;
 use super::serve::{Serve, reply};
 use super::wire::Automation;
 use crate::app::{Failure, HostedApp};
-use crate::snapshot::{Bounds, Lookup, Node, snapshot};
+use crate::snapshot::{Bounds, Node, nearest_bounds, snapshot};
 
 const NO_WINDOW: &str = "no window is open";
 
@@ -69,30 +70,23 @@ fn settle(window: WindowHandle<HostedApp>, cx: &mut App) -> Result<(), Failure> 
         .map_err(closed)
 }
 
-/// The app's tree with the boxes of the last drawn frame.
-fn snapshot_of(window: WindowHandle<HostedApp>, cx: &mut App) -> Result<Node, Failure> {
+/// The app's tree with the boxes of the last drawn frame. `None` when the document has no drawn
+/// document element.
+fn snapshot_of(window: WindowHandle<HostedApp>, cx: &mut App) -> Result<Option<Node>, Failure> {
     window
         .update(cx, |app, _, _| {
             let document = app.session.host.document.borrow();
             let window = app.session.cells.window.borrow();
-            snapshot(
-                document.tree(),
-                document.style(),
-                document.top(),
-                &mut |id| {
-                    window
-                        .layout_of(id)
-                        .map(|layout| Bounds::from(layout.bounds))
-                },
-            )
+            snapshot(&document, &mut |id| drawn_box(&window, id))
         })
-        .map_err(closed)?
-        .ok_or_else(|| {
-            Failure::Message(
-                ErrorCode::Unavailable,
-                "the top node is not drawn".to_owned(),
-            )
-        })
+        .map_err(closed)
+}
+
+/// The box the last drawn frame recorded for `id`.
+fn drawn_box(window: &WindowState, id: NodeId) -> Option<Bounds> {
+    window
+        .layout_of(id)
+        .map(|layout| Bounds::from(layout.bounds))
 }
 
 /// The `params` of `click`.
@@ -111,16 +105,15 @@ fn click(
     let ClickParams { node } = serde_json::from_value(params.unwrap_or(Value::Null))
         .map_err(|err| invalid(format!("invalid params: {err}")))?;
     settle(window, cx)?;
-    let position = match snapshot_of(window, cx)?.nearest_bounds(node) {
-        Lookup::At(bounds) => bounds.center(),
-        Lookup::Absent => return Err(invalid(format!("no node {node} in the window"))),
-        Lookup::Unbounded => {
-            return Err(Failure::Message(
-                ErrorCode::Unavailable,
-                format!("node {node} and its ancestors have no box"),
-            ));
-        }
-    };
+    let position = window
+        .update(cx, |app, _, _| {
+            let document = app.session.host.document.borrow();
+            let window = app.session.cells.window.borrow();
+            nearest_bounds(&document, node, &mut |id| drawn_box(&window, id))
+        })
+        .map_err(closed)?
+        .ok_or_else(|| invalid(format!("no node {node} in the window")))?
+        .center();
     let any = AnyWindowHandle::from(window);
     let moved = || {
         MouseMoveEvent {
@@ -246,11 +239,24 @@ mod tests {
         );
         let (window, sender) = serve_idle(cx, &source, "/test/entry.js", &capturing);
         let node = id_of(cx, window, "label");
+        let center = eval_in_window(
+            cx,
+            window,
+            r"
+            const [x, y, width, height] = __inca_native__.layoutOf(globalThis.label);
+            (x + width / 2) + '/' + (y + height / 2);
+            ",
+        );
 
         request_with(&sender, 1, "click", &json!({ "node": node }));
         cx.run_until_parked();
 
-        assert_eq!(log_of(cx, window), CLICKED_AT_THE_CENTER);
+        assert_eq!(
+            log_of(cx, window),
+            ["mouseover", "mousedown", "mouseup", "click"]
+                .map(|kind| format!("{kind}@{center}"))
+                .join(",")
+        );
     }
 
     #[gpui::test]
@@ -341,6 +347,16 @@ mod tests {
     #[gpui::test]
     #[case::unknown_id("999")]
     #[case::style_child("globalThis.sty")]
+    #[case::removed_html(
+        r"
+        (() => {
+            const n = __inca_native__;
+            const html = n.linkedNode(n.documentNodeId(), 'first', true);
+            n.removeChild(n.documentNodeId(), html);
+            return html;
+        })()
+        "
+    )]
     fn click_on_a_node_outside_the_snapshot_answers_invalid_params(
         cx: &mut TestAppContext,
         #[case] node: &str,
@@ -382,60 +398,6 @@ mod tests {
                 .as_str()
                 .unwrap()
                 .starts_with("invalid params:")
-        );
-    }
-
-    #[gpui::test]
-    fn click_on_a_node_with_no_box_answers_unavailable(cx: &mut TestAppContext) {
-        let (capturing, _) = capture();
-        let (window, sender) = serve_idle(cx, SCENE, "/test/entry.js", &capturing);
-        eval_in_window(
-            cx,
-            window,
-            r"
-            const n = __inca_native__;
-            n.removeChild(n.documentNodeId(), n.linkedNode(n.documentNodeId(), 'first', true));
-            globalThis.top = n.documentNodeId();
-            '';
-            ",
-        );
-        let node = id_of(cx, window, "top");
-
-        request_with(&sender, 1, "click", &json!({ "node": node }));
-        cx.run_until_parked();
-
-        assert_eq!(
-            written(&capturing),
-            [failure(
-                1,
-                -32001,
-                &format!("node {node} and its ancestors have no box")
-            )]
-        );
-    }
-
-    #[gpui::test]
-    fn snapshot_of_an_undrawn_top_node_answers_unavailable(cx: &mut TestAppContext) {
-        let (capturing, _) = capture();
-        let (window, sender) = serve_idle(cx, "", "/test/entry.js", &capturing);
-        eval_in_window(
-            cx,
-            window,
-            r"
-            const n = __inca_native__;
-            const document = n.documentNodeId();
-            n.removeChild(document, n.linkedNode(document, 'first', true));
-            n.appendChild(document, n.createNode('template'));
-            '';
-            ",
-        );
-
-        request_with(&sender, 1, "snapshot", &Value::Null);
-        cx.run_until_parked();
-
-        assert_eq!(
-            written(&capturing),
-            [failure(1, -32001, "the top node is not drawn")]
         );
     }
 
@@ -545,6 +507,7 @@ mod tests {
         let (capturing, _) = capture();
         let source = r"
             const n = __inca_native__;
+            const html = n.linkedNode(n.documentNodeId(), 'first', true);
             const body = n.bodyElement(n.documentNodeId());
             const box = n.createNode('div');
             n.setAttribute(box, 'class', 'box');
@@ -553,14 +516,14 @@ mod tests {
             n.setCharacterData(label, 'hi');
             n.appendChild(box, label);
             const style = n.createNode('style');
-            n.appendChild(body, style);
+            n.appendChild(n.linkedNode(html, 'first', true), style);
             const template = n.createNode('template');
             n.appendChild(body, template);
             n.appendChild(template, n.createNode('div'));
             const comment = n.createNode('#comment');
             n.setCharacterData(comment, 'note');
             n.appendChild(body, comment);
-            globalThis.html = n.linkedNode(n.documentNodeId(), 'first', true);
+            globalThis.html = html;
             globalThis.body = body;
             globalThis.box = box;
         ";
@@ -604,6 +567,21 @@ mod tests {
             ),
             (&json!("#text"), &json!("hi"), &json!({}), &Value::Null)
         );
+    }
+
+    #[gpui::test]
+    fn snapshot_answers_null_when_html_was_removed(cx: &mut TestAppContext) {
+        let (capturing, _) = capture();
+        let source = r"
+            const n = __inca_native__;
+            n.removeChild(n.documentNodeId(), n.linkedNode(n.documentNodeId(), 'first', true));
+        ";
+        let (_, sender) = serve_idle(cx, source, "/test/entry.js", &capturing);
+
+        request_with(&sender, 1, "snapshot", &Value::Null);
+        cx.run_until_parked();
+
+        assert_eq!(written(&capturing), [null_result(1)]);
     }
 
     #[gpui::test]

@@ -6,8 +6,9 @@
 use std::collections::BTreeMap;
 
 use gpui::{Pixels, Point, point, px};
+use inca_document::DocumentState;
 use inca_node::{AttributeValue, NodeId, VirtualTree};
-use inca_style::{ElementSpec, ElementTag, StyleCache, build_spec};
+use inca_style::{ElementSpec, ElementTag, build_spec, is_drawn_kind};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -47,17 +48,6 @@ impl From<gpui::Bounds<Pixels>> for Bounds {
     }
 }
 
-/// Where [`Node::nearest_bounds`] ended up.
-#[derive(Debug, PartialEq)]
-pub enum Lookup {
-    /// `id` is not under the node.
-    Absent,
-    /// `id` is there, and neither it nor an ancestor has bounds.
-    Unbounded,
-    /// `id` is there, and it or its nearest ancestor with bounds has these.
-    At(Bounds),
-}
-
 /// One node of a snapshot.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Node {
@@ -86,36 +76,46 @@ impl Node {
         }
         self.children.iter().find_map(|child| child.find(predicate))
     }
-
-    /// The bounds of node `id` in this tree, or of its nearest ancestor that has any.
-    #[must_use]
-    pub fn nearest_bounds(&self, id: NodeId) -> Lookup {
-        self.nearest_bounds_from(id, None)
-    }
-
-    fn nearest_bounds_from(&self, id: NodeId, inherited: Option<Bounds>) -> Lookup {
-        let here = self.bounds.or(inherited);
-        if self.id == id {
-            return here.map_or(Lookup::Unbounded, Lookup::At);
-        }
-        self.children
-            .iter()
-            .map(|child| child.nearest_bounds_from(id, here))
-            .find(|found| *found != Lookup::Absent)
-            .unwrap_or(Lookup::Absent)
-    }
 }
 
-/// Copies `root` and its subtree out of `tree`. `bounds` supplies the layout
-/// of each non-text node. Returns `None` when `root` is not in the tree.
+/// Copies the document element of `document` and its subtree. `bounds` supplies the layout of
+/// each non-text node. Returns `None` when the document has no drawn document element.
 #[must_use]
 pub fn snapshot(
-    tree: &VirtualTree,
-    cache: &StyleCache,
-    root: NodeId,
+    document: &DocumentState,
     bounds: &mut impl FnMut(NodeId) -> Option<Bounds>,
 ) -> Option<Node> {
-    node(tree, &build_spec(tree, cache, root)?, bounds)
+    let tree = document.tree();
+    node(
+        tree,
+        &build_spec(tree, document.style(), tree.document_element()?)?,
+        bounds,
+    )
+}
+
+/// The bounds of node `id`, or of its nearest ancestor that has any, when `id` is in the snapshot
+/// of `document`. `None` when it is not, or when nothing on its path has bounds.
+#[must_use]
+pub fn nearest_bounds(
+    document: &DocumentState,
+    id: NodeId,
+    bounds: &mut impl FnMut(NodeId) -> Option<Bounds>,
+) -> Option<Bounds> {
+    let tree = document.tree();
+    let top = tree.document_element()?;
+    let mut path = Vec::new();
+    for ancestor in tree.ancestors(id) {
+        let node = tree.get(ancestor)?;
+        // A box left from the last frame would place a node moved out of the drawn tree since.
+        if !is_drawn_kind(node) || (ancestor != id && node.is_html("input")) {
+            return None;
+        }
+        path.push(ancestor);
+        if ancestor == top {
+            return path.into_iter().find_map(bounds);
+        }
+    }
+    None
 }
 
 fn node(
@@ -156,7 +156,14 @@ fn json(value: &AttributeValue) -> Value {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unnecessary_wraps, clippy::unwrap_used)]
+    #![allow(
+        clippy::cast_precision_loss,
+        clippy::unnecessary_wraps,
+        clippy::unwrap_used
+    )]
+    use inca_document::new_document_tree;
+    use rstest::rstest;
+
     use super::*;
 
     fn no_bounds(_: NodeId) -> Option<Bounds> {
@@ -172,20 +179,82 @@ mod tests {
         })
     }
 
+    /// A box of its own for each node: its id as `x`.
+    fn box_of(id: NodeId) -> Bounds {
+        Bounds {
+            x: id as f32,
+            y: 0.0,
+            width: 1.0,
+            height: 1.0,
+        }
+    }
+
+    /// The standard empty document and its `body`.
+    fn page() -> (VirtualTree, NodeId) {
+        let tree = new_document_tree();
+        let body = tree.body_element(tree.document().unwrap()).unwrap();
+        (tree, body)
+    }
+
+    fn add(tree: &mut VirtualTree, parent: NodeId, tag: &str) -> NodeId {
+        let id = tree.create_node(tag).unwrap();
+        tree.append_child(parent, id).unwrap();
+        id
+    }
+
+    /// The snapshot of the only child of `body` in a page whose `body` holds `tag`.
+    fn snapshot_of_one(
+        tag: &str,
+        edit: impl FnOnce(&mut VirtualTree, NodeId),
+        bounds: &mut impl FnMut(NodeId) -> Option<Bounds>,
+    ) -> (NodeId, Node) {
+        let (mut tree, body) = page();
+        let id = add(&mut tree, body, tag);
+        edit(&mut tree, id);
+        let snap = snapshot(&DocumentState::from_tree(tree), bounds).unwrap();
+        (id, snap.children[0].children[0].clone())
+    }
+
     #[test]
-    fn a_missing_root_has_no_snapshot() {
-        let tree = VirtualTree::new();
-        assert!(snapshot(&tree, &StyleCache::new(), 42, &mut no_bounds).is_none());
+    fn the_snapshot_root_is_the_document_element() {
+        let (tree, _) = page();
+        let html = tree.document_element().unwrap();
+
+        let snap = snapshot(&DocumentState::from_tree(tree), &mut no_bounds).unwrap();
+
+        assert_eq!((snap.id, snap.tag.as_str()), (html, "html"));
+    }
+
+    #[test]
+    fn a_document_with_no_document_element_has_no_snapshot() {
+        let (mut tree, _) = page();
+        let document = tree.document().unwrap();
+        let html = tree.document_element().unwrap();
+        tree.remove_child(document, html).unwrap();
+
+        assert!(snapshot(&DocumentState::from_tree(tree), &mut unit).is_none());
+    }
+
+    #[rstest]
+    #[case::style("style")]
+    #[case::template("template")]
+    fn a_document_element_that_is_not_drawn_gives_no_snapshot(#[case] tag: &str) {
+        let mut tree = VirtualTree::new();
+        let document = tree.create_node("#document").unwrap();
+        add(&mut tree, document, tag);
+        tree.set_document(document);
+
+        assert!(snapshot(&DocumentState::from_tree(tree), &mut unit).is_none());
     }
 
     #[test]
     fn a_container_carries_its_tag_children_and_bounds() {
-        let mut tree = VirtualTree::new();
-        let parent = tree.create_node("div").unwrap();
-        let child = tree.create_node("span").unwrap();
-        tree.append_child(parent, child).unwrap();
-
-        let snap = snapshot(&tree, &StyleCache::new(), parent, &mut unit).unwrap();
+        let mut child = 0;
+        let (parent, snap) = snapshot_of_one(
+            "div",
+            |tree, parent| child = add(tree, parent, "span"),
+            &mut unit,
+        );
 
         assert_eq!(
             (snap.id, snap.tag.as_str(), snap.text.clone()),
@@ -200,32 +269,29 @@ mod tests {
 
     #[test]
     fn a_text_node_snapshot_carries_its_data() {
-        let mut tree = VirtualTree::new();
-        let text = tree.create_node("#text").unwrap();
-        tree.set_data(text, "hi").unwrap();
-
-        let snap = snapshot(&tree, &StyleCache::new(), text, &mut unit).unwrap();
+        let (_, snap) = snapshot_of_one(
+            "#text",
+            |tree, text| tree.set_data(text, "hi").unwrap(),
+            &mut unit,
+        );
 
         assert_eq!(snap.text.as_deref(), Some("hi"));
     }
 
     #[test]
     fn a_text_node_snapshot_has_no_bounds() {
-        let mut tree = VirtualTree::new();
-        let text = tree.create_node("#text").unwrap();
-        tree.set_data(text, "hi").unwrap();
-
-        let snap = snapshot(&tree, &StyleCache::new(), text, &mut unit).unwrap();
+        let (_, snap) = snapshot_of_one(
+            "#text",
+            |tree, text| tree.set_data(text, "hi").unwrap(),
+            &mut unit,
+        );
 
         assert_eq!(snap.bounds, None);
     }
 
     #[test]
     fn an_input_snapshots_as_a_box() {
-        let mut tree = VirtualTree::new();
-        let input = tree.create_node("input").unwrap();
-
-        let snap = snapshot(&tree, &StyleCache::new(), input, &mut unit).unwrap();
+        let (input, snap) = snapshot_of_one("input", |_, _| {}, &mut unit);
 
         assert_eq!(snap.bounds, unit(input));
         assert_eq!(snap.text, None);
@@ -233,13 +299,15 @@ mod tests {
 
     #[test]
     fn every_attribute_kind_becomes_a_json_value() {
-        let mut tree = VirtualTree::new();
-        let id = tree.create_node("div").unwrap();
-        tree.set_attribute(id, "label", "x").unwrap();
-        tree.set_attribute(id, "count", 3.0).unwrap();
-        tree.set_attribute(id, "on", true).unwrap();
-
-        let snap = snapshot(&tree, &StyleCache::new(), id, &mut no_bounds).unwrap();
+        let (_, snap) = snapshot_of_one(
+            "div",
+            |tree, id| {
+                tree.set_attribute(id, "label", "x").unwrap();
+                tree.set_attribute(id, "count", 3.0).unwrap();
+                tree.set_attribute(id, "on", true).unwrap();
+            },
+            &mut no_bounds,
+        );
 
         assert_eq!(
             serde_json::to_string(&snap.attributes).unwrap(),
@@ -249,55 +317,141 @@ mod tests {
 
     #[test]
     fn find_returns_the_first_match_depth_first() {
-        let mut tree = VirtualTree::new();
-        let root = tree.create_node("div").unwrap();
-        let a = tree.create_node("p").unwrap();
-        let a_child = tree.create_node("b").unwrap();
-        let b = tree.create_node("b").unwrap();
-        tree.append_child(root, a).unwrap();
-        tree.append_child(a, a_child).unwrap();
-        tree.append_child(root, b).unwrap();
-        let snap = snapshot(&tree, &StyleCache::new(), root, &mut no_bounds).unwrap();
+        let (mut tree, body) = page();
+        let a = add(&mut tree, body, "p");
+        let a_child = add(&mut tree, a, "b");
+        add(&mut tree, body, "b");
+        let snap = snapshot(&DocumentState::from_tree(tree), &mut no_bounds).unwrap();
 
         assert_eq!(snap.find(&|n| n.tag == "b").unwrap().id, a_child);
-        assert_eq!(snap.find(&|n| n.id == root).unwrap().id, root);
-    }
-
-    #[test]
-    fn nearest_bounds_inherits_from_the_closest_ancestor() {
-        let b = |x| Bounds {
-            x,
-            y: 0.0,
-            width: 1.0,
-            height: 1.0,
-        };
-        let node = |id, bounds, children| Node {
-            id,
-            tag: "div".into(),
-            text: None,
-            attributes: BTreeMap::new(),
-            bounds,
-            children,
-        };
-        let tree = node(
-            1,
-            Some(b(1.0)),
-            vec![node(2, Some(b(2.0)), vec![node(3, None, vec![])])],
-        );
-
-        assert_eq!(tree.nearest_bounds(3), Lookup::At(b(2.0)));
-        assert_eq!(tree.nearest_bounds(1), Lookup::At(b(1.0)));
-        assert_eq!(tree.nearest_bounds(9), Lookup::Absent);
-        let bare = node(1, None, vec![node(2, None, vec![])]);
-        assert_eq!(bare.nearest_bounds(2), Lookup::Unbounded);
+        assert_eq!(snap.find(&|n| n.id == body).unwrap().id, body);
     }
 
     #[test]
     fn find_misses_when_nothing_matches() {
-        let mut tree = VirtualTree::new();
-        let root = tree.create_node("div").unwrap();
-        let snap = snapshot(&tree, &StyleCache::new(), root, &mut no_bounds).unwrap();
+        let (tree, _) = page();
+        let snap = snapshot(&DocumentState::from_tree(tree), &mut no_bounds).unwrap();
 
         assert!(snap.find(&|n| n.tag == "nope").is_none());
+    }
+
+    /// A case of [`nearest_bounds`]: the tree, the node asked for, the nodes that have a box and
+    /// the node whose box is expected.
+    type Walk = (VirtualTree, NodeId, Vec<NodeId>, Option<NodeId>);
+
+    fn own_box() -> Walk {
+        let (mut tree, body) = page();
+        let div = add(&mut tree, body, "div");
+        (tree, div, vec![body, div], Some(div))
+    }
+
+    fn closest_ancestor_box() -> Walk {
+        let (mut tree, body) = page();
+        let div = add(&mut tree, body, "div");
+        let span = add(&mut tree, div, "span");
+        (tree, span, vec![body, div], Some(div))
+    }
+
+    fn unknown_id() -> Walk {
+        let (tree, body) = page();
+        (tree, 999, vec![body], None)
+    }
+
+    fn no_document_element() -> Walk {
+        let (mut tree, body) = page();
+        let document = tree.document().unwrap();
+        let html = tree.document_element().unwrap();
+        tree.remove_child(document, html).unwrap();
+        (tree, body, vec![html, body], None)
+    }
+
+    fn detached() -> Walk {
+        let (mut tree, _) = page();
+        let div = tree.create_node("div").unwrap();
+        (tree, div, vec![div], None)
+    }
+
+    fn under_a_template() -> Walk {
+        let (mut tree, body) = page();
+        let template = add(&mut tree, body, "template");
+        let div = add(&mut tree, template, "div");
+        (tree, div, vec![body, div], None)
+    }
+
+    fn under_a_style_document_element() -> Walk {
+        let mut tree = VirtualTree::new();
+        let document = tree.create_node("#document").unwrap();
+        let style = add(&mut tree, document, "style");
+        let div = add(&mut tree, style, "div");
+        tree.set_document(document);
+        (tree, div, vec![style, div], None)
+    }
+
+    fn under_an_input() -> Walk {
+        let (mut tree, body) = page();
+        let input = add(&mut tree, body, "input");
+        let div = add(&mut tree, input, "div");
+        (tree, div, vec![input, div], None)
+    }
+
+    fn no_box_on_the_path() -> Walk {
+        let (mut tree, body) = page();
+        let div = add(&mut tree, body, "div");
+        (tree, div, vec![], None)
+    }
+
+    #[rstest]
+    #[case::own_box(own_box())]
+    #[case::closest_ancestor_box(closest_ancestor_box())]
+    #[case::unknown_id(unknown_id())]
+    #[case::no_document_element(no_document_element())]
+    #[case::detached(detached())]
+    #[case::under_a_template(under_a_template())]
+    #[case::under_a_style_document_element(under_a_style_document_element())]
+    #[case::under_an_input(under_an_input())]
+    #[case::no_box_on_the_path(no_box_on_the_path())]
+    fn nearest_bounds_gives_the_box_of_the_node_or_its_closest_ancestor(#[case] walk: Walk) {
+        let (tree, id, boxed, expected) = walk;
+
+        let found = nearest_bounds(&DocumentState::from_tree(tree), id, &mut |id| {
+            boxed.contains(&id).then(|| box_of(id))
+        });
+
+        assert_eq!(found, expected.map(box_of));
+    }
+
+    #[test]
+    fn nearest_bounds_asks_no_box_for_a_node_outside_the_snapshot() {
+        let (mut tree, body) = page();
+        let div = add(&mut tree, body, "div");
+        let template = add(&mut tree, body, "template");
+        tree.append_child(template, div).unwrap();
+        let mut asked = Vec::new();
+
+        let found = nearest_bounds(&DocumentState::from_tree(tree), div, &mut |id| {
+            asked.push(id);
+            Some(box_of(id))
+        });
+
+        assert_eq!((found, asked), (None, vec![]));
+    }
+
+    #[test]
+    fn nearest_bounds_asks_from_the_node_up_to_the_first_box() {
+        let (mut tree, body) = page();
+        let outer = add(&mut tree, body, "div");
+        let middle = add(&mut tree, outer, "div");
+        let inner = add(&mut tree, middle, "span");
+        let mut asked = Vec::new();
+
+        let found = nearest_bounds(&DocumentState::from_tree(tree), inner, &mut |id| {
+            asked.push(id);
+            (id == outer).then(|| box_of(id))
+        });
+
+        assert_eq!(
+            (found, asked),
+            (Some(box_of(outer)), vec![inner, middle, outer])
+        );
     }
 }

@@ -90,7 +90,7 @@ feature, a notification with one of these names runs the request and is not rela
 | `method` | `params` | Response | Meaning |
 | --- | --- | --- | --- |
 | `click` | `{"node": number}` | `null` | Presses and releases the primary button at the center of the node's box, after a `waitIdle` pass. A node with no box is clicked at its nearest ancestor with one. The request does not check which node receives the click. |
-| `snapshot` | none | a node | The node tree from the document element (`html`), as it is now, with the boxes of the last drawn frame. `<style>` and `<template>` elements, their content and comments are left out. |
+| `snapshot` | none | a node or `null` | The node tree under the document element, as it is now, with the boxes of the last drawn frame, or `null` when the document has no document element or it is a `<style>` or `<template>` element. `head`, `<style>` and `<template>` elements, their content and comments are left out. |
 | `waitIdle` | none | `null` | Runs the queued jobs and the requested frame callbacks, then draws a frame. A timer is not waited for. |
 
 A node is `{"id": number, "tag": string, "text": string | null, "attributes": object, "bounds":
@@ -190,8 +190,8 @@ The host never exits because of a message it couldn't use.
 | A line that isn't valid JSON | `-32700` | `id` is `null`, as there was none to read |
 | Valid JSON that is no request object: not an object, no `jsonrpc: "2.0"`, no readable `method`, or an `id` that is not a string, a number, or null | `-32600` | `id` is `null` |
 | A `method` this host doesn't implement | `-32601` | echoes the request's `id` |
-| `click` with no `node` that is a node id, or naming a node not in the snapshot (the tree from the document element) | `-32602` | echoes the request's `id` |
-| An automation request before the window opens or after it closed, a `snapshot` or `click` while the document element is not drawn, or a `click` on a node with no box in its ancestry | `-32001` | echoes the request's `id` |
+| `click` with no `node` that is a node id, or naming a node not in the snapshot (the tree under the document element) | `-32602` | echoes the request's `id` |
+| An automation request before the window opens or after it closed | `-32001` | echoes the request's `id` |
 | A panic in the host | `-32603` | `id` is `null`. The panic message also goes to stderr |
 | A bundle that throws, or whose top-level `await` rejects, while being evaluated | `-32000` | echoes the `id`, after an `appError` for each job failure of that load. The window keeps the tree it already has |
 | A *first* bundle that throws or rejects before the window opens, or an entry file that can't be read | `-32000` | reported with `id` `null` after an `appError` for each job failure of that load, then exit 1 |

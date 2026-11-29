@@ -49,10 +49,10 @@ export async function click(host: HostClient, node: number, timeoutMs?: number):
  *
  * @param host - the client of a host built with the automation feature
  * @param timeoutMs - how long to wait for the answer
- * @returns the root node
+ * @returns the root node, or `null` when the document has no drawn document element
  */
-export async function snapshot(host: HostClient, timeoutMs?: number): Promise<SnapshotNode> {
-  return (await host.call("snapshot", undefined, timeoutMs)) as SnapshotNode;
+export async function snapshot(host: HostClient, timeoutMs?: number): Promise<SnapshotNode | null> {
+  return (await host.call("snapshot", undefined, timeoutMs)) as SnapshotNode | null;
 }
 
 /**

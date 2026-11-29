@@ -3,6 +3,8 @@
 
 //! The pointer and wheel input of the [`super::Harness`].
 
+use std::rc::Rc;
+
 use gpui::{
     Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent,
     TouchPhase, point, px,
@@ -11,7 +13,7 @@ use inca_gpui::debug_selector;
 use inca_node::NodeId;
 
 use super::Harness;
-use crate::snapshot::{Bounds, Lookup};
+use crate::snapshot::{Bounds, nearest_bounds};
 
 impl Harness {
     /// Clicks the center of node `id`'s painted bounds. A node without
@@ -22,8 +24,7 @@ impl Harness {
     ///
     /// # Panics
     ///
-    /// Panics when no node has id `id`, or when neither it nor any ancestor
-    /// has bounds.
+    /// Panics when node `id` is not in the [`Harness::snapshot`].
     pub fn click(&mut self, id: NodeId) {
         let at = self.center_of(id);
         self.cx.simulate_click(at, Modifiers::none());
@@ -180,12 +181,10 @@ impl Harness {
     }
 
     pub(super) fn center_of(&mut self, id: NodeId) -> Point<Pixels> {
-        let root = self.snapshot();
-        match root.nearest_bounds(id) {
-            Lookup::At(bounds) => bounds.center(),
-            Lookup::Absent => panic!("no node {id} in the tree"),
-            Lookup::Unbounded => panic!("node {id} and its ancestors have no bounds"),
-        }
+        let cells = Rc::clone(&self.cells);
+        nearest_bounds(&cells.document.borrow(), id, &mut |id| self.bounds_of(id))
+            .unwrap_or_else(|| panic!("no node {id} in the window"))
+            .center()
     }
 }
 
@@ -274,14 +273,14 @@ mod tests {
     }
 
     #[gpui::test]
-    #[should_panic(expected = "no node 9999 in the tree")]
+    #[should_panic(expected = "no node 9999 in the window")]
     fn click_panics_on_an_unknown_node(cx: &mut TestAppContext) {
         Harness::load(cx, TEST_ENTRY_PATH, CLICKABLE).click(9999);
     }
 
     #[gpui::test]
-    #[should_panic(expected = "the top node is drawn")]
-    fn snapshot_panics_when_the_top_node_is_not_drawn(cx: &mut TestAppContext) {
+    #[should_panic(expected = "the document has a drawn document element")]
+    fn snapshot_panics_without_a_drawn_document_element(cx: &mut TestAppContext) {
         let mut h = Harness::load(cx, TEST_ENTRY_PATH, "");
         let mut tree = inca_node::VirtualTree::new();
         let [document, style] = ["#document", "style"].map(|tag| tree.create_node(tag).unwrap());

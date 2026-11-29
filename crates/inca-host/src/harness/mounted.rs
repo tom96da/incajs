@@ -63,17 +63,11 @@ impl Harness {
     ///
     /// # Panics
     ///
-    /// Panics when the top node is not drawn.
+    /// Panics when the document has no drawn document element.
     pub fn snapshot(&mut self) -> Node {
         let cells = Rc::clone(&self.cells);
-        let document = cells.document.borrow();
-        snapshot(
-            document.tree(),
-            document.style(),
-            document.top(),
-            &mut |id| self.bounds_of(id),
-        )
-        .expect("the top node is drawn")
+        snapshot(&cells.document.borrow(), &mut |id| self.bounds_of(id))
+            .expect("the document has a drawn document element")
     }
 
     /// Sends space-separated keystrokes, such as `"a cmd-b enter"`, to the
