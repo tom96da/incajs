@@ -85,7 +85,8 @@ impl Scene {
         engine.eval::<()>(before_draw).unwrap();
         let (report, reported) = wiring::capture_reporter();
         let dispatcher = host.dispatcher(&engine, report);
-        let window = cx.add_window(|_, _| Root {
+        // The drawn `html` fills the window, so the window is the 100x100 viewport.
+        let window = cx.open_window(gpui::size(px(100.), px(100.)), |_, _| Root {
             host: host.clone(),
             dispatcher: dispatcher.dispatcher().clone(),
             mode,
@@ -163,13 +164,10 @@ pub fn top(host: &Rig) -> NodeId {
     host.document.borrow().tree().document_element().unwrap()
 }
 
-/// Adds a sized div under `parent`, or styles the top element when there is none.
+/// Adds a div 100 wide and `height` high under `parent`, or under `body` when there is none.
 pub fn add_div(host: &mut Rig, parent: Option<NodeId>, height: f64, scrolls: bool) -> NodeId {
-    let node = if parent.is_some() {
-        host.document.borrow_mut().create_node("div").unwrap()
-    } else {
-        top(host)
-    };
+    let parent = parent.unwrap_or_else(|| wiring::body(&host.document.borrow()));
+    let node = host.document.borrow_mut().create_node("div").unwrap();
     host.document
         .borrow_mut()
         .set_style_prop(node, "width", 100.0)
@@ -184,16 +182,38 @@ pub fn add_div(host: &mut Rig, parent: Option<NodeId>, height: f64, scrolls: boo
             .set_style_prop(node, "overflow_y", "scroll")
             .unwrap();
     }
-    if let Some(parent) = parent {
-        host.document
-            .borrow_mut()
-            .append_child(&*host.window.borrow(), parent, node)
-            .unwrap();
-    }
+    host.document
+        .borrow_mut()
+        .append_child(&*host.window.borrow(), parent, node)
+        .unwrap();
     node
 }
 
-/// The top element scrolls 100px over a 300px child. Returns the rig with `[top, child]`.
+/// Sets the style prop `key` of `html`, the top element.
+pub fn style_html(host: &Rig, key: &str, value: &str) {
+    let html = top(host);
+    host.document
+        .borrow_mut()
+        .set_style_prop(html, key, value)
+        .unwrap();
+}
+
+/// `html` styled with `styles` over a `body` that holds a div of each height of `children`.
+/// Returns the rig with `html`.
+pub fn page(styles: &[(&str, &str)], children: &[f64]) -> (Rig, NodeId) {
+    let mut host = Rig::default();
+    for (key, value) in styles {
+        style_html(&host, key, value);
+    }
+    for &height in children {
+        add_div(&mut host, None, height, false);
+    }
+    let html = top(&host);
+    (host, html)
+}
+
+/// A container under `body` scrolls 100px over a 300px child. Returns the rig with
+/// `[container, child]`.
 pub fn one_container() -> (Rig, [NodeId; 2]) {
     let mut host = Rig::default();
     let container = add_div(&mut host, None, 100.0, true);
@@ -201,9 +221,9 @@ pub fn one_container() -> (Rig, [NodeId; 2]) {
     (host, [container, child])
 }
 
-/// The top element scrolls 200px over an inner container, which scrolls 200px over a 300px
-/// child, and a filler takes the rest of the top element. Returns the rig with
-/// `[top, inner, child, filler]`.
+/// A container under `body` scrolls 200px over an inner container, which scrolls 200px over a
+/// 300px child, and a filler takes the rest of the outer container. Returns the rig with
+/// `[outer, inner, child, filler]`.
 pub fn nested_containers() -> (Rig, [NodeId; 4]) {
     let mut host = Rig::default();
     let outer = add_div(&mut host, None, 100.0, true);
@@ -213,37 +233,21 @@ pub fn nested_containers() -> (Rig, [NodeId; 4]) {
     (host, [outer, inner, child, filler])
 }
 
-/// The top element at 100x100 with `styles` over a 300x300 child. Returns the rig with the top
-/// element.
+/// A container under `body` at 100x100 with `styles` over a 300x300 child. Returns the rig with
+/// the container.
 pub fn styled_container(styles: &[(&str, &str)]) -> (Rig, NodeId) {
-    let host = Rig::default();
-    let root = top(&host);
-    host.document
-        .borrow_mut()
-        .set_style_prop(root, "width", 100.0)
-        .unwrap();
-    host.document
-        .borrow_mut()
-        .set_style_prop(root, "height", 100.0)
-        .unwrap();
+    let mut host = Rig::default();
+    let container = add_div(&mut host, None, 100.0, false);
     for (key, value) in styles {
         host.document
             .borrow_mut()
-            .set_style_prop(root, key, *value)
+            .set_style_prop(container, key, *value)
             .unwrap();
     }
-    let child = host.document.borrow_mut().create_node("div").unwrap();
+    let child = add_div(&mut host, Some(container), 300.0, false);
     host.document
         .borrow_mut()
         .set_style_prop(child, "width", 300.0)
         .unwrap();
-    host.document
-        .borrow_mut()
-        .set_style_prop(child, "height", 300.0)
-        .unwrap();
-    host.document
-        .borrow_mut()
-        .append_child(&*host.window.borrow(), root, child)
-        .unwrap();
-    (host, root)
+    (host, container)
 }

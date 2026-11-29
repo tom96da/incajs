@@ -250,7 +250,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::bindings::Host;
     use crate::test_support::TestView;
-    use crate::test_support::engine_with_bindings;
+    use crate::test_support::{engine_with_bindings, engine_with_view};
     use crate::tests::with_box_view;
     use inca_document::geometry::Align;
     use rstest::rstest;
@@ -429,5 +429,35 @@ mod tests {
         engine.eval::<()>("el.scrollIntoView()").unwrap();
 
         assert!(queued(&host).is_empty());
+    }
+
+    #[test]
+    fn a_body_whose_overflow_goes_to_the_viewport_has_no_offset_of_its_own() {
+        let (engine, _host, view) = engine_with_view();
+        let body: u32 = engine
+            .eval(
+                r"
+                const n = __inca_native__;
+                const body = n.bodyElement(n.documentNodeId());
+                n.setStyle(body, 'overflow', 'scroll');
+                globalThis.el = n.nodeHandle(body)[0];
+                body;
+                ",
+            )
+            .unwrap();
+        view.borrow_mut().max.insert(body, (50.0, 50.0));
+        view.borrow().offsets.borrow_mut().insert(body, (5.0, 5.0));
+
+        let read: Vec<f64> = engine
+            .eval(
+                r"
+                el.scrollTop = 9;
+                [el.scrollTop, el.scrollLeft];
+                ",
+            )
+            .unwrap();
+
+        assert_eq!(read, [0.0, 0.0]);
+        assert_eq!(offset(&view, body), (5.0, 5.0));
     }
 }

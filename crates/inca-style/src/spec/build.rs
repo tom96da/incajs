@@ -5,6 +5,7 @@
 //! inertness and the hiding by the `hidden` attribute.
 
 use super::parse::style_spec_from_props;
+use super::scroll::apply_used_overflow;
 use super::{DisplaySpec, StyleSpec};
 use crate::StyleCache;
 use inca_node::input_text::sanitized;
@@ -79,6 +80,17 @@ pub fn hidden_by_attribute(tree: &VirtualTree, cache: &StyleCache, id: NodeId) -
         .is_some_and(|node| hidden_with(node, &cache.computed_style(tree, id)))
 }
 
+/// Whether `id` is not displayed: its computed `display` is `none`, or the `hidden` attribute
+/// hides it. `false` for an unknown id.
+#[must_use]
+pub fn is_display_none(tree: &VirtualTree, cache: &StyleCache, id: NodeId) -> bool {
+    tree.get(id).is_some_and(|node| {
+        let computed = cache.computed_style(tree, id);
+        style_spec_from_props(&computed).display == Some(DisplaySpec::None)
+            || hidden_with(node, &computed)
+    })
+}
+
 fn build_spec_inner(
     tree: &VirtualTree,
     cache: &StyleCache,
@@ -117,6 +129,7 @@ fn build_spec_inner(
 
     let computed = cache.computed_style(tree, root);
     let mut style = style_spec_from_props(&computed);
+    apply_used_overflow(tree, cache, root, &mut style);
     if hidden_with(node, &computed) {
         style.display = Some(DisplaySpec::None);
     }
@@ -145,13 +158,19 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::tests::{Fixture, HTML, SVG, classed};
+    use crate::tests::{Fixture, HTML, SVG, classed, html_and_body};
     use crate::{remove_style, set_style};
 
     #[test]
     fn unknown_root_returns_none() {
         let tree = VirtualTree::new();
         assert!(build_spec(&tree, &StyleCache::new(), 42).is_none());
+    }
+
+    #[test]
+    fn an_unknown_id_is_not_display_none() {
+        let tree = VirtualTree::new();
+        assert!(!is_display_none(&tree, &StyleCache::new(), 42));
     }
 
     #[test]
@@ -480,5 +499,41 @@ mod tests {
             .unwrap();
 
         assert!(build_spec(&tree, &StyleCache::new(), style).is_none());
+    }
+
+    #[test]
+    fn the_declared_size_of_a_drawn_html_goes_to_the_window_alone() {
+        let (mut tree, [html, _]) = html_and_body();
+        set_style(&mut tree, html, "width", 300.0).unwrap();
+        set_style(&mut tree, html, "height", 150.0).unwrap();
+        let cache = StyleCache::new();
+
+        let style = build_spec(&tree, &cache, html).unwrap().style;
+        assert_eq!((style.width, style.height), (None, None));
+        assert_eq!(
+            crate::declared_window_size(&tree, &cache, html),
+            (Some(300.0), Some(150.0))
+        );
+    }
+
+    #[rstest]
+    #[case::min_width("min_width")]
+    #[case::min_height("min_height")]
+    #[case::max_width("max_width")]
+    #[case::max_height("max_height")]
+    fn a_drawn_html_drops_its_min_and_max_size(#[case] key: &str) {
+        let (mut tree, [html, _]) = html_and_body();
+        set_style(&mut tree, html, key, 50.0).unwrap();
+
+        let style = build_spec(&tree, &StyleCache::new(), html).unwrap().style;
+        assert_eq!(
+            [
+                style.min_width,
+                style.min_height,
+                style.max_width,
+                style.max_height
+            ],
+            [None; 4]
+        );
     }
 }

@@ -159,11 +159,12 @@ const CHILD_THROW: &str = r"(e) => {
     if (globalThis.stop) { e.stopPropagation(); throw new Error('boom'); }
 }";
 
-/// The plain top element holds `outer`, which scrolls 200px over `inner`, which scrolls 200px
-/// over a 300px child. A filler takes the rest of `outer`. Returns the rig with
-/// `[top, outer, inner]`.
+/// A plain `root` under `body` holds `outer`, which scrolls 200px over `inner`, which scrolls
+/// 200px over a 300px child. A filler takes the rest of `outer`. `html` has `overflow: hidden`,
+/// so the viewport takes no wheel step. Returns the rig with `[root, outer, inner]`.
 fn scrollers_below_a_plain_root() -> (Rig, [NodeId; 3]) {
     let mut host = Rig::default();
+    style_html(&host, "overflow", "hidden");
     let root = add_div(&mut host, None, 100.0, false);
     let outer = add_div(&mut host, Some(root), 100.0, true);
     let inner = add_div(&mut host, Some(outer), 100.0, true);
@@ -175,7 +176,7 @@ fn scrollers_below_a_plain_root() -> (Rig, [NodeId; 3]) {
 /// Which container of [`scrollers_below_a_plain_root`] a case names.
 #[derive(Clone, Copy)]
 enum Scroller {
-    Top = 0,
+    Root = 0,
     Outer = 1,
     Inner = 2,
 }
@@ -235,14 +236,16 @@ fn the_wheel_step_adds_to_an_unprevented_listeners_write_to_the_inner_container(
     assert_eq!(scene.offset(inner).y, px(-50.));
 }
 
-/// The top element scrolls 100px over two children, 300px and 100px tall. Returns the rig with
-/// the top element.
+/// `html` with `overflow-y: scroll` over a `body` that holds `children`, so the 100px viewport
+/// scrolls over them. Returns the rig with `html`.
+fn scrolling_html(children: &[f64]) -> (Rig, NodeId) {
+    page(&[("overflow_y", "scroll")], children)
+}
+
+/// The viewport scrolls 300px over two children, 300px and 100px tall. Returns the rig with
+/// `html`.
 fn scrolling_root() -> (Rig, NodeId) {
-    let mut host = Rig::default();
-    let root = add_div(&mut host, None, 100.0, true);
-    add_div(&mut host, Some(root), 300.0, false);
-    add_div(&mut host, Some(root), 100.0, false);
-    (host, root)
+    scrolling_html(&[300.0, 100.0])
 }
 
 /// JS that writes `top` to the vertical offset of `node` from a wheel listener on `on`, after
@@ -285,14 +288,13 @@ fn the_wheel_step_adds_to_an_unprevented_listeners_write_to_the_top_element(
     assert_eq!(scene.offset(root).y, px(-50.));
 }
 
-/// The top element scrolls 100px over `inner`, which scrolls 100px over a 300px child, and over
-/// a 200px filler. Returns the rig with `[top, inner]`.
+/// The viewport scrolls 200px over `inner`, which scrolls 200px over a 300px child, and over a
+/// 200px filler. Returns the rig with `[html, inner]`.
 fn scrolling_root_over_a_scroller() -> (Rig, [NodeId; 2]) {
-    let mut host = Rig::default();
-    let root = add_div(&mut host, None, 100.0, true);
-    let inner = add_div(&mut host, Some(root), 100.0, true);
+    let (mut host, root) = scrolling_html(&[]);
+    let inner = add_div(&mut host, None, 100.0, true);
     add_div(&mut host, Some(inner), 300.0, false);
-    add_div(&mut host, Some(root), 200.0, false);
+    add_div(&mut host, None, 200.0, false);
     (host, [root, inner])
 }
 
@@ -364,7 +366,7 @@ fn scroll_to_the_ends(scene: &mut Scene) {
 #[gpui_cases]
 #[gpui::test]
 #[case::on_inner(Scroller::Inner)]
-#[case::on_root(Scroller::Top)]
+#[case::on_root(Scroller::Root)]
 fn a_listeners_write_to_the_inner_end_sends_the_step_to_the_outer(
     cx: &mut TestAppContext,
     on: Scroller,
@@ -461,17 +463,16 @@ fn the_root_skips_a_step_an_inner_container_could_take_before_listeners(cx: &mut
     assert_eq!(scene.offset(root).y, px(0.));
 }
 
-/// The top element scrolls 100px over `middle`, which scrolls 100px over `inner`, which scrolls
-/// 100px over a 300px child. Fillers take the rest of `middle` and of the top element. Returns
-/// the rig with `[top, middle]`.
+/// The viewport scrolls 200px over `middle`, which scrolls 200px over `inner`, which scrolls
+/// 200px over a 300px child. Fillers take the rest of `middle` and of the viewport. Returns the
+/// rig with `[html, middle]`.
 fn two_scrollers_in_a_scrolling_root() -> (Rig, [NodeId; 2]) {
-    let mut host = Rig::default();
-    let root = add_div(&mut host, None, 100.0, true);
-    let middle = add_div(&mut host, Some(root), 100.0, true);
+    let (mut host, root) = scrolling_html(&[]);
+    let middle = add_div(&mut host, None, 100.0, true);
     let inner = add_div(&mut host, Some(middle), 100.0, true);
     add_div(&mut host, Some(inner), 300.0, false);
     add_div(&mut host, Some(middle), 200.0, false);
-    add_div(&mut host, Some(root), 200.0, false);
+    add_div(&mut host, None, 200.0, false);
     (host, [root, middle])
 }
 
@@ -500,4 +501,62 @@ fn an_inner_container_a_listener_moves_off_its_end_beats_the_root(cx: &mut TestA
 
     assert_eq!(scene.offset(inner).y, px(-30.));
     assert_eq!(scene.offset(root).y, px(0.));
+}
+
+fn body_of(host: &Rig) -> NodeId {
+    wiring::body(&host.document.borrow())
+}
+
+#[gpui::test]
+fn a_wheel_over_content_taller_than_the_window_scrolls_the_viewport(cx: &mut TestAppContext) {
+    let (host, html) = page(&[], &[300.0]);
+    let mut scene = Scene::new(cx, host, "");
+    scene.wheel(-50.);
+    assert_eq!(scene.offset(html).y, px(-50.));
+}
+
+#[gpui::test]
+fn an_html_that_declares_a_height_scrolls_over_the_window(cx: &mut TestAppContext) {
+    let (host, html) = page(&[("height", "50px")], &[300.0]);
+    let mut scene = Scene::new(cx, host, "");
+    scene.wheel(-500.);
+    assert_eq!(scene.offset(html).y, px(-200.));
+}
+
+#[gpui_cases]
+#[gpui::test]
+#[case::html_hidden(top, "hidden")]
+#[case::html_clip(top, "clip")]
+#[case::body_hidden(body_of, "hidden")]
+#[case::body_clip(body_of, "clip")]
+fn an_overflow_that_does_not_scroll_keeps_the_viewport_from_the_wheel(
+    cx: &mut TestAppContext,
+    styled: fn(&Rig) -> NodeId,
+    overflow: &str,
+) {
+    let (host, html) = page(&[], &[300.0]);
+    let node = styled(&host);
+    host.document
+        .borrow_mut()
+        .set_style_prop(node, "overflow", overflow)
+        .unwrap();
+    let mut scene = Scene::new(cx, host, "");
+    scene.wheel(-50.);
+    assert_eq!(scene.offset(html).y, px(0.));
+}
+
+#[gpui::test]
+fn the_viewport_takes_the_wheel_once_an_inner_container_is_at_its_end(cx: &mut TestAppContext) {
+    let (host, [html, inner]) = scrolling_root_over_a_scroller();
+    let mut scene = Scene::new(cx, host, "");
+    scene.wheel(-200.);
+    assert_eq!(
+        (scene.offset(inner).y, scene.offset(html).y),
+        (px(-200.), px(0.))
+    );
+    scene.wheel(-30.);
+    assert_eq!(
+        (scene.offset(inner).y, scene.offset(html).y),
+        (px(-200.), px(-30.))
+    );
 }

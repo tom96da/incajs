@@ -308,7 +308,8 @@ fn record_parent(parent: NodeId) -> String {
     )
 }
 
-/// A scrolling container under the plain top element. Returns the rig with `[top, container]`.
+/// A scrolling container under a plain `parent` under `body`. Returns the rig with
+/// `[parent, container]`.
 fn parented_container() -> (Rig, [NodeId; 2]) {
     let mut host = Rig::default();
     let root = add_div(&mut host, None, 100.0, false);
@@ -378,4 +379,39 @@ fn scroll_node_clamps_a_negative_value_to_zero() {
         .unwrap();
 
     assert_eq!(offset(&host, node), (0., 0.));
+}
+
+#[gpui::test]
+fn a_script_write_moves_a_viewport_whose_html_hides_its_overflow(cx: &mut TestAppContext) {
+    let (host, html) = page(&[("overflow", "hidden")], &[300.0]);
+    let mut scene = Scene::new(cx, host, "");
+    scene.js(&format!("__inca_native__.scrollNode({html}, null, 40)"));
+    scene.draw();
+    assert_eq!(scene.offset(html).y, px(-40.));
+}
+
+#[gpui::test]
+fn a_style_write_that_moves_the_source_to_html_keeps_the_offset(cx: &mut TestAppContext) {
+    let (host, html) = page(&[], &[300.0]);
+    let mut scene = Scene::new(cx, host, "");
+    scene.js(&format!("__inca_native__.scrollNode({html}, null, 40)"));
+    scene.draw();
+    scene.js(&format!(
+        "__inca_native__.setStyle({html}, 'overflow', 'auto')"
+    ));
+    scene.draw();
+    assert_eq!(scroll_of(&scene, html), [0., 40., 0., 200.]);
+}
+
+#[gpui::test]
+fn the_scroll_height_of_html_is_its_client_height_plus_the_largest_offset(cx: &mut TestAppContext) {
+    let (host, html) = page(&[], &[300.0]);
+    let scene = Scene::new(cx, host, "");
+    let height: i32 = scene
+        .engine
+        .eval(&format!(
+            "__inca_native__.nodeHandle({html})[0].scrollHeight"
+        ))
+        .unwrap();
+    assert_eq!(height, 300);
 }

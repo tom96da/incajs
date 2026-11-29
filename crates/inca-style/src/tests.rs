@@ -209,6 +209,18 @@ pub(crate) const HTML: &str = "http://www.w3.org/1999/xhtml";
 /// The SVG namespace.
 pub(crate) const SVG: &str = "http://www.w3.org/2000/svg";
 
+/// A declared `#document` with `html > body`. Returns the tree with `[html, body]`.
+pub(crate) fn html_and_body() -> (VirtualTree, [NodeId; 2]) {
+    let mut tree = VirtualTree::new();
+    let document = tree.create_node("#document").unwrap();
+    tree.set_document(document);
+    let html = tree.create_node("html").unwrap();
+    let body = tree.create_node("body").unwrap();
+    tree.append_child(document, html).unwrap();
+    tree.append_child(html, body).unwrap();
+    (tree, [html, body])
+}
+
 /// A tree node of `tag`.
 pub(crate) fn node(tree: &mut VirtualTree, tag: &str) -> NodeId {
     tree.create_node(tag).unwrap()

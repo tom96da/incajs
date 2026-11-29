@@ -48,19 +48,3 @@ The host reads a subset of CSS. It drops what it cannot read and prints a line
 that starts with `<style>:` in the terminal of `inca dev`, naming the rule or
 the declaration. See [`style`](../reference/elements#style) for what has no
 effect.
-
-## Why doesn't my content scroll when it is taller than the window?
-
-Content taller than the window is cut off at the window edge. Put the content
-in an element with a `height` and `overflow: "scroll"`, and the wheel scrolls
-that element:
-
-```vue
-<template>
-  <div :style="{ overflow: 'scroll', height: 400 }">
-    <!-- content taller than 400px -->
-  </div>
-</template>
-```
-
-[`overflow`](../reference/elements) lists the other values.

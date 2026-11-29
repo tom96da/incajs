@@ -148,11 +148,12 @@ fn tab_centers_the_node_it_focuses(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_press_that_focuses_a_partly_shown_node_leaves_the_container_in_place(cx: &mut TestAppContext) {
     let mut h = mount(cx, "scroll", false);
-    let [x, y, width, height] =
-        [0, 1, 2, 3].map(|i| num(&h, &format!("__inca_native__.layoutOf(items[1])[{i}]")));
+    let [x, y, width] =
+        [0, 1, 2].map(|i| num(&h, &format!("__inca_native__.layoutOf(items[1])[{i}]")));
+    // The center of the node lies below the 100x100 window, so the press lands on its top.
     #[allow(clippy::cast_possible_truncation)]
-    let center = point(px((x + width / 2.0) as f32), px((y + height / 2.0) as f32));
-    h.cx.simulate_click(center, gpui::Modifiers::none());
+    let shown = point(px((x + width / 2.0) as f32), px((y + 10.0) as f32));
+    h.cx.simulate_click(shown, gpui::Modifiers::none());
     h.draw();
     assert!(holds(
         &h,
@@ -386,6 +387,32 @@ fn a_focus_reveal_and_a_scroll_into_view_of_one_frame(
 
     assert_eq!(num(&h, "top(box)") > 0.0, focus_scrolls);
     assert!(num(&h, "top(other)") > 0.0);
+}
+
+/// Ten focusable items 50 high under `body`, taller than the 100x100 viewport.
+const TALL_PAGE: &str = r"
+    const n = __inca_native__;
+    globalThis.items = [];
+    for (let i = 0; i < 10; i++) {
+        const item = n.createNode('div');
+        n.setStyle(item, 'width', 50);
+        n.setStyle(item, 'height', 50);
+        n.setAttribute(item, 'tabindex', '0');
+        n.appendChild(n.bodyElement(n.documentNodeId()), item);
+        items.push(item);
+    }
+";
+
+#[gpui_cases]
+#[gpui::test]
+#[case::focus("__inca_native__.focusNode(items[6]);")]
+#[case::scroll_into_view("__inca_native__.scrollIntoViewNode(items[6], 'start', 'nearest');")]
+fn a_reveal_of_a_node_below_the_window_scrolls_the_viewport(cx: &mut TestAppContext, reveal: &str) {
+    let host = Rig::default();
+    let html = top(&host);
+    let mut h = Scene::with_bindings(cx, host, "", TALL_PAGE);
+    run(&mut h, reveal);
+    assert!(num(&h, &format!("__inca_native__.scrollOf({html})[1]")) > 0.0);
 }
 
 #[test]

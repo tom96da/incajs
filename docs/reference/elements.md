@@ -135,9 +135,6 @@ as a text (`1e999px`, `99999999px`, `1e19`) or as a number: `33554428px` for a l
 text beyond the largest number reads back `3.4028234663852886e+38`, and a JS number above it reads
 back as written.
 
-Content taller than the window is cut off at the window edge; see
-[Why doesn't my content scroll](../guide/troubleshooting#why-doesn-t-my-content-scroll-when-it-is-taller-than-the-window).
-
 For `padding` and `margin`, a side key beats its axis key (`paddingX` for left
 and right, `paddingY` for top and bottom), and an axis key beats the
 shorthand. A value of the wrong shape counts as unset and the next key
@@ -173,10 +170,13 @@ with the differences below.
 - A scroll write is stored at once. A read clamps it to the maximum of the
   last drawn frame, so a write beyond that maximum, or one made before the
   first draw, reads smaller until the next frame.
-- `scrollWidth` and `scrollHeight` of a `"visible"` or `"clip"` element equal
-  its client size.
-- The scroll range of a `"hidden"`, `"scroll"` or `"auto"` element leaves out the end
-  margins of its children and content that overflows a child.
+- `scrollWidth` and `scrollHeight` of an element whose used overflow is `"visible"` or `"clip"`
+  equal its client size.
+- The scroll range of an element whose used overflow is `"hidden"`, `"scroll"` or `"auto"` leaves
+  out the end margins of its children and content that overflows a child. `html` uses the
+  overflow of the viewport, and a `body` whose overflow goes to the viewport uses `"visible"`.
+- `html` has the size of the window. Its border and padding stay in place while the content
+  scrolls.
 - Every scroll applies at once, whatever `behavior` says.
 - `focus()` and `scrollIntoView()` on a node that has no box yet scroll when
   the next frame draws it.
