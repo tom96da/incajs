@@ -332,6 +332,33 @@ describe("the subtrees a host call removed", () => {
     expect(inner.deref()).toBeUndefined();
   });
 
+  it("finds a live handle that entered a parent and left it again", () => {
+    const host = installFakeHost();
+    const parent = host.create("div");
+    const handle = createElementNode("div");
+    host.natives.appendChild!(parent, handle.__node_id);
+    entered(handle);
+
+    leftSubtrees([[handle.__node_id]]);
+
+    expect(nodeOf(handle.__node_id)).toBe(handle);
+  });
+
+  it("finds the handles below a removed top while the top lives", () => {
+    const host = installFakeHost();
+    const parent = host.create("div");
+    const top = createElementNode("div");
+    const below = createElementNode("p");
+    host.natives.appendChild!(parent, top.__node_id);
+    entered(top);
+    host.natives.appendChild!(top.__node_id, below.__node_id);
+    entered(below);
+
+    leftSubtrees([[top.__node_id, below.__node_id]]);
+
+    expect(nodeOf(below.__node_id)).toBe(below);
+  });
+
   it("holds no node for a removed top without a handle", () => {
     const host = installFakeHost();
     const top = host.create("div");

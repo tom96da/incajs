@@ -251,10 +251,7 @@ export function isNode(value: unknown): value is HandleNode {
  */
 const strong = createIdTable<Node>();
 
-/**
- * A weak reference to the handle of every other node: a node with no parent and a node below a
- * removed node.
- */
+/** A weak reference to every live handle, made when the handle is recorded. */
 const weak = createIdTable<WeakRef<Node>>();
 
 /**
@@ -267,15 +264,11 @@ export function registerNode(node: Node): void {
 }
 
 /**
- * Makes the handle of `node` strong, so it lives while the node has a parent. The handles below a
- * removed node keep their weak entries when the node enters a parent again: the node's handle
- * keeps them alive.
+ * Makes the handle of `node` strong, so it lives while the node has a parent.
  * @param node - the handle of a node the host put under a parent
  */
 export function entered(node: Node): void {
-  const id = node.__node_id;
-  strong.set(id, node);
-  weak.delete(id);
+  strong.set(node.__node_id, node);
 }
 
 /**
@@ -288,9 +281,8 @@ const kept = new WeakMap<Node, Node[]>();
 
 /**
  * Makes the handle of a node that has no parent weak, for a node that {@link hold} or the host
- * holds already. Every live handle below it becomes weak too and lives as long as `node`'s handle,
- * whether the entry was strong or weak before. The release of the node registers on the collection
- * of the handle.
+ * holds already. Every live handle below it loses its strong entry, if it had one, and lives as long
+ * as `node`'s handle. The release of the node registers on the collection of the handle.
  * @param node - the handle of a node that `removeNode` took out of its parent, or that `hold` holds
  * @param nodeIds - the ids of `node` and every node below it
  */
@@ -330,13 +322,11 @@ export function leftSubtrees(removed: readonly (readonly NodeId[])[]): void {
 }
 
 /**
- * Moves the entry of `node` to the weak table.
+ * Drops the strong entry of `node`, which leaves the weak entry it keeps for its life.
  * @param node - the handle of a node that has no parent, or sits below a removed node
  */
 function unparent(node: Node): void {
-  const id = node.__node_id;
-  weak.set(id, new WeakRef(node));
-  strong.delete(id);
+  strong.delete(node.__node_id);
 }
 
 /**
