@@ -7,7 +7,6 @@ import type { Ref } from "@vue/runtime-core";
 
 import { document } from "../src/document.mts";
 import { htmlCollectionOver, namedNodeMapOf, nodeListOf } from "../src/element/collections.mts";
-import { createEventTarget } from "../src/eventTarget.mts";
 import { createNode } from "../src/ffi/index.mts";
 import { createIncaApp } from "../src/vue/index.mts";
 import { vModelText, withDirectives } from "../src/vue/runtime.mts";
@@ -348,7 +347,7 @@ describe("incajs/vue renderer, driven end to end through real core internals", (
     focused = null;
     hostCallbacks.clear();
     const rootId = createNode("root");
-    const target = createEventTarget(() => rootId);
+    const target = adoptElement(rootId);
     root = {
       ...noHandlers,
       ...noMutation,

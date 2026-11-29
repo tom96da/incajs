@@ -195,6 +195,7 @@ const MEMBERS: Record<string, string[]> = {
     "kind",
   ],
   HTMLDocument: [],
+  Window: handlers,
 };
 
 /** The descriptor of a member of a prototype. */
@@ -219,10 +220,6 @@ describe("the members of each prototype", () => {
     const own = Object.getOwnPropertyNames(proto).filter((key) => !HOST_MEMBERS.has(key));
 
     expect(own.sort()).toEqual([...expected].sort());
-  });
-
-  it("gives window the handler properties as own members", () => {
-    expect(Object.getOwnPropertyNames(window).sort()).toEqual([...handlers].sort());
   });
 
   it.each([
@@ -301,7 +298,7 @@ describe("the members of a mixin", () => {
 
   it("have a handler getter of their own on each interface", () => {
     const all = prototypes();
-    const getters = [all.HTMLElement, all.ForeignElement, all.Document, window].map(
+    const getters = [all.HTMLElement, all.ForeignElement, all.Document, all.Window].map(
       (owner) => (member(owner, "onclick") as { get: object }).get,
     );
 

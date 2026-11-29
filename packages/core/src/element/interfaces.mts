@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-// Defines each member of a node once, on the prototype of the interface that has it.
+// Defines each member of a node or the window once, on the prototype of the interface that has it.
 
 import { eventTargetMembers } from "../eventTarget.mts";
 import { ariaElementMembers } from "./aria.mts";
@@ -18,7 +18,7 @@ import { childNodeMutationMembers, parentNodeMutationMembers } from "./insertion
 import {
   DOCUMENT_RULE,
   HTML_OR_SVG_RULE,
-  TARGET_RULE,
+  WINDOW_RULE,
   prototypes,
   receiverOf,
 } from "./lifecycle.mts";
@@ -46,14 +46,6 @@ export function defineMembers(proto: object, members: object): void {
     if (own?.get !== undefined) descriptor.get = own.get;
   }
   Object.defineProperties(proto, descriptors);
-}
-
-/**
- * Builds the handler properties of `window`, which it holds as own properties.
- * @returns the accessors
- */
-export function windowHandlerMembers(): object {
-  return handlerMembers((self) => receiverOf(self, TARGET_RULE));
 }
 
 /**
@@ -139,4 +131,9 @@ export function installInterfaces(builders: HandleBuilders): void {
     handlerMembers((self) => receiverOf(self, DOCUMENT_RULE)),
   );
   defineKind(all.Document, "document");
+
+  defineMembers(
+    all.Window,
+    handlerMembers((self) => receiverOf(self, WINDOW_RULE)),
+  );
 }

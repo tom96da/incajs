@@ -1456,10 +1456,9 @@ A fixed entry is deleted and its ID is never reused.
   read `[object HTMLUnknownElement]`), and no `HTMLTemplateElement` holds the `content` of a
   template. An SVG or MathML element is an `Element` whose shared members sit on a prototype with
   no global, and reads `[object Element]`. `new EventTarget()`, `new Text()`, `new Comment()` and
-  `new DocumentFragment()` throw. No `Window` interface exists: `window` is an `EventTarget`, so
-  `console.log(window)` prints `EventTarget { ... }`. Fix: host class definitions for the
-  interfaces of the tags, for `SVGElement` and `MathMLElement` with their chains and for `Window`,
-  and constructors that create the node in the host. The types carry the standard names
+  `new DocumentFragment()` throw. Fix: host class definitions for the interfaces of the tags, for
+  `SVGElement` and `MathMLElement` with their chains, and constructors that create the node in the
+  host. The types carry the standard names
   (`HTMLInputElement` and the others) and the interface objects do not exist yet, so
   `x instanceof HTMLInputElement` is a compile error and a `ReferenceError`.
 
@@ -1662,8 +1661,12 @@ A fixed entry is deleted and its ID is never reused.
   `typeof document` is `"object"` and `globalThis.document` is `undefined`. The types of `document`
   (a `var`) accept `globalThis.document`, and the types of `window` (a `const`) reject
   `globalThis.window`; the `document` type disagrees with the runtime. Code that never passes the
-  build sees neither name. Fix: define `window` as a global once every entry point passes the build,
-  or give the injected object the self-references. Needs: B-328 (scope of the names).
+  build sees neither name. `window` is no global object, so the members of `Window`, the event
+  handler attributes among them, sit on `Window.prototype` where the `[Global]` interface puts them
+  on `window` itself, and `Window.prototype` links straight to `EventTarget.prototype` where the
+  standard puts the named properties object `WindowProperties` between the two. Fix: define
+  `window` as a global once every entry point passes the build, or give the injected object the
+  self-references. Needs: B-328 (scope of the names).
 
 - **B-330 `window` lacks the members of the browser scope**
   `Units: core · Size: M · Impact: Low`

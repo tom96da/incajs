@@ -107,11 +107,12 @@ export type EventTargetId = NodeId | WindowTargetId | SignalTarget;
 export type HookTarget = NodeId | WindowTargetId;
 
 /**
- * The prototypes of the node interfaces that the host holds, by name. `ForeignElement` is the
+ * The prototypes of the interfaces that the host holds, by name. `ForeignElement` is the
  * prototype of an SVG or MathML element and no global names it.
  */
 export interface InterfacePrototypes {
   EventTarget: object;
+  Window: object;
   Node: object;
   CharacterData: object;
   Text: object;
@@ -133,7 +134,6 @@ interface NativeBindings {
   headElement(documentId: NodeId): NodeId | null;
   bodyElement(documentId: NodeId): NodeId | null;
   interfacePrototypes(): InterfacePrototypes;
-  registerUncloneable(map: WeakMap<object, unknown>): void;
   createNode(tag: string): NodeId;
   createElement(localName: string): [NodeId, TagName];
   createElementNS(namespace: string | null, qualifiedName: string): ElementEntry;
@@ -150,6 +150,7 @@ interface NativeBindings {
   ): [textIds: NodeId[], removed: RemovedSubtrees] | null;
   cloneNode(nodeId: NodeId, deep: boolean): NodeId;
   nodeHandle(nodeId: NodeId): NodeHandleResult | null;
+  windowHandle(): object;
   templateContent(nodeId: NodeId): NodeId | null;
   setInnerHtml(nodeId: NodeId, html: string): RemovedSubtrees;
   setOuterHtml(nodeId: NodeId, html: string): RemovedSubtrees;

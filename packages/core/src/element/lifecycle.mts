@@ -1,9 +1,9 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { holdNode, interfacePrototypes, registerUncloneable, releaseNode } from "../ffi/index.mts";
+import { holdNode, interfacePrototypes, releaseNode } from "../ffi/index.mts";
 import { createIdTable } from "../idTable.mts";
-import type { EventTargetId, InterfacePrototypes } from "../ffi/index.mts";
+import type { InterfacePrototypes } from "../ffi/index.mts";
 import type { Document, NodeId } from "../types.mts";
 import type { HandleNode } from "./handleNode.mts";
 import type { Node } from "./nodeTypes.mts";
@@ -38,7 +38,7 @@ export interface HandleBuilders {
 let stored: InterfacePrototypes | undefined;
 
 /**
- * The prototypes of the node interfaces. Core reads them here and never from the globals, so a
+ * The prototypes of the interfaces. Core reads them here and never from the globals, so a
  * script that overwrites a global leaves the handles intact.
  * @returns the prototypes by interface name
  */
@@ -46,8 +46,8 @@ export function prototypes(): InterfacePrototypes {
   return (stored ??= interfacePrototypes());
 }
 
-/** The kind of a handle record: a node kind, or `"target"` for an event target with no node. */
-export type RecordKind = "element" | "comment" | "text" | "fragment" | "document" | "target";
+/** The kind of a handle record: a node kind, or `"window"` for the window. */
+export type RecordKind = "element" | "comment" | "text" | "fragment" | "document" | "window";
 
 /** The bit of each record kind, so a receiver rule tests its kinds with one mask. */
 const KIND_BITS: Record<RecordKind, number> = {
@@ -56,7 +56,7 @@ const KIND_BITS: Record<RecordKind, number> = {
   comment: 4,
   fragment: 8,
   document: 16,
-  target: 32,
+  window: 32,
 };
 
 /** The namespace class of an HTML element. */
@@ -78,8 +78,6 @@ export interface NodeState {
   bit: number;
   /** The bit of the namespace class of an element, and all bits for any other record. */
   ns: number;
-  /** The target of a record of the kind `target`: an id, or a function that gives it. */
-  target?: EventTargetId | (() => EventTargetId);
   classList?: DOMTokenList;
   style?: CSSStyleDeclaration;
   dataset?: DOMStringMap;
@@ -95,12 +93,11 @@ export interface NodeState {
 
 /** The brand map: every handle and event target, with its state record. */
 const brand = new WeakMap<object, NodeState>();
-registerUncloneable(brand);
 
 /**
  * Records the state of a handle the host built. The kind and the namespace class come from its
  * prototype.
- * @param handle - the new handle, with its `__node_id`
+ * @param handle - the new handle
  * @returns the state record of `handle`
  */
 export function withState(handle: object): NodeState {
@@ -120,24 +117,10 @@ export function withState(handle: object): NodeState {
   else if (proto === all.Element) {
     kind = "element";
     ns = NS_OTHER;
-  }
+  } else if (proto === all.Window) kind = "window";
   const state: NodeState = { kind, bit: KIND_BITS[kind], ns };
   brand.set(handle, state);
   return state;
-}
-
-/**
- * Records the state of an event target that is no node.
- * @param target - the new target
- * @param id - the target id, or a function that gives it
- * @returns `target`
- */
-export function withTargetState<T extends object>(
-  target: T,
-  id: EventTargetId | (() => EventTargetId),
-): T {
-  brand.set(target, { kind: "target", bit: KIND_BITS.target, ns: NS_ALL, target: id });
-  return target;
 }
 
 /**
@@ -202,17 +185,17 @@ export const DOCUMENT_RULE: Receiver = {
   ns: NS_ALL,
   name: "a Document",
 };
-/** The receiver of a listener method: any node or event target. */
+/** The receiver of a listener method: any node or the window. */
 export const EVENT_TARGET_RULE: Receiver = {
-  kinds: NODE_KINDS | KIND_BITS.target,
+  kinds: NODE_KINDS | KIND_BITS.window,
   ns: NS_ALL,
   name: "an EventTarget",
 };
-/** The receiver of the handler properties of `window`: an event target that is no node. */
-export const TARGET_RULE: Receiver = {
-  kinds: KIND_BITS.target,
+/** The receiver of the handler properties of `Window.prototype`: the window. */
+export const WINDOW_RULE: Receiver = {
+  kinds: KIND_BITS.window,
   ns: NS_ALL,
-  name: "an EventTarget",
+  name: "a Window",
 };
 
 /**
@@ -258,7 +241,7 @@ export function receiverNode<T extends HandleNode = HandleNode>(value: unknown, 
  */
 export function isNode(value: unknown): value is HandleNode {
   const state = stateOf(value);
-  return state !== undefined && state.kind !== "target";
+  return state !== undefined && state.kind !== "window";
 }
 
 /**

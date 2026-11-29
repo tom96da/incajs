@@ -25,8 +25,10 @@ import {
   markFreed,
   markRemoved,
   nodeOf,
+  prototypes,
   registerNode,
   elementOf,
+  withState,
 } from "./lifecycle.mts";
 import type { Declared } from "../../tests/setup.mts";
 import type { InterfacePrototypes } from "../ffi/index.mts";
@@ -163,6 +165,10 @@ describe("the record of a handle built from the host", () => {
     declareNode(70, declared);
 
     expect(() => receiverOf(adoptHandle(70), rule)).toThrow(TypeError);
+  });
+
+  it("records the kind window for a handle of the Window prototype", () => {
+    expect(withState(Object.create(prototypes().Window) as object).kind).toBe("window");
   });
 
   it("asks the host for the prototypes once", async () => {

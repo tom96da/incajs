@@ -43,6 +43,14 @@ describe("the global types", () => {
     expectTypeOf(narrow).returns.toEqualTypeOf<string | undefined>();
   });
 
+  it("narrow a value to the window through instanceof", () => {
+    const narrow = (value: unknown) => {
+      if (value instanceof Window) return value;
+      return undefined;
+    };
+    expectTypeOf(narrow).returns.toEqualTypeOf<Window | undefined>();
+  });
+
   it("keep the constraint of the generic lists", () => {
     expectTypeOf<NodeListOf<Element>>().toHaveProperty("length");
     expectTypeOf<HTMLCollectionOf<HTMLElement>>().toHaveProperty("namedItem");

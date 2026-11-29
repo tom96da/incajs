@@ -8,7 +8,6 @@ import "./targets.mts";
 import { nativeStub } from "../tests/setup.mts";
 import { document } from "./document.mts";
 import { markFreed, markRemoved } from "./element/lifecycle.mts";
-import { createEventTarget } from "./eventTarget.mts";
 import { window } from "./window.mts";
 import type { HostCallback } from "./ffi/index.mts";
 import type { EventLike, EventTarget } from "./types.mts";
@@ -48,19 +47,8 @@ const registered = (): unknown[][] =>
   ]);
 
 describe("addEventListener", () => {
-  it("registers on the node the resolver names at call time", () => {
-    let node = 5;
-    const target = createEventTarget(() => node);
-
-    target.addEventListener("click", vi.fn<() => void>());
-    node = 6;
-    target.addEventListener("click", vi.fn<() => void>());
-
-    expect(native.addEventListener.mock.calls.map((call) => call[0])).toEqual([5, 6]);
-  });
-
   it("reads a boolean option as capture", () => {
-    const target = createEventTarget(() => 1);
+    const target = window;
 
     target.addEventListener("a", vi.fn<() => void>(), true);
     target.addEventListener("b", vi.fn<() => void>(), false);
@@ -76,7 +64,7 @@ describe("addEventListener", () => {
   });
 
   it("passes a left-out passive to the host as undefined", () => {
-    const target = createEventTarget(() => 1);
+    const target = window;
 
     target.addEventListener("wheel", vi.fn<() => void>());
     target.addEventListener("wheel", vi.fn<() => void>(), true);
@@ -93,7 +81,7 @@ describe("addEventListener", () => {
     [null, false],
     [1, true],
   ])("passes a passive of %s to the host as %s", (given, passive) => {
-    const target = createEventTarget(() => 1);
+    const target = window;
 
     target.addEventListener("wheel", vi.fn<() => void>(), {
       passive: given as unknown as boolean,
@@ -103,7 +91,7 @@ describe("addEventListener", () => {
   });
 
   it("ignores a function that is already registered for the type and capture", () => {
-    const target = createEventTarget(() => 1);
+    const target = window;
     const listener = vi.fn<() => void>();
 
     target.addEventListener("click", listener);
@@ -112,11 +100,17 @@ describe("addEventListener", () => {
 
     expect(native.addEventListener).toHaveBeenCalledTimes(1);
   });
+
+  it("throws a TypeError for an object of the window prototype", () => {
+    const forged = Object.create(Window.prototype) as EventTarget;
+
+    expect(() => window.addEventListener.call(forged, "click", () => undefined)).toThrow(TypeError);
+  });
 });
 
 describe("removeEventListener", () => {
   it("drops the registration of the function, matching capture in either form", () => {
-    const target = createEventTarget(() => 1);
+    const target = window;
     const listener = vi.fn<() => void>();
     target.addEventListener("click", listener);
     target.addEventListener("click", listener, true);
@@ -126,13 +120,13 @@ describe("removeEventListener", () => {
     target.removeEventListener("click", listener, { capture: true });
 
     expect(native.removeEventListener.mock.calls).toEqual([
-      [1, "click", plainId],
-      [1, "click", captureId],
+      ["window-target", "click", plainId],
+      ["window-target", "click", captureId],
     ]);
   });
 
   it("accepts a boolean capture", () => {
-    const target = createEventTarget(() => 1);
+    const target = window;
     const listener = vi.fn<() => void>();
     target.addEventListener("click", listener, true);
 
@@ -141,17 +135,6 @@ describe("removeEventListener", () => {
 
     target.removeEventListener("click", listener, true);
     expect(native.removeEventListener).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("dispatchEvent", () => {
-  it("forwards the event to the node the resolver names and returns the host's answer", () => {
-    const target = createEventTarget(() => 9);
-    const event = new Event("x");
-    native.dispatchEvent.mockReturnValueOnce(false);
-
-    expect(target.dispatchEvent(event)).toBe(false);
-    expect(native.dispatchEvent).toHaveBeenCalledExactlyOnceWith(9, event);
   });
 });
 
@@ -259,7 +242,7 @@ describe("a signal as the receiver", () => {
 });
 
 describe("addEventListener reads its options as properties", () => {
-  const target = (): EventTarget => createEventTarget(5);
+  const target = (): EventTarget => adoptText(5, "x");
 
   it("takes the signal of a class instance with a getter", () => {
     const signal = new AbortSignal();

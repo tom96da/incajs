@@ -23,7 +23,6 @@ import {
   nodeHandle,
   queryNode,
   queryNodes,
-  registerUncloneable,
   removeChild,
   removeNode,
   replaceChild,
@@ -35,12 +34,13 @@ import {
   splitText,
   templateContent,
   textContent,
+  windowHandle,
 } from "./nodes.mts";
 import type { ElementEntry, InsertionPlace, InterfacePrototypes, NodeLink } from "./native.mts";
 
 const native = {
   interfacePrototypes: vi.fn<() => InterfacePrototypes>(),
-  registerUncloneable: vi.fn<(map: WeakMap<object, unknown>) => void>(),
+  windowHandle: vi.fn<() => object>(),
   createElementNS: vi.fn<(namespace: string | null, qualifiedName: string) => ElementEntry>(() => [
     1,
     "a",
@@ -127,10 +127,11 @@ describe("wrapper functions forward to __inca_native__", () => {
     expect(native.interfacePrototypes).toHaveBeenCalledWith();
   });
 
-  it("registerUncloneable", () => {
-    const map = new WeakMap<object, unknown>();
-    registerUncloneable(map);
-    expect(native.registerUncloneable).toHaveBeenCalledWith(map);
+  it("windowHandle", () => {
+    const handle = {};
+    native.windowHandle.mockReturnValueOnce(handle);
+    expect(windowHandle()).toBe(handle);
+    expect(native.windowHandle).toHaveBeenCalledWith();
   });
 
   it("createElementNS", () => {

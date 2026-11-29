@@ -297,6 +297,12 @@ declare global {
     [Symbol.hasInstance](value: unknown): value is Document;
   };
 
+  /** The interface object of `window`, which a script cannot construct. */
+  var Window: {
+    readonly prototype: object;
+    [Symbol.hasInstance](value: unknown): value is Window;
+  };
+
   /** The interface object of the HTML document, which a script cannot construct. */
   var HTMLDocument: {
     readonly prototype: ParentMembers;

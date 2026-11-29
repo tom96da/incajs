@@ -5,13 +5,11 @@ import {
   isDestroyed,
   isRemoved,
   EVENT_TARGET_RULE,
-  prototypes,
   receiverOf,
   stateOf,
-  withTargetState,
 } from "./element/lifecycle.mts";
 import { addEventListener, removeEventListener } from "./events.mts";
-import { dispatchEvent } from "./ffi/index.mts";
+import { dispatchEvent, windowTargetId } from "./ffi/index.mts";
 import { signalTargetOf } from "./signalTarget.mts";
 import type { Node } from "./element/nodeTypes.mts";
 import type { EventTargetId } from "./ffi/index.mts";
@@ -22,8 +20,7 @@ import type {
 } from "./types.mts";
 
 /**
- * Gives the target id of a receiver: the node id of a node, and the target of an event target
- * with no node.
+ * Gives the target id of a receiver: the node id of a node, and the window target of the window.
  * @param value - the receiver of a listener method
  * @returns the target id
  * @throws {TypeError} when `value` is no node and no event target
@@ -34,8 +31,8 @@ export function eventTargetOf(value: unknown): EventTargetId {
     if (signal !== undefined) return signal;
   }
   const state = receiverOf(value, EVENT_TARGET_RULE);
-  if (state.kind !== "target") return (value as Node).__node_id;
-  return typeof state.target === "function" ? state.target() : state.target!;
+  if (state.kind === "window") return windowTargetId();
+  return (value as Node).__node_id;
 }
 
 /**
@@ -48,7 +45,7 @@ function ignoresListeners(value: unknown): boolean {
   const state = stateOf(value);
   return (
     state !== undefined &&
-    state.kind !== "target" &&
+    state.kind !== "window" &&
     state.kind !== "document" &&
     isRemoved(value as Node)
   );
@@ -95,7 +92,7 @@ export function eventTargetMembers(): EventTarget {
       const state = stateOf(this);
       if (
         state !== undefined &&
-        state.kind !== "target" &&
+        state.kind !== "window" &&
         state.kind !== "document" &&
         isDestroyed(this as Node)
       ) {
@@ -104,13 +101,4 @@ export function eventTargetMembers(): EventTarget {
       return dispatchEvent(target, event);
     },
   } as EventTarget;
-}
-
-/**
- * Creates an event target that is no node: an object of `EventTarget.prototype`.
- * @param target - the target id, or a function that resolves it each time a method runs
- * @returns the target
- */
-export function createEventTarget(target: EventTargetId | (() => EventTargetId)): EventTarget {
-  return withTargetState(Object.create(prototypes().EventTarget) as EventTarget, target);
 }

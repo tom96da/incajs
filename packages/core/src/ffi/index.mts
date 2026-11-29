@@ -27,7 +27,6 @@ export {
   nodeHandle,
   queryNode,
   queryNodes,
-  registerUncloneable,
   releaseNode,
   removeChild,
   removeNode,
@@ -40,6 +39,7 @@ export {
   splitText,
   templateContent,
   textContent,
+  windowHandle,
 } from "./nodes.mts";
 export {
   ariaElements,
