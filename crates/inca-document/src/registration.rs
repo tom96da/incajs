@@ -5,7 +5,7 @@
 //! registration, the life of a signal, which signals the signal table holds strongly, and the ids
 //! the events take.
 
-use inca_node::NodeId;
+use inca_node::{NodeId, VirtualNode};
 
 use crate::{DocumentState, EventListeners, EventTargetId, Link, Signals};
 
@@ -59,11 +59,11 @@ impl DocumentState {
         &self.signals
     }
 
-    /// Registers a listener for `event` on `target`, in the capture phase with `capture`, and
-    /// removed when `signal` aborts. Returns `None` and calls nothing when `signal` is aborted
-    /// already. Otherwise `callback` gives the callback id, and the result names the signals to
-    /// hold strongly: `target` for an `abort` listener on a signal that pins, and `signal` when it
-    /// pins.
+    /// Registers a listener for `event` on `target`, in the capture phase with `capture`, passive
+    /// with `passive` or else by the default passive value, and removed when `signal` aborts.
+    /// Returns `None` and calls nothing when `signal` is aborted already. Otherwise `callback`
+    /// gives the callback id, and the result names the signals to hold strongly: `target` for an
+    /// `abort` listener on a signal that pins, and `signal` when it pins.
     ///
     /// # Errors
     ///
@@ -73,13 +73,14 @@ impl DocumentState {
         target: EventTargetId,
         event: String,
         capture: bool,
-        passive: bool,
+        passive: Option<bool>,
         signal: Option<u32>,
         callback: impl FnOnce() -> Result<u32, E>,
     ) -> Result<Option<Added>, E> {
         if signal.is_some_and(|signal| self.signals.is_aborted(signal)) {
             return Ok(None);
         }
+        let passive = passive.unwrap_or_else(|| self.default_passive(target, &event));
         let callback = callback()?;
         let mut pin = Vec::new();
         if let EventTargetId::Signal(own) = target
@@ -101,6 +102,25 @@ impl DocumentState {
             }
         }
         Ok(Some(Added { callback, pin }))
+    }
+
+    /// The default passive value of a listener for `event` on `target`: true for a touch or wheel
+    /// event on the window, a document, or the document element or the body element of the
+    /// node's own document.
+    fn default_passive(&self, target: EventTargetId, event: &str) -> bool {
+        if !matches!(event, "touchstart" | "touchmove" | "wheel" | "mousewheel") {
+            return false;
+        }
+        let EventTargetId::Node(node) = target else {
+            return target == EventTargetId::Window;
+        };
+        let tree = &self.tree;
+        tree.root_of(node).is_ok_and(|top| {
+            tree.get(top).is_some_and(VirtualNode::is_document)
+                && (node == top
+                    || tree.document_element_of(top) == Some(node)
+                    || tree.body_element(top) == Some(node))
+        })
     }
 
     /// Drops the registration of `callback` for `event` on `target`. Returns `None` when it was not
@@ -227,7 +247,7 @@ impl DocumentState {
         event: &str,
         callback: u32,
     ) -> Added {
-        let added = self.add_listener(target, event.to_owned(), false, false, None, || {
+        let added = self.add_listener(target, event.to_owned(), false, None, None, || {
             Ok::<_, std::convert::Infallible>(callback)
         });
         match added {
@@ -264,13 +284,14 @@ mod tests {
     use std::convert::Infallible;
 
     use super::*;
+    use crate::tests::{HtmlDocument, html_document};
 
     const NODE: EventTargetId = EventTargetId::Node(5);
 
     /// Adds a `click` listener on [`NODE`] with `signal`, its callback id `callback`.
     fn add(state: &mut DocumentState, callback: u32, signal: Option<u32>) -> Option<Added> {
         state
-            .add_listener(NODE, "click".to_owned(), false, false, signal, || {
+            .add_listener(NODE, "click".to_owned(), false, Some(false), signal, || {
                 Ok::<_, Infallible>(callback)
             })
             .unwrap()
@@ -290,9 +311,14 @@ mod tests {
         let signal = state.create_aborted_signal().unwrap();
 
         let added = state
-            .add_listener(NODE, "click".to_owned(), false, false, Some(signal), || {
-                Err::<u32, &str>("called")
-            })
+            .add_listener(
+                NODE,
+                "click".to_owned(),
+                false,
+                Some(false),
+                Some(signal),
+                || Err::<u32, &str>("called"),
+            )
             .unwrap();
 
         assert_eq!(added, None);
@@ -304,10 +330,14 @@ mod tests {
         let mut state = DocumentState::default();
         let signal = state.create_signal().unwrap();
 
-        let added =
-            state.add_listener(NODE, "click".to_owned(), false, false, Some(signal), || {
-                Err::<u32, &str>("full")
-            });
+        let added = state.add_listener(
+            NODE,
+            "click".to_owned(),
+            false,
+            Some(false),
+            Some(signal),
+            || Err::<u32, &str>("full"),
+        );
 
         assert_eq!(added, Err("full"));
         assert!(state.listeners().is_empty());
@@ -320,9 +350,14 @@ mod tests {
         let signal = state.create_signal().unwrap();
 
         state
-            .add_listener(NODE, "click".to_owned(), true, true, Some(signal), || {
-                Ok::<_, Infallible>(7)
-            })
+            .add_listener(
+                NODE,
+                "click".to_owned(),
+                true,
+                Some(true),
+                Some(signal),
+                || Ok::<_, Infallible>(7),
+            )
             .unwrap();
 
         assert_eq!(
@@ -334,6 +369,125 @@ mod tests {
             }]
         );
         assert!(state.listeners().links().has(signal));
+    }
+
+    /// Whether a listener for `event` on `target`, added with `passive`, is passive.
+    fn passive(
+        state: &mut DocumentState,
+        target: EventTargetId,
+        event: &str,
+        passive: Option<bool>,
+    ) -> bool {
+        state
+            .add_listener(target, event.to_owned(), false, passive, None, || {
+                Ok::<_, Infallible>(1)
+            })
+            .unwrap();
+        state.listeners().listeners_for(target, event)[0].passive
+    }
+
+    /// The target in the standard empty document that `pick` chooses.
+    type Pick = fn(&HtmlDocument) -> EventTargetId;
+
+    #[rstest::rstest]
+    #[case::html(|d: &HtmlDocument| EventTargetId::Node(d.html))]
+    #[case::body(|d: &HtmlDocument| EventTargetId::Node(d.body))]
+    #[case::document(|d: &HtmlDocument| EventTargetId::Node(d.document))]
+    #[case::window(|_: &HtmlDocument| EventTargetId::Window)]
+    fn a_wheel_listener_without_passive_on_a_top_target_is_passive(#[case] pick: Pick) {
+        let (mut state, nodes) = html_document();
+
+        assert!(passive(&mut state, pick(&nodes), "wheel", None));
+    }
+
+    /// A new `div` appended to the body of `nodes`.
+    fn div_in_body(state: &mut DocumentState, nodes: &HtmlDocument) -> EventTargetId {
+        let div = state.tree.create_node("div").unwrap();
+        state.tree.append_child(nodes.body, div).unwrap();
+        EventTargetId::Node(div)
+    }
+
+    #[test]
+    fn a_wheel_listener_without_passive_on_a_div_in_body_is_not_passive() {
+        let (mut state, nodes) = html_document();
+        let div = div_in_body(&mut state, &nodes);
+
+        assert!(!passive(&mut state, div, "wheel", None));
+    }
+
+    #[rstest::rstest]
+    #[case::touchstart("touchstart", true)]
+    #[case::touchmove("touchmove", true)]
+    #[case::mousewheel("mousewheel", true)]
+    #[case::click("click", false)]
+    fn a_listener_without_passive_on_body_is_passive_by_its_type(
+        #[case] event: &str,
+        #[case] want: bool,
+    ) {
+        let (mut state, nodes) = html_document();
+
+        let got = passive(&mut state, EventTargetId::Node(nodes.body), event, None);
+
+        assert_eq!(got, want);
+    }
+
+    #[rstest::rstest]
+    #[case::false_on_body(|_: &mut _, d: &HtmlDocument| EventTargetId::Node(d.body), false)]
+    #[case::true_on_a_div(div_in_body, true)]
+    fn a_given_passive_wins_over_the_default(
+        #[case] make: fn(&mut DocumentState, &HtmlDocument) -> EventTargetId,
+        #[case] given: bool,
+    ) {
+        let (mut state, nodes) = html_document();
+        let target = make(&mut state, &nodes);
+
+        assert_eq!(passive(&mut state, target, "wheel", Some(given)), given);
+    }
+
+    #[test]
+    fn a_wheel_listener_on_a_body_attached_later_stays_not_passive() {
+        let (mut state, nodes) = html_document();
+        state.tree.remove_child(nodes.html, nodes.body).unwrap();
+        let target = EventTargetId::Node(nodes.body);
+        passive(&mut state, target, "wheel", None);
+
+        state.tree.append_child(nodes.html, nodes.body).unwrap();
+
+        assert!(!state.listeners().listeners_for(target, "wheel")[0].passive);
+    }
+
+    #[rstest::rstest]
+    #[case::html(|d: &HtmlDocument| d.html)]
+    #[case::body(|d: &HtmlDocument| d.body)]
+    fn a_wheel_listener_on_a_top_node_of_a_copy_is_passive(
+        #[case] pick: fn(&HtmlDocument) -> NodeId,
+    ) {
+        let (mut state, nodes) = html_document();
+        let copies = state.tree.clone_subtree(nodes.document, true).unwrap();
+        let copy = |id| {
+            copies
+                .iter()
+                .find(|&&(original, _)| original == id)
+                .unwrap()
+                .1
+        };
+
+        let target = EventTargetId::Node(copy(pick(&nodes)));
+
+        assert!(passive(&mut state, target, "wheel", None));
+    }
+
+    #[test]
+    fn a_wheel_listener_on_a_parentless_body_is_not_passive() {
+        let (mut state, _) = html_document();
+        let body = state.tree.create_node("body").unwrap();
+
+        assert!(!passive(
+            &mut state,
+            EventTargetId::Node(body),
+            "wheel",
+            None
+        ));
     }
 
     #[rstest::rstest]
@@ -455,7 +609,7 @@ mod tests {
                 EventTargetId::Signal(dependent),
                 "abort".to_owned(),
                 false,
-                false,
+                Some(false),
                 Some(signal),
                 || Ok::<_, Infallible>(1),
             )

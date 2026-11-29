@@ -143,15 +143,57 @@ impl VirtualTree {
         self.document
     }
 
-    /// The first element child of the document, skipping comments. `None` while no document is
-    /// declared or it has no element child.
+    /// The first element child of the declared document, skipping comments. `None` while no
+    /// document is declared or it has no element child.
     #[must_use]
     pub fn document_element(&self) -> Option<NodeId> {
-        self.get(self.document?)?
-            .children()
+        self.document_element_of(self.document?)
+    }
+
+    /// The document element of `document`: its first element child, skipping comments. `None`
+    /// for an unknown id, a node that is no document, or a document with no element child.
+    #[must_use]
+    pub fn document_element_of(&self, document: NodeId) -> Option<NodeId> {
+        let node = self.get(document).filter(|node| node.is_document())?;
+        node.children()
             .iter()
             .copied()
             .find(|&id| self.get(id).is_some_and(VirtualNode::is_element))
+    }
+
+    /// The `html` element of `document`: its document element when that is an HTML `html`.
+    #[must_use]
+    pub fn html_element(&self, document: NodeId) -> Option<NodeId> {
+        self.document_element_of(document)
+            .filter(|&id| self.get(id).is_some_and(|node| node.is_html("html")))
+    }
+
+    /// The head element of `document`: the first HTML `head` child of its `html` element.
+    #[must_use]
+    pub fn head_element(&self, document: NodeId) -> Option<NodeId> {
+        self.html_child(document, |node| node.is_html("head"))
+    }
+
+    /// The body element of `document`: the first child of its `html` element that is an HTML
+    /// `body` or `frameset`.
+    #[must_use]
+    pub fn body_element(&self, document: NodeId) -> Option<NodeId> {
+        self.html_child(document, |node| {
+            node.is_html("body") || node.is_html("frameset")
+        })
+    }
+
+    /// The first child of the `html` element of `document` that `wanted` accepts.
+    fn html_child(
+        &self,
+        document: NodeId,
+        wanted: impl Fn(&VirtualNode) -> bool,
+    ) -> Option<NodeId> {
+        self.get(self.html_element(document)?)?
+            .children()
+            .iter()
+            .copied()
+            .find(|&id| self.get(id).is_some_and(&wanted))
     }
 
     #[must_use]
@@ -229,7 +271,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use crate::tests::{Fixture, node};
+    use crate::tests::{Fixture, HTML, SVG, node};
     use crate::tree::{COMMENT_TAG, DOCUMENT_TAG};
     use rstest::rstest;
 
@@ -420,7 +462,101 @@ mod tests {
             .insert_before(document, comment, Some(f.root))
             .unwrap();
 
+        assert_eq!(f.tree.document_element_of(document), Some(f.root));
         assert_eq!(f.tree.document_element(), Some(f.root));
+    }
+
+    /// A document that is not declared, holding an HTML `html`. Returns the document and `html`.
+    fn html_document(tree: &mut VirtualTree) -> (NodeId, NodeId) {
+        let document = node(tree, DOCUMENT_TAG);
+        let html = node(tree, "html");
+        tree.append_child(document, html).unwrap();
+        (document, html)
+    }
+
+    /// Appends a new HTML element `tag` to `parent`.
+    fn child(tree: &mut VirtualTree, parent: NodeId, tag: &str) -> NodeId {
+        let id = node(tree, tag);
+        tree.append_child(parent, id).unwrap();
+        id
+    }
+
+    #[rstest]
+    #[case::svg_html(Some(SVG), "html")]
+    #[case::div(Some(HTML), "div")]
+    fn there_is_no_html_element_when_the_document_element_is_no_html_html(
+        #[case] namespace: Option<&str>,
+        #[case] tag: &str,
+    ) {
+        let mut tree = VirtualTree::new();
+        let document = node(&mut tree, DOCUMENT_TAG);
+        let element = tree.create_element_ns(namespace, None, tag).unwrap();
+        tree.append_child(document, element).unwrap();
+
+        assert_eq!(tree.html_element(document), None);
+    }
+
+    #[test]
+    fn the_head_element_is_the_first_head_child_of_html() {
+        let mut tree = VirtualTree::new();
+        let (document, html) = html_document(&mut tree);
+        let body = child(&mut tree, html, "body");
+        child(&mut tree, body, "head");
+        let head = child(&mut tree, html, "head");
+        child(&mut tree, html, "head");
+
+        assert_eq!(tree.head_element(document), Some(head));
+    }
+
+    #[rstest]
+    #[case::body("body")]
+    #[case::frameset("frameset")]
+    fn the_body_element_is_the_first_body_or_frameset_child_of_html(#[case] first: &str) {
+        let mut tree = VirtualTree::new();
+        let (document, html) = html_document(&mut tree);
+        child(&mut tree, html, "head");
+        let body = child(&mut tree, html, first);
+        child(&mut tree, html, "body");
+        child(&mut tree, html, "frameset");
+
+        assert_eq!(tree.body_element(document), Some(body));
+    }
+
+    // The element holds `html > (head, body)`, so each lookup finds a node once it takes an
+    // element for a document.
+    #[rstest]
+    #[case::document_element_of_unknown_id(VirtualTree::document_element_of, |_| 999)]
+    #[case::document_element_of_element(VirtualTree::document_element_of, |div| div)]
+    #[case::head_of_unknown_id(VirtualTree::head_element, |_| 999)]
+    #[case::head_of_element(VirtualTree::head_element, |div| div)]
+    #[case::body_of_unknown_id(VirtualTree::body_element, |_| 999)]
+    #[case::body_of_element(VirtualTree::body_element, |div| div)]
+    fn a_lookup_from_an_unknown_id_or_an_element_is_none(
+        #[case] lookup: fn(&VirtualTree, NodeId) -> Option<NodeId>,
+        #[case] pick: fn(NodeId) -> NodeId,
+    ) {
+        let mut tree = VirtualTree::new();
+        let div = node(&mut tree, "div");
+        let html = child(&mut tree, div, "html");
+        child(&mut tree, html, "head");
+        child(&mut tree, html, "body");
+
+        assert_eq!(lookup(&tree, pick(div)), None);
+    }
+
+    #[rstest]
+    #[case::head(VirtualTree::head_element)]
+    #[case::body(VirtualTree::body_element)]
+    fn a_lookup_in_a_document_without_html_is_none(
+        #[case] lookup: fn(&VirtualTree, NodeId) -> Option<NodeId>,
+    ) {
+        let mut tree = VirtualTree::new();
+        let document = node(&mut tree, DOCUMENT_TAG);
+        let div = child(&mut tree, document, "div");
+        child(&mut tree, div, "head");
+        child(&mut tree, div, "body");
+
+        assert_eq!(lookup(&tree, document), None);
     }
 
     #[test]

@@ -50,7 +50,7 @@ describe("window", () => {
       "keydown",
       expect.any(Function),
       false,
-      false,
+      undefined,
       undefined,
     );
     expect(native.removeEventListener).toHaveBeenCalledExactlyOnceWith(
@@ -77,14 +77,6 @@ describe("window", () => {
     expect(keys).toEqual(["a"]);
   });
 
-  it("makes wheel listeners passive unless the options say otherwise", () => {
-    window.addEventListener("wheel", vi.fn<() => void>());
-    window.addEventListener("wheel", vi.fn<() => void>(), { passive: false });
-    window.addEventListener("scroll", vi.fn<() => void>());
-
-    expect(native.addEventListener.mock.calls.map((call) => call[4])).toEqual([true, false, false]);
-  });
-
   it("runs an onfocus handler as a listener of the window", () => {
     const seen: unknown[] = [];
 
@@ -98,7 +90,7 @@ describe("window", () => {
       "focus",
       expect.any(Function),
       false,
-      false,
+      undefined,
       undefined,
     );
     expect(seen[0]).toBe(window);

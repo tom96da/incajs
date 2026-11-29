@@ -79,8 +79,6 @@ export interface NodeState {
   bit: number;
   /** The bit of the namespace class of an element, and all bits for any other record. */
   ns: number;
-  /** The event names whose listeners are passive by default. */
-  passive: readonly string[];
   /** Whether a document is a copy. */
   copy?: boolean;
   /** The target of a record of the kind `target`: an id, or a function that gives it. */
@@ -102,17 +100,13 @@ export interface NodeState {
 const brand = new WeakMap<object, NodeState>();
 registerUncloneable(brand);
 
-/** The passive events of a handle that has none, shared so a new handle allocates no list. */
-export const NO_EVENTS: readonly string[] = [];
-
 /**
  * Records the state of a handle the host built. The kind and the namespace class come from its
  * prototype.
  * @param handle - the new handle, with its `__node_id`
- * @param passive - the event names whose listeners are passive by default
  * @returns the state record of `handle`
  */
-export function withState(handle: object, passive: readonly string[]): NodeState {
+export function withState(handle: object): NodeState {
   const all = prototypes();
   const proto = Object.getPrototypeOf(handle);
   let kind: RecordKind = "document";
@@ -130,7 +124,7 @@ export function withState(handle: object, passive: readonly string[]): NodeState
     kind = "element";
     ns = NS_OTHER;
   }
-  const state: NodeState = { kind, bit: KIND_BITS[kind], ns, passive };
+  const state: NodeState = { kind, bit: KIND_BITS[kind], ns };
   brand.set(handle, state);
   return state;
 }
@@ -139,15 +133,13 @@ export function withState(handle: object, passive: readonly string[]): NodeState
  * Records the state of an event target that is no node.
  * @param target - the new target
  * @param id - the target id, or a function that gives it
- * @param passive - the event names whose listeners are passive by default
  * @returns `target`
  */
 export function withTargetState<T extends object>(
   target: T,
   id: EventTargetId | (() => EventTargetId),
-  passive: readonly string[],
 ): T {
-  brand.set(target, { kind: "target", bit: KIND_BITS.target, ns: NS_ALL, passive, target: id });
+  brand.set(target, { kind: "target", bit: KIND_BITS.target, ns: NS_ALL, target: id });
   return target;
 }
 

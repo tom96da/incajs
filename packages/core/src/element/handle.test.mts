@@ -378,33 +378,6 @@ describe("element id", () => {
   });
 });
 
-describe("rootElement wheel listeners", () => {
-  /** The `passive` argument that `element` registers a `wheel` listener with. */
-  function registeredPassive(element: Element, options?: { passive: boolean }) {
-    const addEventListener = vi.fn<(...args: unknown[]) => number>(() => 0);
-    vi.stubGlobal("__inca_native__", nativeStub({ addEventListener } as never));
-    element.addEventListener("wheel", () => {}, options);
-    return addEventListener.mock.calls[0]![4];
-  }
-
-  function root(id: number): Element {
-    vi.stubGlobal("__inca_native__", nativeStub({ rootNodeId: () => id } as never));
-    return rootElement();
-  }
-
-  it("are passive by default", () => {
-    expect(registeredPassive(root(70))).toBe(true);
-  });
-
-  it("are not passive when the options say so", () => {
-    expect(registeredPassive(root(71), { passive: false })).toBe(false);
-  });
-
-  it("are not passive on an inner element", () => {
-    expect(registeredPassive(adoptElement(72, "div"))).toBe(false);
-  });
-});
-
 describe("the handle of the mount container after a collection", () => {
   it("is read as the parent of a top-level element", async () => {
     const host = installFakeHost();

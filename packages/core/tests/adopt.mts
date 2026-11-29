@@ -17,18 +17,13 @@ import type { Document } from "../src/types.mts";
  * Builds the handle of an element node through the stand-in `nodeHandle`, which names it as given.
  * @param id - the node id
  * @param name - the element name, an HTML `div` when omitted
- * @param passive - the event names whose listeners are passive by default
  * @returns the handle
  */
-export function adoptElement(id: number, name?: string, passive?: readonly string[]): HTMLElement;
-export function adoptElement(id: number, name: ElementName, passive?: readonly string[]): Element;
-export function adoptElement(
-  id: number,
-  name: ElementName = "div",
-  passive?: readonly string[],
-): Element {
+export function adoptElement(id: number, name?: string): HTMLElement;
+export function adoptElement(id: number, name: ElementName): Element;
+export function adoptElement(id: number, name: ElementName = "div"): Element {
   declareNode(id, { kind: "element", name });
-  return adoptHandle(id, passive) as Element;
+  return adoptHandle(id) as Element;
 }
 
 /**

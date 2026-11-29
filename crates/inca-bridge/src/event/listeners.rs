@@ -69,7 +69,7 @@ fn add_event_listener<'js>(
             target,
             event,
             capture.0.flatten().unwrap_or(false),
-            passive.0.flatten().unwrap_or(false),
+            passive.0.flatten(),
             signal,
             || {
                 callbacks::store(&ctx, callback)?
@@ -177,6 +177,38 @@ mod tests {
             .map(|l| (l.capture, l.passive))
             .collect();
         assert_eq!(flags, [(false, false)]);
+    }
+
+    #[test]
+    fn add_event_listener_without_passive_leaves_the_default_to_the_document() {
+        let (engine, host) = engine_with_bindings();
+        let ids: Vec<u32> = engine
+            .eval(
+                r"
+                const n = __inca_native__;
+                const doc = n.documentNodeId();
+                n.removeChild(doc, n.rootNodeId());
+                const html = n.createNode('html');
+                const body = n.createNode('body');
+                const div = n.createNode('div');
+                n.appendChild(doc, html);
+                n.appendChild(html, body);
+                n.appendChild(body, div);
+                n.addEventListener(body, 'wheel', () => {});
+                n.addEventListener(div, 'wheel', () => {});
+                [body, div]
+                ",
+            )
+            .unwrap();
+        let host = host.document.borrow();
+        let passive = |id| {
+            host.listeners()
+                .listeners_for(EventTargetId::Node(id), "wheel")[0]
+                .passive
+        };
+
+        assert!(passive(ids[0]));
+        assert!(!passive(ids[1]));
     }
 
     #[test]

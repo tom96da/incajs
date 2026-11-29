@@ -35,6 +35,30 @@ pub(crate) fn rooted_tree(count: usize) -> (VirtualTree, Vec<NodeId>) {
     (tree, ids)
 }
 
+/// The nodes of the standard empty document that [`html_document`] builds.
+pub(crate) struct HtmlDocument {
+    pub(crate) document: NodeId,
+    pub(crate) html: NodeId,
+    pub(crate) body: NodeId,
+}
+
+/// A document over a tree `#document > html > (head, body)`, with the document declared.
+pub(crate) fn html_document() -> (DocumentState, HtmlDocument) {
+    let mut tree = VirtualTree::new();
+    let [document, html, head, body] =
+        ["#document", "html", "head", "body"].map(|tag| tree.create_node(tag).unwrap());
+    tree.append_child(document, html).unwrap();
+    tree.append_child(html, head).unwrap();
+    tree.append_child(html, body).unwrap();
+    tree.set_document(document);
+    let nodes = HtmlDocument {
+        document,
+        html,
+        body,
+    };
+    (DocumentState::from_tree(tree), nodes)
+}
+
 pub(crate) fn tree_with(tag: &str, tabindex: Option<AttributeValue>) -> (VirtualTree, NodeId) {
     let mut tree = VirtualTree::new();
     let id = tree.create_node(tag).unwrap();

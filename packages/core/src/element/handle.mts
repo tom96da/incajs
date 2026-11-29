@@ -24,7 +24,6 @@ import {
   registerNode,
   registerRoot,
   withState,
-  NO_EVENTS,
   HTML_ELEMENT_RULE,
   receiverNode,
 } from "./lifecycle.mts";
@@ -44,9 +43,6 @@ const builders: HandleBuilders = {
 };
 
 installInterfaces(builders);
-
-/** The passive events of `document`, shared by its handles. */
-const WHEEL_EVENTS: readonly string[] = ["wheel"];
 
 /** The `content` of an HTML `template`, an own accessor of its handle. */
 const CONTENT: PropertyDescriptor = {
@@ -78,22 +74,13 @@ const VALUE: PropertyDescriptor = {
  * `template`'s `content`, and the weak record.
  * @param id - the native node's id
  * @param built - what `nodeHandle` gave for `id`
- * @param passiveByDefault - event names whose listeners are passive unless their options say
- *   `passive: false`. A document passes `wheel` when this is omitted.
  * @returns the handle
  */
-function finishHandle(
-  id: NodeId,
-  built: NonNullable<ReturnType<typeof nodeHandle>>,
-  passiveByDefault?: readonly string[],
-): HandleNode {
+function finishHandle(id: NodeId, built: NonNullable<ReturnType<typeof nodeHandle>>): HandleNode {
   const handle = built[0] as HandleNode;
   const special = built[2];
-  const state = withState(handle, passiveByDefault ?? NO_EVENTS);
-  if (state.kind === "document") {
-    state.passive = passiveByDefault ?? WHEEL_EVENTS;
-    state.copy = id !== documentNodeId();
-  }
+  const state = withState(handle);
+  if (state.kind === "document") state.copy = id !== documentNodeId();
   if (special === "template") Object.defineProperty(handle, "content", CONTENT);
   if (special === "input") Object.defineProperty(handle, "value", VALUE);
   registerNode(handle);
@@ -105,12 +92,10 @@ function finishHandle(
 /**
  * Builds the handle of a node the host just created or copied, and records it weakly.
  * @param id - the native node's id
- * @param passiveByDefault - event names whose listeners are passive unless their options say
- *   `passive: false`
  * @returns the new handle
  */
-export function adoptHandle(id: NodeId, passiveByDefault?: readonly string[]): HandleNode {
-  return finishHandle(id, nodeHandle(id)!, passiveByDefault);
+export function adoptHandle(id: NodeId): HandleNode {
+  return finishHandle(id, nodeHandle(id)!);
 }
 
 /**
@@ -141,7 +126,7 @@ export function createCommentNode(text = ""): Comment {
 export function createTextNode(text: string): Text {
   const id = createNode("#text");
   setCharacterData(id, text);
-  return adoptHandle(id, NO_EVENTS) as Text;
+  return adoptHandle(id) as Text;
 }
 
 /**
@@ -157,14 +142,13 @@ export function setElementText(el: ParentNode, text: string): void {
 /**
  * Returns the handle of the host's mount container, which stands between the app's elements and
  * `document` in an event path. A live handle is reused, so a mount and an event see one object.
- * A `wheel` listener on it is passive unless its options say `passive: false`.
  * @returns the mount container's handle
  */
 export function rootElement(): HTMLElement {
   const id = rootNodeId();
   const live = elementOf(id);
   if (live) return live as HTMLElement;
-  const root = adoptHandle(id, WHEEL_EVENTS) as HTMLElement;
+  const root = adoptHandle(id) as HTMLElement;
   registerRoot(root);
   return root;
 }
@@ -189,7 +173,7 @@ let theWindow: Window | undefined;
  */
 export function windowHandle(): Window {
   if (theWindow === undefined) {
-    const handle = createEventTarget(windowTargetId, WHEEL_EVENTS);
+    const handle = createEventTarget(windowTargetId);
     defineMembers(handle, windowHandlerMembers());
     Object.defineProperty(handle, Symbol.toStringTag, { value: "Window" });
     theWindow = handle as Window;

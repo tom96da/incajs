@@ -67,36 +67,39 @@ describe("addEventListener", () => {
     target.addEventListener("c", vi.fn<() => void>());
     target.addEventListener("d", vi.fn<() => void>(), { capture: true, passive: true });
 
-    expect(registered()).toEqual([
-      ["a", true, false],
-      ["b", false, false],
-      ["c", false, false],
-      ["d", true, true],
+    expect(registered().map(([event, capture]) => [event, capture])).toEqual([
+      ["a", true],
+      ["b", false],
+      ["c", false],
+      ["d", true],
     ]);
   });
 
-  it("makes the listed events passive unless the options say otherwise", () => {
-    const target = createEventTarget(() => 1, ["wheel"]);
+  it("passes a left-out passive to the host as undefined", () => {
+    const target = createEventTarget(() => 1);
 
     target.addEventListener("wheel", vi.fn<() => void>());
-    target.addEventListener("wheel", vi.fn<() => void>(), { capture: true });
-    target.addEventListener("wheel", vi.fn<() => void>(), { passive: false });
     target.addEventListener("wheel", vi.fn<() => void>(), true);
-    target.addEventListener("keydown", vi.fn<() => void>());
+    target.addEventListener("wheel", vi.fn<() => void>(), { once: true });
 
     expect(registered()).toEqual([
-      ["wheel", false, true],
-      ["wheel", true, true],
-      ["wheel", false, false],
-      ["wheel", true, true],
-      ["keydown", false, false],
+      ["wheel", false, undefined],
+      ["wheel", true, undefined],
+      ["wheel", false, undefined],
     ]);
   });
 
-  it("leaves every event non-passive when the list is empty", () => {
-    createEventTarget(() => 1).addEventListener("wheel", vi.fn<() => void>());
+  it.each([
+    [null, false],
+    [1, true],
+  ])("passes a passive of %s to the host as %s", (given, passive) => {
+    const target = createEventTarget(() => 1);
 
-    expect(registered()).toEqual([["wheel", false, false]]);
+    target.addEventListener("wheel", vi.fn<() => void>(), {
+      passive: given as unknown as boolean,
+    });
+
+    expect(registered()).toEqual([["wheel", false, passive]]);
   });
 
   it("ignores a function that is already registered for the type and capture", () => {
@@ -137,16 +140,6 @@ describe("removeEventListener", () => {
     expect(native.removeEventListener).not.toHaveBeenCalled();
 
     target.removeEventListener("click", listener, true);
-    expect(native.removeEventListener).toHaveBeenCalledTimes(1);
-  });
-
-  it("finds the registration of a passive default by function and capture", () => {
-    const target = createEventTarget(() => 1, ["wheel"]);
-    const listener = vi.fn<() => void>();
-    target.addEventListener("wheel", listener);
-
-    target.removeEventListener("wheel", listener);
-
     expect(native.removeEventListener).toHaveBeenCalledTimes(1);
   });
 });
@@ -253,7 +246,7 @@ describe("a signal as the receiver", () => {
     signal.removeEventListener("abort", listener);
 
     expect(native.addEventListener.mock.calls[0]!.slice(0, 2)).toEqual([signal, "abort"]);
-    expect(native.addEventListener.mock.calls[0]!.slice(3, 5)).toEqual([false, false]);
+    expect(native.addEventListener.mock.calls[0]!.slice(3, 5)).toEqual([false, undefined]);
     expect(native.dispatchEvent).toHaveBeenCalledWith(signal, event);
     expect(native.removeEventListener.mock.calls[0]!.slice(0, 2)).toEqual([signal, "abort"]);
   });

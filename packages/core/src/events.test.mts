@@ -168,7 +168,7 @@ describe("identity of a registration", () => {
       "click",
       expect.any(Function),
       true,
-      false,
+      undefined,
       undefined,
     );
   });
@@ -320,7 +320,7 @@ describe("listener objects", () => {
 });
 
 describe("listener options", () => {
-  it("forward capture and passive to the host, false when absent", () => {
+  it("forward capture and passive to the host, undefined when absent", () => {
     addEventListener(100, "a", vi.fn<() => void>());
     addEventListener(100, "b", vi.fn<() => void>(), { capture: true });
     addEventListener(100, "c", vi.fn<() => void>(), { passive: true });
@@ -332,8 +332,8 @@ describe("listener options", () => {
       passive,
     ]);
     expect(flags).toEqual([
-      ["a", false, false],
-      ["b", true, false],
+      ["a", false, undefined],
+      ["b", true, undefined],
       ["c", false, true],
       ["d", true, true],
     ]);
