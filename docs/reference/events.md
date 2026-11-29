@@ -52,7 +52,8 @@ and `returnValue`. The three flags depend on the event:
 | --------------------------------- | ------- | ---------- | -------- |
 | mouse, wheel and keyboard events  | yes     | yes        | yes      |
 | `mouseenter`, `mouseleave`        | no      | no         | no       |
-| `scroll`                          | no      | no         | no       |
+| `scroll` at an element            | no      | no         | no       |
+| `scroll` at `document`            | yes     | no         | no       |
 | `focus`, `blur`                   | no      | no         | yes      |
 | `focusin`, `focusout`             | yes     | no         | yes      |
 | `beforeinput`, composition events | yes     | yes        | yes      |

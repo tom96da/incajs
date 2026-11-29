@@ -159,6 +159,17 @@ pub fn flags_of(event: &str, input_type: Option<InputType>) -> Flags {
     flags
 }
 
+/// The flags of `event` fired at a target: those of [`flags_of`], with a `scroll` at the document
+/// bubbling.
+#[must_use]
+pub fn flags_at(event: &str, input_type: Option<InputType>, at_document: bool) -> Flags {
+    let mut flags = flags_of(event, input_type);
+    if at_document && event == "scroll" {
+        flags.bubbles = true;
+    }
+    flags
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::float_cmp, clippy::unwrap_used)]
@@ -207,5 +218,17 @@ mod tests {
         #[case] cancelable: bool,
     ) {
         assert_eq!(flags_of(event, input_type).cancelable, cancelable);
+    }
+
+    #[rstest]
+    #[case::scroll_at_the_document("scroll", true, true)]
+    #[case::scroll_at_an_element("scroll", false, false)]
+    #[case::other_event_at_the_document("focus", true, false)]
+    fn flags_at_bubbles_only_a_scroll_at_the_document(
+        #[case] event: &str,
+        #[case] at_document: bool,
+        #[case] bubbles: bool,
+    ) {
+        assert_eq!(flags_at(event, None, at_document).bubbles, bubbles);
     }
 }

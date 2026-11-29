@@ -75,9 +75,10 @@ impl EventDispatcher {
         });
     }
 
-    /// Fires `scroll` at each container whose offset changed since the last
-    /// call and that a `scroll` listener reaches. A script write and a wheel
-    /// scroll each fire once. Only the containers a listener reaches run the script.
+    /// Fires `scroll` for each container whose offset changed since the last call and that a
+    /// `scroll` listener reaches. A scroll of the viewport fires at the document, any other at its
+    /// container. A script write and a wheel scroll each fire once. Only the targets a listener
+    /// reaches run the script.
     pub fn fire_scrolls(&self, window: &mut Window, cx: &mut App) {
         let moved = self.cells.scrolled_nodes();
         let any = !moved.is_empty();

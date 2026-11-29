@@ -668,10 +668,12 @@ its number, or `null` for a value that is no signal.
 
 #### Scroll
 
-- `scroll` fires at the start of the draw, in the order [Released nodes](#released-nodes) gives, at
-  each container whose clamped offset changed since the last frame and that a `scroll` listener
-  reaches: a listener on the node itself, or a capture listener on one of its ancestors. A script
-  write and a wheel step each fire once.
+- `scroll` fires at the start of the draw, in the order [Released nodes](#released-nodes) gives, for
+  each container whose clamped offset changed since the last frame and whose `scroll` a listener
+  reaches. A script write and a wheel step each fire once.
+- A scroll of an element fires at the element and does not bubble, so a listener on the element or
+  a capture listener on one of its ancestors reaches it.
+- A scroll of the viewport fires at the document and bubbles, so a listener on `window` reaches it.
 
 #### Dispatching from script
 
