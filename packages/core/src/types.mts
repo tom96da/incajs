@@ -241,6 +241,8 @@ export interface Document extends ParentNode, EventHandlers<Document> {
    * `null` when there is none. A `focus()` or `blur()` call takes effect for this property at once.
    */
   readonly activeElement: Element | null;
+  /** The element that scrolls the viewport, the document element, or `null` when there is none. */
+  readonly scrollingElement: Element | null;
   /**
    * Creates an empty fragment. Inserting it moves its children into the node it is inserted into.
    * @returns the new fragment

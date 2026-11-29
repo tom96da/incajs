@@ -185,6 +185,7 @@ const MEMBERS: Record<string, string[]> = {
     "head",
     "body",
     "activeElement",
+    "scrollingElement",
     "createDocumentFragment",
     "createElement",
     "createElementNS",
@@ -349,6 +350,11 @@ describe("the receiver check", () => {
     [
       "activeElement on an element",
       () => read(all.Document, "activeElement", adoptElement(39)),
+      "a Document",
+    ],
+    [
+      "scrollingElement on an element",
+      () => read(all.Document, "scrollingElement", adoptElement(39)),
       "a Document",
     ],
     [

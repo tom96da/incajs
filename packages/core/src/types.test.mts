@@ -409,6 +409,10 @@ describe("the node types", () => {
     expectTypeOf<Node["nodeType"]>().toEqualTypeOf<1 | 3 | 8 | 9 | 11>();
   });
 
+  it("type the scrolling element of a document as a nullable element", () => {
+    expectTypeOf<Document["scrollingElement"]>().toEqualTypeOf<Element | null>();
+  });
+
   it("type the parent node as any node", () => {
     expectTypeOf<Node["parentNode"]>().toEqualTypeOf<Node | null>();
   });

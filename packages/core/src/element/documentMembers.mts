@@ -1,7 +1,8 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-// The members of `Document`: the tree accessors, the focused element and the creation methods.
+// The members of `Document`: the tree accessors, the focused element, the scrolling element and the
+// creation methods.
 
 import {
   activeElement as activeElementId,
@@ -27,6 +28,7 @@ export type DocumentMembers = Pick<
   | "head"
   | "body"
   | "activeElement"
+  | "scrollingElement"
   | "createDocumentFragment"
   | "createElement"
   | "createElementNS"
@@ -91,6 +93,10 @@ export function documentMembers(builders: HandleBuilders): DocumentMembers {
       receiverOf(this, DOCUMENT_RULE);
       const node = this as unknown as HandleNode;
       return elementFrom(activeElementId(node.__node_id), builders);
+    },
+    get scrollingElement() {
+      receiverOf(this, DOCUMENT_RULE);
+      return documentElementOf(this as unknown as HandleNode, builders);
     },
     createDocumentFragment() {
       receiverOf(this, DOCUMENT_RULE);

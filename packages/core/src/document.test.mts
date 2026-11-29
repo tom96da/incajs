@@ -222,6 +222,7 @@ describe("the tree accessors of document", () => {
 
   it.each([
     ["documentElement", HTML],
+    ["scrollingElement", HTML],
     ["head", HEAD],
     ["body", BODY],
   ] as const)("reads %s as one handle of the node the host names", (member, id) => {
@@ -231,11 +232,14 @@ describe("the tree accessors of document", () => {
     expect(document[member]).toBe(first);
   });
 
-  it("reads null as documentElement once html is gone", () => {
-    firstElements.delete(DOCUMENT);
+  it.each(["documentElement", "scrollingElement"] as const)(
+    "reads null as %s once html is gone",
+    (member) => {
+      firstElements.delete(DOCUMENT);
 
-    expect(document.documentElement).toBeNull();
-  });
+      expect(document[member]).toBeNull();
+    },
+  );
 
   it.each(["head", "body"] as const)("reads null as %s where the host names none", (member) => {
     heads.clear();
