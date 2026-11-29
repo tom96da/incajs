@@ -10,6 +10,7 @@ use std::rc::Rc;
 use rquickjs::{Ctx, IntoJs, Object, Result as JsResult, Value};
 
 use inca_jsenv::class::{define_this_accessor, define_this_getter, define_this_method};
+use inca_jsenv::settle;
 use inca_node::{NodeId, NodeKind};
 
 use super::host::Host;
@@ -79,6 +80,27 @@ pub(crate) fn method<'js, R: IntoJs<'js> + 'js>(
     .map(drop)
 }
 
+/// Defines the method `name` of `proto` with `length` parameters that returns a promise. A bad
+/// receiver and an error of `run` reject the promise, and a success resolves it with `undefined`.
+pub(crate) fn promise_method<'js>(
+    ctx: &Ctx<'js>,
+    proto: &Object<'js>,
+    host: &Shared,
+    name: &str,
+    length: usize,
+    rule: &'static Rule,
+    run: impl Fn(&Ctx<'js>, &Shared, NodeId, NodeKind, &[Value<'js>]) -> JsResult<()> + 'js,
+) -> JsResult<()> {
+    let host = Rc::clone(host);
+    define_this_method(ctx, proto, name, length, move |ctx, this, args| {
+        settle(ctx, || {
+            let (node, kind, _) = receiver_of(ctx, &this, rule)?;
+            run(ctx, &host, node, kind, args)
+        })
+    })
+    .map(drop)
+}
+
 /// Defines the host members on the prototypes `interfaces::install` stored.
 pub(super) fn install_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
     crate::node::install_members(ctx, host)?;
@@ -95,13 +117,18 @@ mod tests {
     use rstest::rstest;
     use serde_json::json;
 
+    use rquickjs::{Exception, Object};
+
+    use super::promise_method;
+    use crate::node::handle::ELEMENT;
     use crate::test_support::{engine_with_bindings, json_of};
+    use crate::tests::settled;
 
     #[rstest]
     #[case::node("Node", &["nodeType", "nodeName", "nodeValue", "textContent", "isConnected", "hasChildNodes"])]
     #[case::character_data("CharacterData", &["data", "length", "substringData", "appendData", "insertData", "deleteData", "replaceData"])]
     #[case::text("Text", &["wholeText"])]
-    #[case::element("Element", &["id", "className", "tagName", "localName", "namespaceURI", "prefix", "getAttribute", "setAttribute", "hasAttribute", "removeAttribute", "getAttributeNames", "matches", "innerHTML", "outerHTML", "getBoundingClientRect", "clientWidth", "clientHeight", "clientLeft", "clientTop", "scrollLeft", "scrollTop", "scrollWidth", "scrollHeight", "scrollTo", "scrollBy", "scrollIntoView", "setPointerCapture", "releasePointerCapture", "hasPointerCapture", "childElementCount", "role", "ariaAtomic", "ariaAutoComplete", "ariaBrailleLabel", "ariaBrailleRoleDescription", "ariaBusy", "ariaChecked", "ariaColCount", "ariaColIndex", "ariaColIndexText", "ariaColSpan", "ariaCurrent", "ariaDescription", "ariaDisabled", "ariaExpanded", "ariaHasPopup", "ariaHidden", "ariaInvalid", "ariaKeyShortcuts", "ariaLabel", "ariaLevel", "ariaLive", "ariaModal", "ariaMultiLine", "ariaMultiSelectable", "ariaOrientation", "ariaPlaceholder", "ariaPosInSet", "ariaPressed", "ariaReadOnly", "ariaRelevant", "ariaRequired", "ariaRoleDescription", "ariaRowCount", "ariaRowIndex", "ariaRowIndexText", "ariaRowSpan", "ariaSelected", "ariaSetSize", "ariaSort", "ariaValueMax", "ariaValueMin", "ariaValueNow", "ariaValueText"])]
+    #[case::element("Element", &["id", "className", "tagName", "localName", "namespaceURI", "prefix", "getAttribute", "setAttribute", "hasAttribute", "removeAttribute", "getAttributeNames", "matches", "innerHTML", "outerHTML", "getBoundingClientRect", "clientWidth", "clientHeight", "clientLeft", "clientTop", "scrollLeft", "scrollTop", "scrollWidth", "scrollHeight", "scroll", "scrollTo", "scrollBy", "scrollIntoView", "setPointerCapture", "releasePointerCapture", "hasPointerCapture", "childElementCount", "role", "ariaAtomic", "ariaAutoComplete", "ariaBrailleLabel", "ariaBrailleRoleDescription", "ariaBusy", "ariaChecked", "ariaColCount", "ariaColIndex", "ariaColIndexText", "ariaColSpan", "ariaCurrent", "ariaDescription", "ariaDisabled", "ariaExpanded", "ariaHasPopup", "ariaHidden", "ariaInvalid", "ariaKeyShortcuts", "ariaLabel", "ariaLevel", "ariaLive", "ariaModal", "ariaMultiLine", "ariaMultiSelectable", "ariaOrientation", "ariaPlaceholder", "ariaPosInSet", "ariaPressed", "ariaReadOnly", "ariaRelevant", "ariaRequired", "ariaRoleDescription", "ariaRowCount", "ariaRowIndex", "ariaRowIndexText", "ariaRowSpan", "ariaSelected", "ariaSetSize", "ariaSort", "ariaValueMax", "ariaValueMin", "ariaValueNow", "ariaValueText"])]
     #[case::html_element("HTMLElement", &["click", "offsetWidth", "offsetHeight", "offsetLeft", "offsetTop", "focus", "blur", "tabIndex"])]
     #[case::foreign_element("ForeignElement", &["focus", "blur", "tabIndex"])]
     #[case::document("Document", &["childElementCount"])]
@@ -138,6 +165,7 @@ mod tests {
     #[case::get_attribute_names("Element", "getAttributeNames", 0)]
     #[case::matches("Element", "matches", 1)]
     #[case::get_bounding_client_rect("Element", "getBoundingClientRect", 0)]
+    #[case::scroll("Element", "scroll", 0)]
     #[case::scroll_to("Element", "scrollTo", 0)]
     #[case::scroll_by("Element", "scrollBy", 0)]
     #[case::scroll_into_view("Element", "scrollIntoView", 0)]
@@ -172,5 +200,49 @@ mod tests {
         );
 
         assert_eq!(got, json!(true));
+    }
+
+    /// How a call of the promise method `m`, whose run fails when its first argument is `true`,
+    /// settles on `receiver`.
+    #[rstest]
+    #[case::success("el", "false", "resolved: undefined")]
+    #[case::error_of_run("el", "true", "rejected: RangeError")]
+    #[case::bad_receiver("{}", "false", "rejected: TypeError")]
+    fn a_promise_method_reports_every_outcome_through_its_promise(
+        #[case] receiver: &str,
+        #[case] fail: &str,
+        #[case] outcome: &str,
+    ) {
+        let (engine, host) = engine_with_bindings();
+        engine.with(|ctx| {
+            let proto = Object::new(ctx.clone()).unwrap();
+            promise_method(
+                &ctx,
+                &proto,
+                &host,
+                "m",
+                0,
+                &ELEMENT,
+                |ctx, _, _, _, args| match args.first().and_then(rquickjs::Value::as_bool) {
+                    Some(true) => Err(Exception::throw_range(ctx, "boom")),
+                    _ => Ok(()),
+                },
+            )
+            .unwrap();
+            ctx.globals().set("proto", proto).unwrap();
+        });
+        engine
+            .eval::<()>(
+                r"
+                const n = __inca_native__;
+                globalThis.el = n.nodeHandle(n.createNode('div'))[0];
+                ",
+            )
+            .unwrap();
+
+        assert_eq!(
+            settled(&engine, &format!("proto.m.call({receiver}, {fail})")),
+            outcome
+        );
     }
 }

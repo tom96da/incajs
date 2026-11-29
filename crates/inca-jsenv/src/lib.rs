@@ -50,6 +50,7 @@ mod inspect;
 mod limits;
 mod loader;
 mod paint;
+mod promise;
 mod quickjs;
 mod sourcemap;
 mod structured_clone;
@@ -68,6 +69,7 @@ pub use engine::{
 };
 pub use frames::{Frames, run_frames};
 pub use limits::Limits;
+pub use promise::settle;
 pub use quickjs::FunctionAccessor;
 pub use sourcemap::StackPaths;
 pub use time::now;

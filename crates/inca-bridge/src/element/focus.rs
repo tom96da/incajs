@@ -4,10 +4,9 @@
 //! Focus and the actions of an element: the natives that request, release and read focus, and the
 //! members `focus`, `blur` and `click`.
 
-use super::scroll::option_of;
 use crate::bindings::Host;
 use crate::bindings::Natives;
-use crate::bindings::convert::{Flag, JsNodeId, existing_node, or_null};
+use crate::bindings::convert::{Flag, JsNodeId, existing_node, option_of, or_null};
 use crate::bindings::members::method;
 use crate::node::handle::{HTML_ELEMENT, HTML_OR_SVG};
 use inca_jsenv::required_prototype;

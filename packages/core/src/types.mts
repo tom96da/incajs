@@ -12,9 +12,9 @@ import type {
   HTMLElement,
   Text,
 } from "./element/types.mts";
-import type { AttributeValue, CallbackId, NodeId, ScrollAlignment } from "./ffi/index.mts";
+import type { AttributeValue, CallbackId, NodeId, ScrollLogicalPosition } from "./ffi/index.mts";
 
-export type { AttributeValue, CallbackId, NodeId, ScrollAlignment };
+export type { AttributeValue, CallbackId, NodeId, ScrollLogicalPosition };
 
 /** Element kind passed to `createNode`. */
 export type TagName = string;

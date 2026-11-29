@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { native } from "./native.mts";
-import type { NodeId, ScrollAlignment } from "../types.mts";
+import type { NodeId, ScrollLogicalPosition } from "../types.mts";
 import type { NodeBox, NodeScroll } from "./native.mts";
 
 /**
@@ -53,8 +53,8 @@ export function scrollNode(nodeId: NodeId, left: number | null, top: number | nu
  */
 export function scrollIntoViewNode(
   nodeId: NodeId,
-  block: ScrollAlignment,
-  inline: ScrollAlignment,
+  block: ScrollLogicalPosition,
+  inline: ScrollLogicalPosition,
 ): void {
   native().scrollIntoViewNode(nodeId, block, inline);
 }

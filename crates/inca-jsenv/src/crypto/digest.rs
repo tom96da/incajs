@@ -3,7 +3,7 @@
 
 //! `crypto.subtle.digest()`: SHA-1, SHA-256, SHA-384 and SHA-512 over a buffer source.
 
-use rquickjs::{ArrayBuffer, Ctx, Exception, Object, Promise, Result as JsResult, Value};
+use rquickjs::{ArrayBuffer, Ctx, Exception, Object, Result as JsResult, Value};
 use sha1::{Digest, Sha1};
 use sha2::{Sha256, Sha384, Sha512};
 
@@ -11,6 +11,7 @@ use super::classes::SubtleInstance;
 use crate::buffer_source::{bytes_of, source_of, store};
 use crate::class::{define_this_method, receiver, require};
 use crate::quickjs::string_wtf8;
+use crate::settle;
 
 const NO_DATA: &str = "the data is not a buffer source. pass an ArrayBuffer or a view of one";
 const NO_NAME: &str = "the algorithm has no name. pass a name or an object with a name";
@@ -93,20 +94,6 @@ fn algorithm_name<'js>(ctx: &Ctx<'js>, algorithm: &Value<'js>) -> JsResult<Vec<u
         return Err(Exception::throw_type(ctx, NO_NAME));
     }
     string_wtf8(&name)
-}
-
-/// A promise that `run` settles before this returns: resolved with its buffer, or rejected with
-/// the exception it left pending.
-fn settle<'js>(
-    ctx: &Ctx<'js>,
-    run: impl FnOnce() -> JsResult<ArrayBuffer<'js>>,
-) -> JsResult<Promise<'js>> {
-    let (promise, resolve, reject) = Promise::new(ctx)?;
-    match run() {
-        Ok(buffer) => resolve.call::<_, ()>((buffer,))?,
-        Err(_) => reject.call::<_, ()>((ctx.catch(),))?,
-    }
-    Ok(promise)
 }
 
 #[cfg(test)]

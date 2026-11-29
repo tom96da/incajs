@@ -28,8 +28,10 @@ export type {
   HTMLTemplateElement,
   NamedNodeMap,
   NodeListOf,
+  ScrollBehavior,
   ScrollIntoViewOptions,
   ScrollOptions,
+  ScrollToOptions,
   Text,
 } from "./element/types.mts";
 export type {
@@ -55,6 +57,7 @@ export type {
   NodeId,
   PointerEvent,
   Px,
+  ScrollLogicalPosition,
   StyleProps,
   TagName,
   UIEvent,

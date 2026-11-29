@@ -72,11 +72,117 @@ pub(crate) struct JsAlign(pub(crate) Align);
 
 impl<'js> FromJs<'js> for JsAlign {
     fn from_js(ctx: &Ctx<'js>, value: Value<'js>) -> JsResult<Self> {
-        let name = String::from_js(ctx, value)?;
-        Align::from_name(&name)
-            .map(Self)
-            .ok_or_else(|| Exception::throw_type(ctx, &format!("unknown scroll alignment: {name}")))
+        align_named(ctx, &String::from_js(ctx, value)?).map(Self)
     }
+}
+
+/// The alignment `name` names, or a thrown `TypeError` for any other name.
+fn align_named(ctx: &Ctx<'_>, name: &str) -> JsResult<Align> {
+    Align::from_name(name)
+        .ok_or_else(|| Exception::throw_type(ctx, &format!("unknown scroll alignment: {name}")))
+}
+
+/// The value of the property `name` of an options argument, `undefined` for any other argument.
+pub(crate) fn option_of<'js>(
+    ctx: &Ctx<'js>,
+    arg: Option<&Value<'js>>,
+    name: &str,
+) -> JsResult<Value<'js>> {
+    match arg.and_then(|arg| arg.as_object()) {
+        Some(options) => options.get(name),
+        None => Ok(Value::new_undefined(ctx.clone())),
+    }
+}
+
+/// Checks the `behavior` member of a scroll options argument: `undefined`, or a value whose string
+/// is `"auto"`, `"instant"` or `"smooth"`. Any other value throws a `TypeError`.
+fn scroll_behavior<'js>(ctx: &Ctx<'js>, value: Value<'js>) -> JsResult<()> {
+    if value.is_undefined() {
+        return Ok(());
+    }
+    let Coerced(name) = Coerced::<String>::from_js(ctx, value)?;
+    match name.as_str() {
+        "auto" | "instant" | "smooth" => Ok(()),
+        _ => Err(Exception::throw_type(
+            ctx,
+            &format!("unknown scroll behavior: {name}"),
+        )),
+    }
+}
+
+/// The offset one axis of a scroll call asks for: `None` for `undefined`, else the number of the
+/// value, `0` for a non-finite one.
+fn axis<'js>(ctx: &Ctx<'js>, value: Value<'js>) -> JsResult<Option<f64>> {
+    if value.is_undefined() {
+        return Ok(None);
+    }
+    let Coerced(amount) = Coerced::<f64>::from_js(ctx, value)?;
+    Ok(Some(if amount.is_finite() { amount } else { 0.0 }))
+}
+
+/// The `(left, top)` target of the arguments of `scroll`, `scrollTo` or `scrollBy`: a
+/// `ScrollToOptions` from no argument, `undefined`, `null` or one object, else the numbers `x`
+/// and `y` from two or more arguments. One argument of another type throws a `TypeError`.
+pub(crate) fn scroll_to_options<'js>(
+    ctx: &Ctx<'js>,
+    args: &[Value<'js>],
+) -> JsResult<(Option<f64>, Option<f64>)> {
+    match args {
+        [] => Ok((None, None)),
+        [options] if options.is_undefined() || options.is_null() => Ok((None, None)),
+        [options] if options.is_object() => {
+            scroll_behavior(ctx, option_of(ctx, Some(options), "behavior")?)?;
+            let left = axis(ctx, option_of(ctx, Some(options), "left")?)?;
+            Ok((left, axis(ctx, option_of(ctx, Some(options), "top")?)?))
+        }
+        [_] => Err(Exception::throw_type(
+            ctx,
+            "the scroll options are not an object. pass an object or two numbers",
+        )),
+        [x, y, ..] => {
+            let x = axis(ctx, x.clone())?.unwrap_or(0.0);
+            Ok((Some(x), Some(axis(ctx, y.clone())?.unwrap_or(0.0))))
+        }
+    }
+}
+
+/// The `(block, inline)` alignments of the argument of `scrollIntoView`: a
+/// `ScrollIntoViewOptions` from no argument, `undefined`, `null` or an object, else a boolean,
+/// whose `false` aligns the block to the end. A bad `behavior`, `block` or `inline` throws a
+/// `TypeError`.
+pub(crate) fn scroll_into_view_options<'js>(
+    ctx: &Ctx<'js>,
+    arg: Option<&Value<'js>>,
+) -> JsResult<(Align, Align)> {
+    match arg {
+        Some(options) if options.is_object() => {
+            scroll_behavior(ctx, option_of(ctx, Some(options), "behavior")?)?;
+            let block = alignment(ctx, option_of(ctx, Some(options), "block")?, Align::Start)?;
+            let inline = alignment(
+                ctx,
+                option_of(ctx, Some(options), "inline")?,
+                Align::Nearest,
+            )?;
+            Ok((block, inline))
+        }
+        Some(value) if !value.is_undefined() && !value.is_null() => {
+            let Coerced(start) = Coerced::<bool>::from_js(ctx, value.clone())?;
+            Ok((
+                if start { Align::Start } else { Align::End },
+                Align::Nearest,
+            ))
+        }
+        _ => Ok((Align::Start, Align::Nearest)),
+    }
+}
+
+/// The alignment of one member of `ScrollIntoViewOptions`: `default` for `undefined`, else the
+/// alignment its string names.
+fn alignment<'js>(ctx: &Ctx<'js>, value: Value<'js>, default: Align) -> JsResult<Align> {
+    if value.is_undefined() {
+        return Ok(default);
+    }
+    align_named(ctx, &Coerced::<String>::from_js(ctx, value)?.0)
 }
 
 /// An event target argument: a node id as [`JsNodeId`] takes it, the tag `"$window"`, or an

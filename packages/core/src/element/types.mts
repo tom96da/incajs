@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import type { Event, GlobalEventHandlersEventMap, ScrollAlignment } from "../types.mts";
+import type { Event, GlobalEventHandlersEventMap, ScrollLogicalPosition } from "../types.mts";
 import type { HANDLER_EVENTS } from "./eventHandlers.mts";
 import type { DOMRect } from "./geometry.mts";
 import type {
@@ -13,24 +13,29 @@ import type {
   TextMembers,
 } from "./nodeTypes.mts";
 
-/** The options form of `scrollTo()` and `scrollBy()`. `behavior` is accepted and ignored. */
+/** How a scroll moves. Every scroll applies at once, whatever the value. */
+export type ScrollBehavior = "auto" | "instant" | "smooth";
+
+/** The options every scroll method takes. */
 export interface ScrollOptions {
+  /** Checked against {@link ScrollBehavior}; every scroll applies at once. */
+  behavior?: ScrollBehavior;
+}
+
+/** The target of `scroll()`, `scrollTo()` and `scrollBy()`. */
+export interface ScrollToOptions extends ScrollOptions {
   /** The horizontal offset. Omit to keep the current one. */
   left?: number;
   /** The vertical offset. Omit to keep the current one. */
   top?: number;
-  /** `behavior` is ignored; every scroll applies at once. */
-  behavior?: "auto" | "instant" | "smooth";
 }
 
-/** The options form of `scrollIntoView()`. `behavior` is accepted and ignored. */
-export interface ScrollIntoViewOptions {
+/** The options form of `scrollIntoView()`. `container` is not read. */
+export interface ScrollIntoViewOptions extends ScrollOptions {
   /** The vertical alignment. Defaults to `"start"`. */
-  block?: ScrollAlignment;
+  block?: ScrollLogicalPosition;
   /** The horizontal alignment. Defaults to `"nearest"`. */
-  inline?: ScrollAlignment;
-  /** `behavior` is ignored; every scroll applies at once. */
-  behavior?: "auto" | "instant" | "smooth";
+  inline?: ScrollLogicalPosition;
 }
 
 /** A function an event handler property holds, called with its target as `this` and the event. */
@@ -525,20 +530,60 @@ export interface Element
   readonly scrollWidth: number;
   /** The content height: {@link clientHeight} plus the largest vertical offset. */
   readonly scrollHeight: number;
-  /** Sets the offset to `(left, top)`, or to the options object's `left` and `top`. */
-  scrollTo(left?: number, top?: number): void;
-  scrollTo(options: ScrollOptions): void;
-  /** Adds `(left, top)` to the offset, or the options object's `left` and `top`. */
-  scrollBy(left?: number, top?: number): void;
-  scrollBy(options: ScrollOptions): void;
   /**
-   * Scrolls each scroll container around this node so the node shows. `true`
-   * or no argument aligns to the start and `false` to the end. An options
-   * object sets `block` (default `"start"`) and `inline` (default `"nearest"`);
-   * `behavior` is accepted and ignored. After the node is removed, the call
-   * does nothing.
+   * Sets the offset to the `left` and `top` of `options`, the same as {@link scrollTo}.
+   * @param options - The target. An omitted axis keeps its offset.
+   * @returns A promise resolved once the offset is set, or rejected with a `TypeError` for a bad
+   * argument.
    */
-  scrollIntoView(arg?: boolean | ScrollIntoViewOptions): void;
+  scroll(options?: ScrollToOptions): Promise<void>;
+  /**
+   * Sets the offset to `(x, y)`, the same as {@link scrollTo}.
+   * @param x - The horizontal offset.
+   * @param y - The vertical offset.
+   * @returns A promise resolved once the offset is set, or rejected with a `TypeError` for a bad
+   * argument.
+   */
+  scroll(x: number, y: number): Promise<void>;
+  /**
+   * Sets the offset to the `left` and `top` of `options`.
+   * @param options - The target. An omitted axis keeps its offset.
+   * @returns A promise resolved once the offset is set, or rejected with a `TypeError` for a bad
+   * argument.
+   */
+  scrollTo(options?: ScrollToOptions): Promise<void>;
+  /**
+   * Sets the offset to `(x, y)`.
+   * @param x - The horizontal offset.
+   * @param y - The vertical offset.
+   * @returns A promise resolved once the offset is set, or rejected with a `TypeError` for a bad
+   * argument.
+   */
+  scrollTo(x: number, y: number): Promise<void>;
+  /**
+   * Adds the `left` and `top` of `options` to the offset.
+   * @param options - The amounts. An omitted axis keeps its offset.
+   * @returns A promise resolved once the offset is set, or rejected with a `TypeError` for a bad
+   * argument.
+   */
+  scrollBy(options?: ScrollToOptions): Promise<void>;
+  /**
+   * Adds `(x, y)` to the offset.
+   * @param x - The horizontal amount.
+   * @param y - The vertical amount.
+   * @returns A promise resolved once the offset is set, or rejected with a `TypeError` for a bad
+   * argument.
+   */
+  scrollBy(x: number, y: number): Promise<void>;
+  /**
+   * Scrolls each scroll container around this node so the node shows. After the node is removed,
+   * the call moves nothing.
+   * @param arg - `true` or nothing aligns to the start and `false` to the end. An options object
+   * sets `block` and `inline`.
+   * @returns A promise resolved with `undefined`, or rejected with a `TypeError` for a bad
+   * argument.
+   */
+  scrollIntoView(arg?: boolean | ScrollIntoViewOptions): Promise<void>;
 }
 
 /**

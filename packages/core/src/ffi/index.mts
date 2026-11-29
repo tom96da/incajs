@@ -87,7 +87,7 @@ export type {
   NodeId,
   NodeLink,
   NodeScroll,
-  ScrollAlignment,
+  ScrollLogicalPosition,
   SignalTarget,
   WindowTargetId,
 } from "./native.mts";

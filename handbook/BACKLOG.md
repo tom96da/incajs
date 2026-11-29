@@ -2020,3 +2020,12 @@ A fixed entry is deleted and its ID is never reused.
   Fix: delete the three natives, their wrappers, declarations, re-exports and FFI.md rows, and move
   each test to the prototype members (`scrollTop`, `scrollLeft`, `scrollTo`, `scrollIntoView`,
   `window.scrollTo`); a test that passes a null axis or a raw alignment gets the form of the member.
+
+- **B-385 `scrollIntoView` does not read `container`**
+  `Units: bridge,window · Size: S · Impact: Low`
+
+  The `container` member of `ScrollIntoViewOptions` is not read, so `"nearest"` still scrolls every
+  scroll container around the node and an unknown value does not reject. A browser stops after the
+  nearest scroll container and rejects a value that is not `"all"` or `"nearest"`. Fix: read
+  `container` as the enum `ScrollIntoViewContainer` and stop the reveal chain at the nearest scroll
+  container.

@@ -77,6 +77,7 @@ const HOST_MEMBERS = new Set([
   "scrollTop",
   "scrollWidth",
   "scrollHeight",
+  "scroll",
   "scrollTo",
   "scrollBy",
   "scrollIntoView",

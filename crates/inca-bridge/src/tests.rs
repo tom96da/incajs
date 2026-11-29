@@ -370,6 +370,40 @@ pub(crate) fn read(engine: &Engine, expr: &str) -> serde_json::Value {
     serde_json::from_str(&text).unwrap()
 }
 
+/// How the promise that `call` returns settles: `resolved: <value>` or `rejected: <error name>`.
+/// It is `threw: <error name>` when the call throws, and `returned: <value>` when it returns no
+/// promise.
+pub(crate) fn settled(engine: &Engine, call: &str) -> String {
+    engine
+        .eval::<()>(&format!(
+            r"
+            (() => {{
+                let p;
+                try {{
+                    p = {call};
+                }} catch (e) {{
+                    globalThis.out = `threw: ${{e.name}}`;
+                    return;
+                }}
+                globalThis.out = `returned: ${{String(p)}}`;
+                if (p instanceof Promise) {{
+                    p.then(
+                        (v) => {{
+                            globalThis.out = `resolved: ${{v}}`;
+                        }},
+                        (e) => {{
+                            globalThis.out = `rejected: ${{e.name}}`;
+                        }},
+                    );
+                }}
+            }})();
+            "
+        ))
+        .unwrap();
+    assert!(engine.run_jobs().is_empty());
+    engine.eval("out").unwrap()
+}
+
 /// A node, a controller `c` with its signal `s`, a log and `add(target, fn, signal, capture)`,
 /// which registers a `click` listener with the signal option.
 const SIGNAL_OPTION_SETUP: &str = r"
