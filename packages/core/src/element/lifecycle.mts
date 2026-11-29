@@ -3,7 +3,7 @@
 
 import { holdNode, interfacePrototypes, releaseNode } from "../ffi/index.mts";
 import { createIdTable } from "../idTable.mts";
-import type { InterfacePrototypes } from "../ffi/index.mts";
+import type { InterfacePrototypes, NodeHandleResult } from "../ffi/index.mts";
 import type { Document, NodeId } from "../types.mts";
 import type { HandleNode } from "./handleNode.mts";
 import type { Node } from "./nodeTypes.mts";
@@ -28,10 +28,11 @@ export interface HandleBuilders {
    */
   node: (id: NodeId) => HandleNode | undefined;
   /**
-   * The handle of a node the host just created, which has no live handle and no parent.
-   * @param id - the native node's id
+   * The handle a native built for a node that has no live handle, kept as {@link node} keeps a
+   * built one.
+   * @param built - what the native gave for the node
    */
-  adopt: (id: NodeId) => HandleNode;
+  place: (built: NodeHandleResult) => HandleNode;
 }
 
 /** The prototypes of the host, read at the first call. */

@@ -121,7 +121,7 @@ mod tests {
     /// `compositionupdate` and `compositionend` listeners log `type:data`.
     const FIELD: &str = r"
             const n = __inca_native__;
-            const field = n.createNode('input');
+            const field = n.createNode('input')[0].__node_id;
             n.setStyle(field, 'width', 100);
             n.setStyle(field, 'height', 20);
             n.appendChild(n.bodyElement(n.documentNodeId()), field);

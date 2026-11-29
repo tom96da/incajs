@@ -167,13 +167,13 @@ mod tests {
     /// log of the pointer events the box receives.
     const SCENE: &str = r"
         const n = __inca_native__;
-        const box = n.createNode('div');
+        const box = n.createNode('div')[0].__node_id;
         n.setStyle(box, 'width', 100);
         n.setStyle(box, 'height', 50);
         n.setStyle(box, 'margin_left', 40);
         n.setStyle(box, 'margin_top', 20);
         n.appendChild(n.bodyElement(n.documentNodeId()), box);
-        const style = n.createNode('style');
+        const style = n.createNode('style')[0].__node_id;
         n.appendChild(n.bodyElement(n.documentNodeId()), style);
         globalThis.box = box;
         globalThis.sty = style;
@@ -223,7 +223,7 @@ mod tests {
         let source = format!(
             r"
             {SCENE}
-            const label = n.createNode('#text');
+            const label = n.createNode('#text')[0].__node_id;
             n.setCharacterData(label, 'hi');
             n.appendChild(box, label);
             globalThis.label = label;
@@ -256,13 +256,13 @@ mod tests {
         let (capturing, _) = capture();
         let source = r"
             const n = __inca_native__;
-            const parent = n.createNode('div');
+            const parent = n.createNode('div')[0].__node_id;
             n.setStyle(parent, 'width', 400);
             n.setStyle(parent, 'height', 200);
             n.setStyle(parent, 'margin_top', 10);
             n.setStyle(parent, 'margin_left', 10);
             n.appendChild(n.bodyElement(n.documentNodeId()), parent);
-            const box = n.createNode('div');
+            const box = n.createNode('div')[0].__node_id;
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
             n.setStyle(box, 'margin_top', 20);
@@ -315,7 +315,7 @@ mod tests {
             window,
             r"
             const n = __inca_native__;
-            const box = n.createNode('div');
+            const box = n.createNode('div')[0].__node_id;
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
             n.appendChild(n.bodyElement(n.documentNodeId()), box);
@@ -501,18 +501,18 @@ mod tests {
             const n = __inca_native__;
             const html = n.linkedNode(n.documentNodeId(), 'first', true);
             const body = n.bodyElement(n.documentNodeId());
-            const box = n.createNode('div');
+            const box = n.createNode('div')[0].__node_id;
             n.setAttribute(box, 'class', 'box');
             n.appendChild(body, box);
-            const label = n.createNode('#text');
+            const label = n.createNode('#text')[0].__node_id;
             n.setCharacterData(label, 'hi');
             n.appendChild(box, label);
-            const style = n.createNode('style');
+            const style = n.createNode('style')[0].__node_id;
             n.appendChild(n.linkedNode(html, 'first', true), style);
-            const template = n.createNode('template');
+            const template = n.createNode('template')[0].__node_id;
             n.appendChild(body, template);
-            n.appendChild(template, n.createNode('div'));
-            const comment = n.createNode('#comment');
+            n.appendChild(template, n.createNode('div')[0].__node_id);
+            const comment = n.createNode('#comment')[0].__node_id;
             n.setCharacterData(comment, 'note');
             n.appendChild(body, comment);
             globalThis.html = html;
@@ -570,7 +570,7 @@ mod tests {
         let (capturing, _) = capture();
         let source = r"
             const n = __inca_native__;
-            const label = n.createNode('#text');
+            const label = n.createNode('#text')[0].__node_id;
             n.setCharacterData(label, 'hi');
             n.appendChild(n.bodyElement(n.documentNodeId()), label);
         ";
@@ -627,9 +627,9 @@ mod tests {
         let (capturing, _) = capture();
         let source = r"
             const n = __inca_native__;
-            const box = n.createNode('div');
+            const box = n.createNode('div')[0].__node_id;
             n.appendChild(n.bodyElement(n.documentNodeId()), box);
-            n.appendChild(box, n.createNode('#text'));
+            n.appendChild(box, n.createNode('#text')[0].__node_id);
         ";
         let (_, sender) = serve_idle(cx, source, "/test/entry.js", &capturing);
         request_with(&sender, 1, "waitIdle", &Value::Null);
@@ -669,7 +669,7 @@ mod tests {
             window,
             r"
             const n = __inca_native__;
-            const box = n.createNode('div');
+            const box = n.createNode('div')[0].__node_id;
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
             n.appendChild(n.bodyElement(n.documentNodeId()), box);
@@ -745,7 +745,7 @@ mod tests {
         let source = format!(
             r"
             const n = __inca_native__;
-            const span = n.createNode('span');
+            const span = n.createNode('span')[0].__node_id;
             n.appendChild(n.bodyElement(n.documentNodeId()), span);
             {NEVER_SETTLES}
             "

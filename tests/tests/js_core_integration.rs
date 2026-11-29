@@ -4,7 +4,7 @@
 //! Exercises `Engine::eval_module` against `packages/core`'s actual
 //! compiled output, a real Rolldown/Vite bundle. The tests of the `bindings`
 //! module use hand-written JS strings. A real bundler renames a module's internal
-//! top-level bindings (e.g. `createNode` becomes some single-letter name),
+//! top-level bindings (e.g. `createElementNode` becomes some single-letter name),
 //! so its exported functions are reachable only through the module's export
 //! table. This test reads them back via `Module::get` inside the same
 //! `Engine::with` call that evaluates the module, then invokes them and
@@ -23,7 +23,7 @@ use inca_bridge::Host;
 use inca_bridge::install;
 use inca_jsenv::Engine;
 use inca_node::AttributeValue;
-use rquickjs::{Function, Module};
+use rquickjs::{Function, Module, Object};
 use rstest::rstest;
 
 const BUNDLE_PATH: &str = concat!(
@@ -47,10 +47,11 @@ fn compiled_inca_bundle_drives_the_real_virtual_tree() {
             let (module, promise) = Module::declare(ctx, BUNDLE_PATH, source)?.eval()?;
             promise.finish::<()>()?;
 
-            let create_node: Function = module.get("createNode")?;
+            let create_element_node: Function = module.get("createElementNode")?;
             let set_attribute: Function = module.get("setAttribute")?;
 
-            let node_id: u32 = create_node.call(("div",))?;
+            let handle: Object = create_element_node.call(("div",))?;
+            let node_id: u32 = handle.get("__node_id")?;
             set_attribute.call::<_, ()>((node_id, "value", "hi"))?;
             Ok(node_id)
         })

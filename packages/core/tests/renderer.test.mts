@@ -16,7 +16,7 @@ import type { NodeMutationMembers } from "../src/element/nodeMutation.mts";
 import type { NodeRelationMembers } from "../src/element/nodeRelations.mts";
 import type { ChildNode, ParentNodeMutationMembers } from "../src/element/nodeTypes.mts";
 import type { ARIAMixin, DOMTokenList, EventHandlers } from "../src/element/types.mts";
-import type { HostCallback } from "../src/ffi/index.mts";
+import type { HostCallback, NodeHandleResult } from "../src/ffi/index.mts";
 import type { Element, NodeId } from "../src/index.mts";
 
 /** The handler properties, absent: nothing here reads them. */
@@ -157,7 +157,7 @@ function installFakeNative(): Map<NodeId, FakeNode> {
       replaceChild(): NodeId[][] {
         throw new Error("not used here");
       },
-      cloneNode(): NodeId {
+      cloneNode(): NodeHandleResult {
         throw new Error("not used here");
       },
       rootOf(id: NodeId): NodeId {
@@ -226,7 +226,9 @@ function installFakeNative(): Map<NodeId, FakeNode> {
       setCharacterData(nodeId: NodeId, data: string): void {
         requireNode(nodeId).data = data;
       },
-      splitText: () => 0,
+      splitText(): NodeHandleResult {
+        throw new Error("not used here");
+      },
       closest: () => null,
       querySelector: () => null,
       querySelectorAll: () => [],
@@ -346,7 +348,7 @@ describe("incajs/vue renderer, driven end to end through real core internals", (
     inputValues.clear();
     focused = null;
     hostCallbacks.clear();
-    const rootId = createNode("root");
+    const rootId = (createNode("root")[0] as { __node_id: NodeId }).__node_id;
     const target = adoptElement(rootId);
     root = {
       ...noHandlers,
@@ -596,7 +598,7 @@ describe("v-model on an input", () => {
     inputValues.clear();
     focused = null;
     hostCallbacks.clear();
-    mountRoot = adoptElement(createNode("div"));
+    mountRoot = adoptElement((createNode("div")[0] as { __node_id: NodeId }).__node_id);
     document.body!.appendChild(mountRoot);
   });
 

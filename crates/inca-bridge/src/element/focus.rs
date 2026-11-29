@@ -121,7 +121,7 @@ mod tests {
     fn only_focus_attributes_and_display_mark_a_node_for_a_focus_check() {
         let (engine, host) = engine_with_bindings();
         let node: u32 = engine
-            .eval("globalThis.n = __inca_native__.createNode('div')")
+            .eval("globalThis.n = __inca_native__.createNode('div')[0].__node_id")
             .unwrap();
         let dirty = |host: &Rc<Host>| host.document.borrow_mut().take_tab_dirty();
         assert!(dirty(&host).is_empty());
@@ -176,9 +176,9 @@ mod tests {
                 const n = __inca_native__;
                 const doc = n.documentNodeId();
                 const body = n.bodyElement(doc);
-                const node = n.createNode('div');
-                const other = n.createNode('div');
-                const plain = n.createNode('div');
+                const node = n.createNode('div')[0].__node_id;
+                const other = n.createNode('div')[0].__node_id;
+                const plain = n.createNode('div')[0].__node_id;
                 for (const id of [node, other, plain]) {
                     n.appendChild(body, id);
                 }
@@ -258,10 +258,10 @@ mod tests {
                 r"
                 const n = __inca_native__;
                 const doc = n.documentNodeId();
-                const button = n.createNode('button');
+                const button = n.createNode('button')[0].__node_id;
                 n.appendChild(n.bodyElement(doc), button);
                 n.focusNode(button);
-                const copy = n.cloneNode(doc, true);
+                const copy = n.cloneNode(doc, true)[0].__node_id;
                 const copiedBody = n.bodyElement(copy);
                 [
                     n.activeElement(doc) === button,
@@ -309,7 +309,7 @@ mod tests {
         engine
             .eval::<()>(
                 r"
-                globalThis.id = __inca_native__.createNode('div');
+                globalThis.id = __inca_native__.createNode('div')[0].__node_id;
                 globalThis.el = __inca_native__.nodeHandle(id)[0];
                 ",
             )
@@ -359,7 +359,7 @@ mod tests {
             .eval::<()>(
                 r"
                 const n = __inca_native__;
-                const id = n.createNode('div');
+                const id = n.createNode('div')[0].__node_id;
                 globalThis.clicks = 0;
                 n.addEventListener(
                     id,

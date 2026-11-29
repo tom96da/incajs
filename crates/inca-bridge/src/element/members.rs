@@ -59,8 +59,8 @@ mod tests {
         let (got, _host) = member_json(
             r"
             const e = mk('div');
-            n.appendChild(e.__node_id, n.createNode('span'));
-            n.appendChild(e.__node_id, n.createNode('#text'));
+            n.appendChild(e.__node_id, n.createNode('span')[0].__node_id);
+            n.appendChild(e.__node_id, n.createNode('#text')[0].__node_id);
             const doc = h(n.documentNodeId());
             return [e.childElementCount, doc.childElementCount];
             ",
@@ -74,7 +74,7 @@ mod tests {
         let (got, _host) = member_json(
             r"
             const e = mk('div');
-            n.appendChild(e.__node_id, n.createNode('span'));
+            n.appendChild(e.__node_id, n.createNode('span')[0].__node_id);
             free(e);
             return e.childElementCount;
             ",

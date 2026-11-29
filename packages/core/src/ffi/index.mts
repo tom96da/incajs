@@ -75,7 +75,6 @@ export { HTML_NAMESPACE } from "./native.mts";
 export type {
   AttributeValue,
   CallbackId,
-  ElementEntry,
   ElementName,
   EventTargetId,
   HookTarget,

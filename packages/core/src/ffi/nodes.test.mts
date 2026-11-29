@@ -36,18 +36,17 @@ import {
   textContent,
   windowHandle,
 } from "./nodes.mts";
-import type { ElementEntry, InsertionPlace, InterfacePrototypes, NodeLink } from "./native.mts";
+import type { InsertionPlace, InterfacePrototypes, NodeHandleResult, NodeLink } from "./native.mts";
 
 const native = {
   interfacePrototypes: vi.fn<() => InterfacePrototypes>(),
   windowHandle: vi.fn<() => object>(),
-  createElementNS: vi.fn<(namespace: string | null, qualifiedName: string) => ElementEntry>(() => [
-    1,
-    "a",
-    null,
-    null,
-    "a",
-  ]),
+  createElementNS: vi.fn<
+    (
+      namespace: string | null,
+      qualifiedName: string,
+    ) => [number, string, string | null, string | null, string]
+  >(() => [1, "a", null, null, "a"]),
   appendChild: vi.fn<(parentId: number, childId: number) => number>(() => 0),
   insertBefore: vi.fn<(parentId: number, childId: number, refId: number | null) => number>(() => 0),
   removeChild: vi.fn<(parentId: number, childId: number) => number[][]>(() => []),
@@ -63,7 +62,7 @@ const native = {
       nodes: (number | string)[],
     ) => [number[], number[][]] | null
   >(() => null),
-  cloneNode: vi.fn<(nodeId: number, deep: boolean) => number>(() => 0),
+  cloneNode: vi.fn<(nodeId: number, deep: boolean) => NodeHandleResult>(() => [{}, false, null]),
   nodeHandle: vi.fn<(nodeId: number) => ReturnType<typeof nodeHandle>>(() => null),
   rootOf: vi.fn<(nodeId: number) => number>((nodeId) => nodeId),
   compareNodePosition: vi.fn<(nodeId: number, otherId: number) => number>(() => 0),
@@ -87,7 +86,7 @@ const native = {
   childNames: vi.fn<(nodeId: number) => string[]>(() => []),
   textContent: vi.fn<(nodeId: number) => string>(() => ""),
   setCharacterData: vi.fn<(nodeId: number, data: string) => void>(),
-  splitText: vi.fn<(nodeId: number, offset: number) => number>(() => 0),
+  splitText: vi.fn<(nodeId: number, offset: number) => NodeHandleResult>(() => [{}, false, null]),
 };
 
 beforeEach(() => {
@@ -136,7 +135,8 @@ describe("wrapper functions forward to __inca_native__", () => {
 
   it("createElementNS", () => {
     native.createElementNS.mockReturnValueOnce([5, "Y", "urn:x", "x", "X:Y"]);
-    expect(createElementNS("urn:x", "x:Y")).toEqual([5, "Y", "urn:x", "x", "X:Y"]);
+    const [handle] = createElementNS("urn:x", "x:Y");
+    expect((handle as { __node_id: number }).__node_id).toBe(5);
     expect(native.createElementNS).toHaveBeenCalledWith("urn:x", "x:Y");
   });
 
@@ -148,8 +148,9 @@ describe("wrapper functions forward to __inca_native__", () => {
   });
 
   it("cloneNode", () => {
-    native.cloneNode.mockReturnValueOnce(7);
-    expect(cloneNode(1, true)).toBe(7);
+    const result: NodeHandleResult = [{}, false, null];
+    native.cloneNode.mockReturnValueOnce(result);
+    expect(cloneNode(1, true)).toBe(result);
     expect(native.cloneNode).toHaveBeenCalledWith(1, true);
   });
 
@@ -255,8 +256,9 @@ describe("wrapper functions forward to __inca_native__", () => {
   });
 
   it("splitText", () => {
-    native.splitText.mockReturnValueOnce(7);
-    expect(splitText(1, 2)).toBe(7);
+    const result: NodeHandleResult = [{}, true, null];
+    native.splitText.mockReturnValueOnce(result);
+    expect(splitText(1, 2)).toBe(result);
     expect(native.splitText).toHaveBeenCalledWith(1, 2);
   });
 

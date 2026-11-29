@@ -332,7 +332,7 @@ mod tests {
         engine
             .eval::<()>(
                 r"
-                globalThis.inner = n.createNode('div');
+                globalThis.inner = n.createNode('div')[0].__node_id;
                 n.appendChild(a, inner);
                 ",
             )
@@ -371,10 +371,10 @@ mod tests {
     /// `top > (kid > deep, sibling)`, each node a global, with a `click` listener on `top`, `kid`
     /// and `deep`. `listeners` holds the three callback ids.
     const REMOVABLE: &str = r"
-        globalThis.top = n.createNode('div');
-        globalThis.kid = n.createNode('div');
-        globalThis.deep = n.createNode('div');
-        globalThis.sibling = n.createNode('div');
+        globalThis.top = n.createNode('div')[0].__node_id;
+        globalThis.kid = n.createNode('div')[0].__node_id;
+        globalThis.deep = n.createNode('div')[0].__node_id;
+        globalThis.sibling = n.createNode('div')[0].__node_id;
         n.appendChild(top, kid);
         n.appendChild(kid, deep);
         n.appendChild(top, sibling);
@@ -507,9 +507,9 @@ mod tests {
         let got: Vec<Vec<u32>> = engine
             .eval(
                 r"
-                const template = n.createNode('template');
+                const template = n.createNode('template')[0].__node_id;
                 const content = n.templateContent(template);
-                const inner = n.createNode('div');
+                const inner = n.createNode('div')[0].__node_id;
                 n.appendChild(content, inner);
                 const id = n.addEventListener(inner, 'click', () => {});
                 const [callbackIds, nodeIds] = n.removeNode(template);
@@ -572,7 +572,7 @@ mod tests {
 
     /// `a` gets the child `k` and `listed` evaluates `call` and names each returned id.
     const NAMED: &str = r"
-        globalThis.k = n.createNode('i');
+        globalThis.k = n.createNode('i')[0].__node_id;
         n.appendChild(a, k);
         globalThis.listed = (call) => {
             const names = { [a]: 'a', [b]: 'b', [k]: 'k', [x]: 'x', [loose]: 'loose' };
@@ -630,9 +630,9 @@ mod tests {
         let got: String = engine
             .eval(
                 r"
-                const template = n.createNode('template');
+                const template = n.createNode('template')[0].__node_id;
                 const content = n.templateContent(template);
-                const inner = n.createNode('div');
+                const inner = n.createNode('div')[0].__node_id;
                 n.appendChild(content, inner);
                 n.appendChild(p, template);
                 const removed = n.removeChild(p, template)[0];

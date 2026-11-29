@@ -29,11 +29,11 @@ fn reveal_fixture(overflow: &str, nested: bool) -> String {
     format!(
         r"
             const n = __inca_native__;
-            const pad = n.createNode('div');
+            const pad = n.createNode('div')[0].__node_id;
             n.setStyle(pad, 'padding', 20);
             n.appendChild(n.bodyElement(n.documentNodeId()), pad);
             globalThis.mkBox = (parent, overflow) => {{
-                const box = n.createNode('div');
+                const box = n.createNode('div')[0].__node_id;
                 n.setStyle(box, 'width', 100);
                 n.setStyle(box, 'height', 100);
                 n.setStyle(box, 'border_width', 5);
@@ -43,7 +43,7 @@ fn reveal_fixture(overflow: &str, nested: bool) -> String {
                 return box;
             }};
             globalThis.mkItem = (parent) => {{
-                const item = n.createNode('div');
+                const item = n.createNode('div')[0].__node_id;
                 n.setStyle(item, 'width', 50);
                 n.setStyle(item, 'height', 50);
                 n.setAttribute(item, 'tabindex', '0');
@@ -51,7 +51,7 @@ fn reveal_fixture(overflow: &str, nested: bool) -> String {
                 return item;
             }};
             globalThis.mkSpacer = (parent, height) => {{
-                const spacer = n.createNode('div');
+                const spacer = n.createNode('div')[0].__node_id;
                 n.setStyle(spacer, 'height', height);
                 n.appendChild(parent, spacer);
             }};
@@ -237,7 +237,7 @@ fn focus_leaves_a_horizontally_partly_shown_node_in_place(
     let mut h = mount(cx, "scroll", false);
     let create = r"
         const n = __inca_native__;
-        globalThis.wide = n.createNode('div');
+        globalThis.wide = n.createNode('div')[0].__node_id;
         n.setStyle(wide, 'width', 300);
         n.setStyle(wide, 'height', 20);
         n.setAttribute(wide, 'tabindex', '0');
@@ -279,11 +279,11 @@ fn focus_centers_a_node_outside_the_container_horizontally(cx: &mut TestAppConte
         &mut h,
         r"
         const n = __inca_native__;
-        globalThis.far = n.createNode('div');
+        globalThis.far = n.createNode('div')[0].__node_id;
         n.setStyle(far, 'width', 20);
         n.setStyle(far, 'height', 20);
         n.setStyle(far, 'margin_left', 200);
-        globalThis.wide = n.createNode('div');
+        globalThis.wide = n.createNode('div')[0].__node_id;
         n.setStyle(wide, 'width', 600);
         n.setStyle(wide, 'height', 10);
         n.appendChild(box, wide);
@@ -394,7 +394,7 @@ const TALL_PAGE: &str = r"
     const n = __inca_native__;
     globalThis.items = [];
     for (let i = 0; i < 10; i++) {
-        const item = n.createNode('div');
+        const item = n.createNode('div')[0].__node_id;
         n.setStyle(item, 'width', 50);
         n.setStyle(item, 'height', 50);
         n.setAttribute(item, 'tabindex', '0');
@@ -420,7 +420,7 @@ fn a_scroll_into_view_of_a_boxless_node_retries_on_one_frame() {
     let host = Rig::default();
     let engine = host.engine();
     engine
-            .eval::<()>("globalThis.n = __inca_native__.createNode('div'); __inca_native__.scrollIntoViewNode(n, 'start', 'start')")
+            .eval::<()>("globalThis.n = __inca_native__.createNode('div')[0].__node_id; __inca_native__.scrollIntoViewNode(n, 'start', 'start')")
             .unwrap();
 
     assert!(host.cells.reveal_all());
@@ -435,7 +435,7 @@ fn destroying_a_node_drops_its_waiting_scroll_into_view() {
         .eval::<()>(
             r"
                 const n = __inca_native__;
-                const node = n.createNode('div');
+                const node = n.createNode('div')[0].__node_id;
                 n.appendChild(n.bodyElement(n.documentNodeId()), node);
                 n.scrollIntoViewNode(node, 'start', 'start');
                 n.destroyNode(node);
@@ -465,13 +465,13 @@ fn scroll_after(cx: &mut TestAppContext, call: &str) -> (f32, bool) {
         .eval(
             r"
                 const n = __inca_native__;
-                const box = n.createNode('div');
+                const box = n.createNode('div')[0].__node_id;
                 n.setStyle(box, 'height', 100);
                 n.setStyle(box, 'overflow_y', 'scroll');
                 n.appendChild(n.bodyElement(n.documentNodeId()), box);
                 globalThis.ids = [];
                 for (let i = 0; i < 10; i++) {
-                    const item = n.createNode('div');
+                    const item = n.createNode('div')[0].__node_id;
                     n.setStyle(item, 'height', 50);
                     n.setAttribute(item, 'tabindex', '0');
                     n.appendChild(box, item);

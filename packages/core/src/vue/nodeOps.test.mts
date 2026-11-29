@@ -12,7 +12,7 @@ let nextId = 1;
 
 /** The host bindings the element handles call. */
 const native = {
-  createNode: vi.fn<(tag: string) => number>(() => nextId++),
+  createNode: vi.fn<(tag: string, data?: string) => number>(() => nextId++),
   appendChild: vi.fn<(parentId: number, childId: number) => number>(() => 0),
   insertBefore: vi.fn<(parentId: number, childId: number, refId: number | null) => number>(() => 0),
   removeChild: vi.fn<(parentId: number, childId: number) => void>(),
@@ -31,9 +31,9 @@ beforeEach(() => {
 
 describe("createNodeOps comment", () => {
   it("keeps the text of a comment", () => {
-    const comment = nodeOps.createComment("note");
+    nodeOps.createComment("note");
 
-    expect(native.setCharacterData).toHaveBeenCalledWith(comment.__node_id, "note");
+    expect(native.createNode).toHaveBeenCalledExactlyOnceWith("#comment", "note");
   });
 });
 

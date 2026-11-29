@@ -6,24 +6,30 @@
 use std::rc::Rc;
 
 use rquickjs::convert::Coerced;
-use rquickjs::{Ctx, Result as JsResult};
-
-use inca_node::NodeId;
+use rquickjs::{Ctx, Result as JsResult, Value};
 
 use crate::bindings::Host;
-use crate::bindings::convert::{JsNodeId, throw_tree_error};
+use crate::bindings::convert::{JsNodeId, existing_node, throw_tree_error};
+use crate::node::handle::{HandleParts, handle_result, prototype_of};
 
-/// Copies the node `node_id`, with its descendants when `deep` is true, and returns the id of the
-/// copy. The copies include the content of a template. An HTML `input` copy gets the typed text of
-/// its original.
+/// Copies the node `node_id`, with its descendants when `deep` is true, and returns the handle of
+/// the copy as `nodeHandle` gives it. The copies include the content of a template. An HTML
+/// `input` copy gets the typed text of its original.
 pub(super) fn clone_node<'js>(
     host: Rc<Host>,
-) -> impl Fn(Ctx<'js>, JsNodeId, Coerced<bool>) -> JsResult<NodeId> {
+) -> impl Fn(Ctx<'js>, JsNodeId, Coerced<bool>) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id), Coerced(deep)| {
-        host.document
+        let parts = {
+            let document = host.document.borrow();
+            HandleParts::of(existing_node(&ctx, document.tree(), node_id)?)
+        };
+        let proto = prototype_of(&ctx, &parts)?;
+        let copy = host
+            .document
             .borrow_mut()
             .clone_node(node_id, deep)
-            .map_err(|err| throw_tree_error(&ctx, err))
+            .map_err(|err| throw_tree_error(&ctx, err))?;
+        handle_result(&ctx, proto, &parts, copy, false)
     }
 }
 
@@ -31,24 +37,31 @@ pub(super) fn clone_node<'js>(
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use crate::test_support::{engine_with_bindings, error_name};
-    use crate::tests::engine_with_family;
+    use rquickjs::Function;
+    use serde_json::json;
+
+    use super::clone_node;
+    use crate::test_support::engine_with_bindings;
+    use crate::tests::{
+        NO_PROTOTYPE, bare_engine, engine_with_family, result_past_index_setters, thrown_and_made,
+    };
 
     #[test]
-    fn clone_node_returns_the_id_of_a_new_node_with_the_name_of_the_original() {
+    fn clone_node_returns_an_unparented_handle_of_a_copy_named_as_the_original() {
         let (engine, _host) = engine_with_family();
 
         let got: String = engine
             .eval(
                 r"
                 n.appendChild(a, t);
-                const copy = n.cloneNode(a, true);
-                JSON.stringify([![p, a, b, t].includes(copy), n.attributeKey(copy, 'X')]);
+                const [handle, parented, special] = n.cloneNode(a, true);
+                const copy = handle.__node_id;
+                JSON.stringify([![p, a, b, t].includes(copy), n.attributeKey(copy, 'X'), parented, special]);
                 ",
             )
             .unwrap();
 
-        assert_eq!(got, r#"[true,"x"]"#);
+        assert_eq!(got, r#"[true,"x",false,null]"#);
     }
 
     #[test]
@@ -60,7 +73,7 @@ mod tests {
                 r"
                 n.appendChild(a, t);
                 n.appendChild(a, c);
-                n.childNodeIds(n.cloneNode(a, true)).length;
+                n.childNodeIds(n.cloneNode(a, true)[0].__node_id).length;
                 ",
             )
             .unwrap();
@@ -77,7 +90,7 @@ mod tests {
                 r"
                 n.appendChild(a, t);
                 n.appendChild(a, c);
-                n.childNodeIds(n.cloneNode(a, false)).length;
+                n.childNodeIds(n.cloneNode(a, false)[0].__node_id).length;
                 ",
             )
             .unwrap();
@@ -94,7 +107,7 @@ mod tests {
                 r"
                 n.setCharacterData(t, 'abc');
                 n.appendChild(a, t);
-                n.textContent(n.cloneNode(a, true));
+                n.textContent(n.cloneNode(a, true)[0].__node_id);
                 ",
             )
             .unwrap();
@@ -109,7 +122,7 @@ mod tests {
         let got: bool = engine
             .eval(
                 r"
-                const copy = n.cloneNode(n.documentNodeId(), true);
+                const copy = n.cloneNode(n.documentNodeId(), true)[0].__node_id;
                 copy !== n.documentNodeId() && n.childNodeIds(copy).length === 1;
                 ",
             )
@@ -125,9 +138,9 @@ mod tests {
         let texts: Vec<String> = engine
             .eval(
                 r"
-                const field = n.createNode('input');
+                const field = n.createNode('input')[0].__node_id;
                 n.setInputValue(field, 'typed');
-                const copy = n.cloneNode(field, false);
+                const copy = n.cloneNode(field, false)[0].__node_id;
                 [n.inputValue(copy), n.inputValue(field)];
                 ",
             )
@@ -143,14 +156,14 @@ mod tests {
         let texts: Vec<String> = engine
             .eval(
                 r"
-                const box = n.createNode('div');
-                const one = n.createNode('input');
-                const two = n.createNode('input');
+                const box = n.createNode('div')[0].__node_id;
+                const one = n.createNode('input')[0].__node_id;
+                const two = n.createNode('input')[0].__node_id;
                 n.appendChild(box, one);
                 n.appendChild(box, two);
                 n.setInputValue(one, 'first');
                 n.setInputValue(two, 'second');
-                n.childNodeIds(n.cloneNode(box, true)).map((id) => n.inputValue(id));
+                n.childNodeIds(n.cloneNode(box, true)[0].__node_id).map((id) => n.inputValue(id));
                 ",
             )
             .unwrap();
@@ -159,10 +172,15 @@ mod tests {
     }
 
     #[test]
-    fn clone_node_of_an_unknown_id_throws_type_error() {
-        let (engine, _host) = engine_with_family();
+    fn clone_node_of_an_unknown_id_throws_type_error_and_makes_no_node() {
+        let (engine, host) = engine_with_family();
 
-        assert_eq!(error_name(&engine, "n.cloneNode(999, true)"), "TypeError");
+        let (thrown, made) = thrown_and_made(&engine, &host, "n.cloneNode(999, true)");
+
+        assert_eq!(
+            (thrown, made),
+            ("TypeError: unknown node id: 999".to_owned(), 0)
+        );
     }
 
     #[test]
@@ -173,8 +191,8 @@ mod tests {
             .eval(
                 r"
                 const n = __inca_native__;
-                const template = n.createNode('template');
-                const copy = n.cloneNode(template, false);
+                const template = n.createNode('template')[0].__node_id;
+                const copy = n.cloneNode(template, false)[0].__node_id;
                 const content = n.templateContent(copy);
                 content !== null && content !== n.templateContent(template);
                 ",
@@ -182,5 +200,31 @@ mod tests {
             .unwrap();
 
         assert!(got);
+    }
+
+    #[test]
+    fn clone_node_without_a_stored_prototype_throws_and_makes_no_node() {
+        let (engine, host) = bare_engine(|ctx, host| Function::new(ctx, clone_node(host)));
+        let source = host.document.borrow_mut().create_node("div").unwrap();
+
+        let (thrown, made) = thrown_and_made(&engine, &host, &format!("native({source}, true)"));
+
+        assert!(
+            thrown.starts_with(&format!("TypeError: {NO_PROTOTYPE}")),
+            "{thrown}"
+        );
+        assert_eq!(made, 0);
+    }
+
+    #[test]
+    fn clone_node_defines_its_result_past_an_index_setter() {
+        assert_eq!(
+            result_past_index_setters(
+                "const field = n.createNode('input')[0].__node_id;",
+                "n.cloneNode(field, false)",
+                "next"
+            ),
+            json!([0, "INPUT", false, "input"])
+        );
     }
 }

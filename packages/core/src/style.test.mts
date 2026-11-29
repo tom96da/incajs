@@ -31,9 +31,9 @@ function descendants(id: number): number[] {
 function installNatives(): void {
   fake = installFakeHost({
     styleOf: () => ({}) as CSSStyleDeclaration,
-    createNode: (tag: string) => {
+    createNode: (tag: string, data?: string) => {
       guard("createNode");
-      return fake.create(tag);
+      return fake.natives.createNode!(tag, data);
     },
     querySelectorAll: (id: number, selector: string) => {
       guard("querySelectorAll");

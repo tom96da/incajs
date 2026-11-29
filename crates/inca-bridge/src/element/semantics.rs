@@ -197,7 +197,7 @@ mod tests {
                 r"
                 (() => {
                     const n = __inca_native__;
-                    const id = n.createNode('div');
+                    const id = n.createNode('div')[0].__node_id;
                     n.appendChild(n.bodyElement(n.documentNodeId()), id);
                     const e = n.nodeHandle(id)[0];
                     let name = 'none';
@@ -376,7 +376,7 @@ mod tests {
     ) {
         let (got, _host) = member_json(&format!(
             r"
-            const e = h(n.createElementNS({namespace}, '{tag}')[0]);
+            const e = h(n.createElementNS({namespace}, '{tag}')[0].__node_id);
             e.ariaLabel = 'p';
             return e.ariaLabel;
             "

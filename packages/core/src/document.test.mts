@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { keep } from "../tests/keep.mts";
-import { declareNode, nativeStub } from "../tests/setup.mts";
+import { declareNode, nativeStub, standInNodeHandle } from "../tests/setup.mts";
 import { document } from "./document.mts";
 import { HANDLER_EVENTS } from "./element/eventHandlers.mts";
 import { createElementNode } from "./element/handle.mts";
@@ -12,7 +12,7 @@ import { isHeld, markFreed, registerNode } from "./element/lifecycle.mts";
 import "./targets.mts";
 import { HTML_NAMESPACE } from "./ffi/index.mts";
 import type { Element } from "./element/types.mts";
-import type { ElementEntry, HostCallback, NodeLink } from "./ffi/index.mts";
+import type { HostCallback, NodeHandleResult, NodeLink } from "./ffi/index.mts";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
@@ -59,14 +59,22 @@ const native = {
     (target: number | string, event: string, callbackId: number) => boolean
   >(() => true),
   dispatchEvent: vi.fn<(target: number | string, event: unknown) => boolean>(() => true),
-  createNode: vi.fn<(tag: string) => number>(() => nextId++),
+  createNode: vi.fn<(tag: string, text?: string) => number>((_tag, text) => {
+    const id = nextId++;
+    if (text !== undefined) data[id] = text;
+    return id;
+  }),
   createElement: vi.fn<(localName: string) => [number, string]>((localName) => [
     nextId++,
     localName.toLowerCase(),
   ]),
-  createElementNS: vi.fn<(namespace: string | null, qualifiedName: string) => ElementEntry>(
-    (namespace, qualifiedName) => [nextId++, qualifiedName, namespace, null, qualifiedName],
-  ),
+  createElementNS: vi.fn<
+    (
+      namespace: string | null,
+      qualifiedName: string,
+    ) => [number, string, string | null, string | null, string]
+  >((namespace, qualifiedName) => [nextId++, qualifiedName, namespace, null, qualifiedName]),
+  nodeHandle: vi.fn<(nodeId: number) => NodeHandleResult | null>((id) => standInNodeHandle(id)),
   setAttribute: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
   getAttribute: vi.fn<(nodeId: number, key: string) => unknown>(() => null),
   setCharacterData: vi.fn<(nodeId: number, text: string) => void>((nodeId, text) => {
@@ -84,7 +92,7 @@ const native = {
   textContent: vi.fn<(nodeId: number) => string>((nodeId) => data[nodeId] ?? "joined"),
   isConnected: vi.fn<(nodeId: number) => boolean>(() => false),
   layoutOf: vi.fn<() => null>(() => null),
-  cloneNode: vi.fn<(nodeId: number, deep: boolean) => number>(),
+  cloneNode: vi.fn<(nodeId: number, deep: boolean) => NodeHandleResult>(),
   /** Every parent the test sets is a fragment or the document, so none is an element. */
   linkedNode: vi.fn<(nodeId: number, link: NodeLink, elementOnly?: boolean) => number | null>(
     (nodeId, link, elementOnly) => {
@@ -437,6 +445,36 @@ describe("created nodes", () => {
   });
 
   it.each([
+    ["createElement", () => document.createElement("div"), native.createElement],
+    [
+      "createElementNS",
+      () => document.createElementNS(SVG_NAMESPACE, "svg"),
+      native.createElementNS,
+    ],
+    ["createDocumentFragment", () => document.createDocumentFragment(), native.createNode],
+  ] as const)("%s makes one creating call and no nodeHandle call", (_name, create, creating) => {
+    create();
+
+    expect([creating.mock.calls.length, native.nodeHandle.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  it.each([
+    ["createTextNode", () => document.createTextNode("t"), "#text", "t"],
+    ["createComment", () => document.createComment("c"), "#comment", "c"],
+  ] as const)(
+    "%s passes the data to its one createNode call and makes no other call for the node",
+    (_name, create, tag, data) => {
+      create();
+
+      expect([
+        native.createNode.mock.calls,
+        native.setCharacterData.mock.calls.length,
+        native.nodeHandle.mock.calls.length,
+      ]).toEqual([[[tag, data]], 0, 0]);
+    },
+  );
+
+  it.each([
     ["createElement", () => document.createElement(...([] as unknown as [string]))],
     ["createTextNode", () => document.createTextNode(...([] as unknown as [string]))],
     ["createComment", () => document.createComment(...([] as unknown as [string]))],
@@ -475,7 +513,7 @@ describe("createDocumentFragment", () => {
   it("allocates a native fragment node", () => {
     document.createDocumentFragment();
 
-    expect(native.createNode).toHaveBeenCalledWith("#fragment");
+    expect(native.createNode).toHaveBeenCalledWith("#fragment", undefined);
   });
 
   it("returns an empty, parentless fragment", () => {
@@ -674,7 +712,7 @@ describe("a copy of the document", () => {
 
   beforeEach(() => {
     declareNode(COPY, { kind: "document" });
-    native.cloneNode.mockImplementation(() => COPY);
+    native.cloneNode.mockImplementation(() => standInNodeHandle(COPY));
   });
 
   it("reads 9 as nodeType and #document as nodeName", () => {

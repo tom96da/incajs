@@ -78,7 +78,7 @@ mod tests {
     fn set_style_warns_once_per_unknown_key() {
         let (warnings, _) = warnings_from(
             r"
-            const n = __inca_native__.createNode('div');
+            const n = __inca_native__.createNode('div')[0].__node_id;
             __inca_native__.setStyle(n, 'flexDirections', 'column');
             ",
         );
@@ -93,7 +93,7 @@ mod tests {
     fn a_bad_value_warns_once_for_a_node_and_key() {
         let (warnings, _) = warnings_from(
             r"
-            const n = __inca_native__.createNode('div');
+            const n = __inca_native__.createNode('div')[0].__node_id;
             __inca_native__.setStyle(n, 'background', -1);
             __inca_native__.setStyle(n, 'background', -1);
             __inca_native__.setStyle(n, 'background', 0xff0000);
@@ -111,7 +111,7 @@ mod tests {
     fn remove_style_does_not_make_a_key_warn_again() {
         let (warnings, _) = warnings_from(
             r"
-            const n = __inca_native__.createNode('div');
+            const n = __inca_native__.createNode('div')[0].__node_id;
             __inca_native__.setStyle(n, 'bogus', 1);
             __inca_native__.removeStyle(n, 'bogus');
             __inca_native__.setStyle(n, 'bogus', 1);
@@ -125,8 +125,8 @@ mod tests {
     fn each_node_warns_for_the_same_bad_key() {
         let (warnings, _) = warnings_from(
             r"
-            const a = __inca_native__.createNode('div');
-            const b = __inca_native__.createNode('div');
+            const a = __inca_native__.createNode('div')[0].__node_id;
+            const b = __inca_native__.createNode('div')[0].__node_id;
             __inca_native__.setStyle(a, 'bogus', 1);
             __inca_native__.setStyle(b, 'bogus', 1);
             __inca_native__.setStyle(a, 'bogus', 1);
@@ -146,7 +146,7 @@ mod tests {
     fn each_spelling_of_a_bad_key_warns() {
         let (warnings, _) = warnings_from(
             r"
-            const n = __inca_native__.createNode('div');
+            const n = __inca_native__.createNode('div')[0].__node_id;
             __inca_native__.setStyle(n, 'bogus-key', 1);
             __inca_native__.setStyle(n, 'bogusKey', 1);
             __inca_native__.setStyle(n, 'bogus-key', 1);
@@ -167,7 +167,7 @@ mod tests {
     fn each_bad_key_of_a_node_warns_once() {
         let (warnings, _) = warnings_from(
             r"
-            const n = __inca_native__.createNode('div');
+            const n = __inca_native__.createNode('div')[0].__node_id;
             __inca_native__.setStyle(n, 'bogus', 1);
             __inca_native__.setStyle(n, 'width', '50%');
             __inca_native__.setStyle(n, 'bogus', 1);
@@ -191,7 +191,7 @@ mod tests {
             try {
                 __inca_native__.setStyle(999, 'bogus', 1);
             } catch (e) {}
-            const n = __inca_native__.createNode('div');
+            const n = __inca_native__.createNode('div')[0].__node_id;
             try {
                 __inca_native__.setStyle(n, 'bogus', { nested: true });
             } catch (e) {}
@@ -205,7 +205,7 @@ mod tests {
     fn set_style_names_the_tag_of_the_node() {
         let (warnings, _) = warnings_from(
             r"
-            const n = __inca_native__.createNode('#text');
+            const n = __inca_native__.createNode('#text')[0].__node_id;
             __inca_native__.setStyle(n, 'bogus', 1);
             ",
         );
@@ -220,7 +220,7 @@ mod tests {
     fn set_style_is_quiet_for_known_keys_and_box_keys() {
         let (warnings, _) = warnings_from(
             r"
-            const n = __inca_native__.createNode('div');
+            const n = __inca_native__.createNode('div')[0].__node_id;
             __inca_native__.setStyle(n, 'display', 'flex');
             for (const k of ['padding', 'padding_x', 'margin_left', 'gap']) {
                 __inca_native__.setStyle(n, k, 4);
@@ -236,7 +236,7 @@ mod tests {
     fn a_stored_bad_style_does_not_warn_again_when_the_tree_is_read() {
         let (warnings, host) = warnings_from(
             r"
-            const n = __inca_native__.createNode('div');
+            const n = __inca_native__.createNode('div')[0].__node_id;
             __inca_native__.setStyle(n, 'bogus', 1);
             ",
         );

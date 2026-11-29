@@ -249,7 +249,7 @@ mod tests {
                         r"
                         Promise.resolve().then(() => {
                             const n = __inca_native__;
-                            const d = n.createNode('div');
+                            const d = n.createNode('div')[0].__node_id;
                             n.setStyle(d, 'width', 40);
                             n.setStyle(d, 'height', 20);
                             n.appendChild(n.bodyElement(n.documentNodeId()), d);
@@ -271,16 +271,16 @@ mod tests {
 
     const SCROLLER: &str = r"
             const n = __inca_native__;
-            const c = n.createNode('div');
+            const c = n.createNode('div')[0].__node_id;
             n.setStyle(c, 'width', 100);
             n.setStyle(c, 'height', 50);
             n.setStyle(c, 'overflow_y', 'scroll');
             n.setStyle(c, 'overflow_x', 'scroll');
             n.appendChild(n.bodyElement(n.documentNodeId()), c);
-            const label = n.createNode('#text');
+            const label = n.createNode('#text')[0].__node_id;
             n.setCharacterData(label, 'hi');
             n.appendChild(c, label);
-            const inner = n.createNode('div');
+            const inner = n.createNode('div')[0].__node_id;
             n.setStyle(inner, 'width', 300);
             n.setStyle(inner, 'height', 300);
             n.appendChild(c, inner);
@@ -332,16 +332,16 @@ mod tests {
             TEST_ENTRY_PATH,
             r"
                 const n = __inca_native__;
-                const c = n.createNode('div');
+                const c = n.createNode('div')[0].__node_id;
                 n.setStyle(c, 'width', 100);
                 n.setStyle(c, 'height', 50);
                 n.setStyle(c, 'overflow_y', 'scroll');
                 n.appendChild(n.bodyElement(n.documentNodeId()), c);
-                const spacer = n.createNode('div');
+                const spacer = n.createNode('div')[0].__node_id;
                 n.setStyle(spacer, 'width', 100);
                 n.setStyle(spacer, 'height', 200);
                 n.appendChild(c, spacer);
-                const target = n.createNode('div');
+                const target = n.createNode('div')[0].__node_id;
                 n.setStyle(target, 'width', 100);
                 n.setStyle(target, 'height', 40);
                 n.appendChild(c, target);
@@ -373,12 +373,12 @@ mod tests {
             TEST_ENTRY_PATH,
             r"
                 const n = __inca_native__;
-                const hidden = n.createNode('div');
+                const hidden = n.createNode('div')[0].__node_id;
                 n.setStyle(hidden, 'width', 60);
                 n.setStyle(hidden, 'height', 30);
                 n.setStyle(hidden, 'display', 'none');
                 n.appendChild(n.bodyElement(n.documentNodeId()), hidden);
-                const inner = n.createNode('div');
+                const inner = n.createNode('div')[0].__node_id;
                 n.setStyle(inner, 'width', 10);
                 n.setStyle(inner, 'height', 10);
                 n.appendChild(hidden, inner);
@@ -417,7 +417,7 @@ mod tests {
     /// `KEYED` with the listeners logging `type:key:repeat`.
     const REPEATED: &str = r"
             const n = __inca_native__;
-            const box = n.createNode('div');
+            const box = n.createNode('div')[0].__node_id;
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
             n.setAttribute(box, 'tabindex', '0');
@@ -455,7 +455,7 @@ mod tests {
     /// A `box` with `focus` and `blur` listeners on the window that log their type.
     const WINDOWED: &str = r"
             const n = __inca_native__;
-            const box = n.createNode('div');
+            const box = n.createNode('div')[0].__node_id;
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
             n.appendChild(n.bodyElement(n.documentNodeId()), box);
@@ -472,7 +472,7 @@ mod tests {
     /// A focused `box` with `focus` and `focusin` listeners that log `type`.
     const FOCUSED: &str = r"
             const n = __inca_native__;
-            const box = n.createNode('div');
+            const box = n.createNode('div')[0].__node_id;
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
             n.setAttribute(box, 'tabindex', '0');
@@ -666,12 +666,12 @@ mod tests {
 
     const BARRED: &str = r"
             const n = __inca_native__;
-            const c = n.createNode('div');
+            const c = n.createNode('div')[0].__node_id;
             n.setStyle(c, 'width', 100);
             n.setStyle(c, 'height', 50);
             n.setStyle(c, 'overflow_y', 'scroll');
             n.appendChild(n.bodyElement(n.documentNodeId()), c);
-            const inner = n.createNode('div');
+            const inner = n.createNode('div')[0].__node_id;
             n.setStyle(inner, 'width', 50);
             n.setStyle(inner, 'height', 300);
             n.appendChild(c, inner);

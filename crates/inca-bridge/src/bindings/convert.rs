@@ -318,7 +318,7 @@ mod tests {
 
         let script = format!(
             r"
-            (() => {{ const node = __inca_native__.createNode('div');
+            (() => {{ const node = __inca_native__.createNode('div')[0].__node_id;
             const rejects = (f) => {{
                 try {{ f(); return false; }} catch (e) {{ return e instanceof TypeError; }}
             }};

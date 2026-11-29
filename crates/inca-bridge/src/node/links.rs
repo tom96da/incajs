@@ -233,7 +233,9 @@ mod tests {
 
         let name = error_name(
             &engine,
-            &format!("__inca_native__.linkedNode(__inca_native__.createNode('div'), {link})"),
+            &format!(
+                "__inca_native__.linkedNode(__inca_native__.createNode('div')[0].__node_id, {link})"
+            ),
         );
 
         assert_eq!(name, "TypeError");
@@ -272,11 +274,11 @@ mod tests {
     /// `parent > (a, #text, #comment, b)`, each node a global.
     const MIXED: &str = r"
         const n = __inca_native__;
-        const parent = n.createNode('div');
-        const a = n.createNode('span');
-        const text = n.createNode('#text');
-        const comment = n.createNode('#comment');
-        const b = n.createNode('span');
+        const parent = n.createNode('div')[0].__node_id;
+        const a = n.createNode('span')[0].__node_id;
+        const text = n.createNode('#text')[0].__node_id;
+        const comment = n.createNode('#comment')[0].__node_id;
+        const b = n.createNode('span')[0].__node_id;
         n.appendChild(parent, a);
         n.appendChild(parent, text);
         n.appendChild(parent, comment);
@@ -376,10 +378,10 @@ mod tests {
             .eval(&format!(
                 r"
                 const n = __inca_native__;
-                const top = n.createNode('div');
-                const mid = n.createNode('div');
-                const leaf = n.createNode('div');
-                const other = n.createNode('div');
+                const top = n.createNode('div')[0].__node_id;
+                const mid = n.createNode('div')[0].__node_id;
+                const leaf = n.createNode('div')[0].__node_id;
+                const other = n.createNode('div')[0].__node_id;
                 n.appendChild(top, mid);
                 n.appendChild(mid, leaf);
                 n.appendChild(mid, other);
@@ -404,9 +406,9 @@ mod tests {
             .eval(&format!(
                 r"
                 const n = __inca_native__;
-                const top = n.createNode('div');
-                const leaf = n.createNode('span');
-                const twin = n.createNode('div');
+                const top = n.createNode('div')[0].__node_id;
+                const leaf = n.createNode('span')[0].__node_id;
+                const twin = n.createNode('div')[0].__node_id;
                 n.appendChild(top, leaf);
                 {call};
                 "
@@ -424,7 +426,7 @@ mod tests {
             .eval(
                 r"
                 const n = __inca_native__;
-                const lone = n.createNode('div');
+                const lone = n.createNode('div')[0].__node_id;
                 ['parent', 'first', 'last', 'previous', 'next'].every(
                     (link) => n.linkedNode(lone, link) === null,
                 );
@@ -443,9 +445,9 @@ mod tests {
             .eval(
                 r"
                 const n = __inca_native__;
-                const parent = n.createNode('div');
-                const a = n.createNode('div');
-                const b = n.createNode('div');
+                const parent = n.createNode('div')[0].__node_id;
+                const a = n.createNode('div')[0].__node_id;
+                const b = n.createNode('div')[0].__node_id;
                 n.appendChild(parent, a);
                 n.appendChild(parent, b);
                 const ids = n.childNodeIds(parent);
@@ -462,7 +464,7 @@ mod tests {
         let (engine, _host) = engine_with_bindings();
 
         let empty: bool = engine
-            .eval("__inca_native__.childNodeIds(__inca_native__.createNode('div')).length === 0;")
+            .eval("__inca_native__.childNodeIds(__inca_native__.createNode('div')[0].__node_id).length === 0;")
             .unwrap();
 
         assert!(empty);
@@ -497,9 +499,9 @@ mod tests {
 
     #[rstest]
     #[case::text("txt('ab')", json!(["ab", "ab"]))]
-    #[case::comment("h(n.createNode('#comment'))", json!(["", ""]))]
+    #[case::comment("h(n.createNode('#comment')[0].__node_id)", json!(["", ""]))]
     #[case::element("mk('div')", json!([null, ""]))]
-    #[case::fragment("h(n.createNode('#fragment'))", json!([null, ""]))]
+    #[case::fragment("h(n.createNode('#fragment')[0].__node_id)", json!([null, ""]))]
     #[case::document("h(n.documentNodeId())", json!([null, null]))]
     fn node_value_and_text_content_follow_the_kind(
         #[case] make: &str,
@@ -520,7 +522,7 @@ mod tests {
         let (got, _host) = member_json(
             r"
             const e = mk('div');
-            const t = n.createNode('#text');
+            const t = n.createNode('#text')[0].__node_id;
             n.setCharacterData(t, 'ab');
             n.appendChild(e.__node_id, t);
             return e.textContent;
@@ -567,7 +569,7 @@ mod tests {
             r"
             const a = loose('div');
             const b = mk('div');
-            const copy = h(n.cloneNode(n.documentNodeId(), true));
+            const copy = h(n.cloneNode(n.documentNodeId(), true)[0].__node_id);
             const inner = h(n.childNodeIds(copy.__node_id)[0]);
             const before = b.isConnected;
             n.removeChild(n.bodyElement(n.documentNodeId()), b.__node_id);
@@ -584,7 +586,7 @@ mod tests {
             r"
             const e = mk('div');
             const before = e.hasChildNodes();
-            n.appendChild(e.__node_id, n.createNode('span'));
+            n.appendChild(e.__node_id, n.createNode('span')[0].__node_id);
             return [before, e.hasChildNodes()];
             ",
         );

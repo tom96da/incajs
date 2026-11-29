@@ -222,7 +222,7 @@ mod tests {
         let child: u32 = engine
             .eval(
                 r"
-                const child = n.createNode('div');
+                const child = n.createNode('div')[0].__node_id;
                 n.appendChild(id, child);
                 globalThis.el = n.nodeHandle(child)[0];
                 child;
@@ -309,7 +309,7 @@ mod tests {
             &engine,
             r"
             (() => {
-                const e = __inca_native__.nodeHandle(__inca_native__.createNode('div'))[0];
+                const e = __inca_native__.nodeHandle(__inca_native__.createNode('div')[0].__node_id)[0];
                 return JSON.stringify(e.getBoundingClientRect());
             })()
             ",
@@ -361,7 +361,7 @@ mod tests {
         let node: u32 = engine
             .eval(
                 r"
-                const id = __inca_native__.createNode('div');
+                const id = __inca_native__.createNode('div')[0].__node_id;
                 __inca_native__.appendChild(__inca_native__.bodyElement(__inca_native__.documentNodeId()), id);
                 id;
                 ",
@@ -379,7 +379,9 @@ mod tests {
     #[test]
     fn layout_of_a_node_with_no_record_is_null() {
         let (engine, _host) = engine_with_bindings();
-        let node: u32 = engine.eval("__inca_native__.createNode('div')").unwrap();
+        let node: u32 = engine
+            .eval("__inca_native__.createNode('div')[0].__node_id")
+            .unwrap();
 
         let is_null: bool = engine
             .eval(&format!("__inca_native__.layoutOf({node}) === null"))
@@ -395,7 +397,7 @@ mod tests {
             .eval(
                 r"
                 const n = __inca_native__;
-                globalThis.id = n.createNode('div');
+                globalThis.id = n.createNode('div')[0].__node_id;
                 n.appendChild(n.bodyElement(n.documentNodeId()), id);
                 n.removeChild(n.bodyElement(n.documentNodeId()), id);
                 id;

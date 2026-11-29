@@ -210,7 +210,7 @@ mod tests {
                 r"
                 JSON.stringify((() => {{
                     const n = __inca_native__;
-                    const id = n.createNode('div');
+                    const id = n.createNode('div')[0].__node_id;
                     const style = n.styleOf(id);
                     {body}
                 }})())
@@ -682,7 +682,7 @@ mod tests {
             .eval(
                 r"
                 globalThis.n = __inca_native__;
-                globalThis.id = n.createNode('div');
+                globalThis.id = n.createNode('div')[0].__node_id;
                 n.setAttribute(id, 'tabindex', 0);
                 globalThis.style = n.styleOf(id);
                 id;

@@ -388,16 +388,16 @@ fn mount_bar_container(cx: &mut TestAppContext) -> (VisualTestContext, Rc<Engine
         .eval::<Vec<NodeId>>(
             r"
             const n = __inca_native__;
-            const container = n.createNode('div');
+            const container = n.createNode('div')[0].__node_id;
             n.appendChild(n.bodyElement(n.documentNodeId()), container);
             n.setStyle(container, 'width', 100);
             n.setStyle(container, 'height', 100);
             n.setStyle(container, 'overflow', 'scroll');
-            const input = n.createNode('input');
+            const input = n.createNode('input')[0].__node_id;
             n.setStyle(input, 'width', 50);
             n.setStyle(input, 'height', 20);
             n.appendChild(container, input);
-            const tall = n.createNode('div');
+            const tall = n.createNode('div')[0].__node_id;
             n.setStyle(tall, 'width', 300);
             n.setStyle(tall, 'height', 300);
             n.appendChild(container, tall);

@@ -11,12 +11,12 @@ use rquickjs::{Ctx, FromJs, Result as JsResult, Value};
 
 use inca_jsenv::class::{require, text};
 use inca_jsenv::required_prototype;
-use inca_node::NodeId;
+use inca_node::{NodeId, NodeKind};
 
 use crate::bindings::Host;
 use crate::bindings::convert::{JsNodeId, saturated, throw_tree_error, unsigned};
 use crate::bindings::members::{Shared, accessor, getter, method};
-use crate::node::handle::{CHARACTER_DATA, TEXT};
+use crate::node::handle::{CHARACTER_DATA, HandleParts, TEXT, handle_result, prototype_of};
 use inca_document::DocumentState;
 
 /// Replaces the data of the text node or comment `id`. A node that holds no data throws a
@@ -32,13 +32,26 @@ pub(super) fn set_character_data<'js>(
     }
 }
 
+/// Cuts the data of the text node `id` at `offset` and gives the handle of the new text node that
+/// holds the tail, as `nodeHandle` gives it.
 pub(super) fn split_text<'js>(
     host: Rc<Host>,
-) -> impl Fn(Ctx<'js>, JsNodeId, Coerced<i32>) -> JsResult<NodeId> {
+) -> impl Fn(Ctx<'js>, JsNodeId, Coerced<i32>) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id), offset| {
-        let mut host = host.document.borrow_mut();
-        host.split_text(node_id, unsigned(offset))
-            .map_err(|err| throw_tree_error(&ctx, err))
+        let parts = HandleParts::created(NodeKind::Text, None, "#text");
+        let proto = prototype_of(&ctx, &parts)?;
+        let (tail, parented) = {
+            let mut document = host.document.borrow_mut();
+            let parented = document
+                .tree()
+                .get(node_id)
+                .is_some_and(|node| node.parent().is_some());
+            let tail = document
+                .split_text(node_id, unsigned(offset))
+                .map_err(|err| throw_tree_error(&ctx, err))?;
+            (tail, parented)
+        };
+        handle_result(&ctx, proto, &parts, tail, parented)
     }
 }
 
@@ -233,31 +246,30 @@ mod tests {
     use rstest::rstest;
     use serde_json::json;
 
-    use crate::test_support::{engine_with_bindings, error_name, member_error, member_json};
+    use rquickjs::Function;
 
-    #[rstest]
-    #[case::split_text("splitText(t, 9)")]
-    fn a_split_offset_beyond_the_data_throws_index_size_error(#[case] call: &str) {
-        let (engine, _host) = engine_with_bindings();
+    use super::split_text;
+    use crate::test_support::{
+        engine_with_bindings, error_name, json_of, member_error, member_json,
+    };
+    use crate::tests::{NO_PROTOTYPE, bare_engine, result_past_index_setters, thrown_and_made};
 
-        let name = error_name(
-            &engine,
-            &format!(
-                r"
-                const n = __inca_native__;
-                const t = n.createNode('#text');
-                n.setCharacterData(t, 'abc');
-                n.{call};
-                "
-            ),
-        );
+    #[test]
+    fn a_split_offset_beyond_the_data_throws_index_size_error_and_makes_no_node() {
+        let (engine, host) = engine_with_bindings();
+        engine
+            .eval::<()>("globalThis.t = __inca_native__.createNode('#text', 'abc')[0].__node_id;")
+            .unwrap();
 
-        assert_eq!(name, "IndexSizeError");
+        let (thrown, made) = thrown_and_made(&engine, &host, "__inca_native__.splitText(t, 9)");
+
+        assert!(thrown.starts_with("IndexSizeError: "), "{thrown}");
+        assert_eq!(made, 0);
     }
 
     #[rstest]
     #[case::text_content("n.textContent(parent)", "abcd")]
-    #[case::split_text("n.textContent(n.splitText(t, 3))", "d")]
+    #[case::split_text("n.textContent(n.splitText(t, 3)[0].__node_id)", "d")]
     fn a_text_native_reads_or_edits_the_data(#[case] call: &str, #[case] want: &str) {
         let (engine, _host) = engine_with_bindings();
 
@@ -265,8 +277,8 @@ mod tests {
             .eval(&format!(
                 r"
                 const n = __inca_native__;
-                const parent = n.createNode('div');
-                const t = n.createNode('#text');
+                const parent = n.createNode('div')[0].__node_id;
+                const t = n.createNode('#text')[0].__node_id;
                 n.setCharacterData(t, 'abcd');
                 n.appendChild(parent, t);
                 {call};
@@ -287,7 +299,7 @@ mod tests {
             .eval(&format!(
                 r"
                 const n = __inca_native__;
-                const node = n.createNode('{tag}');
+                const node = n.createNode('{tag}')[0].__node_id;
                 n.setCharacterData(node, 'note');
                 n.textContent(node);
                 "
@@ -303,7 +315,7 @@ mod tests {
 
         let name = error_name(
             &engine,
-            "__inca_native__.setCharacterData(__inca_native__.createNode('div'), 'x')",
+            "__inca_native__.setCharacterData(__inca_native__.createNode('div')[0].__node_id, 'x')",
         );
 
         assert_eq!(name, "TypeError");
@@ -317,7 +329,7 @@ mod tests {
             .eval(
                 r"
                 const n = __inca_native__;
-                const node = n.createNode('#text');
+                const node = n.createNode('#text')[0].__node_id;
                 n.setCharacterData(node, 'a');
                 let name = '';
                 try {
@@ -333,23 +345,17 @@ mod tests {
         assert_eq!(got, "TypeError,a");
     }
 
-    #[rstest]
-    #[case::split_text("splitText(c, 0)")]
-    fn a_text_native_throws_type_error_for_a_comment(#[case] call: &str) {
-        let (engine, _host) = engine_with_bindings();
+    #[test]
+    fn split_text_throws_type_error_for_a_comment_and_makes_no_node() {
+        let (engine, host) = engine_with_bindings();
+        engine
+            .eval::<()>("globalThis.c = __inca_native__.createNode('#comment')[0].__node_id;")
+            .unwrap();
 
-        let name = error_name(
-            &engine,
-            &format!(
-                r"
-                const n = __inca_native__;
-                const c = n.createNode('#comment');
-                n.{call};
-                "
-            ),
-        );
+        let (thrown, made) = thrown_and_made(&engine, &host, "__inca_native__.splitText(c, 0)");
 
-        assert_eq!(name, "TypeError");
+        assert!(thrown.starts_with("TypeError: "), "{thrown}");
+        assert_eq!(made, 0);
     }
 
     #[test]
@@ -360,11 +366,11 @@ mod tests {
             .eval(
                 r"
                 const n = __inca_native__;
-                const parent = n.createNode('div');
-                const t = n.createNode('#text');
+                const parent = n.createNode('div')[0].__node_id;
+                const t = n.createNode('#text')[0].__node_id;
                 n.setCharacterData(t, 'abcd');
                 n.appendChild(parent, t);
-                const tail = n.splitText(t, 2);
+                const tail = n.splitText(t, 2)[0].__node_id;
                 n.linkedNode(t, 'next') === tail;
                 ",
             )
@@ -501,6 +507,75 @@ mod tests {
         assert_eq!(
             got,
             json!("too few arguments for insertData. pass at least 2")
+        );
+    }
+
+    #[rstest]
+    #[case::under_a_parent("n.appendChild(n.createNode('div')[0].__node_id, t);", true)]
+    #[case::without_a_parent("", false)]
+    fn split_text_returns_a_text_handle_of_the_tail_that_tells_whether_it_has_a_parent(
+        #[case] setup: &str,
+        #[case] parented: bool,
+    ) {
+        let (engine, _host) = engine_with_bindings();
+
+        let got = json_of(
+            &engine,
+            &format!(
+                r"
+                (() => {{
+                    const n = __inca_native__;
+                    const t = n.createNode('#text', 'abcd')[0].__node_id;
+                    {setup}
+                    const [tail, parented, special] = n.splitText(t, 2);
+                    const text = Object.getPrototypeOf(tail) === n.interfacePrototypes().Text;
+                    return [text, parented, special];
+                }})()
+                "
+            ),
+        );
+
+        assert_eq!(got, json!([true, parented, null]));
+    }
+
+    #[test]
+    fn split_text_without_a_stored_prototype_throws_and_changes_nothing() {
+        let (engine, host) = bare_engine(|ctx, host| Function::new(ctx, split_text(host)));
+        let (parent, text) = {
+            let mut document = host.document.borrow_mut();
+            let parent = document.create_node("div").unwrap();
+            let text = document.create_node("#text").unwrap();
+            document.set_data(text, "abcd").unwrap();
+            document
+                .append_child(&*host.window.borrow(), parent, text)
+                .unwrap();
+            (parent, text)
+        };
+
+        let (thrown, made) = thrown_and_made(&engine, &host, &format!("native({text}, 2)"));
+
+        assert!(
+            thrown.starts_with(&format!("TypeError: {NO_PROTOTYPE}")),
+            "{thrown}"
+        );
+        assert_eq!(made, 0);
+        let document = host.document.borrow();
+        assert_eq!(document.tree().text_content(text).unwrap(), "abcd");
+        assert_eq!(document.tree().get(parent).unwrap().children(), [text]);
+    }
+
+    #[test]
+    fn split_text_defines_its_result_past_an_index_setter() {
+        assert_eq!(
+            result_past_index_setters(
+                r"
+                const t = n.createNode('#text', 'abcd')[0].__node_id;
+                n.appendChild(n.createNode('div')[0].__node_id, t);
+                ",
+                "n.splitText(t, 2)",
+                "next"
+            ),
+            json!([0, "#text", true, null])
         );
     }
 }

@@ -5,7 +5,9 @@
 //! receiver of a host member, and the native `nodeHandle`.
 //!
 //! An instance holds the node id, the kind and the space of the node. It has the stored prototype
-//! of its interface and the own property `__node_id`.
+//! of its interface and the own property `__node_id`. The natives that make a node (`createNode`,
+//! `createElement`, `createElementNS`, `cloneNode` and `splitText`) build the handle of the new
+//! node with the steps of `nodeHandle`: [`HandleParts`], [`prototype_of`] and [`handle_result`].
 
 use std::rc::Rc;
 
@@ -13,7 +15,7 @@ use std::rc::Rc;
 #[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
 use rquickjs::object::Property;
-use rquickjs::{Array, Class, Ctx, Exception, IntoJs, Object, Result as JsResult, Value};
+use rquickjs::{Class, Ctx, Exception, IntoJs, Object, Result as JsResult, Value};
 
 use inca_jsenv::class::plain_class;
 use inca_jsenv::required_prototype;
@@ -21,11 +23,14 @@ use inca_node::{NodeId, NodeKind, VirtualNode};
 
 use crate::bindings::convert::{JsNodeId, or_null};
 use crate::bindings::{Host, Natives};
+use crate::event::array_of;
 
+/// The HTML namespace.
+pub const HTML: &str = "http://www.w3.org/1999/xhtml";
 /// The SVG namespace.
-const SVG: &str = "http://www.w3.org/2000/svg";
+pub const SVG: &str = "http://www.w3.org/2000/svg";
 /// The `MathML` namespace.
-const MATHML: &str = "http://www.w3.org/1998/Math/MathML";
+pub const MATHML: &str = "http://www.w3.org/1998/Math/MathML";
 
 /// Which namespace class an element is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,13 +44,10 @@ pub(crate) enum Space {
 }
 
 impl Space {
-    /// The space of `node`.
-    fn of(node: &VirtualNode) -> Self {
-        if !node.is_element() {
-            return Self::Other;
-        }
-        match node.namespace_uri() {
-            _ if node.in_html_namespace() => Self::Html,
+    /// The space of an element in `namespace`.
+    fn of_namespace(namespace: Option<&str>) -> Self {
+        match namespace {
+            Some(HTML) => Self::Html,
             Some(SVG | MATHML) => Self::Foreign,
             _ => Self::Other,
         }
@@ -159,15 +161,75 @@ fn prototype_name(kind: NodeKind, space: Space) -> &'static str {
     }
 }
 
-/// `"input"` for an HTML `input`, `"template"` for an HTML `template`, `None` for any other node.
-fn special_of(node: &VirtualNode) -> Option<&'static str> {
-    if node.is_html("input") {
-        Some("input")
-    } else if node.is_html("template") {
-        Some("template")
-    } else {
-        None
+/// What the handle of a node is built from: plain data of the node, read before or after the node
+/// exists.
+pub(crate) struct HandleParts {
+    kind: NodeKind,
+    space: Space,
+    /// `"input"` for an HTML `input`, `"template"` for an HTML `template`, `None` for any other
+    /// node.
+    special: Option<&'static str>,
+}
+
+impl HandleParts {
+    /// The parts of the existing node `node`.
+    pub(crate) fn of(node: &VirtualNode) -> Self {
+        Self::created(node.kind(), node.namespace_uri(), node.local_name())
     }
+
+    /// The parts of a node of `kind` named `local_name` in `namespace`, before it is made.
+    pub(crate) fn created(kind: NodeKind, namespace: Option<&str>, local_name: &str) -> Self {
+        let space = match kind {
+            NodeKind::Element => Space::of_namespace(namespace),
+            _ => Space::Other,
+        };
+        let special = match (space, local_name) {
+            (Space::Html, "input") => Some("input"),
+            (Space::Html, "template") => Some("template"),
+            _ => None,
+        };
+        Self {
+            kind,
+            space,
+            special,
+        }
+    }
+}
+
+/// The stored prototype of the interface of a node with `parts`.
+///
+/// # Errors
+///
+/// Returns the `TypeError` of [`required_prototype`] when no prototype is stored for it.
+pub(crate) fn prototype_of<'js>(ctx: &Ctx<'js>, parts: &HandleParts) -> JsResult<Object<'js>> {
+    required_prototype(ctx, prototype_name(parts.kind, parts.space))
+}
+
+/// A new handle of the node `id` on `proto`: `[handle, parented, special]`. Each entry is
+/// defined, so no index setter of a prototype runs.
+pub(crate) fn handle_result<'js>(
+    ctx: &Ctx<'js>,
+    proto: Object<'js>,
+    parts: &HandleParts,
+    id: NodeId,
+    parented: bool,
+) -> JsResult<Value<'js>> {
+    let handle = Class::instance_proto(
+        NodeHandle {
+            node: id,
+            kind: parts.kind,
+            space: parts.space,
+        },
+        proto,
+    )?;
+    let object: Object = handle.into_inner();
+    object.prop("__node_id", Property::from(id))?;
+    let entries = [
+        object.into_value(),
+        Value::new_bool(ctx.clone(), parented),
+        or_null(ctx, parts.special)?,
+    ];
+    array_of(ctx, entries)?.into_js(ctx)
 }
 
 /// `nodeHandle`.
@@ -180,27 +242,18 @@ pub(crate) fn install_handle(n: &Natives<'_, '_>) -> JsResult<()> {
 /// `special` is `"input"`, `"template"` or `null`. An id the tree does not have gives `null`.
 fn node_handle<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id)| {
-        let host = host.document.borrow();
-        let Some(node) = host.tree().get(node_id) else {
+        let found = {
+            let document = host.document.borrow();
+            document
+                .tree()
+                .get(node_id)
+                .map(|node| (HandleParts::of(node), node.parent().is_some()))
+        };
+        let Some((parts, parented)) = found else {
             return Ok(Value::new_null(ctx));
         };
-        let (kind, space) = (node.kind(), Space::of(node));
-        let proto = required_prototype(&ctx, prototype_name(kind, space))?;
-        let handle = Class::instance_proto(
-            NodeHandle {
-                node: node_id,
-                kind,
-                space,
-            },
-            proto,
-        )?;
-        let object: Object = handle.into_inner();
-        object.prop("__node_id", Property::from(node_id))?;
-        let result = Array::new(ctx.clone())?;
-        result.set(0, object)?;
-        result.set(1, node.parent().is_some())?;
-        result.set(2, or_null(&ctx, special_of(node))?)?;
-        result.into_js(&ctx)
+        let proto = prototype_of(&ctx, &parts)?;
+        handle_result(&ctx, proto, &parts, node_id, parented)
     }
 }
 
@@ -210,19 +263,21 @@ mod tests {
 
     use rstest::rstest;
 
-    use crate::test_support::{
-        MATHML, SVG, engine_with_bindings, error_name, member_error, member_json,
-    };
+    use serde_json::json;
 
-    /// The name of the interface of the prototype of the handle of the node `make` builds.
-    fn interface_of(make: &str) -> String {
+    use crate::test_support::{
+        HTML, MATHML, SVG, engine_with_bindings, error_name, member_error, member_json,
+    };
+    use crate::tests::result_past_index_setters;
+
+    /// The name of the interface of the prototype of the handle `handle`.
+    fn interface_of(handle: &str) -> String {
         let (engine, _host) = engine_with_bindings();
         engine
             .eval(&format!(
                 r"
                 const n = __inca_native__;
-                const id = {make};
-                const handle = n.nodeHandle(id)[0];
+                const handle = {handle};
                 const protos = n.interfacePrototypes();
                 Object.keys(protos).find((name) => protos[name] === Object.getPrototypeOf(handle));
                 "
@@ -231,21 +286,56 @@ mod tests {
     }
 
     #[rstest]
-    #[case::html("n.createNode('div')", "HTMLElement")]
+    #[case::html("n.createNode('div')[0]", "HTMLElement")]
+    #[case::html_namespace(&format!("n.createElementNS('{HTML}', 'a')[0]"), "HTMLElement")]
     #[case::svg(&format!("n.createElementNS('{SVG}', 'g')[0]"), "ForeignElement")]
     #[case::mathml(&format!("n.createElementNS('{MATHML}', 'mi')[0]"), "ForeignElement")]
     #[case::other_namespace("n.createElementNS('urn:x', 'a')[0]", "Element")]
     #[case::no_namespace("n.createElementNS(null, 'a')[0]", "Element")]
-    #[case::text("n.createNode('#text')", "Text")]
-    #[case::comment("n.createNode('#comment')", "Comment")]
-    #[case::fragment("n.createNode('#fragment')", "DocumentFragment")]
-    #[case::document("n.documentNodeId()", "HTMLDocument")]
-    #[case::document_copy("n.cloneNode(n.documentNodeId(), false)", "HTMLDocument")]
+    #[case::text("n.createNode('#text')[0]", "Text")]
+    #[case::comment("n.createNode('#comment')[0]", "Comment")]
+    #[case::fragment("n.createNode('#fragment')[0]", "DocumentFragment")]
+    #[case::document("n.nodeHandle(n.documentNodeId())[0]", "HTMLDocument")]
+    #[case::document_copy("n.cloneNode(n.documentNodeId(), false)[0]", "HTMLDocument")]
     fn a_handle_takes_the_prototype_of_its_kind_and_space(
-        #[case] make: &str,
+        #[case] handle: &str,
         #[case] expected: &str,
     ) {
-        assert_eq!(interface_of(make), expected);
+        assert_eq!(interface_of(handle), expected);
+    }
+
+    #[test]
+    fn node_handle_of_a_created_node_is_another_handle_on_the_same_prototype() {
+        let (engine, _host) = engine_with_bindings();
+
+        let got: String = engine
+            .eval(
+                r"
+                const n = __inca_native__;
+                const made = n.createNode('div')[0];
+                const again = n.nodeHandle(made.__node_id)[0];
+                const proto = Object.getPrototypeOf(made) === Object.getPrototypeOf(again);
+                [made !== again, proto, made.__node_id === again.__node_id].join();
+                ",
+            )
+            .unwrap();
+
+        assert_eq!(got, "true,true,true");
+    }
+
+    #[test]
+    fn node_handle_defines_its_result_past_an_index_setter() {
+        assert_eq!(
+            result_past_index_setters(
+                r"
+                const id = n.createNode('input')[0].__node_id;
+                n.appendChild(n.bodyElement(n.documentNodeId()), id);
+                ",
+                "n.nodeHandle(id)",
+                "id"
+            ),
+            json!([0, "INPUT", true, "input"])
+        );
     }
 
     #[test]
@@ -256,7 +346,7 @@ mod tests {
             .eval(
                 r"
                 const n = __inca_native__;
-                const id = n.createNode('div');
+                const id = n.createNode('div')[0].__node_id;
                 const d = Object.getOwnPropertyDescriptor(n.nodeHandle(id)[0], '__node_id');
                 [d.value === id, d.writable, d.enumerable, d.configurable].join();
                 ",
@@ -280,20 +370,20 @@ mod tests {
     #[rstest]
     #[case::created(
         r"
-        const id = n.createNode('div');
+        const id = n.createNode('div')[0].__node_id;
         ",
         false
     )]
     #[case::child(
         r"
-        const id = n.createNode('div');
+        const id = n.createNode('div')[0].__node_id;
         n.appendChild(n.bodyElement(n.documentNodeId()), id);
         ",
         true
     )]
     #[case::removed(
         r"
-        const id = n.createNode('div');
+        const id = n.createNode('div')[0].__node_id;
         n.appendChild(n.bodyElement(n.documentNodeId()), id);
         n.removeChild(n.bodyElement(n.documentNodeId()), id);
         ",
@@ -316,18 +406,26 @@ mod tests {
     }
 
     #[rstest]
-    #[case::input("n.createNode('input')", "input")]
-    #[case::template("n.createNode('template')", "template")]
-    #[case::svg_template(&format!("n.createElementNS('{SVG}', 'template')[0]"), "null")]
-    #[case::div("n.createNode('div')", "null")]
-    fn a_handle_reports_the_special_element_it_is(#[case] make: &str, #[case] expected: &str) {
+    #[case::input("n.createNode('input')", r#"[false,"input"]"#)]
+    #[case::template("n.createNode('template')", r#"[false,"template"]"#)]
+    #[case::html_namespace_input(
+        &format!("n.createElementNS('{HTML}', 'input')"),
+        r#"[false,"input"]"#
+    )]
+    #[case::svg_template(&format!("n.createElementNS('{SVG}', 'template')"), "[false,null]")]
+    #[case::div("n.createNode('div')", "[false,null]")]
+    fn a_created_handle_result_describes_the_new_unparented_node(
+        #[case] create: &str,
+        #[case] expected: &str,
+    ) {
         let (engine, _host) = engine_with_bindings();
 
         let got: String = engine
             .eval(&format!(
                 r"
                 const n = __inca_native__;
-                String(n.nodeHandle({make})[2]);
+                const [, parented, special] = {create};
+                JSON.stringify([parented, special]);
                 "
             ))
             .unwrap();
@@ -343,7 +441,7 @@ mod tests {
             &engine,
             r"
             const n = __inca_native__;
-            structuredClone(n.nodeHandle(n.createNode('div'))[0]);
+            structuredClone(n.createNode('div')[0]);
             ",
         );
 
@@ -358,7 +456,7 @@ mod tests {
             .eval(
                 r"
                 const n = __inca_native__;
-                const handle = n.nodeHandle(n.createNode('div'))[0];
+                const handle = n.createNode('div')[0];
                 const plain = Object.create(Object.getPrototypeOf(handle));
                 Object.defineProperty(plain, '__node_id', { value: 1, enumerable: true });
                 typeof structuredClone(plain);
@@ -370,8 +468,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case::comment("n.createNode('#comment')")]
-    #[case::fragment("n.createNode('#fragment')")]
+    #[case::comment("n.createNode('#comment')[0].__node_id")]
+    #[case::fragment("n.createNode('#fragment')[0].__node_id")]
     #[case::document("n.documentNodeId()")]
     fn an_element_member_called_on_a_handle_of_another_kind_throws_the_receiver_error(
         #[case] make: &str,
@@ -416,13 +514,13 @@ mod tests {
     #[case::click_on_svg(
         "HTMLElement",
         "click",
-        "h(n.createElementNS('http://www.w3.org/2000/svg', 'g')[0])",
+        "h(n.createElementNS('http://www.w3.org/2000/svg', 'g')[0].__node_id)",
         "an HTMLElement"
     )]
     #[case::focus_on_null_namespace(
         "HTMLElement",
         "focus",
-        "h(n.createElementNS(null, 'a')[0])",
+        "h(n.createElementNS(null, 'a')[0].__node_id)",
         "an HTML, SVG or MathML element"
     )]
     #[case::data_on_element("CharacterData", "data", "mk('div')", "a CharacterData")]
@@ -454,8 +552,8 @@ mod tests {
 
     #[rstest]
     #[case::text("txt('a')")]
-    #[case::comment("h(n.createNode('#comment'))")]
-    #[case::fragment("h(n.createNode('#fragment'))")]
+    #[case::comment("h(n.createNode('#comment')[0].__node_id)")]
+    #[case::fragment("h(n.createNode('#fragment')[0].__node_id)")]
     #[case::document("h(n.documentNodeId())")]
     fn a_kind_other_than_an_element_passes_the_node_receiver_in_every_space(#[case] make: &str) {
         let (got, _host) = member_json(&format!("return typeof ({make}).nodeType;"));

@@ -158,7 +158,7 @@ mod tests {
         engine
             .eval::<()>(
                 r"
-                globalThis.n = __inca_native__.createNode('div');
+                globalThis.n = __inca_native__.createNode('div')[0].__node_id;
                 __inca_native__.appendChild(__inca_native__.bodyElement(__inca_native__.documentNodeId()), n);
                 ",
             )
@@ -178,7 +178,7 @@ mod tests {
     }
 
     #[rstest]
-    #[case::detached("__inca_native__.createNode('div')")]
+    #[case::detached("__inca_native__.createNode('div')[0].__node_id")]
     #[case::destroyed("9999")]
     fn set_pointer_capture_throws_for_a_disconnected_node(#[case] node: &str) {
         let engine = mounted();

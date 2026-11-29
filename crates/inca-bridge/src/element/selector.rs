@@ -114,9 +114,9 @@ mod tests {
 
     const TREE: &str = r"
         const n = __inca_native__;
-        const outer = n.createNode('div');
+        const outer = n.createNode('div')[0].__node_id;
         n.setAttribute(outer, 'class', 'card');
-        const inner = n.createNode('span');
+        const inner = n.createNode('span')[0].__node_id;
         n.appendChild(outer, inner);
         ";
 
@@ -216,7 +216,7 @@ mod tests {
             .eval(&format!(
                 r"
                 {TREE}
-                const third = n.createNode('p');
+                const third = n.createNode('p')[0].__node_id;
                 n.appendChild(outer, third);
                 n.querySelectorAll(outer, '{selector}');
                 "
@@ -288,8 +288,8 @@ mod tests {
 
     const FIELD: &str = r"
         const n = __inca_native__;
-        const card = n.createNode('div');
-        const field = n.createNode('div');
+        const card = n.createNode('div')[0].__node_id;
+        const field = n.createNode('div')[0].__node_id;
         n.setAttribute(field, 'tabindex', 0);
         n.appendChild(card, field);
         n.appendChild(n.bodyElement(n.documentNodeId()), card);

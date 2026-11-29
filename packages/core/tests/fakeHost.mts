@@ -5,6 +5,7 @@ import { vi } from "vitest";
 
 import { KINDS, declareNode, nativeStub, standInNodeHandle } from "./setup.mts";
 import type { HostCallback } from "../src/ffi/index.mts";
+import type { StubNatives } from "./setup.mts";
 
 /** The host object core calls. */
 type Native = typeof globalThis.__inca_native__;
@@ -36,7 +37,7 @@ export interface FakeHost {
   /** The function the host keeps for each registration. */
   readonly callbacks: Map<number, HostCallback>;
   /** The natives, which a test spreads into `nativeStub` after its own mocks. */
-  readonly natives: Partial<Native>;
+  readonly natives: StubNatives;
   /** Spies over the natives a test counts calls of. */
   readonly spies: {
     readonly linkedNode: ReturnType<typeof vi.fn<Native["linkedNode"]>>;
@@ -77,7 +78,7 @@ let nextId = 10;
  * @param extra - natives a test replaces
  * @returns the fake, installed as `__inca_native__`
  */
-export function installFakeHost(extra: Partial<Native> = {}): FakeHost {
+export function installFakeHost(extra: StubNatives = {}): FakeHost {
   const nodes = new Map<number, FakeNode>();
   const held = new Set<number>();
   const freed = new Set<number>();
@@ -231,7 +232,7 @@ export function installFakeHost(extra: Partial<Native> = {}): FakeHost {
   const childrenOf = (id: number, elementOnly: boolean): number[] =>
     (nodes.get(id)?.children ?? []).filter((child) => !elementOnly || isElement(child));
   const spies = {
-    cloneNode: vi.fn<Native["cloneNode"]>(copyOf),
+    cloneNode: vi.fn<Native["cloneNode"]>((id, deep) => standInNodeHandle(copyOf(id, deep), false)),
     linkedNode: vi.fn<Native["linkedNode"]>((id, link, elementOnly) =>
       linked(id, link, elementOnly === true),
     ),
@@ -278,7 +279,7 @@ export function installFakeHost(extra: Partial<Native> = {}): FakeHost {
     return nodeOf(html).children.find((child) => tags.includes(nodeOf(child).tag)) ?? null;
   };
 
-  const natives: Partial<Native> = {
+  const natives: StubNatives = {
     documentNodeId: () => DOCUMENT,
     headElement: (id) => htmlChild(id, ["head"]),
     bodyElement: (id) => htmlChild(id, ["body", "frameset"]),
@@ -286,7 +287,11 @@ export function installFakeHost(extra: Partial<Native> = {}): FakeHost {
       nodeOf(id).tag === "#document"
         ? (htmlChild(id, ["body", "frameset"]) ?? linked(id, "first", true))
         : null,
-    createNode: create,
+    createNode(tag, data) {
+      const id = create(tag);
+      if (data !== undefined) nodeOf(id).data = data;
+      return id;
+    },
     createElement: (name) => [create(name), name],
     createElementNS: (namespace, name) => [create(name), name, namespace, null, name],
     // An id the test never created gets a handle too, as a test adopts a handle by any id.
@@ -358,7 +363,7 @@ export function installFakeHost(extra: Partial<Native> = {}): FakeHost {
       const tail = create("#text");
       const node = nodeOf(id);
       if (node.parent !== null) place(node.parent, tail, nextOf(id));
-      return tail;
+      return standInNodeHandle(tail, node.parent !== null);
     },
     cloneNode: spies.cloneNode,
     linkedNode: spies.linkedNode,

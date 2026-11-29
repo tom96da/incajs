@@ -240,7 +240,7 @@ mod tests {
             .eval::<()>(
                 r"
                 const n = __inca_native__;
-                globalThis.el = n.nodeHandle(n.createNode('div'))[0];
+                globalThis.el = n.createNode('div')[0];
                 ",
             )
             .unwrap();

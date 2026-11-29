@@ -136,7 +136,7 @@ mod tests {
             .eval(&format!(
                 r"
                 const n = __inca_native__;
-                const node = n.createNode('div');
+                const node = n.createNode('div')[0].__node_id;
                 n.datasetGet(node, '{key}') === undefined;
                 "
             ))
@@ -155,7 +155,7 @@ mod tests {
             .eval(&format!(
                 r"
                 const n = __inca_native__;
-                const node = n.createNode('div');
+                const node = n.createNode('div')[0].__node_id;
                 n.setAttribute(node, 'data-x', {value});
                 n.datasetGet(node, 'x') === {text};
                 "
@@ -173,7 +173,7 @@ mod tests {
             .eval(
                 r"
                 const n = __inca_native__;
-                const node = n.createNode('div');
+                const node = n.createNode('div')[0].__node_id;
                 n.datasetSet(node, 'fooBar', 'v');
                 n.getAttribute(node, 'data-foo-bar') === 'v'
                     && n.datasetGet(node, 'fooBar') === 'v';
@@ -195,7 +195,7 @@ mod tests {
             .eval(&format!(
                 r"
                 const n = __inca_native__;
-                const node = n.createNode('div');
+                const node = n.createNode('div')[0].__node_id;
                 n.datasetSet(node, '{key}', 'v');
                 n.getAttribute(node, '{attribute}') === 'v';
                 "
@@ -212,7 +212,7 @@ mod tests {
         assert_eq!(
             error_name(
                 &engine,
-                "__inca_native__.datasetSet(__inca_native__.createNode('div'), 'foo-bar', 'x')",
+                "__inca_native__.datasetSet(__inca_native__.createNode('div')[0].__node_id, 'foo-bar', 'x')",
             ),
             "SyntaxError"
         );
@@ -233,7 +233,7 @@ mod tests {
             error_name(
                 &engine,
                 &format!(
-                    "__inca_native__.datasetSet(__inca_native__.createNode('div'), '{key}', 'x')"
+                    "__inca_native__.datasetSet(__inca_native__.createNode('div')[0].__node_id, '{key}', 'x')"
                 ),
             ),
             "InvalidCharacterError"
@@ -248,7 +248,7 @@ mod tests {
             .eval(
                 r"
                 const n = __inca_native__;
-                const node = n.createNode('div');
+                const node = n.createNode('div')[0].__node_id;
                 n.setAttribute(node, 'data-x', 'v');
                 n.datasetDelete(node, 'x') === true && n.getAttribute(node, 'data-x') === null;
                 ",
@@ -268,7 +268,7 @@ mod tests {
             .eval(&format!(
                 r"
                 const n = __inca_native__;
-                const node = n.createNode('div');
+                const node = n.createNode('div')[0].__node_id;
                 n.datasetDelete(node, '{key}') === true;
                 "
             ))
@@ -285,7 +285,7 @@ mod tests {
             .eval(
                 r"
                 const n = __inca_native__;
-                const node = n.createNode('div');
+                const node = n.createNode('div')[0].__node_id;
                 n.setAttribute(node, 'data-b', '1');
                 n.setAttribute(node, 'id', 'x');
                 n.setAttribute(node, 'data-a-c', '2');
@@ -318,7 +318,9 @@ mod tests {
     #[case::keys("__inca_native__.datasetKeys(NODE).length === 0")]
     fn a_freed_node_reads_no_key_and_deletes_nothing(#[case] check: &str) {
         let (engine, host) = engine_with_bindings();
-        let node: NodeId = engine.eval("__inca_native__.createNode('div')").unwrap();
+        let node: NodeId = engine
+            .eval("__inca_native__.createNode('div')[0].__node_id")
+            .unwrap();
         drop(host.sweep_orphans().unwrap());
 
         let got: bool = engine
@@ -331,7 +333,9 @@ mod tests {
     #[test]
     fn a_freed_node_ignores_a_write_of_a_valid_key() {
         let (engine, host) = engine_with_bindings();
-        let node: NodeId = engine.eval("__inca_native__.createNode('div')").unwrap();
+        let node: NodeId = engine
+            .eval("__inca_native__.createNode('div')[0].__node_id")
+            .unwrap();
         drop(host.sweep_orphans().unwrap());
 
         engine
@@ -342,7 +346,9 @@ mod tests {
     #[test]
     fn a_freed_node_still_throws_for_an_invalid_name() {
         let (engine, host) = engine_with_bindings();
-        let node: NodeId = engine.eval("__inca_native__.createNode('div')").unwrap();
+        let node: NodeId = engine
+            .eval("__inca_native__.createNode('div')[0].__node_id")
+            .unwrap();
         drop(host.sweep_orphans().unwrap());
 
         assert_eq!(

@@ -431,7 +431,7 @@ mod tests {
     // reload has both tree and registry state that could leak.
     const MOUNTING_BUNDLE: &str = r"
         const n = __inca_native__;
-        const node = n.createNode('div');
+        const node = n.createNode('div')[0].__node_id;
         n.appendChild(n.bodyElement(n.documentNodeId()), node);
         n.addEventListener(node, 'click', () => {});
     ";
@@ -483,7 +483,7 @@ mod tests {
 
     const THROWING_LISTENER_BUNDLE: &str = r"
         const n = __inca_native__;
-        const node = n.createNode('div');
+        const node = n.createNode('div')[0].__node_id;
         n.appendChild(n.bodyElement(n.documentNodeId()), node);
         n.addEventListener(node, 'click', () => {
             throw new Error('boom');

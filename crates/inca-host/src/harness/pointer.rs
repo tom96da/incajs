@@ -192,11 +192,11 @@ mod tests {
     /// A 100x50 box holding a text leaf, with a click listener that counts.
     const CLICKABLE: &str = r"
             const n = __inca_native__;
-            const box = n.createNode('div');
+            const box = n.createNode('div')[0].__node_id;
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
             n.appendChild(n.bodyElement(n.documentNodeId()), box);
-            const label = n.createNode('#text');
+            const label = n.createNode('#text')[0].__node_id;
             n.setCharacterData(label, 'hi');
             n.appendChild(box, label);
             globalThis.clicks = 0;
@@ -316,7 +316,7 @@ mod tests {
     /// A 100x50 box whose auxclick listener logs `detail:shiftKey:button`.
     const CLICK_FIELDS: &str = r"
             const n = __inca_native__;
-            const box = n.createNode('div');
+            const box = n.createNode('div')[0].__node_id;
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
             n.appendChild(n.bodyElement(n.documentNodeId()), box);
@@ -341,15 +341,15 @@ mod tests {
     /// events. The pointer starts over the spacer.
     const HOVERABLE: &str = r"
             const n = __inca_native__;
-            const frame = n.createNode('div');
+            const frame = n.createNode('div')[0].__node_id;
             n.setStyle(frame, 'width', 200);
             n.setStyle(frame, 'height', 200);
             n.appendChild(n.bodyElement(n.documentNodeId()), frame);
-            const spacer = n.createNode('div');
+            const spacer = n.createNode('div')[0].__node_id;
             n.setStyle(spacer, 'width', 60);
             n.setStyle(spacer, 'height', 50);
             n.appendChild(frame, spacer);
-            const box = n.createNode('div');
+            const box = n.createNode('div')[0].__node_id;
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
             n.appendChild(frame, box);
@@ -399,7 +399,7 @@ mod tests {
             TEST_ENTRY_PATH,
             r"
                 const n = __inca_native__;
-                const box = n.createNode('div');
+                const box = n.createNode('div')[0].__node_id;
                 n.setStyle(box, 'width', 100);
                 n.setStyle(box, 'height', 50);
                 n.setStyle(box, 'margin_left', 200);
@@ -424,7 +424,7 @@ mod tests {
             &format!(
                 r"
                 {HOVERABLE}
-                const label = n.createNode('#text');
+                const label = n.createNode('#text')[0].__node_id;
                 n.setCharacterData(label, 'hi');
                 n.appendChild(box, label);
                 "
@@ -444,7 +444,7 @@ mod tests {
             TEST_ENTRY_PATH,
             r"
                 const n = __inca_native__;
-                const z = n.createNode('div');
+                const z = n.createNode('div')[0].__node_id;
                 n.setStyle(z, 'width', 0);
                 n.setStyle(z, 'height', 0);
                 n.appendChild(n.bodyElement(n.documentNodeId()), z);
@@ -462,7 +462,7 @@ mod tests {
     /// `mouseup`.
     const POINTED: &str = r"
             const n = __inca_native__;
-            const box = n.createNode('div');
+            const box = n.createNode('div')[0].__node_id;
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
             n.appendChild(n.bodyElement(n.documentNodeId()), box);
@@ -480,7 +480,7 @@ mod tests {
     /// `POINTED` logging `type:detail` for `mousedown` only.
     const COUNTED: &str = r"
             const n = __inca_native__;
-            const box = n.createNode('div');
+            const box = n.createNode('div')[0].__node_id;
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
             n.appendChild(n.bodyElement(n.documentNodeId()), box);
@@ -496,13 +496,13 @@ mod tests {
     /// A 100x100 `box` with a vertical scrollbar over a 300x300 `inner`.
     const THUMBED: &str = r"
             const n = __inca_native__;
-            const box = n.createNode('div');
+            const box = n.createNode('div')[0].__node_id;
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 100);
             n.setStyle(box, 'overflow_x', 'hidden');
             n.setStyle(box, 'overflow_y', 'scroll');
             n.appendChild(n.bodyElement(n.documentNodeId()), box);
-            const inner = n.createNode('div');
+            const inner = n.createNode('div')[0].__node_id;
             n.setStyle(inner, 'width', 300);
             n.setStyle(inner, 'height', 300);
             n.appendChild(box, inner);
@@ -696,12 +696,12 @@ mod tests {
     /// that logs `deltaY > 0`, `ctrlKey` and `deltaMode`.
     const WHEELED: &str = r"
             const n = __inca_native__;
-            const box = n.createNode('div');
+            const box = n.createNode('div')[0].__node_id;
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
             n.setStyle(box, 'overflow_y', 'scroll');
             n.appendChild(n.bodyElement(n.documentNodeId()), box);
-            const child = n.createNode('div');
+            const child = n.createNode('div')[0].__node_id;
             n.setStyle(child, 'width', 100);
             n.setStyle(child, 'height', 200);
             n.appendChild(box, child);

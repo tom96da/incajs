@@ -295,7 +295,7 @@ mod tests {
             .eval(
                 r"
                 const n = __inca_native__;
-                const node = n.createNode('div');
+                const node = n.createNode('div')[0].__node_id;
                 n.setAttribute(node, 'label', 'hello');
                 n.setAttribute(node, 'count', 3);
                 n.setAttribute(node, 'visible', true);
@@ -317,7 +317,7 @@ mod tests {
             .eval(
                 r"
                 const n = __inca_native__;
-                const node = n.createNode('div');
+                const node = n.createNode('div')[0].__node_id;
                 n.setAttribute(node, 'ID', 'x');
                 n.getAttribute(node, 'id') === 'x' && n.getAttribute(node, 'Id') === 'x';
                 ",
@@ -334,7 +334,7 @@ mod tests {
         assert_eq!(
             error_name(
                 &engine,
-                "__inca_native__.setAttribute(__inca_native__.createNode('div'), 'a b', 'x')",
+                "__inca_native__.setAttribute(__inca_native__.createNode('div')[0].__node_id, 'a b', 'x')",
             ),
             "InvalidCharacterError"
         );
@@ -348,7 +348,7 @@ mod tests {
             .eval(
                 r"
                 const n = __inca_native__;
-                const node = n.createNode('div');
+                const node = n.createNode('div')[0].__node_id;
                 try {
                     n.setAttribute(node, 'a b', 'x');
                 } catch (e) {
@@ -369,7 +369,7 @@ mod tests {
             .eval(&format!(
                 r"
                 const n = __inca_native__;
-                const node = n.createElementNS('{SVG}', 'svg')[0];
+                const node = n.createElementNS('{SVG}', 'svg')[0].__node_id;
                 n.setAttribute(node, 'viewBox', '0 0 1 1');
                 n.getAttribute(node, 'viewBox') === '0 0 1 1' && n.getAttribute(node, 'viewbox') === null;
                 "
@@ -387,7 +387,7 @@ mod tests {
             .eval(&format!(
                 r"
                 const n = __inca_native__;
-                const node = n.createElementNS('{SVG}', 'svg')[0];
+                const node = n.createElementNS('{SVG}', 'svg')[0].__node_id;
                 n.setAttribute(node, 'viewBox', '0 0 1 1');
                 n.removeAttribute(node, 'viewbox');
                 n.getAttribute(node, 'viewBox') === '0 0 1 1';
@@ -406,7 +406,7 @@ mod tests {
             .eval(&format!(
                 r"
                 const n = __inca_native__;
-                const node = n.createElementNS('{SVG}', 'svg')[0];
+                const node = n.createElementNS('{SVG}', 'svg')[0].__node_id;
                 n.setAttribute(node, 'viewBox', '0 0 1 1');
                 n.removeAttribute(node, 'viewBox');
                 n.getAttribute(node, 'viewBox') === null;
@@ -425,7 +425,7 @@ mod tests {
             .eval(
                 r"
                 const n = __inca_native__;
-                const node = n.createNode('div');
+                const node = n.createNode('div')[0].__node_id;
                 n.setAttribute(node, 'id', 'x');
                 n.setAttribute(node, 'Title', 't');
                 n.setAttribute(node, 'a', 1);
@@ -475,7 +475,7 @@ mod tests {
         let caught: bool = engine
             .eval(
                 r"
-                const node = __inca_native__.createNode('div');
+                const node = __inca_native__.createNode('div')[0].__node_id;
                 let caught = false;
                 try {
                     __inca_native__.setAttribute(node, 'bad', { nested: true });

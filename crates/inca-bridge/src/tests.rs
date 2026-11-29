@@ -15,6 +15,7 @@ use inca_document::{
 };
 use inca_jsenv::{Clock, Engine};
 use inca_node::NodeId;
+use rquickjs::{Ctx, Function};
 
 pub(crate) use crate::test_support::RECORDER;
 use crate::test_support::{
@@ -200,7 +201,7 @@ pub(crate) fn list_exec(class: Option<&str>, freed: bool, body: &str) -> serde_j
             r"
             JSON.stringify((() => {{
                 const n = __inca_native__;
-                const id = n.createNode('div');
+                const id = n.createNode('div')[0].__node_id;
                 const class_ = {class};
                 if (class_ !== null) {{
                     n.setAttribute(id, 'class', class_);
@@ -284,7 +285,7 @@ pub(crate) use native::*;
 /// (text), `c` (comment) and `f` (empty fragment).
 const FAMILY_SETUP: &str = r"
     globalThis.n = __inca_native__;
-    const make = (tag) => n.createNode(tag);
+    const make = (tag) => n.createNode(tag)[0].__node_id;
     globalThis.p = make('div');
     globalThis.a = make('span');
     globalThis.b = make('span');
@@ -317,6 +318,87 @@ pub(crate) fn engine_with_family_view() -> (Engine, Rc<Host>, Rc<RefCell<TestVie
     (engine, host, view)
 }
 
+/// An engine with no interface installed and a fresh host, with `globalThis.native` the one
+/// native that `make` builds over the host. No prototype is stored, so building a handle throws.
+pub(crate) fn bare_engine(
+    make: impl for<'js> FnOnce(Ctx<'js>, Rc<Host>) -> rquickjs::Result<Function<'js>>,
+) -> (Engine, Rc<Host>) {
+    let engine = Engine::new().unwrap();
+    let host = Rc::new(Host::default());
+    engine
+        .with(|ctx| {
+            let native = make(ctx.clone(), Rc::clone(&host))?;
+            ctx.globals().set("native", native)
+        })
+        .unwrap();
+    (engine, host)
+}
+
+/// `name: message` of what `call` throws, and the number of nodes it made: `call` runs between two
+/// nodes made in Rust, whose ids go up by one per node.
+pub(crate) fn thrown_and_made(engine: &Engine, host: &Rc<Host>, call: &str) -> (String, u32) {
+    let before = host.document.borrow_mut().create_node("div").unwrap();
+    let message: String = engine
+        .eval(&format!(
+            r"
+            (() => {{
+                try {{
+                    {call};
+                    return 'none';
+                }} catch (e) {{
+                    return e.name + ': ' + e.message;
+                }}
+            }})()
+            "
+        ))
+        .unwrap();
+    let after = host.document.borrow_mut().create_node("div").unwrap();
+    (message, after - before - 1)
+}
+
+/// The message of the error of building a handle with no stored prototype.
+pub(crate) const NO_PROTOTYPE: &str = "no prototype is stored";
+
+/// `call` evaluated after `setup` with index setters for 0, 1 and 2 on `Array.prototype` that
+/// count their calls: `[calls, nodeName of entry 0, entry 1, entry 2]`. Panics unless the
+/// `__node_id` of entry 0 is `id`, a JS expression that may read `next`, the id of the next node
+/// made after `setup`.
+pub(crate) fn result_past_index_setters(setup: &str, call: &str, id: &str) -> serde_json::Value {
+    let (engine, _host) = engine_with_bindings();
+    let text: String = engine
+        .eval(&format!(
+            r"
+            const n = __inca_native__;
+            {setup}
+            const next = n.createNode('#comment')[0].__node_id + 1;
+            let calls = 0;
+            for (const index of [0, 1, 2]) {{
+                Object.defineProperty(Array.prototype, index, {{
+                    set() {{
+                        calls += 1;
+                    }},
+                    configurable: true,
+                }});
+            }}
+            const result = {call};
+            for (const index of [0, 1, 2]) {{
+                delete Array.prototype[index];
+            }}
+            JSON.stringify([
+                [result[0].__node_id, {id}],
+                [calls, result[0].nodeName, result[1], result[2]],
+            ]);
+            "
+        ))
+        .unwrap();
+    let serde_json::Value::Array(mut got) = serde_json::from_str(&text).unwrap() else {
+        panic!("{text}");
+    };
+    let result = got.pop().unwrap();
+    assert_eq!(got[0][0], got[0][1], "the __node_id of entry 0");
+    result
+}
+
 /// [`engine_with_bindings`] after `LISTEN_JS` and `setup` ran.
 pub(crate) fn engine_with_setup(setup: &str) -> (Engine, Rc<Host>) {
     let (engine, host) = engine_with_bindings();
@@ -339,7 +421,7 @@ pub(crate) fn with_box_view(b: [f32; 9]) -> (Engine, Rc<Host>, Rc<RefCell<TestVi
         .eval(
             r"
             const n = __inca_native__;
-            globalThis.id = n.createNode('div');
+            globalThis.id = n.createNode('div')[0].__node_id;
             n.appendChild(n.bodyElement(n.documentNodeId()), id);
             globalThis.el = n.nodeHandle(id)[0];
             n.setStyle(id, 'overflow', 'scroll');
@@ -409,7 +491,7 @@ pub(crate) fn settled(engine: &Engine, call: &str) -> String {
 /// which registers a `click` listener with the signal option.
 const SIGNAL_OPTION_SETUP: &str = r"
     globalThis.n = __inca_native__;
-    globalThis.node = n.createNode('div');
+    globalThis.node = n.createNode('div')[0].__node_id;
     globalThis.c = new AbortController();
     globalThis.s = c.signal;
     globalThis.add = (target, fn, signal, capture = false) =>
