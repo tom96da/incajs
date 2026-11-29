@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use super::common::{by_id, click, has_id, load, near, text, text_of};
+use super::common::{by_id, child_ids, click, has_id, load, near, text, text_of};
 use gpui::TestAppContext;
 
 #[gpui::test]
@@ -63,4 +63,12 @@ fn a_kept_alive_component_keeps_its_state_and_its_click_after_reactivation(
     assert_eq!(text_of(&mut h, "tally"), "Tally: 1");
     click(&mut h, "tally");
     assert_eq!(text_of(&mut h, "tally"), "Tally: 2");
+}
+
+#[gpui::test]
+fn a_teleport_to_body_renders_its_content_as_the_last_child_of_body(cx: &mut TestAppContext) {
+    let snap = load(cx, "teleport-target").snapshot();
+    let body = snap.find(&|n| n.tag == "body").unwrap();
+
+    assert_eq!(child_ids(body), ["app", "teleported"]);
 }
