@@ -306,7 +306,10 @@ declare global {
 
   /** The interface object of `window`, which a script cannot construct. */
   var Window: {
-    readonly prototype: object;
+    readonly prototype: Pick<
+      Window,
+      "scrollX" | "scrollY" | "pageXOffset" | "pageYOffset" | "scroll" | "scrollTo" | "scrollBy"
+    >;
     [Symbol.hasInstance](value: unknown): value is Window;
   };
 

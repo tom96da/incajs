@@ -107,7 +107,8 @@ pub(super) fn install_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
     crate::element::install_members(ctx, host)?;
     crate::element::install_markup_members(ctx, host)?;
     crate::element::install_layout_members(ctx, host)?;
-    crate::element::install_semantics_members(ctx, host)
+    crate::element::install_semantics_members(ctx, host)?;
+    crate::window::install_members(ctx, host)
 }
 
 #[cfg(test)]
@@ -133,6 +134,7 @@ mod tests {
     #[case::foreign_element("ForeignElement", &["focus", "blur", "tabIndex"])]
     #[case::document("Document", &["childElementCount"])]
     #[case::fragment("DocumentFragment", &["childElementCount"])]
+    #[case::window("Window", &["scrollX", "scrollY", "pageXOffset", "pageYOffset", "scroll", "scrollTo", "scrollBy"])]
     fn a_prototype_holds_its_host_members(#[case] name: &str, #[case] members: &[&str]) {
         let (engine, _host) = engine_with_bindings();
 
@@ -173,6 +175,9 @@ mod tests {
     #[case::click("HTMLElement", "click", 0)]
     #[case::focus("HTMLElement", "focus", 0)]
     #[case::blur("ForeignElement", "blur", 0)]
+    #[case::window_scroll("Window", "scroll", 0)]
+    #[case::window_scroll_to("Window", "scrollTo", 0)]
+    #[case::window_scroll_by("Window", "scrollBy", 0)]
     fn a_method_has_its_length(#[case] proto: &str, #[case] name: &str, #[case] length: u32) {
         let (engine, _host) = engine_with_bindings();
 

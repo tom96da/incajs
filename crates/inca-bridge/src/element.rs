@@ -29,6 +29,7 @@ pub(crate) use members::install as install_members;
 pub(crate) use members::install_markup as install_markup_members;
 pub(crate) use names::install_tree;
 pub(crate) use scroll::install_scroll;
+pub(crate) use scroll::{connected_scroll, move_scroll};
 pub(crate) use selector::install_selector;
 pub(crate) use semantics::install as install_semantics_members;
 pub(crate) use semantics::install_aria;
