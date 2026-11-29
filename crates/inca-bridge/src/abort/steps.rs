@@ -17,7 +17,7 @@ use crate::bindings::Host;
 ///
 /// # Errors
 ///
-/// Returns an error if the node interfaces are not installed or a definition fails.
+/// Returns an error if the interfaces are not installed or a definition fails.
 pub(crate) fn install(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
     install_classes(ctx, host)
 }

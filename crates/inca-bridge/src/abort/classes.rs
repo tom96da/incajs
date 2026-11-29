@@ -150,7 +150,7 @@ pub(super) fn install<'js>(ctx: &Ctx<'js>, host: &Rc<Host>) -> JsResult<()> {
     let Some(event_target) = stored_prototype(ctx, "EventTarget")? else {
         return Err(Exception::throw_type(
             ctx,
-            "EventTarget is not defined. install the node interfaces first",
+            "EventTarget is not defined. install the interfaces first",
         ));
     };
     let on_collect = {

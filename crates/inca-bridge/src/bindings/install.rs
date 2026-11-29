@@ -48,6 +48,7 @@ pub fn install(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
     crate::element::install_selector(&natives)?;
     crate::element::install_input(&natives)?;
     crate::node::install_handle(&natives)?;
+    crate::window::install_handle(&natives)?;
     natives.set("interfacePrototypes", |_host| {
         crate::interfaces::interface_prototypes()
     })?;
