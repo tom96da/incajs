@@ -323,26 +323,34 @@ impl Cells {
             .unwrap_or_else(|| document.top())
     }
 
-    /// Containers whose clamped offset moved since the last call and whose
-    /// `scroll` a listener reaches: one on the container, or a capture one on
-    /// an ancestor. Every container's offset is recorded, so a listener added
-    /// later sees only later movement.
+    /// The targets of the `scroll` of the containers whose clamped offset moved since the last call
+    /// and whose `scroll` a listener reaches. The document element fires at the document, any
+    /// other container at itself. Every container's offset is recorded, so a listener added later
+    /// sees only later movement.
     pub(crate) fn scrolled_nodes(&self) -> Vec<NodeId> {
-        let mut moved = self.window.borrow_mut().moved_containers();
-        let flags = inca_document::spec_of("scroll").flags;
+        let moved = self.window.borrow_mut().moved_containers();
         let document = self.document.borrow();
-        moved.retain(|&id| {
-            inca_document::listened(
-                document.tree(),
-                document.listeners(),
-                "scroll",
-                flags,
-                inca_document::EventTargetId::Node(id),
-                &[],
-            )
-        });
-        moved.sort_unstable();
-        moved
+        let tree = document.tree();
+        let (root, viewport) = (tree.document(), tree.document_element());
+        let mut targets: Vec<NodeId> = moved
+            .into_iter()
+            .map(|id| match root {
+                Some(root) if Some(id) == viewport => root,
+                _ => id,
+            })
+            .filter(|&target| {
+                inca_document::listened(
+                    tree,
+                    document.listeners(),
+                    "scroll",
+                    inca_document::flags_at("scroll", None, Some(target) == root),
+                    inca_document::EventTargetId::Node(target),
+                    &[],
+                )
+            })
+            .collect();
+        targets.sort_unstable();
+        targets
     }
 
     /// Runs the reveals the document queued, using the boxes of the last drawn frame: the ones a

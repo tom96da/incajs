@@ -4,7 +4,7 @@
 //! Fires one event along the path of a node and resolves its targets.
 
 use gpui::{App, Window};
-use inca_document::flags_of;
+use inca_document::flags_at;
 use inca_document::{EventPayload, MousePayload, PointerSource};
 use inca_node::{NodeId, is_disabled_control};
 
@@ -36,14 +36,17 @@ impl EventDispatcher {
         payload: &EventPayload,
         cut: &[NodeId],
     ) -> (bool, bool) {
+        let document = self.cells.document.borrow().tree().document();
+        let at_document = matches!(target, EventTargetId::Node(id) if Some(id) == document);
         let outcome = self.script.walk(&Walk {
             name: event,
-            flags: flags_of(
+            flags: flags_at(
                 event,
                 match payload {
                     EventPayload::Input(input) => Some(input.input_type),
                     _ => None,
                 },
+                at_document,
             ),
             target,
             cut,

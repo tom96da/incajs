@@ -65,7 +65,11 @@ fn a_wheel_scroll_fires_scroll_once_at_the_container(cx: &mut TestAppContext) {
         }
     ";
     let (host, [_, container]) = parented_container();
-    let js = listen(container, "scroll", record, false, false);
+    let js = [
+        listen(container, "scroll", record, false, false),
+        listen_window("scroll", record, false),
+    ]
+    .concat();
     let mut scene = Scene::new(cx, host, &js);
     scene.wheel(-50.);
     assert_eq!(
@@ -414,4 +418,111 @@ fn the_scroll_height_of_html_is_its_client_height_plus_the_largest_offset(cx: &m
         ))
         .unwrap();
     assert_eq!(height, 300);
+}
+
+/// JS registering `f`, a function source, as a listener of `event` on `window`.
+fn listen_window(event: &str, f: &str, capture: bool) -> String {
+    format!("__inca_test_listen__('$window', '{event}', {f}, {capture}, false);\n")
+}
+
+/// The id of the document of `host`.
+fn document_of(host: &Rig) -> NodeId {
+    host.document.borrow().document()
+}
+
+#[gpui::test]
+fn a_viewport_scroll_fires_one_bubbling_scroll_at_the_document(cx: &mut TestAppContext) {
+    let record = r"
+        (e) => {
+            ran.push('scroll:' + e.target + ':' + e.currentTarget + ':' + e.bubbles);
+        }
+    ";
+    let (host, _) = page(&[], &[300.0]);
+    let document = document_of(&host);
+    let mut scene = Scene::new(cx, host, &listen_window("scroll", record, false));
+    scene.wheel(-50.);
+    scene.frame();
+    assert_eq!(
+        scene.ran(),
+        format!(r#"["scroll:{document}:$window:true"]"#)
+    );
+}
+
+#[gpui::test]
+fn a_viewport_scroll_path_runs_from_window_to_the_document(cx: &mut TestAppContext) {
+    let (host, html) = page(&[], &[300.0]);
+    let document = document_of(&host);
+    let record =
+        |label: &str| format!("(e) => {{ ran.push('{label}:' + e.eventPhase + ':' + e.target); }}");
+    let js = [
+        listen(html, "scroll", &record("html-capture"), true, false),
+        listen(html, "scroll", &record("html-bubble"), false, false),
+        listen_window("scroll", &record("window-capture"), true),
+        listen_window("scroll", &record("window-bubble"), false),
+        listen(document, "scroll", &record("document-capture"), true, false),
+        listen(document, "scroll", &record("document-bubble"), false, false),
+    ]
+    .concat();
+    let mut scene = Scene::new(cx, host, &js);
+    scene.wheel(-50.);
+    scene.frame();
+    assert_eq!(
+        scene.ran(),
+        format!(
+            r#"["window-capture:1:{document}","document-capture:2:{document}","document-bubble:2:{document}","window-bubble:3:{document}"]"#
+        )
+    );
+}
+
+#[gpui::test]
+fn a_viewport_scroll_no_listener_reaches_runs_no_js(cx: &mut TestAppContext) {
+    let (host, html) = page(&[], &[300.0]);
+    let mut scene = Scene::new(cx, host, "");
+    // Counts each call of the targets hook, which only a walk that reaches
+    // a listener makes.
+    scene.js(r"
+        globalThis.reads = 0;
+        globalThis.__inca_targets__ = (ids) => {
+            globalThis.reads++;
+            return ids;
+        };
+        ");
+    scene.wheel(-50.);
+    scene.frame();
+    assert_eq!(scene.offset(html).y, px(-50.));
+    assert_eq!(scene.engine.eval::<i32>("globalThis.reads").unwrap(), 0);
+}
+
+#[gpui::test]
+fn content_that_shrinks_under_a_scrolled_viewport_fires_one_scroll(cx: &mut TestAppContext) {
+    let (host, html) = page(&[], &[3000.0]);
+    let document = document_of(&host);
+    let content = top_child(&host);
+    let record = format!(
+        "(e) => {{ ran.push('scroll:' + e.target + ':' + __inca_native__.scrollOf({html})[1]); }}"
+    );
+    let mut scene = Scene::with_bindings(
+        cx,
+        host,
+        "",
+        &format!("__inca_native__.scrollNode({html}, null, 2900)"),
+    );
+    scene.frame();
+    scene.frame();
+    scene.js(&listen_window("scroll", &record, false));
+    scene.js(&format!(
+        "__inca_native__.setStyle({content}, 'height', 1000)"
+    ));
+    scene.draw();
+    scene.draw();
+    scene.frame();
+    scene.frame();
+    assert_eq!(scene.ran(), format!(r#"["scroll:{document}:900"]"#));
+}
+
+/// The div [`page`] puts first under `body`.
+fn top_child(host: &Rig) -> NodeId {
+    let document = host.document.borrow();
+    let body = wiring::body(&document);
+    document.tree().get(body).unwrap().children()[0]
 }

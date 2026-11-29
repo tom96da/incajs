@@ -25,8 +25,8 @@ pub use document::{DocumentState, new_document_tree};
 pub use event::{
     EVENTS, EventListeners, EventPayload, EventSpec, EventTargetId, Flags, Invoke, KeyPayload,
     Link, Links, Listener, Modifiers, MousePayload, NO_BUTTON, Outcome, PointerSource, Signals,
-    Walk, WheelPayload, buttons_mask, deliver, flags_of, key_code, keypress_code, listened,
-    path_from, spec_of,
+    Walk, WheelPayload, buttons_mask, deliver, flags_at, flags_of, key_code, keypress_code,
+    listened, path_from, spec_of,
 };
 pub use focus::{FocusModel, FocusPlan, FocusStep, FocusTransition};
 pub use geometry::{
