@@ -78,11 +78,10 @@ impl FocusModel {
         }
     }
 
-    /// The `tabindex` of `node_id`. A node not connected to the tree's document,
-    /// a text node, a node that has an ancestor (or itself) that is a template or has
-    /// `display: none`, `inert` or a hiding `hidden`, and a `disabled` HTML button
-    /// or input have none. An HTML button or input, or a link, whose `tabindex` is missing or
-    /// unparsable has 0.
+    /// The `tabindex` of `node_id`. A node not connected to the tree's document, a text node, a
+    /// node that has an ancestor (or itself) that is a template, an HTML `head` or has
+    /// `display: none`, `inert` or a hiding `hidden`, and a `disabled` HTML button or input have
+    /// none. An HTML button or input, or a link, whose `tabindex` is missing or unparsable has 0.
     pub(super) fn tab_index_of(
         tree: &VirtualTree,
         cache: &StyleCache,
@@ -95,6 +94,7 @@ impl FocusModel {
         let hidden = tree.ancestors(node_id).any(|id| {
             hidden_by_attribute(tree, cache, id) || tree.get(id).is_some_and(|ancestor| {
                 ancestor.is_template()
+                    || ancestor.is_html("head")
                     || ancestor.attributes().contains_key("inert")
                     || matches!(
                         cache.computed_style(tree, id).get("display"),
@@ -235,6 +235,56 @@ mod tests {
             FocusModel::tab_index_of(&tree, &StyleCache::new(), button),
             None
         );
+    }
+
+    /// A rooted tree with a `head` under the root and a `tag` node in it, inside a `div` when
+    /// `wrapped`, with `tabindex` when given.
+    fn node_in_head(tag: &str, wrapped: bool, tabindex: Option<&str>) -> (VirtualTree, NodeId) {
+        let (mut tree, _) = rooted_tree(0);
+        let head = tree.create_node("head").unwrap();
+        tree.append_child(ROOT, head).unwrap();
+        let mut parent = head;
+        if wrapped {
+            parent = tree.create_node("div").unwrap();
+            tree.append_child(head, parent).unwrap();
+        }
+        let id = tree.create_node(tag).unwrap();
+        tree.append_child(parent, id).unwrap();
+        if let Some(value) = tabindex {
+            tree.set_attribute(id, "tabindex", value).unwrap();
+        }
+        (tree, id)
+    }
+
+    #[rstest]
+    #[case::button("button", false, None)]
+    #[case::tabindex_div_in_a_div("div", true, Some("0"))]
+    fn a_node_in_head_has_no_tab_index(
+        #[case] tag: &str,
+        #[case] wrapped: bool,
+        #[case] tabindex: Option<&str>,
+    ) {
+        let (tree, id) = node_in_head(tag, wrapped, tabindex);
+        assert_eq!(
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), id),
+            None
+        );
+    }
+
+    #[test]
+    fn a_focus_request_on_a_button_in_head_leaves_the_focus_where_it_was() {
+        let (mut tree, button) = node_in_head("button", false, None);
+        let other = tree.create_node("div").unwrap();
+        tree.append_child(ROOT, other).unwrap();
+        tree.set_attribute(other, "tabindex", "0").unwrap();
+        let mut registry = FocusModel::default();
+        registry.mark_tab_dirty(other);
+        registry.mark_tab_dirty(button);
+        registry.observed = Some(other);
+
+        registry.request_focus(button, true);
+
+        assert_eq!(registry.active_node(&tree, &StyleCache::new()), Some(other));
     }
 
     #[test]

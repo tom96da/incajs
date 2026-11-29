@@ -43,7 +43,8 @@ pub struct ElementSpec {
 }
 
 /// Builds an [`ElementSpec`] for `root` and its whole subtree. `None` if `root` doesn't resolve
-/// (the convention of [`VirtualTree::get`]) or is a comment, a `<style>` element or a template.
+/// (the convention of [`VirtualTree::get`]) or is a comment, a `<style>` element, a template or an
+/// HTML `head`.
 /// It skips a child id that doesn't resolve.
 #[must_use]
 pub fn build_spec(tree: &VirtualTree, cache: &StyleCache, root: NodeId) -> Option<ElementSpec> {
@@ -85,9 +86,13 @@ fn build_spec_inner(
     inert_above: bool,
 ) -> Option<ElementSpec> {
     let node = tree.get(root)?;
-    // A `<style>` element holds rules, a template holds markup and a comment holds a note. None
-    // takes part in the layout.
-    if node.is_style() || node.is_template() || node.kind() == NodeKind::Comment {
+    // A `<style>` element holds rules, a template holds markup, a comment holds a note and a
+    // `head` holds metadata. None takes part in the layout, whatever its style.
+    if node.is_style()
+        || node.is_template()
+        || node.is_html("head")
+        || node.kind() == NodeKind::Comment
+    {
         return None;
     }
     let inert = inert_above || node.attributes().contains_key("inert");
@@ -433,6 +438,36 @@ mod tests {
         let spec = build_spec(&tree, &StyleCache::new(), input).unwrap();
         assert!(matches!(spec.tag, ElementTag::Container));
         assert_eq!(spec.children.len(), 1);
+    }
+
+    #[test]
+    fn an_html_head_with_display_block_has_no_spec() {
+        let mut tree = VirtualTree::new();
+        let [html, head, body] = ["html", "head", "body"].map(|tag| tree.create_node(tag).unwrap());
+        tree.append_child(html, head).unwrap();
+        tree.append_child(html, body).unwrap();
+        set_style(&mut tree, head, "display", "block").unwrap();
+        let cache = StyleCache::new();
+
+        let spec = build_spec(&tree, &cache, html).unwrap();
+
+        assert!(build_spec(&tree, &cache, head).is_none());
+        assert_eq!(
+            spec.children
+                .iter()
+                .map(|child| child.id)
+                .collect::<Vec<_>>(),
+            [body]
+        );
+    }
+
+    #[test]
+    fn an_svg_head_is_drawn_as_a_container() {
+        let mut tree = VirtualTree::new();
+        let head = tree.create_element_ns(Some(SVG), None, "head").unwrap();
+
+        let spec = build_spec(&tree, &StyleCache::new(), head).unwrap();
+        assert_eq!(spec.tag, ElementTag::Container);
     }
 
     #[rstest]
