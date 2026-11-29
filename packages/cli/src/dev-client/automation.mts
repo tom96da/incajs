@@ -24,8 +24,8 @@ export interface SnapshotNode {
   /** The node's attributes. */
   attributes: Record<string, string | number | boolean>;
   /**
-   * The border box of the last drawn frame in window coordinates, `null` for a text node and for
-   * a node that frame did not draw.
+   * The border box of an element or the box of a text node's text, in window coordinates, from the
+   * last drawn frame. `null` for a node that frame did not draw.
    */
   bounds: SnapshotBounds | null;
   /** The child nodes in order. */

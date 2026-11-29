@@ -96,7 +96,7 @@ feature, a notification with one of these names runs the request and is not rela
 A node is `{"id": number, "tag": string, "text": string | null, "attributes": object, "bounds":
 {"x", "y", "width", "height"} | null, "children": [node]}`. `text` is the content of a `#text`
 node and `null` for every other node. `bounds` is the border box in window coordinates, in logical
-pixels, and `null` for a text node and for a node the last frame did not draw.
+pixels, or the box of a text node's text, and `null` for a node the last frame did not draw.
 
 ### From the host
 

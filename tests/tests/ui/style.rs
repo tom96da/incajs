@@ -19,7 +19,7 @@ fn widths(h: &mut Harness) -> (f32, f32) {
 }
 
 fn width_of(cx: &mut TestAppContext, id: &str) -> f32 {
-    let mut h = load(cx, "style-sfc");
+    let h = load(cx, "style-sfc");
     let snap = h.snapshot();
     by_id(&snap, id).bounds.unwrap().width
 }

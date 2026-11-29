@@ -603,15 +603,6 @@ A fixed entry is deleted and its ID is never reused.
   Linux uses the platform text system headless. macOS needs a direct text
   system, so text widths there come from the fake one.
 
-- **B-111 Text nodes have no bounds in a snapshot**
-  `Units: gpui,host · Size: S · Impact: Low`
-
-  A text leaf is drawn with no container of its own, so it carries no selector
-  and the frame records no box for it. A snapshot asks none: a text node has
-  `bounds: null` in the harness and in the automation `snapshot` request. To
-  fix it, record a box for each text leaf when the frame is drawn and ask it in
-  the text arm of the snapshot.
-
 - **B-114 `inca dev` mixes the bundler's output with its own lines**
   `Units: cli · Size: S · Impact: Low`
 

@@ -8,7 +8,6 @@ use gpui::{
     MouseUpEvent, WindowHandle,
 };
 use inca_node::NodeId;
-use inca_window::WindowState;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -16,7 +15,7 @@ use super::ErrorCode;
 use super::serve::{Serve, reply};
 use super::wire::Automation;
 use crate::app::{Failure, HostedApp};
-use crate::snapshot::{Bounds, Node, nearest_bounds, snapshot};
+use crate::snapshot::{Node, drawn_box, nearest_bounds, snapshot};
 
 const NO_WINDOW: &str = "no window is open";
 
@@ -80,13 +79,6 @@ fn snapshot_of(window: WindowHandle<HostedApp>, cx: &mut App) -> Result<Option<N
             snapshot(&document, &mut |id| drawn_box(&window, id))
         })
         .map_err(closed)
-}
-
-/// The box the last drawn frame recorded for `id`.
-fn drawn_box(window: &WindowState, id: NodeId) -> Option<Bounds> {
-    window
-        .layout_of(id)
-        .map(|layout| Bounds::from(layout.bounds))
 }
 
 /// The `params` of `click`.
@@ -559,13 +551,31 @@ mod tests {
         );
         let text = &boxed["children"][0];
         assert_eq!(
-            (
-                &text["tag"],
-                &text["text"],
-                &text["attributes"],
-                &text["bounds"]
-            ),
-            (&json!("#text"), &json!("hi"), &json!({}), &Value::Null)
+            (&text["tag"], &text["text"], &text["attributes"]),
+            (&json!("#text"), &json!("hi"), &json!({}))
+        );
+    }
+
+    #[gpui::test]
+    fn snapshot_reports_no_box_for_an_empty_text_node(cx: &mut TestAppContext) {
+        let (capturing, _) = capture();
+        let source = r"
+            const n = __inca_native__;
+            const box = n.createNode('div');
+            n.appendChild(n.bodyElement(n.documentNodeId()), box);
+            n.appendChild(box, n.createNode('#text'));
+        ";
+        let (_, sender) = serve_idle(cx, source, "/test/entry.js", &capturing);
+        request_with(&sender, 1, "waitIdle", &Value::Null);
+        cx.run_until_parked();
+
+        request_with(&sender, 2, "snapshot", &Value::Null);
+        cx.run_until_parked();
+
+        let text = &written(&capturing)[1]["result"]["children"][0]["children"][0]["children"][0];
+        assert_eq!(
+            (&text["tag"], &text["bounds"]),
+            (&json!("#text"), &Value::Null)
         );
     }
 

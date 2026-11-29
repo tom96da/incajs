@@ -4,7 +4,6 @@
 //! The mounted app: its load, the snapshot of its tree, the input of keys and of the window, and
 //! the settling after each input.
 
-use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -14,11 +13,10 @@ use gpui::{
 };
 use inca_gpui::Scrollbars;
 use inca_jsenv::stderr_reporter;
-use inca_node::NodeId;
 use inca_window::Cells;
 
 use crate::app::{HostedApp, start};
-use crate::snapshot::{Node, snapshot};
+use crate::snapshot::{Node, drawn_box, snapshot};
 
 /// An app mounted in a test window.
 ///
@@ -29,9 +27,6 @@ pub struct Harness {
     pub(crate) cx: VisualTestContext,
     pub(crate) window: WindowHandle<HostedApp>,
     pub(super) cells: Rc<Cells>,
-    // Each selector string is leaked once per node id, because
-    // `debug_bounds` takes `&'static str`.
-    pub(super) selectors: HashMap<NodeId, &'static str>,
 }
 
 impl Harness {
@@ -53,7 +48,6 @@ impl Harness {
             cx: VisualTestContext::from_window(window.into(), cx),
             window,
             cells,
-            selectors: HashMap::new(),
         };
         harness.settle();
         harness
@@ -64,10 +58,13 @@ impl Harness {
     /// # Panics
     ///
     /// Panics when the document has no drawn document element.
-    pub fn snapshot(&mut self) -> Node {
-        let cells = Rc::clone(&self.cells);
-        snapshot(&cells.document.borrow(), &mut |id| self.bounds_of(id))
-            .expect("the document has a drawn document element")
+    #[must_use]
+    pub fn snapshot(&self) -> Node {
+        let window = self.cells.window.borrow();
+        snapshot(&self.cells.document.borrow(), &mut |id| {
+            drawn_box(&window, id)
+        })
+        .expect("the document has a drawn document element")
     }
 
     /// Sends space-separated keystrokes, such as `"a cmd-b enter"`, to the
@@ -222,10 +219,11 @@ mod tests {
         KEYED, TEST_ENTRY_PATH, body_of, eval_f64, id_where, load_listening, log, node,
     };
     use gpui::{point, px};
+    use inca_node::NodeId;
 
     #[gpui::test]
     fn the_snapshot_of_a_new_app_is_html_over_body_alone(cx: &mut TestAppContext) {
-        let mut h = Harness::load(cx, TEST_ENTRY_PATH, "");
+        let h = Harness::load(cx, TEST_ENTRY_PATH, "");
 
         let snap = h.snapshot();
 
@@ -370,7 +368,7 @@ mod tests {
 
     #[gpui::test]
     fn click_on_a_node_that_was_not_drawn_uses_its_ancestor(cx: &mut TestAppContext) {
-        let mut h = Harness::load(
+        let h = Harness::load(
             cx,
             TEST_ENTRY_PATH,
             r"
@@ -387,12 +385,13 @@ mod tests {
                 ",
         );
         let snap = h.snapshot();
-        let hidden = &body_of(&snap).children[0];
-        let inner = hidden.children[0].clone();
-        assert_eq!(inner.bounds, None);
-        let ancestor = hidden.bounds.unwrap();
+        let body = body_of(&snap);
+        let hidden = &body.children[0];
+        let inner = hidden.children[0].id;
+        assert_eq!(hidden.bounds, None);
+        let ancestor = body.bounds.unwrap();
 
-        let at = h.center_of(inner.id);
+        let at = h.center_of(inner);
 
         assert_eq!(
             at,

@@ -3,24 +3,20 @@
 
 //! The pointer and wheel input of the [`super::Harness`].
 
-use std::rc::Rc;
-
 use gpui::{
     Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent,
     TouchPhase, point, px,
 };
-use inca_gpui::debug_selector;
 use inca_node::NodeId;
 
 use super::Harness;
-use crate::snapshot::{Bounds, nearest_bounds};
+use crate::snapshot::{drawn_box, nearest_bounds};
 
 impl Harness {
-    /// Clicks the center of node `id`'s painted bounds. A node without
-    /// bounds, such as a text node or one that was not drawn, is clicked at
-    /// its nearest ancestor with bounds. Content scrolled outside its
-    /// container's viewport is clicked at that off-screen point. A zero-size
-    /// node is clicked at its own point.
+    /// Clicks the center of node `id`'s painted bounds. A node that was not
+    /// drawn is clicked at its nearest ancestor with bounds. Content scrolled
+    /// outside its container's viewport is clicked at that off-screen point. A
+    /// zero-size node is clicked at its own point.
     ///
     /// # Panics
     ///
@@ -172,19 +168,13 @@ impl Harness {
         self.cx.update(|window, _| window.mouse_position())
     }
 
-    pub(super) fn bounds_of(&mut self, id: NodeId) -> Option<Bounds> {
-        let selector = *self
-            .selectors
-            .entry(id)
-            .or_insert_with(|| Box::leak(debug_selector(id).into_boxed_str()));
-        self.cx.debug_bounds(selector).map(Bounds::from)
-    }
-
-    pub(super) fn center_of(&mut self, id: NodeId) -> Point<Pixels> {
-        let cells = Rc::clone(&self.cells);
-        nearest_bounds(&cells.document.borrow(), id, &mut |id| self.bounds_of(id))
-            .unwrap_or_else(|| panic!("no node {id} in the window"))
-            .center()
+    pub(super) fn center_of(&self, id: NodeId) -> Point<Pixels> {
+        let window = self.cells.window.borrow();
+        nearest_bounds(&self.cells.document.borrow(), id, &mut |id| {
+            drawn_box(&window, id)
+        })
+        .unwrap_or_else(|| panic!("no node {id} in the window"))
+        .center()
     }
 }
 
@@ -193,7 +183,10 @@ mod tests {
     #![allow(clippy::float_cmp, clippy::unwrap_used)]
 
     use super::*;
-    use crate::tests::{TEST_ENTRY_PATH, body_of, eval_f64, id_where, load_listening, log, node};
+    use crate::snapshot::Bounds;
+    use crate::tests::{
+        TEST_ENTRY_PATH, body_of, eval_f64, eval_string, id_where, load_listening, log, node,
+    };
     use gpui::TestAppContext;
 
     /// A 100x50 box holding a text leaf, with a click listener that counts.
@@ -232,7 +225,7 @@ mod tests {
 
     #[gpui::test]
     fn load_mounts_the_bundle_and_reports_bounds(cx: &mut TestAppContext) {
-        let mut h = Harness::load(cx, TEST_ENTRY_PATH, CLICKABLE);
+        let h = Harness::load(cx, TEST_ENTRY_PATH, CLICKABLE);
 
         let snap = h.snapshot();
         let boxed = snap
@@ -241,7 +234,37 @@ mod tests {
         let b = boxed.bounds.unwrap();
         assert_eq!((b.width, b.height), (100.0, 50.0));
         assert_eq!(boxed.children[0].text.as_deref(), Some("hi"));
-        assert_eq!(boxed.children[0].bounds, None);
+    }
+
+    /// The box a script reads for node `id`.
+    fn layout_of(h: &Harness, id: NodeId) -> Bounds {
+        let rect: Vec<f32> = serde_json::from_str(&eval_string(
+            h,
+            &format!("JSON.stringify(__inca_native__.layoutOf({id}))"),
+        ))
+        .unwrap();
+        Bounds {
+            x: rect[0],
+            y: rect[1],
+            width: rect[2],
+            height: rect[3],
+        }
+    }
+
+    #[gpui::test]
+    fn snapshot_bounds_of_an_element_and_a_text_node_are_their_layout(cx: &mut TestAppContext) {
+        let h = Harness::load(cx, TEST_ENTRY_PATH, CLICKABLE);
+
+        let snap = h.snapshot();
+        let boxed = snap
+            .find(&|n| n.children.iter().any(|c| c.text.is_some()))
+            .unwrap();
+        let text = &boxed.children[0];
+
+        assert_eq!(
+            (boxed.bounds, text.bounds),
+            (Some(layout_of(&h, boxed.id)), Some(layout_of(&h, text.id)))
+        );
     }
 
     #[gpui::test]
@@ -281,13 +304,13 @@ mod tests {
     #[gpui::test]
     #[should_panic(expected = "the document has a drawn document element")]
     fn snapshot_panics_without_a_drawn_document_element(cx: &mut TestAppContext) {
-        let mut h = Harness::load(cx, TEST_ENTRY_PATH, "");
+        let h = Harness::load(cx, TEST_ENTRY_PATH, "");
         let mut tree = inca_node::VirtualTree::new();
         let [document, style] = ["#document", "style"].map(|tag| tree.create_node(tag).unwrap());
         tree.append_child(document, style).unwrap();
         tree.set_document(document);
         *h.cells.document.borrow_mut() = inca_document::DocumentState::from_tree(tree);
-        h.snapshot();
+        let _ = h.snapshot();
     }
 
     /// A 100x50 box whose auxclick listener logs `detail:shiftKey:button`.
@@ -416,7 +439,7 @@ mod tests {
 
     #[gpui::test]
     fn a_zero_size_node_resolves_to_its_own_point(cx: &mut TestAppContext) {
-        let mut h = Harness::load(
+        let h = Harness::load(
             cx,
             TEST_ENTRY_PATH,
             r"

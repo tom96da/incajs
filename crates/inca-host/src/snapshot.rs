@@ -9,6 +9,7 @@ use gpui::{Pixels, Point, point, px};
 use inca_document::DocumentState;
 use inca_node::{AttributeValue, NodeId, VirtualTree};
 use inca_style::{ElementSpec, ElementTag, build_spec, is_drawn_kind};
+use inca_window::WindowState;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -48,6 +49,13 @@ impl From<gpui::Bounds<Pixels>> for Bounds {
     }
 }
 
+/// The box the last drawn frame recorded for `id`.
+pub(crate) fn drawn_box(window: &WindowState, id: NodeId) -> Option<Bounds> {
+    window
+        .layout_of(id)
+        .map(|layout| Bounds::from(layout.bounds))
+}
+
 /// One node of a snapshot.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Node {
@@ -59,8 +67,7 @@ pub struct Node {
     pub text: Option<String>,
     /// The attributes the app set, keyed by name.
     pub attributes: BTreeMap<String, Value>,
-    /// Where the node was laid out. `None` for a text node and for a node
-    /// that has not been drawn.
+    /// Where the node was laid out. `None` for a node the last frame did not draw.
     pub bounds: Option<Bounds>,
     /// The node's children in tree order.
     pub children: Vec<Node>,
@@ -79,7 +86,7 @@ impl Node {
 }
 
 /// Copies the document element of `document` and its subtree. `bounds` supplies the layout of
-/// each non-text node. Returns `None` when the document has no drawn document element.
+/// every node. Returns `None` when the document has no drawn document element.
 #[must_use]
 pub fn snapshot(
     document: &DocumentState,
@@ -124,9 +131,9 @@ fn node(
     bounds: &mut impl FnMut(NodeId) -> Option<Bounds>,
 ) -> Option<Node> {
     let source = tree.get(spec.id)?;
-    let (text, layout) = match &spec.tag {
-        ElementTag::Text(content) => (Some(content.clone()), None),
-        ElementTag::Container | ElementTag::Input { .. } => (None, bounds(spec.id)),
+    let text = match &spec.tag {
+        ElementTag::Text(content) => Some(content.clone()),
+        ElementTag::Container | ElementTag::Input { .. } => None,
     };
     Some(Node {
         id: spec.id,
@@ -137,7 +144,7 @@ fn node(
             .iter()
             .map(|(key, value)| (key.clone(), json(value)))
             .collect(),
-        bounds: layout,
+        bounds: bounds(spec.id),
         children: spec
             .children
             .iter()
@@ -279,14 +286,14 @@ mod tests {
     }
 
     #[test]
-    fn a_text_node_snapshot_has_no_bounds() {
-        let (_, snap) = snapshot_of_one(
+    fn a_text_node_snapshot_carries_its_bounds() {
+        let (text, snap) = snapshot_of_one(
             "#text",
             |tree, text| tree.set_data(text, "hi").unwrap(),
-            &mut unit,
+            &mut |id| Some(box_of(id)),
         );
 
-        assert_eq!(snap.bounds, None);
+        assert_eq!(snap.bounds, Some(box_of(text)));
     }
 
     #[test]
