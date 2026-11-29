@@ -1,13 +1,13 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The interface objects of the nodes, with their chain and the prototype of SVG and `MathML`
-//! elements, beside `DOMStringMap`, and the helpers that keep the prototypes of the interfaces and
-//! of their iterators in the prototype store of the vault.
+//! The interface objects of the nodes and of the window, with their chain and the prototype of SVG
+//! and `MathML` elements, beside `DOMStringMap`, and the helpers that keep the prototypes of the
+//! interfaces and of their iterators in the prototype store of the vault.
 //!
 //! All exist before the app runs. None can be constructed: nodes come from the methods of
-//! `document`, the host has one document and no shadow roots, and a `DOMStringMap` only as the
-//! `dataset` of an element.
+//! `document`, the host has one document, one window and no shadow roots, and a `DOMStringMap`
+//! only as the `dataset` of an element.
 
 use inca_jsenv::class::{define_class, define_global};
 use inca_jsenv::{required_prototype, store_prototype};
@@ -16,11 +16,16 @@ use rquickjs::{Ctx, Exception, Function, Object, Result as JsResult, Value};
 
 /// The interface objects in parent order: the global, the parent and the message that a call and
 /// `new` throw. A row is defined after its parent.
-const NODE_INTERFACES: [(&str, Option<&str>, &str); 11] = [
+const INTERFACES: [(&str, Option<&str>, &str); 12] = [
     (
         "EventTarget",
         None,
         "an EventTarget cannot be constructed. listen on a node or on window",
+    ),
+    (
+        "Window",
+        Some("EventTarget"),
+        "a window cannot be constructed. the host has one window",
     ),
     (
         "Node",
@@ -96,10 +101,11 @@ const NODE_CONSTANTS: [(&str, i32); 18] = [
     ("DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC", 32),
 ];
 
-/// The names `interfacePrototypes` returns: the prototypes of the node interfaces that a handle
-/// takes, and `ForeignElement`.
-const HANDLE_PROTOTYPES: [&str; 11] = [
+/// The names `interfacePrototypes` returns: the prototypes of the interfaces that a handle takes,
+/// and `ForeignElement`.
+const HANDLE_PROTOTYPES: [&str; 12] = [
     "EventTarget",
+    "Window",
     "Node",
     "CharacterData",
     "Text",
@@ -144,7 +150,7 @@ pub(crate) fn define_unconstructable<'js>(
 
 /// Defines the global `name` over a new prototype that inherits the stored prototype of `parent`,
 /// links the class to the class of `parent`, and keeps the prototype in the store under `name`.
-fn define_node_interface(
+fn define_chained_interface(
     ctx: &Ctx<'_>,
     name: &str,
     parent: Option<&str>,
@@ -167,15 +173,15 @@ fn define_node_interface(
     store_prototype(ctx, name, &proto)
 }
 
-/// Defines the interface objects of the nodes and `DOMStringMap`, and keeps the prototype of an
-/// element of the SVG or `MathML` namespace under `ForeignElement`.
+/// Defines the interface objects of the nodes, `Window` and `DOMStringMap`, and keeps the
+/// prototype of an element of the SVG or `MathML` namespace under `ForeignElement`.
 ///
 /// # Errors
 ///
 /// Returns an error if defining a global on `ctx` fails.
 pub(crate) fn install(ctx: &Ctx<'_>) -> JsResult<()> {
-    for (name, parent, message) in NODE_INTERFACES {
-        define_node_interface(ctx, name, parent, message)?;
+    for (name, parent, message) in INTERFACES {
+        define_chained_interface(ctx, name, parent, message)?;
         if name == "Element" {
             let foreign = Object::new(ctx.clone())?;
             foreign.set_prototype(Some(&required_prototype(ctx, "Element")?))?;
@@ -224,6 +230,7 @@ mod tests {
 
     const EVENT_TARGET: &str =
         "an EventTarget cannot be constructed. listen on a node or on window";
+    const WINDOW: &str = "a window cannot be constructed. the host has one window";
     const NODE: &str = "a Node cannot be constructed. create nodes with the methods of document";
     const CHARACTER_DATA: &str =
         "a CharacterData cannot be constructed. create nodes with the methods of document";
@@ -246,6 +253,8 @@ mod tests {
     #[rstest]
     #[case::event_target_new("new EventTarget()", EVENT_TARGET)]
     #[case::event_target_call("EventTarget()", EVENT_TARGET)]
+    #[case::window_new("new Window()", WINDOW)]
+    #[case::window_call("Window()", WINDOW)]
     #[case::node_new("new Node()", NODE)]
     #[case::node_call("Node()", NODE)]
     #[case::character_data_new("new CharacterData()", CHARACTER_DATA)]
@@ -294,6 +303,7 @@ mod tests {
 
     #[rstest]
     #[case::event_target("EventTarget")]
+    #[case::window("Window")]
     #[case::node("Node")]
     #[case::character_data("CharacterData")]
     #[case::text("Text")]
@@ -316,6 +326,7 @@ mod tests {
     }
 
     #[rstest]
+    #[case::window("Window", "EventTarget")]
     #[case::node("Node", "EventTarget")]
     #[case::character_data("CharacterData", "Node")]
     #[case::text("Text", "CharacterData")]
@@ -339,6 +350,7 @@ mod tests {
     }
 
     #[rstest]
+    #[case::window("Window", "EventTarget")]
     #[case::node("Node", "EventTarget")]
     #[case::character_data("CharacterData", "Node")]
     #[case::text("Text", "CharacterData")]
@@ -380,6 +392,7 @@ mod tests {
 
     #[rstest]
     #[case::event_target("EventTarget")]
+    #[case::window("Window")]
     #[case::node("Node")]
     #[case::character_data("CharacterData")]
     #[case::text("Text")]
@@ -401,6 +414,7 @@ mod tests {
 
     #[rstest]
     #[case::event_target("EventTarget")]
+    #[case::window("Window")]
     #[case::node("Node")]
     #[case::character_data("CharacterData")]
     #[case::text("Text")]
@@ -476,6 +490,7 @@ mod tests {
 
     #[rstest]
     #[case::event_target("EventTarget")]
+    #[case::window("Window")]
     #[case::node("Node")]
     #[case::character_data("CharacterData")]
     #[case::text("Text")]
@@ -523,6 +538,7 @@ mod tests {
 
     #[rstest]
     #[case::event_target("EventTarget")]
+    #[case::window("Window")]
     #[case::node("Node")]
     #[case::character_data("CharacterData")]
     #[case::text("Text")]
@@ -567,7 +583,7 @@ mod tests {
     }
 
     #[test]
-    fn interface_prototypes_holds_the_eleven_names_alone() {
+    fn interface_prototypes_holds_the_twelve_names_alone() {
         let (dispatcher, _host, _reported) = dispatcher_with_engine();
         let got = eval_json(
             &dispatcher,
@@ -587,6 +603,7 @@ mod tests {
                 "HTMLElement",
                 "Node",
                 "Text",
+                "Window",
             ])
         );
     }
