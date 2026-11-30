@@ -7,8 +7,8 @@ pub mod input;
 mod pointer;
 mod scrollbar;
 pub use element::{
-    NodeLayout, TextInputHandler, build_element, build_element_with_events, debug_selector,
-    node_gutter, rect_of, render_tree, render_tree_with_events,
+    NodeLayout, TextInputHandler, build_element, build_element_with_events, node_gutter, rect_of,
+    render_tree, render_tree_with_events,
 };
 pub use event_sink::{
     EventSink, click_payload, context_menu_payload, is_menu_key, key_down_payload, key_up_payload,

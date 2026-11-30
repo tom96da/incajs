@@ -12,8 +12,7 @@ mod style;
 pub(crate) mod wheel;
 
 pub use build::{
-    NodeLayout, build_element, build_element_with_events, debug_selector, render_tree,
-    render_tree_with_events,
+    NodeLayout, build_element, build_element_with_events, render_tree, render_tree_with_events,
 };
 pub use children::{node_gutter, rect_of};
 pub use input::TextInputHandler;
