@@ -20,21 +20,11 @@ History is in [PLAN.md](./PLAN.md) and [CHANGELOG.md](../CHANGELOG.md).
 
 ### Recently done
 
-- **Standard type names**: the node, element and event types carry their Web standard names, and
-  `incajs/globals` declares them.
-- **Geometry**: `DOMRect` and `DOMRectReadOnly` exist, and `getBoundingClientRect()` returns a
-  `DOMRect`.
-- **Native nodes**: each node is an instance of a native class. Its members, the traversal and the
-  reads of a collection run natively, and a removed subtree releases its nodes at once.
-- **Comments**: a comment is a node of its own kind and takes no part in layout.
 - **Accessibility, first step**: `role` and the `aria` properties reflect on elements, `tabIndex`
   reads the default of each element kind, and Tab and Enter reach a link.
 - **Focus**: a focus request made in a focus listener applies on the next frame.
 - **HMR**: `dev.hmr` turns HMR off, the experimental flag is gone and a failed first load is
   retried.
-
-### In progress
-
 - **Document structure**: `html`, `head` and `body` exist, style elements live in `head`, and an
   app mounts under `body`.
 - **Window**: `window` is an instance of a global `Window`.
@@ -42,6 +32,10 @@ History is in [PLAN.md](./PLAN.md) and [CHANGELOG.md](../CHANGELOG.md).
   the `scroll` event reach it.
 - **Accessible name**: elements have a role and an accessible name, and every node of the
   automation snapshot carries both.
+
+### In progress
+
+None at the moment.
 
 ### Not started
 
