@@ -5,7 +5,7 @@
 
 use inca_node::tree::{NodeId, VirtualNode, VirtualTree};
 
-use super::tab_index::parse_integer;
+use super::tab_index::parse_integer_saturating;
 
 /// What a `th` heads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,7 +112,7 @@ fn html_children(tree: &VirtualTree, id: NodeId) -> impl Iterator<Item = &Virtua
 
 /// The value of `name` on `element` by the rules for parsing non-negative integers.
 fn non_negative(element: &VirtualNode, name: &str) -> Option<usize> {
-    let value = parse_integer(&element.attributes().get(name)?.text())?;
+    let value = parse_integer_saturating(&element.attributes().get(name)?.text())?;
     usize::try_from(value).ok()
 }
 
@@ -246,6 +246,14 @@ mod tests {
     )]
     #[case::colspan(
         r#"<table><tr><th id="t" colspan="2">h</th><td>a</td></tr><tr><td>b</td><td>c</td></tr></table>"#,
+        "cell"
+    )]
+    #[case::rowspan_past_i32(
+        r#"<table><tr><th id="t" rowspan="2147483648">h</th><td>a</td></tr><tr><td>b</td></tr></table>"#,
+        "rowheader"
+    )]
+    #[case::colspan_past_i32(
+        r#"<table><tr><th id="t" colspan="2147483648">h</th><td>a</td></tr><tr><th>g</th><td>b</td></tr></table>"#,
         "cell"
     )]
     #[case::rowspan_zero(

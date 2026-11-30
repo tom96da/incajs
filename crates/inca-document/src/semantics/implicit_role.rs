@@ -8,7 +8,7 @@ use inca_node::tree::{NodeId, VirtualNode, VirtualTree};
 use super::aria::elements_with_ids;
 use super::role::role_tokens;
 use super::roles::{HtmlRole, Role};
-use super::tab_index::{is_summary_of_details, parse_integer};
+use super::tab_index::{is_summary_of_details, parse_integer_saturating};
 use super::table::{Header, header_kind};
 use crate::DocumentState;
 
@@ -247,7 +247,7 @@ pub(super) fn display_size(select: &VirtualNode) -> i32 {
     select
         .attributes()
         .get("size")
-        .and_then(|size| parse_integer(&size.text()))
+        .and_then(|size| parse_integer_saturating(&size.text()))
         .filter(|&size| size >= 0)
         .unwrap_or(1)
 }
@@ -577,6 +577,7 @@ mod tests {
     #[case::select(r#"<select id="t"></select>"#, "combobox")]
     #[case::select_multiple(r#"<select id="t" multiple></select>"#, "listbox")]
     #[case::select_size(r#"<select id="t" size="4"></select>"#, "listbox")]
+    #[case::select_size_past_i32(r#"<select id="t" size="2147483648"></select>"#, "listbox")]
     #[case::select_size_one(r#"<select id="t" size="1"></select>"#, "combobox")]
     fn a_form_control_with_suggestions_or_several_rows_is_a_box(
         #[case] markup: &str,
