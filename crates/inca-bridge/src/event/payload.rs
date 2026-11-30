@@ -167,7 +167,7 @@ impl Payload {
                     let typed = keypress_code(&key.key);
                     (typed, typed)
                 } else {
-                    (key_code(&key.key), 0)
+                    (key_code(&key.printed), 0)
                 };
                 Self::Keyboard(
                     Ui {

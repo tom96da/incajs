@@ -566,10 +566,45 @@ mod tests {
     }
 
     #[rstest]
-    #[case::letter("a", 97)]
-    #[case::above_the_bmp("😀", 55_357)]
+    #[case::option_s_down("keydown", "ß", "s", 83)]
+    #[case::option_s_up("keyup", "ß", "s", 83)]
+    #[case::enter("keydown", "Enter", "Enter", 13)]
+    #[case::function_key("keydown", "F5", "F5", 116)]
+    #[case::shift("keydown", "Shift", "Shift", 16)]
+    fn a_host_key_event_reads_the_code_of_the_printed_key(
+        #[case] event: &str,
+        #[case] key: &str,
+        #[case] printed: &str,
+        #[case] want: u32,
+    ) {
+        let (dispatcher, host, _reported) = dispatcher_with_engine();
+        let node = host.document.borrow_mut().create_node("div").unwrap();
+        listen(
+            &dispatcher,
+            node,
+            event,
+            "(e) => out.push([e.keyCode, e.which, e.code])",
+        );
+        let payload = EventPayload::Key(inca_document::KeyPayload {
+            key: key.into(),
+            printed: printed.into(),
+            repeat: false,
+            modifiers: inca_document::Modifiers::none(),
+            is_composing: false,
+        });
+
+        let out = fire_and_read(&dispatcher, node, event, &payload);
+
+        assert_eq!(out, serde_json::json!([[want, want, ""]]), "{event} {key}");
+    }
+
+    #[rstest]
+    #[case::letter("a", "a", 97)]
+    #[case::above_the_bmp("😀", "😀", 55_357)]
+    #[case::typed_char_without_us_code("é", "2", 233)]
     fn a_host_keypress_reads_the_character_in_each_legacy_field(
         #[case] key: &str,
+        #[case] printed: &str,
         #[case] want: u32,
     ) {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
@@ -582,6 +617,7 @@ mod tests {
         );
         let payload = EventPayload::Key(inca_document::KeyPayload {
             key: key.into(),
+            printed: printed.into(),
             repeat: false,
             modifiers: inca_document::Modifiers::none(),
             is_composing: false,

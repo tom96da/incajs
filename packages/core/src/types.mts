@@ -578,8 +578,8 @@ export interface KeyboardEvent extends UIEvent {
   /** Whether an input method composes in the focused `<input>`. */
   readonly isComposing: boolean;
   /**
-   * The key's code on a US keyboard layout, and `0` for a key outside it. On `keypress` it is the
-   * `charCode`.
+   * The code of the key as printed on the keyboard, and `0` for a printed character with no code.
+   * On `keypress` it is the `charCode`.
    */
   readonly keyCode: number;
   /** The code of the typed character on `keypress`, and `0` on `keydown` and `keyup`. */

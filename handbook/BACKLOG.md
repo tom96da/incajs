@@ -956,15 +956,6 @@ A fixed entry is deleted and its ID is never reused.
   into `.nuxt/`, so that a wrong annotation is an error; that needs a
   stricter constraint on the generic listener type.
 
-- **B-223 `keyCode` follows a US keyboard layout**
-  `Units: gpui,bridge · Size: S–M · Impact: Low`
-
-  `keyCode` and `which` of a key event come from `key` through a US-layout
-  table, so `é` gives 0 and a key typed on another layout gives the US code
-  of its character. `code` is an empty string, because the physical key
-  position is unsupported. Fix: carry gpui's `Keystroke::key`, the ASCII
-  character printed on the key, in the key payload and map that.
-
 - **B-225 Source maps of old compiles are never dropped**
   `Units: jsenv · Size: M · Impact: Low`
 

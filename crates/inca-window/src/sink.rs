@@ -112,6 +112,7 @@ impl EventSink for EventDispatcher {
             if was != is {
                 let payload = EventPayload::Key(KeyPayload {
                     key: key.to_owned(),
+                    printed: key.to_owned(),
                     repeat: false,
                     modifiers: modifiers_of(modifiers),
                     is_composing,

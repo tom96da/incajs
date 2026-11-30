@@ -128,6 +128,7 @@ pub fn wheel_at(x: f32, y: f32) -> EventPayload {
 pub fn key_payload(modifiers: inca_document::Modifiers) -> EventPayload {
     EventPayload::Key(inca_document::KeyPayload {
         key: "a".into(),
+        printed: "a".into(),
         repeat: false,
         modifiers,
         is_composing: false,

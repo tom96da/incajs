@@ -12,7 +12,7 @@ use inca_document::{
     EventPayload, KeyPayload, Modifiers, MousePayload, PointerSource, WheelPayload, buttons_mask,
 };
 
-use super::key::key_name;
+use super::key::{key_name, printed_key};
 
 /// The plain modifier set of `modifiers`. The Fn key sets no flag.
 #[must_use]
@@ -128,6 +128,7 @@ pub fn wheel_payload(event: &ScrollEvent) -> EventPayload {
 pub fn key_down_payload(event: &KeyDownEvent) -> EventPayload {
     EventPayload::Key(KeyPayload {
         key: key_name(&event.keystroke),
+        printed: printed_key(&event.keystroke),
         repeat: event.is_held,
         modifiers: modifiers_of(event.keystroke.modifiers),
         is_composing: false,
@@ -139,6 +140,7 @@ pub fn key_down_payload(event: &KeyDownEvent) -> EventPayload {
 pub fn key_up_payload(event: &KeyUpEvent) -> EventPayload {
     EventPayload::Key(KeyPayload {
         key: key_name(&event.keystroke),
+        printed: printed_key(&event.keystroke),
         // A key release is never a repeat.
         repeat: false,
         modifiers: modifiers_of(event.keystroke.modifiers),
@@ -158,6 +160,41 @@ mod tests {
             EventPayload::Mouse(mouse) => mouse,
             other => panic!("expected a mouse payload, got {other:?}"),
         }
+    }
+
+    fn key_of(payload: EventPayload) -> KeyPayload {
+        match payload {
+            EventPayload::Key(key) => key,
+            other => panic!("expected a key payload, got {other:?}"),
+        }
+    }
+
+    fn option_s() -> gpui::Keystroke {
+        gpui::Keystroke {
+            key: "s".to_string(),
+            key_char: Some("ß".to_string()),
+            modifiers: gpui::Modifiers::alt(),
+        }
+    }
+
+    #[test]
+    fn a_key_down_payload_carries_the_typed_and_the_printed_key() {
+        let event = KeyDownEvent {
+            keystroke: option_s(),
+            is_held: false,
+            prefer_character_input: false,
+        };
+        let key = key_of(key_down_payload(&event));
+        assert_eq!((key.key.as_str(), key.printed.as_str()), ("ß", "s"));
+    }
+
+    #[test]
+    fn a_key_up_payload_carries_the_typed_and_the_printed_key() {
+        let event = KeyUpEvent {
+            keystroke: option_s(),
+        };
+        let key = key_of(key_up_payload(&event));
+        assert_eq!((key.key.as_str(), key.printed.as_str()), ("ß", "s"));
     }
 
     fn wheel_of(payload: EventPayload) -> WheelPayload {
