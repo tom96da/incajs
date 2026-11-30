@@ -109,6 +109,7 @@ mod tests {
         };
         let payload = EventPayload::Key(KeyPayload {
             key: "ContextMenu".to_string(),
+            printed: "ContextMenu".to_string(),
             repeat: false,
             modifiers: modifiers_of(keystroke.modifiers),
             is_composing: false,

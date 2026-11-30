@@ -18,10 +18,9 @@ use inca_node::tree::{NodeId, VirtualTree};
 use inca_style::StyleCache;
 use inca_style::spec::{ElementSpec, ElementTag, WheelAxes, build_spec};
 
-/// The selector `build_element` gives the container with this id. A test
-/// passes it to `gpui`'s `debug_bounds` to read that container's bounds.
+/// The selector `build_element` gives the container with this id.
 #[must_use]
-pub fn debug_selector(id: NodeId) -> String {
+fn debug_selector(id: NodeId) -> String {
     format!("node-{id}")
 }
 

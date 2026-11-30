@@ -123,8 +123,8 @@ from [UI Events](https://www.w3.org/TR/2026/WD-uievents-20260221/#events-keyboar
 | `location`    | 0                                               |
 
 - `code` is an empty string. `key` identifies the key.
-- `keyCode` and `which` of `keydown` and `keyup` give the code of `key` on a
-  US keyboard layout, and 0 for a key outside it, such as `é`.
+- `keyCode` and `which` of `keydown` and `keyup` give the code of the key as printed on the
+  keyboard, and 0 for a printed character with no code.
 - A key the input method takes during a composition fires no `keydown`,
   `keypress` or `keyup`.
 - `getModifierState()` accepts Control, Shift, Alt, Meta and Accel. Accel is

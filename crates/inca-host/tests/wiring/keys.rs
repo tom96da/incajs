@@ -75,6 +75,28 @@ fn an_option_key_fires_keypress_with_the_composed_character(
     );
 }
 
+/// `keyCode` is read off the event by the script.
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn an_option_key_fires_keydown_with_the_code_of_the_printed_key(cx: &mut TestAppContext) {
+    let s = js_key_input_scene(cx, "");
+    listen(
+        &s.dispatcher,
+        s.field,
+        "keydown",
+        "(e) => out.push([e.key, e.keyCode])",
+    );
+    s.focus(cx, s.field);
+    s.press(cx, "alt-s->ß");
+    assert_eq!(
+        s.dispatcher
+            .engine
+            .eval::<String>("JSON.stringify(out)")
+            .unwrap(),
+        r#"[["ß",83]]"#
+    );
+}
+
 /// The `destroyNode` of the listener releases the listeners of the target, so the later
 /// `keypress` walk finds none and fires nothing. The test pins that the key path survives a
 /// target that is gone.

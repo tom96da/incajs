@@ -19,7 +19,9 @@ mod number;
 mod parse;
 mod scroll;
 
-pub use build::{ElementSpec, ElementTag, build_spec, hidden_by_attribute, is_display_none};
+pub use build::{
+    ElementSpec, ElementTag, build_spec, computed_display, is_display_none, is_drawn_kind,
+};
 pub use keys::style_warning;
 pub(crate) use keys::{css_declaration, unknown_key_warning};
 pub use parse::{ColorSpec, EdgesSpec, LengthSpec, StyleSpec, declared_window_size};

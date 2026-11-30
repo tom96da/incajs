@@ -4,11 +4,12 @@
 //! The focus re-check: the nodes whose focusability a change may have altered, and the tab index
 //! that decides whether a node can take focus.
 
-use inca_node::{AttributeValue, NodeId, VirtualTree, is_disabled_control};
-use inca_style::{StyleCache, hidden_by_attribute};
+use inca_node::{NodeId, VirtualTree, is_disabled_control};
+use inca_style::StyleCache;
 
 use super::FocusModel;
 use crate::TabIndex;
+use crate::semantics::hidden_from_rendering;
 
 impl FocusModel {
     /// Queues the focus re-check the change of the attribute `key` of `node_id` needs.
@@ -79,9 +80,9 @@ impl FocusModel {
     }
 
     /// The `tabindex` of `node_id`. A node not connected to the tree's document, a text node, a
-    /// node that has an ancestor (or itself) that is a template, an HTML `head` or has
-    /// `display: none`, `inert` or a hiding `hidden`, and a `disabled` HTML button or input have
-    /// none. An HTML button or input, or a link, whose `tabindex` is missing or unparsable has 0.
+    /// node that has an ancestor (or itself) that is not drawn or has `display: none`, `inert` or
+    /// a hiding `hidden`, and a `disabled` HTML button or input have none.
+    /// An HTML button or input, or a link, whose `tabindex` is missing or unparsable has 0.
     pub(super) fn tab_index_of(
         tree: &VirtualTree,
         cache: &StyleCache,
@@ -91,17 +92,7 @@ impl FocusModel {
         if !tree.is_connected(node_id) {
             return None;
         }
-        let hidden = tree.ancestors(node_id).any(|id| {
-            hidden_by_attribute(tree, cache, id) || tree.get(id).is_some_and(|ancestor| {
-                ancestor.is_template()
-                    || ancestor.is_html("head")
-                    || ancestor.attributes().contains_key("inert")
-                    || matches!(
-                        cache.computed_style(tree, id).get("display"),
-                        Some(AttributeValue::String(value)) if value.eq_ignore_ascii_case("none")
-                    )
-            })
-        });
+        let hidden = hidden_from_rendering(tree, cache, node_id);
         let by_default = node.is_focusable_by_default();
         if !node.is_element() || hidden || is_disabled_control(node) {
             return None;
@@ -116,6 +107,7 @@ mod tests {
 
     use super::*;
     use crate::tests::{BODY, rooted_tree, tree_with};
+    use inca_node::AttributeValue;
     use inca_style::{remove_style, set_style};
     use rstest::rstest;
     use std::collections::HashSet;
@@ -230,6 +222,19 @@ mod tests {
         let template = tree.create_node("template").unwrap();
         tree.append_child(BODY, template).unwrap();
         tree.append_child(template, button).unwrap();
+
+        assert_eq!(
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), button),
+            None
+        );
+    }
+
+    #[test]
+    fn a_button_under_a_style_element_has_no_tab_index() {
+        let (mut tree, button) = rooted_button(false);
+        let style = tree.create_node("style").unwrap();
+        tree.append_child(BODY, style).unwrap();
+        tree.append_child(style, button).unwrap();
 
         assert_eq!(
             FocusModel::tab_index_of(&tree, &StyleCache::new(), button),

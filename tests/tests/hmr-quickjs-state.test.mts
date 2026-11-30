@@ -91,14 +91,14 @@ function find(
 }
 
 /** The node whose first child is the label text. */
-function counter(root: SnapshotNode): SnapshotNode {
-  const hit = find(root, (node) => node.children[0]?.text?.startsWith("Click") === true);
+function counter(root: SnapshotNode | null): SnapshotNode {
+  const hit = root && find(root, (node) => node.children[0]?.text?.startsWith("Click") === true);
   if (!hit) throw new Error("no counter in the snapshot");
   return hit;
 }
 
 /** The counter's label. */
-function label(root: SnapshotNode): string {
+function label(root: SnapshotNode | null): string {
   return counter(root).children[0]!.text!;
 }
 

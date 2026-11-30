@@ -179,6 +179,9 @@ pub struct WheelPayload {
 pub struct KeyPayload {
     /// The key's name, such as `Enter`, `F5` or the typed character.
     pub key: String,
+    /// The key as printed on the keyboard: the name of a named key, such as `Enter`, else the
+    /// character on the key. `keyCode` comes from it.
+    pub printed: String,
     /// Whether the key press is an auto-repeat.
     pub repeat: bool,
     pub modifiers: Modifiers,

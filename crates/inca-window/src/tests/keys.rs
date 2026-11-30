@@ -80,6 +80,7 @@ pub(crate) fn send_key(
     let keystroke = Keystroke::parse_with_os(key, cx.platform_info().os).unwrap();
     let payload = EventPayload::Key(KeyPayload {
         key: keystroke.key.clone(),
+        printed: keystroke.key.clone(),
         repeat: false,
         modifiers: inca_gpui::modifiers_of(keystroke.modifiers),
         is_composing: false,

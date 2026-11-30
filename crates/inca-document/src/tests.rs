@@ -13,7 +13,7 @@ use crate::{
 use inca_node::tree::{AttributeValue, NodeId, VirtualTree};
 use inca_style::StyleCache;
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 /// The `html` of a tree `rooted_tree` builds. The document is node 0 and `head` node 2.
@@ -188,4 +188,33 @@ pub(crate) fn mounted() -> (DocumentState, RecordingView, NodeId) {
     let node = document.create_node("div").unwrap();
     document.append_child(&view, BODY, node).unwrap();
     (document, view, node)
+}
+
+/// A document whose `body` holds the parse of `markup`, with each element that has an `id`, by
+/// that id.
+pub(crate) fn page(markup: &str) -> (DocumentState, HashMap<String, NodeId>) {
+    let mut document = DocumentState::default();
+    let (container, parsed) = document.parse_inner(BODY, markup).unwrap();
+    document
+        .replace_children(&RecordingView::default(), container, &parsed)
+        .unwrap();
+    let tree = document.tree();
+    let ids = tree
+        .subtree(BODY)
+        .into_iter()
+        .filter_map(|id| Some((tree.get(id)?.attributes().get("id")?.text(), id)))
+        .collect();
+    (document, ids)
+}
+
+/// The computed role of the element `t` of `markup`, parsed by `page`.
+pub(crate) fn role_of(markup: &str) -> Option<&'static str> {
+    let (document, ids) = page(markup);
+    document.role(ids["t"]).map(crate::Role::as_str)
+}
+
+/// The accessible name of the element `t` of `markup`, parsed by `page`.
+pub(crate) fn name_of(markup: &str) -> String {
+    let (document, ids) = page(markup);
+    document.accessible_name(ids["t"])
 }

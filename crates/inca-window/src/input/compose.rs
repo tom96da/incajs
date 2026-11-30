@@ -29,9 +29,10 @@ impl EventDispatcher {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::tests::input::cancel;
-    use crate::tests::input::{InputScene, input_scene, log, record, types};
+    use crate::tests::input::{InputScene, input_scene, log, on_walk, record, types};
     use crate::tests::input::{mark, replace, row};
     use gpui::TestAppContext;
+    use inca_document::EventPayload;
     use inca_gpui::{EventSink as _, InputRequest};
     use inca_test_macros::gpui_cases;
     use serde_json::json;
@@ -300,6 +301,26 @@ mod tests {
         s.request(cx, mark("k"));
         press_shift(&s, cx);
         assert_eq!(log(&s)[0][3], json!(true));
+    }
+
+    #[gpui::test]
+    fn a_modifier_key_event_names_the_modifier_as_key_and_printed(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "ab");
+        let keys = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let seen = std::rc::Rc::clone(&keys);
+        on_walk(&s, move |walked| {
+            if let EventPayload::Key(key) = &walked.payload {
+                seen.borrow_mut()
+                    .push((walked.name.clone(), key.key.clone(), key.printed.clone()));
+            }
+            false
+        });
+        s.focus(cx, s.input);
+        press_shift(&s, cx);
+        assert_eq!(
+            keys.borrow().as_slice(),
+            [("keydown".to_owned(), "Shift".to_owned(), "Shift".to_owned())]
+        );
     }
 
     #[gpui::test]

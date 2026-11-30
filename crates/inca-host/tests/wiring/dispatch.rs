@@ -226,6 +226,7 @@ type Entry = fn(&crate::support::KeyScene, &mut gpui::Window, &mut gpui::App);
         let keystroke = gpui::Keystroke::parse_with_os("a", cx.platform_info().os).unwrap();
         let payload = inca_document::EventPayload::Key(inca_document::KeyPayload {
             key: "a".into(),
+            printed: "a".into(),
             repeat: false,
             modifiers: inca_document::Modifiers::none(),
             is_composing: false,

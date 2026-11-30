@@ -250,6 +250,7 @@ pub(crate) mod native {
     pub(crate) fn key_payload(modifiers: inca_document::Modifiers) -> EventPayload {
         EventPayload::Key(inca_document::KeyPayload {
             key: "a".into(),
+            printed: "a".into(),
             repeat: false,
             modifiers,
             is_composing: false,

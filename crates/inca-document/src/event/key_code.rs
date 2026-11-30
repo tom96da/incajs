@@ -1,8 +1,8 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-/// The `keyCode` of the key named `key`, as a US keyboard layout gives it. A key outside that
-/// layout is 0.
+/// The `keyCode` of the key named `key`, or of the key that prints the character `key`. A key with
+/// no code is 0.
 #[must_use]
 pub fn key_code(key: &str) -> u32 {
     let mut chars = key.chars();
@@ -152,7 +152,7 @@ mod tests {
     #[case::function_key_past_the_last("F25", 0)]
     #[case::function_key_zero("F0", 0)]
     #[case::other_name("Unidentified", 0)]
-    fn a_key_code_follows_the_us_layout(#[case] key: &str, #[case] want: u32) {
+    fn a_key_code_is_the_code_of_the_named_or_printed_key(#[case] key: &str, #[case] want: u32) {
         assert_eq!(key_code(key), want);
     }
 }

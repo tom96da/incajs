@@ -10,7 +10,7 @@ use gpui::TestAppContext;
 
 #[gpui::test]
 fn a_template_with_a_child_draws_only_the_div_beside_it(cx: &mut TestAppContext) {
-    let mut h = load(cx, "template");
+    let h = load(cx, "template");
 
     let snap = h.snapshot();
 

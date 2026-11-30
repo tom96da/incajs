@@ -575,13 +575,16 @@ A fixed entry is deleted and its ID is never reused.
 
   The host answers `click`, `snapshot` and `waitIdle`. `type` needs keyboard
   synthesis with IME and composed characters. A Node Locator library
-  (`getByText`, `getByTestId`, auto-wait, scroll into view and the
-  interactability checks of a click) under `@playwright/test` builds on them,
-  with the client moved into its own package below it. A `click` whose point
-  lies under a scrollbar reaches the bar: the scroll container gets
-  `pointerdown`, `mousedown`, `pointerup` and `mouseup` and no `click`, and the
-  node under the bar gets nothing. The library's scroll into view moves the
-  point into the client area of the scrolling ancestor.
+  (`getByRole`, `getByText`, `getByTestId`, auto-wait, scroll into view and
+  the interactability checks of a click) under `@playwright/test` builds on
+  them, with the client moved into its own package below it. `getByRole`
+  reads the `role` and `name` of each snapshot node. Whether it skips hidden
+  elements is open, and with it whether the client needs a computed hidden
+  flag on each node, since a stylesheet `display: none` cannot be seen from the
+  attributes. A `click` whose point lies under a scrollbar reaches the bar: the
+  scroll container gets `pointerdown`, `mousedown`, `pointerup` and `mouseup`
+  and no `click`, and the node under the bar gets nothing. The library's scroll
+  into view moves the point into the client area of the scrolling ancestor.
   Decide it together with B-005, which keeps the shipped binary's protocol
   surface small.
 
@@ -591,26 +594,11 @@ A fixed entry is deleted and its ID is never reused.
   gpui renders headless on macOS only, and Linux has no offscreen renderer.
   Image comparison such as `toMatchSnapshot` needs one.
 
-- **B-109 Role and accessible-name queries**
-  `Units: gpui,host · Size: M · Impact: Low`
-
-  gpui's accessibility tree stays inactive under the test platform. Role
-  and name locators need it, or a role derived from the tree.
-
 - **B-110 Real text shaping in the harness on macOS**
   `Units: host · Size: S · Impact: Low`
 
   Linux uses the platform text system headless. macOS needs a direct text
   system, so text widths there come from the fake one.
-
-- **B-111 Text nodes have no bounds in a snapshot**
-  `Units: gpui,host · Size: S · Impact: Low`
-
-  A text leaf is drawn with no container of its own, so it carries no selector
-  and the frame records no box for it. A snapshot asks none: a text node has
-  `bounds: null` in the harness and in the automation `snapshot` request. To
-  fix it, record a box for each text leaf when the frame is drawn and ask it in
-  the text arm of the snapshot.
 
 - **B-114 `inca dev` mixes the bundler's output with its own lines**
   `Units: cli · Size: S · Impact: Low`
@@ -968,15 +956,6 @@ A fixed entry is deleted and its ID is never reused.
   into `.nuxt/`, so that a wrong annotation is an error; that needs a
   stricter constraint on the generic listener type.
 
-- **B-223 `keyCode` follows a US keyboard layout**
-  `Units: gpui,bridge · Size: S–M · Impact: Low`
-
-  `keyCode` and `which` of a key event come from `key` through a US-layout
-  table, so `é` gives 0 and a key typed on another layout gives the US code
-  of its character. `code` is an empty string, because the physical key
-  position is unsupported. Fix: carry gpui's `Keystroke::key`, the ASCII
-  character printed on the key, in the key payload and map that.
-
 - **B-225 Source maps of old compiles are never dropped**
   `Units: jsenv · Size: M · Impact: Low`
 
@@ -1000,10 +979,12 @@ A fixed entry is deleted and its ID is never reused.
   `type` renders as plain text, so a password shows its characters. `select`
   and `selectionchange` are never dispatched. `selectionStart`,
   `selectionEnd`, `selectionDirection`, `setSelectionRange()`, `select()`,
-  `defaultValue`, `maxLength`, `size` and `textarea` are missing. Fix: word
-  boundaries from `unicode-segmentation`, an edit history with `historyUndo`
-  and `historyRedo`, the selection members over the host's selection, and a
-  masked display for `type="password"`.
+  `defaultValue`, `maxLength`, `size` and `textarea` are missing. The `value` attribute does not
+  set the initial value, so an `input` made with `setAttribute("value", ...)` reads `""` until
+  `value` is set or the user types, and an element that holds it leaves its value out of its name.
+  Fix: word boundaries from `unicode-segmentation`, an edit history with `historyUndo` and
+  `historyRedo`, the selection members over the host's selection, a masked display for
+  `type="password"`, and the `value` attribute as the initial value until the first edit.
 
 - **B-229 `copy`, `cut` and `paste` are never dispatched**
   `Units: gpui,bridge,core,docs · Size: M · Impact: Low`
@@ -2031,3 +2012,27 @@ A fixed entry is deleted and its ID is never reused.
   nearest scroll container and rejects a value that is not `"all"` or `"nearest"`. Fix: read
   `container` as the enum `ScrollIntoViewContainer` and stop the reveal chain at the nearest scroll
   container.
+
+- **B-386 SVG and MathML elements have no implicit role, and SVG elements no name from `title`**
+  `Units: document · Size: M · Impact: Low`
+
+  SVG-AAM and MathML-AAM map their elements to roles. SVG-AAM also names an SVG element from a
+  child `title` and makes a child `desc` its description. The host maps neither. Fix: the implicit
+  roles of SVG-AAM and MathML-AAM beside those of HTML-AAM, and the `title` name rule of SVG-AAM.
+
+- **B-387 `aria-owns` takes no part in the accessibility tree**
+  `Units: document · Size: M · Impact: Low`
+
+  `aria-owns` reflects as a property, but the role and the accessible name never read it. ARIA
+  makes the owned elements children of the owner in the accessibility tree, so the chosen option of
+  a `combobox` or `listbox` can be an owned element. The host looks only at the descendants and the
+  elements of `aria-controls`. Fix: the owned elements as children wherever the tree is walked for
+  a role or a name.
+
+- **B-388 A landmark scope reads only the first `role` token**
+  `Units: document · Size: S · Impact: Low`
+
+  The scope that decides the role of `header`, `footer` and `aside` reads the first token of an
+  ancestor's `role`. The role of the ancestor itself skips an unnamed `region` or `form` and takes
+  the next token, so `role="region navigation"` without a name scopes as no landmark although the
+  ancestor is a `navigation`. Fix: read the scope from the role the ancestor resolves to.

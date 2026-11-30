@@ -5,10 +5,22 @@
 
 use inca_node::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree, shortest_number_text};
 
-/// Parses a `tabindex` value: optional leading ASCII whitespace, an optional
-/// sign, then digits. Trailing characters are ignored. Returns `None` when the
-/// digits are missing or exceed `i32`.
-fn parse_tab_index(value: &str) -> Option<i32> {
+/// Parses an integer attribute value, such as `tabindex`: optional leading ASCII whitespace, an
+/// optional sign, then digits. Trailing characters are ignored. Returns `None` when the digits are
+/// missing or exceed `i32`.
+pub(crate) fn parse_integer(value: &str) -> Option<i32> {
+    i32::try_from(parse_wide_integer(value)?).ok()
+}
+
+/// Parses an integer attribute value as `parse_integer` does, with a value past `i32` saturated
+/// to `i32::MIN` or `i32::MAX`.
+pub(crate) fn parse_integer_saturating(value: &str) -> Option<i32> {
+    let value = parse_wide_integer(value)?;
+    Some(i32::try_from(value).unwrap_or(if value < 0 { i32::MIN } else { i32::MAX }))
+}
+
+/// The integer of `value`, saturated to `i64`.
+fn parse_wide_integer(value: &str) -> Option<i64> {
     let value = value.trim_start_matches([' ', '\t', '\n', '\x0c', '\r']);
     let (negative, rest) = match value.as_bytes().first()? {
         b'-' => (true, &value[1..]),
@@ -21,8 +33,12 @@ fn parse_tab_index(value: &str) -> Option<i32> {
     if digits == 0 {
         return None;
     }
-    let magnitude: i64 = rest[..digits].parse().ok()?;
-    i32::try_from(if negative { -magnitude } else { magnitude }).ok()
+    let magnitude = rest[..digits].bytes().fold(0_i64, |number, digit| {
+        number
+            .saturating_mul(10)
+            .saturating_add(i64::from(digit - b'0'))
+    });
+    Some(if negative { -magnitude } else { magnitude })
 }
 
 /// The `tabindex` reads of a tree.
@@ -40,8 +56,8 @@ pub trait TabIndex {
 impl TabIndex for VirtualTree {
     fn explicit_tab_index(&self, node: NodeId) -> Option<i32> {
         match self.get(node)?.attributes().get("tabindex")? {
-            AttributeValue::String(value) => parse_tab_index(value),
-            AttributeValue::Number(value) => parse_tab_index(&shortest_number_text(*value)),
+            AttributeValue::String(value) => parse_integer(value),
+            AttributeValue::Number(value) => parse_integer(&shortest_number_text(*value)),
             AttributeValue::Bool(_) => None,
         }
     }
@@ -70,7 +86,11 @@ fn focusable_kind(tree: &VirtualTree, node: NodeId, element: &VirtualNode) -> bo
 }
 
 /// Whether `element` is the first `summary` child of an HTML `details`.
-fn is_summary_of_details(tree: &VirtualTree, node: NodeId, element: &VirtualNode) -> bool {
+pub(crate) fn is_summary_of_details(
+    tree: &VirtualTree,
+    node: NodeId,
+    element: &VirtualNode,
+) -> bool {
     let Some(parent) = element.parent().and_then(|id| tree.get(id)) else {
         return false;
     };
@@ -118,11 +138,21 @@ mod tests {
     #[case("99999999999", None)]
     #[case("2147483647", Some(i32::MAX))]
     #[case("-2147483648", Some(i32::MIN))]
-    fn a_tab_index_text_parses_to_its_leading_integer(
+    fn an_integer_text_parses_to_its_leading_integer(
         #[case] text: &str,
         #[case] want: Option<i32>,
     ) {
-        assert_eq!(parse_tab_index(text), want);
+        assert_eq!(parse_integer(text), want);
+    }
+
+    #[rstest]
+    #[case::above("2147483648", Some(i32::MAX))]
+    #[case::below("-2147483649", Some(i32::MIN))]
+    #[case::past_i64("99999999999999999999", Some(i32::MAX))]
+    #[case::in_range("-7", Some(-7))]
+    #[case::no_digits("-", None)]
+    fn a_saturating_integer_parse_clamps_past_i32(#[case] text: &str, #[case] want: Option<i32>) {
+        assert_eq!(parse_integer_saturating(text), want);
     }
 
     #[rstest]
