@@ -10,6 +10,8 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.0.36] - 2026-11-30
+
 ### Added
 
 - `mount()` takes a selector, and so does the `to` of a `Teleport` ([8b86cf15](https://github.com/tom96da/incajs/commit/8b86cf15))
@@ -738,7 +740,8 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - prebuilt `inca-host` binaries for linux-x64, linux-arm64, and darwin-arm64, resolved automatically per platform
 - click event dispatch from the native tree back into JS
 
-[Unreleased]: https://github.com/tom96da/incajs/compare/v0.0.35...HEAD
+[Unreleased]: https://github.com/tom96da/incajs/compare/v0.0.36...HEAD
+[0.0.36]: https://github.com/tom96da/incajs/releases/tag/v0.0.36
 [0.0.35]: https://github.com/tom96da/incajs/releases/tag/v0.0.35
 [0.0.34]: https://github.com/tom96da/incajs/releases/tag/v0.0.34
 [0.0.33]: https://github.com/tom96da/incajs/releases/tag/v0.0.33
