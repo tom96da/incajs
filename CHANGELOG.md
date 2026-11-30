@@ -24,6 +24,7 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 - a touch listener is passive by default like a wheel one, on html and body in place of the app root ([3140a758](https://github.com/tom96da/incajs/commit/3140a758))
 - the scroll methods of an element return a promise, and their options are named `ScrollToOptions` ([e838cdcd](https://github.com/tom96da/incajs/commit/e838cdcd))
+- creating a node, and adding, moving or removing many nodes, is faster ([29dba873](https://github.com/tom96da/incajs/commit/29dba873))
 
 ### Fixed
 
