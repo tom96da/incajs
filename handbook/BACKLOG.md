@@ -575,13 +575,16 @@ A fixed entry is deleted and its ID is never reused.
 
   The host answers `click`, `snapshot` and `waitIdle`. `type` needs keyboard
   synthesis with IME and composed characters. A Node Locator library
-  (`getByText`, `getByTestId`, auto-wait, scroll into view and the
-  interactability checks of a click) under `@playwright/test` builds on them,
-  with the client moved into its own package below it. A `click` whose point
-  lies under a scrollbar reaches the bar: the scroll container gets
-  `pointerdown`, `mousedown`, `pointerup` and `mouseup` and no `click`, and the
-  node under the bar gets nothing. The library's scroll into view moves the
-  point into the client area of the scrolling ancestor.
+  (`getByRole`, `getByText`, `getByTestId`, auto-wait, scroll into view and
+  the interactability checks of a click) under `@playwright/test` builds on
+  them, with the client moved into its own package below it. `getByRole`
+  reads the `role` and `name` of each snapshot node. Whether it skips hidden
+  elements is open, and with it whether the client needs a computed hidden
+  flag on each node, since a stylesheet `display: none` cannot be seen from the
+  attributes. A `click` whose point lies under a scrollbar reaches the bar: the
+  scroll container gets `pointerdown`, `mousedown`, `pointerup` and `mouseup`
+  and no `click`, and the node under the bar gets nothing. The library's scroll
+  into view moves the point into the client area of the scrolling ancestor.
   Decide it together with B-005, which keeps the shipped binary's protocol
   surface small.
 
@@ -590,12 +593,6 @@ A fixed entry is deleted and its ID is never reused.
 
   gpui renders headless on macOS only, and Linux has no offscreen renderer.
   Image comparison such as `toMatchSnapshot` needs one.
-
-- **B-109 Role and accessible-name queries**
-  `Units: gpui,host · Size: M · Impact: Low`
-
-  gpui's accessibility tree stays inactive under the test platform. Role
-  and name locators need it, or a role derived from the tree.
 
 - **B-110 Real text shaping in the harness on macOS**
   `Units: host · Size: S · Impact: Low`

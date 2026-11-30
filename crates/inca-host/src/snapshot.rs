@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use gpui::{Pixels, Point, point, px};
 use inca_document::DocumentState;
-use inca_node::{AttributeValue, NodeId, VirtualTree};
+use inca_node::{AttributeValue, NodeId};
 use inca_style::{ElementSpec, ElementTag, build_spec, is_drawn_kind};
 use inca_window::WindowState;
 use serde::Serialize;
@@ -65,6 +65,10 @@ pub struct Node {
     pub tag: String,
     /// The data of a `"#text"` node. `None` for every other tag.
     pub text: Option<String>,
+    /// The role of an element. `None` for an element without one and for a text node.
+    pub role: Option<String>,
+    /// The accessible name of an element, `""` when it has none. `None` for a text node.
+    pub name: Option<String>,
     /// The attributes the app set, keyed by name.
     pub attributes: BTreeMap<String, Value>,
     /// Where the node was laid out. `None` for a node the last frame did not draw.
@@ -94,7 +98,7 @@ pub fn snapshot(
 ) -> Option<Node> {
     let tree = document.tree();
     node(
-        tree,
+        document,
         &build_spec(tree, document.style(), tree.document_element()?)?,
         bounds,
     )
@@ -126,19 +130,25 @@ pub fn nearest_bounds(
 }
 
 fn node(
-    tree: &VirtualTree,
+    document: &DocumentState,
     spec: &ElementSpec,
     bounds: &mut impl FnMut(NodeId) -> Option<Bounds>,
 ) -> Option<Node> {
-    let source = tree.get(spec.id)?;
-    let text = match &spec.tag {
-        ElementTag::Text(content) => Some(content.clone()),
-        ElementTag::Container | ElementTag::Input { .. } => None,
+    let source = document.tree().get(spec.id)?;
+    let (text, role, name) = match &spec.tag {
+        ElementTag::Text(content) => (Some(content.clone()), None, None),
+        ElementTag::Container | ElementTag::Input { .. } => (
+            None,
+            document.role(spec.id).map(|role| role.as_str().to_owned()),
+            Some(document.accessible_name(spec.id)),
+        ),
     };
     Some(Node {
         id: spec.id,
         tag: source.local_name().to_owned(),
         text,
+        role,
+        name,
         attributes: source
             .attributes()
             .iter()
@@ -148,7 +158,7 @@ fn node(
         children: spec
             .children
             .iter()
-            .filter_map(|child| node(tree, child, bounds))
+            .filter_map(|child| node(document, child, bounds))
             .collect(),
     })
 }
@@ -169,6 +179,7 @@ mod tests {
         clippy::unwrap_used
     )]
     use inca_document::new_document_tree;
+    use inca_node::VirtualTree;
     use rstest::rstest;
 
     use super::*;
@@ -302,6 +313,64 @@ mod tests {
 
         assert_eq!(snap.bounds, unit(input));
         assert_eq!(snap.text, None);
+    }
+
+    #[test]
+    fn an_element_with_a_role_attribute_carries_that_role() {
+        let (_, snap) = snapshot_of_one(
+            "div",
+            |tree, id| tree.set_attribute(id, "role", "button").unwrap(),
+            &mut no_bounds,
+        );
+
+        assert_eq!(snap.role.as_deref(), Some("button"));
+    }
+
+    #[test]
+    fn an_svg_element_without_a_role_attribute_carries_no_role() {
+        let (mut tree, body) = page();
+        let svg = tree
+            .create_element_ns(Some("http://www.w3.org/2000/svg"), None, "svg")
+            .unwrap();
+        tree.append_child(body, svg).unwrap();
+
+        let snap = snapshot(&DocumentState::from_tree(tree), &mut no_bounds).unwrap();
+
+        let drawn = &snap.children[0].children[0];
+        assert_eq!((drawn.id, drawn.role.as_deref()), (svg, None));
+    }
+
+    #[test]
+    fn an_element_named_by_aria_label_carries_that_name() {
+        let (_, snap) = snapshot_of_one(
+            "button",
+            |tree, id| tree.set_attribute(id, "aria-label", "Save").unwrap(),
+            &mut no_bounds,
+        );
+
+        assert_eq!(snap.name.as_deref(), Some("Save"));
+    }
+
+    #[test]
+    fn a_text_node_snapshot_carries_no_role_and_no_name() {
+        let (_, snap) = snapshot_of_one(
+            "#text",
+            |tree, text| tree.set_data(text, "hi").unwrap(),
+            &mut no_bounds,
+        );
+
+        assert_eq!((snap.role, snap.name), (None, None));
+    }
+
+    #[test]
+    fn an_aria_hidden_element_stays_in_the_snapshot() {
+        let (id, snap) = snapshot_of_one(
+            "button",
+            |tree, id| tree.set_attribute(id, "aria-hidden", "true").unwrap(),
+            &mut no_bounds,
+        );
+
+        assert_eq!((snap.id, snap.role.as_deref()), (id, Some("button")));
     }
 
     #[test]

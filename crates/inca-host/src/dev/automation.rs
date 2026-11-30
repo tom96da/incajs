@@ -556,6 +556,72 @@ mod tests {
         );
     }
 
+    /// Every node of `node` and its subtree, depth first.
+    fn nodes_of(node: &Value) -> Vec<&Value> {
+        let mut nodes = vec![node];
+        for child in node["children"].as_array().unwrap() {
+            nodes.extend(nodes_of(child));
+        }
+        nodes
+    }
+
+    #[gpui::test]
+    fn every_snapshot_node_carries_a_role_and_a_name(cx: &mut TestAppContext) {
+        let (capturing, _) = capture();
+        let source = r"
+            const n = __inca_native__;
+            const label = n.createNode('#text');
+            n.setCharacterData(label, 'hi');
+            n.appendChild(n.bodyElement(n.documentNodeId()), label);
+        ";
+        let (_, sender) = serve_idle(cx, source, "/test/entry.js", &capturing);
+
+        request_with(&sender, 1, "snapshot", &Value::Null);
+        cx.run_until_parked();
+
+        let tree = &written(&capturing)[0]["result"];
+        let missing: Vec<&Value> = nodes_of(tree)
+            .into_iter()
+            .filter(|node| !(node.get("role").is_some() && node.get("name").is_some()))
+            .map(|node| &node["tag"])
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "nodes without a role or a name: {missing:?}"
+        );
+    }
+
+    #[gpui::test]
+    fn snapshot_reads_the_name_of_now_and_the_bounds_of_the_last_frame(cx: &mut TestAppContext) {
+        let (capturing, _) = capture();
+        let source = format!("{SCENE}n.setAttribute(box, 'role', 'button');");
+        let (window, sender) = serve_idle(cx, &source, "/test/entry.js", &capturing);
+        request_with(&sender, 1, "waitIdle", &Value::Null);
+        cx.run_until_parked();
+        eval_in_window(
+            cx,
+            window,
+            r"
+            const n = __inca_native__;
+            n.setAttribute(globalThis.box, 'aria-label', 'Later');
+            n.setStyle(globalThis.box, 'width', 300);
+            '';
+            ",
+        );
+
+        request_with(&sender, 2, "snapshot", &Value::Null);
+        cx.run_until_parked();
+
+        let boxed = &written(&capturing)[1]["result"]["children"][0]["children"][0];
+        assert_eq!(
+            (&boxed["name"], &boxed["bounds"]),
+            (
+                &json!("Later"),
+                &json!({ "x": 40.0, "y": 20.0, "width": 100.0, "height": 50.0 })
+            )
+        );
+    }
+
     #[gpui::test]
     fn snapshot_reports_no_box_for_an_empty_text_node(cx: &mut TestAppContext) {
         let (capturing, _) = capture();

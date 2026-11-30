@@ -53,7 +53,7 @@ impl Harness {
         harness
     }
 
-    /// The node tree as last drawn.
+    /// The node tree as it is now, with the boxes of the last drawn frame.
     ///
     /// # Panics
     ///

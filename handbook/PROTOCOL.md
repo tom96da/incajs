@@ -93,10 +93,13 @@ feature, a notification with one of these names runs the request and is not rela
 | `snapshot` | none | a node or `null` | The node tree under the document element, as it is now, with the boxes of the last drawn frame, or `null` when the document has no document element or it is a `<style>` or `<template>` element. `head`, `<style>` and `<template>` elements, their content and comments are left out. |
 | `waitIdle` | none | `null` | Runs the queued jobs and the requested frame callbacks, then draws a frame. A timer is not waited for. |
 
-A node is `{"id": number, "tag": string, "text": string | null, "attributes": object, "bounds":
-{"x", "y", "width", "height"} | null, "children": [node]}`. `text` is the content of a `#text`
-node and `null` for every other node. `bounds` is the border box in window coordinates, in logical
-pixels, or the box of a text node's text, and `null` for a node the last frame did not draw.
+A node is `{"id": number, "tag": string, "text": string | null, "role": string | null, "name":
+string | null, "attributes": object, "bounds": {"x", "y", "width", "height"} | null, "children":
+[node]}`. `text` is the content of a `#text` node and `null` for every other node. `role` is the
+role of an element and `null` for an element with none and for a text node. `name` is the
+accessible name of an element, `""` when it has none, and `null` for a text node. `bounds` is the
+border box in window coordinates, in logical pixels, or the box of a text node's text, and `null`
+for a node the last frame did not draw.
 
 ### From the host
 

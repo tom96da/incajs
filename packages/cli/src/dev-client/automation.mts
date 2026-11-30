@@ -21,6 +21,10 @@ export interface SnapshotNode {
   tag: string;
   /** The content of a text node, `null` for every other node. */
   text: string | null;
+  /** The role of an element, `null` for an element without one and for a text node. */
+  role: string | null;
+  /** The accessible name of an element, `""` when it has none, `null` for a text node. */
+  name: string | null;
   /** The node's attributes. */
   attributes: Record<string, string | number | boolean>;
   /**
