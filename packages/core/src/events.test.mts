@@ -19,7 +19,6 @@ const native = {
   insertBefore: vi.fn<(parentId: number, childId: number, refId: number | null) => number>(() => 0),
   removeChild: vi.fn<(parentId: number, childId: number) => number[][]>(() => []),
   replaceChild: vi.fn<(parentId: number, nodeId: number, childId: number) => number[][]>(() => []),
-  cloneNode: vi.fn<(nodeId: number, deep: boolean) => number>(() => 0),
   rootOf: vi.fn<(nodeId: number) => number>((nodeId) => nodeId),
   compareNodePosition: vi.fn<(nodeId: number, otherId: number) => number>(() => 0),
   isEqualNode: vi.fn<(nodeId: number, otherId: number) => boolean>(() => false),
@@ -71,7 +70,6 @@ const native = {
   linkedNode: vi.fn<(nodeId: number, link: NodeLink) => number | null>(() => null),
   childNodeIds: vi.fn<(nodeId: number) => number[]>(() => []),
   textContent: vi.fn<(nodeId: number) => string>(() => ""),
-  splitText: vi.fn<(nodeId: number, offset: number) => number>(() => 0),
 };
 
 beforeEach(() => {

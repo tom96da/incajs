@@ -115,13 +115,13 @@ describe("cloneNode", () => {
     expect(isHeld(div().cloneNode())).toBe(true);
   });
 
-  it("builds one handle for a deep clone", () => {
+  it("builds no handle through nodeHandle for a deep clone", () => {
     const { parent } = tree();
     const nodeHandle = countNodeHandle();
 
     parent.cloneNode(true);
 
-    expect(nodeHandle).toHaveBeenCalledTimes(1);
+    expect(nodeHandle).not.toHaveBeenCalled();
   });
 
   it("builds the handle of a descendant of the copy when it is read", () => {

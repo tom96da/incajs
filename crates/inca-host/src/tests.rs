@@ -119,7 +119,7 @@ pub(crate) fn mounts_a_div(width: u32, height: u32) -> String {
         r"
             const n = __inca_native__;
             const html = n.linkedNode(n.documentNodeId(), 'first', true);
-            n.appendChild(n.bodyElement(n.documentNodeId()), n.createNode('div'));
+            n.appendChild(n.bodyElement(n.documentNodeId()), n.createNode('div')[0].__node_id);
             n.setStyle(html, 'width', {width});
             n.setStyle(html, 'height', {height});
         "
@@ -354,7 +354,7 @@ pub(crate) fn load_listening(cx: &mut TestAppContext, source: &str) -> Harness {
 /// A focused 100x50 `box` whose `keydown` and `keyup` listeners log `type:key:metaKey`.
 pub(crate) const KEYED: &str = r"
             const n = __inca_native__;
-            const box = n.createNode('div');
+            const box = n.createNode('div')[0].__node_id;
             n.setStyle(box, 'width', 100);
             n.setStyle(box, 'height', 50);
             n.setAttribute(box, 'tabindex', '0');

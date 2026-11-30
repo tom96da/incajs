@@ -241,7 +241,7 @@ fn a_node_appended_in_the_same_tick_scrolls_into_view_once_it_has_a_box(cx: &mut
     scene.js(&format!(
         r"
         const n = __inca_native__;
-        const node = n.createNode('div');
+        const node = n.createNode('div')[0].__node_id;
         n.setStyle(node, 'width', 100);
         n.setStyle(node, 'height', 50);
         n.appendChild({container}, node);
@@ -343,7 +343,7 @@ fn scroller() -> (Rc<inca_jsenv::Engine>, Rig, u32) {
     let host = Rig::default();
     let engine = host.engine();
     let node: u32 = engine
-        .eval("globalThis.n = __inca_native__.createNode('div')")
+        .eval("globalThis.n = __inca_native__.createNode('div')[0].__node_id")
         .unwrap();
     engine
         .eval::<()>("__inca_native__.setStyle(n, 'overflow', 'scroll')")

@@ -4,15 +4,17 @@
 use std::rc::Rc;
 
 use rquickjs::convert::Coerced;
+use rquickjs::function::Opt;
 use rquickjs::{Ctx, Exception, Result as JsResult, Value};
 
 use inca_jsenv::callbacks;
-use inca_node::NodeId;
+use inca_node::{NodeId, NodeKind, TreeError};
 
 use crate::bindings::convert::{
     Flag, JsNodeId, existing_node, or_null, saturated, throw_tree_error, unsigned,
 };
 use crate::bindings::{Host, Natives};
+use crate::node::handle::{HTML, HandleParts, handle_result, prototype_of};
 
 /// The retained tree itself: the document and its `head` and `body`, allocating nodes, plus the
 /// collection reads `childCount`, `childAt`, `namedChild` and `childNames` (a freed node has no
@@ -58,12 +60,33 @@ fn body_element<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<
     }
 }
 
-fn create_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, String) -> JsResult<NodeId> {
-    move |ctx, local_name| {
-        host.document
-            .borrow_mut()
-            .create_node(local_name)
-            .map_err(|err| throw_tree_error(&ctx, err))
+/// Creates the node `tag` names, with `data` when it is a text node or comment, and gives its
+/// handle as `nodeHandle` does. `data` for any other tag throws a `TypeError` and creates no node.
+fn create_node<'js>(
+    host: Rc<Host>,
+) -> impl Fn(Ctx<'js>, String, Opt<Option<String>>) -> JsResult<Value<'js>> {
+    move |ctx, tag, data| {
+        let kind =
+            NodeKind::of_tag(&tag).ok_or_else(|| throw_tree_error(&ctx, TreeError::UnknownTag))?;
+        let data = data.0.flatten();
+        if data.is_some() && !matches!(kind, NodeKind::Text | NodeKind::Comment) {
+            return Err(Exception::throw_type(
+                &ctx,
+                "only a #text or #comment node takes data. pass no data for this tag",
+            ));
+        }
+        let parts = HandleParts::created(kind, Some(HTML), &tag);
+        let proto = prototype_of(&ctx, &parts)?;
+        let id = {
+            let mut document = host.document.borrow_mut();
+            let id = document.create_node(tag);
+            match (id, data) {
+                (Ok(id), Some(data)) => document.set_data(id, data).map(|()| id),
+                (id, _) => id,
+            }
+        }
+        .map_err(|err| throw_tree_error(&ctx, err))?;
+        handle_result(&ctx, proto, &parts, id, false)
     }
 }
 
@@ -153,18 +176,24 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use rstest::rstest;
 
+    use rquickjs::Function;
+
+    use super::create_node;
     use crate::test_support::{callback_ids, engine_with_bindings, engine_with_view, error_name};
-    use crate::tests::{callback_stored, clocked_with_signal_option};
+    use crate::tests::{
+        NO_PROTOTYPE, bare_engine, callback_stored, clocked_with_signal_option,
+        result_past_index_setters, thrown_and_made,
+    };
     use inca_node::NodeId;
     use serde_json::json;
 
     /// Builds `parent` with the children `a` (div, id `x`), a text node and `b` (span, name `y`).
     const COLLECTION: &str = r"
         const n = __inca_native__;
-        const parent = n.createNode('div');
-        const a = n.createNode('div');
-        const text = n.createNode('#text');
-        const b = n.createNode('span');
+        const parent = n.createNode('div')[0].__node_id;
+        const a = n.createNode('div')[0].__node_id;
+        const text = n.createNode('#text')[0].__node_id;
+        const b = n.createNode('span')[0].__node_id;
         n.setAttribute(a, 'id', 'x');
         n.setAttribute(b, 'name', 'y');
         n.appendChild(parent, a);
@@ -217,8 +246,8 @@ mod tests {
             .eval(
                 r"
                 const body = __inca_native__.bodyElement(__inca_native__.documentNodeId());
-                const branch = __inca_native__.createNode('div');
-                const leaf = __inca_native__.createNode('#text');
+                const branch = __inca_native__.createNode('div')[0].__node_id;
+                const leaf = __inca_native__.createNode('#text')[0].__node_id;
                 __inca_native__.appendChild(body, branch);
                 __inca_native__.appendChild(branch, leaf);
                 __inca_native__.addEventListener(branch, 'click', () => {});
@@ -241,8 +270,8 @@ mod tests {
     /// Builds `body > branch > leaf` with a click listener on each of the two lower nodes.
     const BRANCH_WITH_LISTENERS: &str = r"
         const body = __inca_native__.bodyElement(__inca_native__.documentNodeId());
-        const branch = __inca_native__.createNode('div');
-        const leaf = __inca_native__.createNode('div');
+        const branch = __inca_native__.createNode('div')[0].__node_id;
+        const leaf = __inca_native__.createNode('div')[0].__node_id;
         __inca_native__.appendChild(body, branch);
         __inca_native__.appendChild(branch, leaf);
         __inca_native__.addEventListener(branch, 'click', () => {});
@@ -274,8 +303,8 @@ mod tests {
             .eval(
                 r"
                 const body = __inca_native__.bodyElement(__inca_native__.documentNodeId());
-                const branch = __inca_native__.createNode('div');
-                const leaf = __inca_native__.createNode('#text');
+                const branch = __inca_native__.createNode('div')[0].__node_id;
+                const leaf = __inca_native__.createNode('#text')[0].__node_id;
                 __inca_native__.appendChild(body, branch);
                 __inca_native__.appendChild(branch, leaf);
                 __inca_native__.addEventListener(branch, 'click', () => {});
@@ -307,9 +336,9 @@ mod tests {
             .eval(
                 r"
                 const body = __inca_native__.bodyElement(__inca_native__.documentNodeId());
-                const branch = __inca_native__.createNode('div');
-                const leaf = __inca_native__.createNode('div');
-                const kept = __inca_native__.createNode('div');
+                const branch = __inca_native__.createNode('div')[0].__node_id;
+                const leaf = __inca_native__.createNode('div')[0].__node_id;
+                const kept = __inca_native__.createNode('div')[0].__node_id;
                 __inca_native__.appendChild(body, branch);
                 __inca_native__.appendChild(branch, leaf);
                 __inca_native__.appendChild(body, kept);
@@ -346,7 +375,7 @@ mod tests {
         let second_pass: Vec<u32> = engine
             .eval(
                 r"
-                const node = __inca_native__.createNode('div');
+                const node = __inca_native__.createNode('div')[0].__node_id;
                 __inca_native__.destroyNode(node);
                 __inca_native__.destroyNode(node);
                 ",
@@ -452,10 +481,10 @@ mod tests {
             .eval(&format!(
                 r"
                 const n = __inca_native__;
-                const button = n.createNode('button');
+                const button = n.createNode('button')[0].__node_id;
                 n.appendChild(n.bodyElement(n.documentNodeId()), button);
                 n.focusNode(button);
-                const copy = n.cloneNode(n.documentNodeId(), true);
+                const copy = n.cloneNode(n.documentNodeId(), true)[0].__node_id;
                 [copy, n.{native}(copy)];
                 "
             ))
@@ -473,7 +502,7 @@ mod tests {
             .eval(
                 r"
                 const n = __inca_native__;
-                const template = n.createNode('template');
+                const template = n.createNode('template')[0].__node_id;
                 const content = n.templateContent(template);
                 content !== template && content === n.templateContent(template);
                 ",
@@ -488,7 +517,7 @@ mod tests {
         let (engine, _host) = engine_with_bindings();
 
         let is_null: bool = engine
-            .eval("__inca_native__.templateContent(__inca_native__.createNode('div')) === null;")
+            .eval("__inca_native__.templateContent(__inca_native__.createNode('div')[0].__node_id) === null;")
             .unwrap();
 
         assert!(is_null);
@@ -561,7 +590,7 @@ mod tests {
     fn a_held_node_survives_a_sweep_until_it_is_released() {
         let (engine, host) = engine_with_bindings();
         let node: NodeId = engine
-            .eval("const n = __inca_native__.createNode('div'); __inca_native__.holdNode(n); n;")
+            .eval("const n = __inca_native__.createNode('div')[0].__node_id; __inca_native__.holdNode(n); n;")
             .unwrap();
 
         assert!(host.sweep_orphans().is_none());
@@ -608,5 +637,102 @@ mod tests {
         }
 
         assert_eq!(f.json("w.deref() === undefined"), json!(true));
+    }
+
+    #[rstest]
+    #[case::text("#text")]
+    #[case::comment("#comment")]
+    fn create_node_with_data_makes_a_node_that_holds_it(#[case] tag: &str) {
+        let (engine, _host) = engine_with_bindings();
+
+        let got: String = engine
+            .eval(&format!(
+                "__inca_native__.createNode('{tag}', 'abc')[0].nodeValue"
+            ))
+            .unwrap();
+
+        assert_eq!(got, "abc");
+    }
+
+    #[rstest]
+    #[case::absent("")]
+    #[case::undefined(", undefined")]
+    #[case::null(", null")]
+    fn create_node_without_data_makes_an_empty_text_node(#[case] data: &str) {
+        let (engine, _host) = engine_with_bindings();
+
+        let got: String = engine
+            .eval(&format!(
+                r"
+                const t = __inca_native__.createNode('#text'{data})[0];
+                JSON.stringify([t.nodeName, t.nodeValue]);
+                "
+            ))
+            .unwrap();
+
+        assert_eq!(got, r##"["#text",""]"##);
+    }
+
+    #[test]
+    fn create_node_with_data_for_an_element_throws_type_error_and_makes_no_node() {
+        let (engine, host) = engine_with_bindings();
+
+        let got = thrown_and_made(&engine, &host, "__inca_native__.createNode('div', 'abc')");
+
+        assert_eq!(
+            got,
+            (
+                "TypeError: only a #text or #comment node takes data. pass no data for this tag"
+                    .to_owned(),
+                0
+            )
+        );
+    }
+
+    #[test]
+    fn create_node_with_data_that_is_no_string_throws_type_error_and_makes_no_node() {
+        let (engine, host) = engine_with_bindings();
+
+        let (thrown, made) =
+            thrown_and_made(&engine, &host, "__inca_native__.createNode('#text', 1)");
+
+        assert!(thrown.starts_with("TypeError: "), "{thrown}");
+        assert_eq!(made, 0);
+    }
+
+    #[test]
+    fn create_node_without_a_stored_prototype_throws_and_makes_no_node() {
+        let (engine, host) = bare_engine(|ctx, host| Function::new(ctx, create_node(host)));
+
+        let (thrown, made) = thrown_and_made(&engine, &host, "native('div')");
+
+        assert!(
+            thrown.starts_with(&format!("TypeError: {NO_PROTOTYPE}")),
+            "{thrown}"
+        );
+        assert_eq!(made, 0);
+    }
+
+    #[test]
+    fn create_node_of_an_unknown_tag_throws_before_it_reads_a_prototype() {
+        let (engine, host) = bare_engine(|ctx, host| Function::new(ctx, create_node(host)));
+
+        let (thrown, _) = thrown_and_made(&engine, &host, "native('#bogus')");
+
+        assert_eq!(
+            thrown,
+            concat!(
+                "TypeError: the tag starts with # but names no kind of node. ",
+                "use #text, #comment, #document or #fragment"
+            )
+        );
+    }
+
+    #[test]
+    fn create_node_defines_its_result_past_an_index_setter() {
+        assert_eq!(
+            result_past_index_setters("", "n.createNode('input')", "next"),
+            json!([0, "INPUT", false, "input"])
+        );
     }
 }

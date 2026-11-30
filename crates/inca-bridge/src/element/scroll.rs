@@ -239,7 +239,7 @@ mod tests {
                 r"
                 const caught = (f) => { try { f(); } catch (e) { return e instanceof TypeError; } return false; };
                 const n = __inca_native__;
-                const node = n.createNode('div');
+                const node = n.createNode('div')[0].__node_id;
                 [
                     caught(() => n.scrollIntoViewNode(999, 'start', 'start')),
                     caught(() => n.scrollIntoViewNode(node, 'middle', 'start')),

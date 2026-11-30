@@ -114,7 +114,7 @@ mod tests {
     /// children of `p` by name.
     const SETUP: &str = r"
         globalThis.n = __inca_native__;
-        const make = (tag) => n.createNode(tag);
+        const make = (tag) => n.createNode(tag)[0].__node_id;
         globalThis.p = make('div');
         globalThis.a = make('span');
         globalThis.b = make('span');
@@ -181,8 +181,8 @@ mod tests {
         engine
             .eval::<()>(
                 r"
-                globalThis.k = n.createNode('i');
-                globalThis.j = n.createNode('u');
+                globalThis.k = n.createNode('i')[0].__node_id;
+                globalThis.j = n.createNode('u')[0].__node_id;
                 n.appendChild(a, k);
                 n.appendChild(a, j);
                 ",
@@ -241,14 +241,14 @@ mod tests {
         let outcome: String = engine
             .eval(&format!(
                 r"
-                const first = n.createNode('i');
+                const first = n.createNode('i')[0].__node_id;
                 let name = 'none';
                 try {{
                     n.insertNodes({target}, '{place}', ['x', '\ud800']);
                 }} catch (e) {{
                     name = e.name;
                 }}
-                JSON.stringify([name, n.childNodeIds(p).length, n.createNode('i') - first]);
+                JSON.stringify([name, n.childNodeIds(p).length, n.createNode('i')[0].__node_id - first]);
                 "
             ))
             .unwrap();

@@ -164,7 +164,7 @@ mod tests {
     const SETUP: &str = r"
         globalThis.log = [];
         globalThis.n = __inca_native__;
-        globalThis.node = n.createNode('div');
+        globalThis.node = n.createNode('div')[0].__node_id;
         globalThis.c = new AbortController();
         globalThis.s = c.signal;
         globalThis.listen = (fn, capture = false) =>
@@ -508,7 +508,7 @@ mod tests {
         f.engine
             .eval::<()>(
                 r"
-                globalThis.other = n.createNode('div');
+                globalThis.other = n.createNode('div')[0].__node_id;
                 for (let i = 0; i < 5; i++) {
                     add(node, () => {}, s);
                     add(other, () => {}, s);
@@ -743,7 +743,7 @@ mod tests {
                 r"
                 (() => {
                     const dependent = AbortSignal.any([s]);
-                    add(n.createNode('div'), () => {}, dependent);
+                    add(n.createNode('div')[0].__node_id, () => {}, dependent);
                     globalThis.w = new WeakRef(dependent);
                 })();
                 ",

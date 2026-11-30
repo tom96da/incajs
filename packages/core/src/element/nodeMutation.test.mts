@@ -7,7 +7,7 @@ import { adoptElement, adoptFragment } from "../../tests/adopt.mts";
 import { installFakeHost } from "../../tests/fakeHost.mts";
 import { collectGarbage, collectSentinel } from "../../tests/gc.mts";
 import { keep } from "../../tests/keep.mts";
-import { declareNode } from "../../tests/setup.mts";
+import { declareNode, standInNodeHandle } from "../../tests/setup.mts";
 import { createElementNode } from "./handle.mts";
 import { isHeld, isRemoved, markFreed, nodeOf } from "./lifecycle.mts";
 import { remove } from "./treeOps.mts";
@@ -527,7 +527,7 @@ describe("a template", () => {
     const [copyId, childId] = [host.create("div"), host.create("div")];
     declareNode(copyId, { kind: "element", name: svgTemplate });
     host.natives.appendChild!(copyId, childId);
-    host.spies.cloneNode.mockImplementationOnce(() => copyId);
+    host.spies.cloneNode.mockImplementationOnce(() => standInNodeHandle(copyId));
 
     const copy = owner.cloneNode(true);
 

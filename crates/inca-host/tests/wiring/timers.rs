@@ -82,7 +82,7 @@ fn a_listener_error_raised_by_a_callback_is_reported_after_its_error(cx: &mut Te
     engine
         .eval::<()>(
             r"
-                const n = __inca_native__.createNode('div');
+                const n = __inca_native__.createNode('div')[0].__node_id;
                 __inca_native__.appendChild(__inca_native__.bodyElement(__inca_native__.documentNodeId()), n);
                 __inca_test_listen__(n, 'x', () => {
                     throw new Error('listener');
@@ -276,7 +276,7 @@ fn a_frame_callback_write_is_drawn_in_the_frame_that_ran_it(cx: &mut TestAppCont
             r"
                 requestAnimationFrame(() => {
                     const n = __inca_native__;
-                    const box = n.createNode('div');
+                    const box = n.createNode('div')[0].__node_id;
                     n.setStyle(box, 'width', 40);
                     n.setStyle(box, 'height', 20);
                     n.appendChild(n.bodyElement(n.documentNodeId()), box);

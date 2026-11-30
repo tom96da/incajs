@@ -557,7 +557,7 @@ fn replacing_the_focused_node_or_an_ancestor_drops_focus_at_the_call(
         format!(
             r"
             const n = __inca_native__;
-            n.replaceChild({}, n.createNode('div'), {});
+            n.replaceChild({}, n.createNode('div')[0].__node_id, {});
             ",
             ids.parent, ids.top
         )
@@ -712,7 +712,7 @@ fn a_node_that_was_never_attached_cannot_take_focus(cx: &mut TestAppContext) {
     let window = wiring::mount_active(cx, &host, &engine, parent);
     engine
         .eval::<()>(
-            "const n = __inca_native__; globalThis.x = n.createNode('div');\
+            "const n = __inca_native__; globalThis.x = n.createNode('div')[0].__node_id;\
              n.setAttribute(x, 'tabindex', '0'); n.focusNode(x);",
         )
         .unwrap();
@@ -776,7 +776,7 @@ fn a_node_focused_before_its_first_insert_takes_focus_when_inserted(cx: &mut Tes
     let window = wiring::mount_active(cx, &host, &engine, parent);
     let node = engine
         .eval::<NodeId>(
-            "const n = __inca_native__; const x = n.createNode('div');\
+            "const n = __inca_native__; const x = n.createNode('div')[0].__node_id;\
              n.setAttribute(x, 'tabindex', '0'); n.focusNode(x);\
              n.appendChild(n.bodyElement(n.documentNodeId()), x); x;",
         )

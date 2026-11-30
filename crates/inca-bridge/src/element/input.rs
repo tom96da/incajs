@@ -64,7 +64,7 @@ mod tests {
         let read: Vec<String> = engine
             .eval(
                 r"
-                const node = __inca_native__.createNode('input');
+                const node = __inca_native__.createNode('input')[0].__node_id;
                 const before = __inca_native__.inputValue(node);
                 __inca_native__.setInputValue(node, 'a\nb');
                 [before, __inca_native__.inputValue(node)];
@@ -84,7 +84,7 @@ mod tests {
         let caught: bool = engine
             .eval(&format!(
                 r"
-                const node = __inca_native__.createNode('div');
+                const node = __inca_native__.createNode('div')[0].__node_id;
                 let caught = false;
                 try {{
                     {call};

@@ -4,7 +4,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { adoptElement } from "../../tests/adopt.mts";
-import { nativeStub } from "../../tests/setup.mts";
+import { nativeStub, standInNodeHandle } from "../../tests/setup.mts";
+import type { NodeHandleResult } from "../ffi/index.mts";
 import type { CSSStyleDeclaration } from "./types.mts";
 
 /** The id the next copy gets. */
@@ -21,7 +22,9 @@ function setup() {
       .mockReturnValueOnce(block),
     setAttribute: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
     removeAttribute: vi.fn<(nodeId: number, key: string) => void>(),
-    cloneNode: vi.fn<(nodeId: number, deep: boolean) => number>(() => nextCopy++),
+    cloneNode: vi.fn<(nodeId: number, deep: boolean) => NodeHandleResult>(() =>
+      standInNodeHandle(nextCopy++),
+    ),
     holdNode: vi.fn<(nodeId: number) => void>(),
   };
   vi.stubGlobal("__inca_native__", nativeStub(host as never));

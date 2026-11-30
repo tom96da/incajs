@@ -336,7 +336,7 @@ fn a_click_where_no_child_is_hit_targets_the_box_around_it(
     engine
         .eval::<()>(
             r"
-            const child = __inca_native__.createNode('div');
+            const child = __inca_native__.createNode('div')[0].__node_id;
             __inca_native__.setStyle(child, 'width', 10);
             __inca_native__.setStyle(child, 'height', 10);
             __inca_native__.appendChild(__inca_native__.bodyElement(doc), child);

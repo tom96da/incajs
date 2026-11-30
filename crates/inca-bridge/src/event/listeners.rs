@@ -136,7 +136,7 @@ mod tests {
         engine
             .eval::<()>(
                 r"
-                const n = __inca_native__.createNode('div');
+                const n = __inca_native__.createNode('div')[0].__node_id;
                 __inca_native__.addEventListener(n, 'a', () => {});
                 __inca_native__.addEventListener(n, 'a', () => {}, true);
                 __inca_native__.addEventListener(n, 'a', () => {}, false, true);
@@ -164,7 +164,7 @@ mod tests {
         engine
             .eval::<()>(
                 r"
-                const n = __inca_native__.createNode('div');
+                const n = __inca_native__.createNode('div')[0].__node_id;
                 __inca_native__.addEventListener(n, 'a', () => {}, undefined, undefined);
                 ",
             )
@@ -187,7 +187,7 @@ mod tests {
                 r"
                 const n = __inca_native__;
                 const body = n.bodyElement(n.documentNodeId());
-                const div = n.createNode('div');
+                const div = n.createNode('div')[0].__node_id;
                 n.appendChild(body, div);
                 n.addEventListener(body, 'wheel', () => {});
                 n.addEventListener(div, 'wheel', () => {});
@@ -212,8 +212,8 @@ mod tests {
         engine
             .eval::<()>(
                 r"
-                const first = __inca_native__.createNode('div');
-                const second = __inca_native__.createNode('div');
+                const first = __inca_native__.createNode('div')[0].__node_id;
+                const second = __inca_native__.createNode('div')[0].__node_id;
                 __inca_native__.addEventListener(first, 'click', () => {});
                 __inca_native__.addEventListener(second, 'click', () => {}, true);
                 __inca_native__.addEventListener(first, 'focus', () => {}, false, true);
@@ -248,7 +248,7 @@ mod tests {
         let ids: Vec<u32> = engine
             .eval(
                 r"
-                const n = __inca_native__.createNode('div');
+                const n = __inca_native__.createNode('div')[0].__node_id;
                 [__inca_native__.addEventListener(n, 'a', () => {}),
                  __inca_native__.addEventListener(n, 'b', () => {}, true),
                  __inca_native__.addEventListener(n, 'a', () => {})]
@@ -281,7 +281,7 @@ mod tests {
         engine
             .eval::<()>(
                 r"
-                globalThis.n = __inca_native__.createNode('div');
+                globalThis.n = __inca_native__.createNode('div')[0].__node_id;
                 try { __inca_native__.addEventListener(9999, 'click', () => {}); }
                 catch (e) {}
                 ",
@@ -318,7 +318,7 @@ mod tests {
             .eval(
                 r"
                 (() => {
-                    const n = __inca_native__.createNode('div');
+                    const n = __inca_native__.createNode('div')[0].__node_id;
                     try {
                         __inca_native__.addEventListener(n, 'click', true);
                         return false;
@@ -345,7 +345,7 @@ mod tests {
         let range_error: bool = engine
             .eval(
                 r"
-                (() => { const n = __inca_native__.createNode('div');
+                (() => { const n = __inca_native__.createNode('div')[0].__node_id;
                 try { __inca_native__.addEventListener(n, 'click', () => {}); return false; }
                 catch (e) { return e instanceof RangeError; } })()
                 ",
@@ -384,7 +384,7 @@ mod tests {
         let node_callbacks: Vec<u32> = engine
             .eval(
                 r"
-                const n = __inca_native__.createNode('div');
+                const n = __inca_native__.createNode('div')[0].__node_id;
                 __inca_native__.addEventListener('$window', 'click', () => {});
                 __inca_native__.addEventListener(n, 'click', () => {});
                 __inca_native__.destroyNode(n)
@@ -411,7 +411,7 @@ mod tests {
         let removed: bool = engine
             .eval(
                 r"
-                const node = __inca_native__.createNode('div');
+                const node = __inca_native__.createNode('div')[0].__node_id;
                 const id = __inca_native__.addEventListener(node, 'click', () => {});
                 __inca_native__.removeEventListener(node, 'click', id);
                 ",
@@ -436,7 +436,7 @@ mod tests {
         engine
             .eval::<()>(
                 r"
-                const node = __inca_native__.createNode('div');
+                const node = __inca_native__.createNode('div')[0].__node_id;
                 const id = __inca_native__.addEventListener(node, 'click', () => {});
                 __inca_native__.removeEventListener(node, 'click', id);
                 ",
@@ -453,7 +453,7 @@ mod tests {
         engine
             .eval::<()>(
                 r"
-                const node = __inca_native__.createNode('div');
+                const node = __inca_native__.createNode('div')[0].__node_id;
                 __inca_native__.addEventListener(node, 'click', () => {});
                 __inca_native__.removeEventListener(node, 'focus', 1);
                 ",
@@ -470,7 +470,7 @@ mod tests {
         let removed: bool = engine
             .eval(
                 r"
-                const node = __inca_native__.createNode('div');
+                const node = __inca_native__.createNode('div')[0].__node_id;
                 __inca_native__.destroyNode(node);
                 __inca_native__.removeEventListener(node, 'click', 3);
                 ",
@@ -497,7 +497,7 @@ mod tests {
 
         let script = format!(
             r"
-            const node = __inca_native__.createNode('div');
+            const node = __inca_native__.createNode('div')[0].__node_id;
             __inca_native__.addEventListener(node, 'click', () => {{}});
             __inca_native__.addEventListener(node, 'click', () => {{}});
             let caught = false;
@@ -529,7 +529,7 @@ mod tests {
         let removed: bool = engine
             .eval(
                 r"
-                const node = __inca_native__.createNode('div');
+                const node = __inca_native__.createNode('div')[0].__node_id;
                 __inca_native__.removeEventListener(node, 'click', 4294967295);
                 ",
             )

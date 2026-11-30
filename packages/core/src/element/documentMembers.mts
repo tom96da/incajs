@@ -12,14 +12,13 @@ import {
   createNode,
   headElement,
   linkedNode,
-  setCharacterData,
 } from "../ffi/index.mts";
 import { attributeText, requireArguments } from "./arguments.mts";
-import { hold, receiverOf, DOCUMENT_RULE } from "./lifecycle.mts";
+import { receiverOf, DOCUMENT_RULE } from "./lifecycle.mts";
 import type { Document } from "../types.mts";
 import type { HandleNode } from "./handleNode.mts";
 import type { HandleBuilders } from "./lifecycle.mts";
-import type { Element } from "./types.mts";
+import type { Comment, DocumentFragment, Element, HTMLElement, Text } from "./types.mts";
 
 /** The members {@link documentMembers} builds. */
 export type DocumentMembers = Pick<
@@ -35,16 +34,6 @@ export type DocumentMembers = Pick<
   | "createTextNode"
   | "createComment"
 >;
-
-/**
- * Holds a node the script created until its handle is collected.
- * @param handle - the new, parentless handle
- * @returns `handle`
- */
-function held<T extends HandleNode>(handle: HandleNode | undefined): T {
-  hold(handle!);
-  return handle as T;
-}
 
 /**
  * The element handle of the node `id`.
@@ -68,8 +57,8 @@ function documentElementOf(node: HandleNode, builders: HandleBuilders): Element 
 }
 
 /**
- * Builds the members of `Document`. The creation methods make a host node and build its handle
- * through `builders`.
+ * Builds the members of `Document`. The creation methods make a host node, which gives its handle,
+ * and keep the handle through `builders`.
  * @param builders - the functions that build and find handles
  * @returns the members
  */
@@ -100,35 +89,30 @@ export function documentMembers(builders: HandleBuilders): DocumentMembers {
     },
     createDocumentFragment() {
       receiverOf(this, DOCUMENT_RULE);
-      return held(builders.adopt(createNode("#fragment")));
+      return builders.place(createNode("#fragment")) as DocumentFragment;
     },
     createElement(localName: string) {
       receiverOf(this, DOCUMENT_RULE);
       requireArguments(arguments, 1, "createElement");
-      const entry = createHostElement(attributeText(localName));
-      return held(builders.adopt(entry[0]));
+      return builders.place(createHostElement(attributeText(localName))) as HTMLElement;
     },
     createElementNS(namespace: string | null, qualifiedName: string) {
       receiverOf(this, DOCUMENT_RULE);
       requireArguments(arguments, 2, "createElementNS");
       const space = namespace === null || namespace === undefined ? null : attributeText(namespace);
-      const entry = createHostElementNS(space || null, attributeText(qualifiedName));
-      return held(builders.adopt(entry[0]));
+      return builders.place(
+        createHostElementNS(space || null, attributeText(qualifiedName)),
+      ) as Element;
     },
     createTextNode(data: string) {
       receiverOf(this, DOCUMENT_RULE);
       requireArguments(arguments, 1, "createTextNode");
-      const id = createNode("#text");
-      const text = attributeText(data);
-      setCharacterData(id, text);
-      return held(builders.adopt(id));
+      return builders.place(createNode("#text", attributeText(data))) as Text;
     },
     createComment(data: string) {
       receiverOf(this, DOCUMENT_RULE);
       requireArguments(arguments, 1, "createComment");
-      const id = createNode("#comment");
-      setCharacterData(id, attributeText(data));
-      return held(builders.adopt(id));
+      return builders.place(createNode("#comment", attributeText(data))) as Comment;
     },
   };
 }

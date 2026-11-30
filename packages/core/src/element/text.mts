@@ -13,7 +13,7 @@ import type { Text } from "./types.mts";
 /**
  * Builds the members of a text node that return a handle. The host defines `wholeText` and the
  * `CharacterData` members.
- * @param builders - the lookup that builds the handle of the new node
+ * @param builders - the functions that keep the handle of the new node, which the host gives
  * @returns the members
  */
 export function textMembers(builders: HandleBuilders): Pick<TextMembers, "splitText"> {
@@ -22,7 +22,7 @@ export function textMembers(builders: HandleBuilders): Pick<TextMembers, "splitT
       const node = receiverNode<Text>(this, TEXT_RULE);
       requireArguments(arguments, 1, "splitText");
       if (isDestroyed(node)) throw new TypeError("the text node was freed. create a new one");
-      return builders.node(splitText(node.__node_id, offset)) as Text;
+      return builders.place(splitText(node.__node_id, offset)) as Text;
     },
   };
 }

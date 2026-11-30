@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import type { CSSStyleDeclaration, DOMTokenList } from "../element/types.mts";
-import type { EventLike, TagName } from "../types.mts";
+import type { EventLike } from "../types.mts";
 
 /**
- * Stable handle to a node in the native retained tree, returned by `createNode`
- * and used in every later call that touches that node.
+ * Stable id of a node in the native retained tree. The handle of a node carries it, and every node
+ * native takes or gives it.
  */
 export type NodeId = number;
 
@@ -75,18 +75,9 @@ export type NodeBox = readonly [
 /** The scroll offset of a node and its maximum, as of the last drawn frame. */
 export type NodeScroll = readonly [left: number, top: number, maxLeft: number, maxTop: number];
 
-/** What a native returns for an element it makes: id and the four name parts. */
-export type ElementEntry = [
-  id: NodeId,
-  localName: string,
-  namespaceURI: string | null,
-  prefix: string | null,
-  tagName: string,
-];
-
 /**
- * What a native `nodeHandle` returns for a node: the handle, whether the node has a parent and the
- * special element it is.
+ * What a native `nodeHandle` and the natives that make a node return for a node: the handle,
+ * whether the node has a parent and the special element it is.
  */
 export type NodeHandleResult = [
   handle: object,
@@ -134,9 +125,9 @@ interface NativeBindings {
   headElement(documentId: NodeId): NodeId | null;
   bodyElement(documentId: NodeId): NodeId | null;
   interfacePrototypes(): InterfacePrototypes;
-  createNode(tag: string): NodeId;
-  createElement(localName: string): [NodeId, TagName];
-  createElementNS(namespace: string | null, qualifiedName: string): ElementEntry;
+  createNode(tag: string, data?: string): NodeHandleResult;
+  createElement(localName: string): NodeHandleResult;
+  createElementNS(namespace: string | null, qualifiedName: string): NodeHandleResult;
   attributeKey(nodeId: NodeId, name: string): string;
   appendChild(parentId: NodeId, nodeId: NodeId): number;
   insertBefore(parentId: NodeId, nodeId: NodeId, refId: NodeId | null): number;
@@ -148,7 +139,7 @@ interface NativeBindings {
     place: InsertionPlace,
     nodes: (NodeId | string)[],
   ): [textIds: NodeId[], removed: RemovedSubtrees] | null;
-  cloneNode(nodeId: NodeId, deep: boolean): NodeId;
+  cloneNode(nodeId: NodeId, deep: boolean): NodeHandleResult;
   nodeHandle(nodeId: NodeId): NodeHandleResult | null;
   windowHandle(): object;
   templateContent(nodeId: NodeId): NodeId | null;
@@ -178,7 +169,7 @@ interface NativeBindings {
   childNames(nodeId: NodeId): string[];
   textContent(nodeId: NodeId): string;
   setCharacterData(nodeId: NodeId, data: string): void;
-  splitText(nodeId: NodeId, offset: number): NodeId;
+  splitText(nodeId: NodeId, offset: number): NodeHandleResult;
   closest(nodeId: NodeId, selector: string): NodeId | null;
   querySelector(nodeId: NodeId, selector: string): NodeId | null;
   querySelectorAll(nodeId: NodeId, selector: string): NodeId[];

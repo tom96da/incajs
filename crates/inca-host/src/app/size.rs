@@ -203,8 +203,8 @@ mod tests {
         const MOUNTS_LATER: &str = r"
             Promise.resolve().then(() => {
                 const n = __inca_native__;
-                const style = n.createNode('style');
-                const text = n.createNode('#text');
+                const style = n.createNode('style')[0].__node_id;
+                const text = n.createNode('#text')[0].__node_id;
                 n.setCharacterData(text, 'html { width: 300px; height: 150px }');
                 n.appendChild(style, text);
                 n.appendChild(n.headElement(n.documentNodeId()), style);

@@ -6,7 +6,6 @@ import {
   documentNodeId,
   inputValue,
   nodeHandle,
-  setCharacterData,
   setInputValue,
   windowHandle as hostWindowHandle,
 } from "../ffi/index.mts";
@@ -24,6 +23,7 @@ import {
 } from "./lifecycle.mts";
 import { replaceWithText } from "./nodeTree.mts";
 import { attachContent } from "./templateContent.mts";
+import type { NodeHandleResult } from "../ffi/index.mts";
 import type { Document, Window, NodeId, TagName } from "../types.mts";
 import type { HandleNode } from "./handleNode.mts";
 import type { HandleBuilders } from "./lifecycle.mts";
@@ -34,7 +34,7 @@ import type { Comment, Element, DocumentFragment, HTMLElement, Text } from "./ty
 const builders: HandleBuilders = {
   document: documentHandle,
   node: handleOf,
-  adopt: (id) => adoptHandle(id),
+  place: placeBuilt,
 };
 
 installInterfaces(builders);
@@ -65,12 +65,12 @@ const VALUE: PropertyDescriptor = {
 };
 
 /**
- * Completes the handle of an existing host node: the state, an HTML `input`'s `value`, an HTML
+ * Completes the handle of a host node: the state, an HTML `input`'s `value`, an HTML
  * `template`'s `content`, and the weak record.
- * @param built - what `nodeHandle` gave for the node
+ * @param built - what a native that makes a node or `nodeHandle` gave for the node
  * @returns the handle
  */
-function finishHandle(built: NonNullable<ReturnType<typeof nodeHandle>>): HandleNode {
+function finishHandle(built: NodeHandleResult): HandleNode {
   const handle = built[0] as HandleNode;
   const special = built[2];
   withState(handle);
@@ -83,7 +83,7 @@ function finishHandle(built: NonNullable<ReturnType<typeof nodeHandle>>): Handle
 }
 
 /**
- * Builds the handle of a node the host just created or copied, and records it weakly.
+ * Builds the handle of a node that exists already and has no live handle, and records it weakly.
  * @param id - the native node's id
  * @returns the new handle
  */
@@ -92,12 +92,24 @@ export function adoptHandle(id: NodeId): HandleNode {
 }
 
 /**
+ * Completes a built handle and keeps it: strong when its node has a parent, else weak and held.
+ * @param built - what a native that makes a node or `nodeHandle` gave for the node
+ * @returns the handle
+ */
+function placeBuilt(built: NodeHandleResult): HandleNode {
+  const handle = finishHandle(built);
+  if (built[1]) entered(handle);
+  else hold(handle);
+  return handle;
+}
+
+/**
  * Allocates a new element node for `tag`.
  * @param tag - the node's element kind
  * @returns the new, parentless, childless element
  */
 export function createElementNode(tag: TagName): HTMLElement {
-  return adoptHandle(createNode(tag)) as HTMLElement;
+  return finishHandle(createNode(tag)) as HTMLElement;
 }
 
 /**
@@ -106,9 +118,7 @@ export function createElementNode(tag: TagName): HTMLElement {
  * @returns the new comment
  */
 export function createCommentNode(text = ""): Comment {
-  const id = createNode("#comment");
-  setCharacterData(id, text);
-  return adoptHandle(id) as Comment;
+  return finishHandle(createNode("#comment", text)) as Comment;
 }
 
 /**
@@ -117,9 +127,7 @@ export function createCommentNode(text = ""): Comment {
  * @returns the new text leaf
  */
 export function createTextNode(text: string): Text {
-  const id = createNode("#text");
-  setCharacterData(id, text);
-  return adoptHandle(id) as Text;
+  return finishHandle(createNode("#text", text)) as Text;
 }
 
 /**
@@ -177,8 +185,5 @@ export function handleOf(id: NodeId): HandleNode | undefined {
   if (id === (theDocument?.__node_id ?? documentNodeId())) return documentHandle();
   const built = nodeHandle(id);
   if (built === null) return undefined;
-  const handle = finishHandle(built);
-  if (built[1]) entered(handle);
-  else hold(handle);
-  return handle;
+  return placeBuilt(built);
 }

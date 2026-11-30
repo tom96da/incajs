@@ -10,7 +10,6 @@ export { addEventListener, removeEventListener, latestEventId } from "./events.m
 export {
   dispatchEvent,
   click,
-  createNode,
   holdNode,
   releaseNode,
   setAttribute,

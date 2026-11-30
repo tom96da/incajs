@@ -174,7 +174,7 @@ mod tests {
     /// `[tag, index of the parent row or -1, namespace, data]`.
     const SETUP: &str = r"
         const n = __inca_native__;
-        const host = n.createNode('div');
+        const host = n.createNode('div')[0].__node_id;
         n.appendChild(n.bodyElement(n.documentNodeId()), host);
         const protos = n.interfacePrototypes();
         const rows = (root) => {
@@ -279,7 +279,7 @@ mod tests {
         let got = eval(
             &engine,
             r"
-            const old = n.createNode('i');
+            const old = n.createNode('i')[0].__node_id;
             n.appendChild(host, old);
             globalThis.count = 0;
             __inca_test_listen__(old, 'ping', () => {
@@ -301,7 +301,7 @@ mod tests {
         let got = eval(
             &engine,
             r"
-            const t = n.createNode('template');
+            const t = n.createNode('template')[0].__node_id;
             n.appendChild(host, t);
             n.setInnerHtml(t, '<b>x</b>');
             const content = n.templateContent(t);
@@ -319,7 +319,7 @@ mod tests {
         let got = eval(
             &engine,
             r"
-            const t = n.createNode('template');
+            const t = n.createNode('template')[0].__node_id;
             n.appendChild(host, t);
             n.setInnerHtml(t, '<b>x</b>');
             n.insertAdjacentHtml(t, 'beforeend', '<u>y</u>');
@@ -373,7 +373,7 @@ mod tests {
         let got = eval(
             &engine,
             r"
-            const t = n.createNode('template');
+            const t = n.createNode('template')[0].__node_id;
             n.appendChild(host, t);
             n.setInnerHtml(t, '<b>x</b>');
             const b = n.childNodeIds(n.templateContent(t))[0];
@@ -392,7 +392,7 @@ mod tests {
         let got = eval(
             &engine,
             r"
-            const loose = n.createNode('p');
+            const loose = n.createNode('p')[0].__node_id;
             return [n.setOuterHtml(loose, '<i></i>'), n.nodeHandle(loose)[0].outerHTML];
             ",
         );
@@ -406,14 +406,14 @@ mod tests {
             engine,
             &format!(
                 r"
-                const before = n.createNode('p');
+                const before = n.createNode('p')[0].__node_id;
                 let name = 'none';
                 try {{
                     {call};
                 }} catch (e) {{
                     name = e.name;
                 }}
-                return [name, n.createNode('p') - before - 1];
+                return [name, n.createNode('p')[0].__node_id - before - 1];
                 "
             ),
         )
@@ -443,7 +443,7 @@ mod tests {
                 &engine,
                 &format!(
                     r"
-                    const copy = n.childNodeIds(n.cloneNode(n.documentNodeId(), true))[0];
+                    const copy = n.childNodeIds(n.cloneNode(n.documentNodeId(), true)[0].__node_id)[0];
                     {call};
                     "
                 )
@@ -507,7 +507,7 @@ mod tests {
         assert_eq!(
             error_name(
                 &engine,
-                &format!("n.insertAdjacentHtml(n.createNode('p'), '{position}', 'x')")
+                &format!("n.insertAdjacentHtml(n.createNode('p')[0].__node_id, '{position}', 'x')")
             ),
             "NoModificationAllowedError"
         );
@@ -544,8 +544,8 @@ mod tests {
             &engine,
             &format!(
                 r"
-                const root = n.createNode('html');
-                const child = n.createNode('body');
+                const root = n.createNode('html')[0].__node_id;
+                const child = n.createNode('body')[0].__node_id;
                 n.appendChild(root, child);
                 n.insertAdjacentHtml({target}, '{position}', '<td>x</td>');
                 return html(root);
@@ -557,7 +557,7 @@ mod tests {
     }
 
     const FOCUSED: &str = r"
-        const btn = n.createNode('button');
+        const btn = n.createNode('button')[0].__node_id;
         n.appendChild(host, btn);
         n.focusNode(btn);
         globalThis.out = [];
@@ -631,7 +631,7 @@ mod tests {
             &format!(
                 r"
                 {FOCUSED}
-                const other = n.createNode('div');
+                const other = n.createNode('div')[0].__node_id;
                 n.appendChild(host, other);
                 n.setInnerHtml(other, '<i></i>');
                 n.insertAdjacentHtml(host, 'beforeend', '<u></u>');
@@ -739,7 +739,7 @@ mod tests {
         let (got, _host) = member_json(&format!(
             r"
             const e = mk('div');
-            n.appendChild(e.__node_id, n.createNode('span'));
+            n.appendChild(e.__node_id, n.createNode('span')[0].__node_id);
             free(e);
             return {read};
             "
@@ -754,7 +754,7 @@ mod tests {
             r"
             const e = mk('div');
             e.setAttribute('a', 'b');
-            n.appendChild(e.__node_id, n.createNode('span'));
+            n.appendChild(e.__node_id, n.createNode('span')[0].__node_id);
             return [e.innerHTML, e.outerHTML];
             ",
         );

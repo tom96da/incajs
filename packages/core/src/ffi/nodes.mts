@@ -4,7 +4,6 @@
 import { native } from "./native.mts";
 import type { CallbackId, NodeId, TagName } from "../types.mts";
 import type {
-  ElementEntry,
   InsertionPlace,
   InterfacePrototypes,
   NodeHandleResult,
@@ -54,10 +53,10 @@ export function interfacePrototypes(): InterfacePrototypes {
  * Allocates a new element in the native tree, as {@link createNode} does for a tag, after the
  * host checks that `localName` is a valid element name and lowers its ASCII upper case.
  * @param localName - the element name
- * @returns the new node's id and its tag
+ * @returns the handle of the new element, as {@link nodeHandle} gives it
  * @throws {DOMException} `InvalidCharacterError` when `localName` is not a valid element name
  */
-export function createElement(localName: string): [NodeId, TagName] {
+export function createElement(localName: string): NodeHandleResult {
   return native().createElement(localName);
 }
 
@@ -66,11 +65,11 @@ export function createElement(localName: string): [NodeId, TagName] {
  * the HTML namespace. The host validates and splits `qualifiedName`; JS converts the arguments.
  * @param namespace - the namespace, or `null` for none
  * @param qualifiedName - the element name, with an optional prefix
- * @returns the new node's id, local name, namespace, prefix and tag name
+ * @returns the handle of the new element, as {@link nodeHandle} gives it
  * @throws {DOMException} `InvalidCharacterError` when a part of the name is not valid, and
  *   `NamespaceError` when the prefix and the namespace do not fit
  */
-export function createElementNS(namespace: string | null, qualifiedName: string): ElementEntry {
+export function createElementNS(namespace: string | null, qualifiedName: string): NodeHandleResult {
   return native().createElementNS(namespace, qualifiedName);
 }
 
@@ -100,10 +99,12 @@ export function windowHandle(): object {
  * frees the node at the start of the next frame unless it is inserted or held
  * with {@link holdNode} by then.
  * @param tag - the node's element kind
- * @returns the new node's id
+ * @param data - the data of a `#text` or `#comment` node
+ * @returns the handle of the new node, as {@link nodeHandle} gives it
+ * @throws {TypeError} when `data` is given for any other tag
  */
-export function createNode(tag: TagName): NodeId {
-  return native().createNode(tag);
+export function createNode(tag: TagName, data?: string): NodeHandleResult {
+  return native().createNode(tag, data);
 }
 
 /**
@@ -214,10 +215,10 @@ export function replaceWithText(
  * original and the typed text of an `input`, and no listeners.
  * @param nodeId - the node to copy
  * @param deep - whether the descendants are copied too
- * @returns the id of the copy of `nodeId`
+ * @returns the handle of the copy of `nodeId`, as {@link nodeHandle} gives it
  * @throws {TypeError} when `nodeId` names no node
  */
-export function cloneNode(nodeId: NodeId, deep: boolean): NodeId {
+export function cloneNode(nodeId: NodeId, deep: boolean): NodeHandleResult {
   return native().cloneNode(nodeId, deep);
 }
 
@@ -425,11 +426,11 @@ export function setCharacterData(nodeId: NodeId, data: string): void {
  * unless it is inserted or held with {@link holdNode} by then.
  * @param nodeId - the text node
  * @param offset - where to cut, converted to an unsigned 32-bit integer
- * @returns the id of the new node
+ * @returns the handle of the new node, as {@link nodeHandle} gives it
  * @throws {DOMException} named `IndexSizeError` when `offset` is beyond the data
  * @throws {TypeError} when `nodeId` names no node
  */
-export function splitText(nodeId: NodeId, offset: number): NodeId {
+export function splitText(nodeId: NodeId, offset: number): NodeHandleResult {
   return native().splitText(nodeId, offset);
 }
 

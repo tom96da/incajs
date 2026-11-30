@@ -27,13 +27,14 @@ const dataOf = (node: Node): string | null => fake.nodes.get(node.__node_id)!.da
 const kids = (node: Node): Node[] => Array.from(node.childNodes);
 
 const host = {
-  createNode: vi.fn<(tag: string) => number>(),
+  createNode: vi.fn<(tag: string, data?: string) => number>(),
   setAttribute: vi.fn<(nodeId: number, key: string, value: string | number | boolean) => void>(),
   getAttribute: vi.fn<(nodeId: number, key: string) => string | null>(),
   textContent: vi.fn<(nodeId: number) => string>(() => ""),
   setCharacterData: vi.fn<(nodeId: number, data: string) => void>(),
-  splitText: vi.fn<(nodeId: number, offset: number) => number>(),
+  splitText: vi.fn<Native["splitText"]>(),
   replaceWithText: vi.fn<Native["replaceWithText"]>(),
+  nodeHandle: vi.fn<Native["nodeHandle"]>(),
 };
 
 beforeEach(() => {
@@ -46,6 +47,7 @@ beforeEach(() => {
   host.setCharacterData.mockImplementation(fake.natives.setCharacterData!);
   host.splitText.mockImplementation(fake.natives.splitText!);
   host.replaceWithText.mockImplementation(fake.natives.replaceWithText!);
+  host.nodeHandle.mockImplementation(fake.natives.nodeHandle!);
   vi.stubGlobal("__inca_native__", nativeStub({ ...fake.natives, ...host } as never));
 });
 
@@ -67,15 +69,28 @@ describe("splitText", () => {
   it("returns the node the host made, holding the tail", () => {
     const text = createTextNode("abcd");
     host.splitText.mockImplementationOnce((id, offset) => {
-      const tailId = fake.natives.splitText!(id, offset);
-      fake.nodes.get(tailId)!.data = "cd";
-      return tailId;
+      const built = fake.natives.splitText!(id, offset);
+      fake.nodes.get((built[0] as Node).__node_id)!.data = "cd";
+      return built;
     });
 
     const tail = text.splitText(2);
 
-    expect(tail.__node_id).toBe(host.splitText.mock.results[0]!.value);
+    expect(tail).toBe(host.splitText.mock.results[0]!.value[0]);
     expect(tail.textContent).toBe("cd");
+  });
+
+  it.each([
+    ["under a parent", (text: Text) => insert(text, createElementNode("div"))],
+    ["without a parent", () => {}],
+  ] as const)("%s makes the tail with no nodeHandle call", (_name, place) => {
+    const text = createTextNode("abcd") as Text;
+    place(text);
+    host.nodeHandle.mockClear();
+
+    text.splitText(2);
+
+    expect(host.nodeHandle).not.toHaveBeenCalled();
   });
 
   it("places the tail after the node in its parent", () => {
@@ -152,8 +167,10 @@ describe("textContent of an element", () => {
 describe("createText", () => {
   it("creates a text node and forwards the initial value", () => {
     const node = createTextNode("hello");
-    expect(host.createNode).toHaveBeenCalledWith("#text");
-    expect(host.setCharacterData).toHaveBeenCalledWith(node.__node_id, "hello");
+    expect(host.createNode).toHaveBeenCalledExactlyOnceWith("#text", "hello");
+    expect([host.setCharacterData.mock.calls.length, host.nodeHandle.mock.calls.length]).toEqual([
+      0, 0,
+    ]);
     expect(node).toMatchObject({ kind: "text", textContent: "hello" });
     expect("id" in node).toBe(false);
   });
@@ -294,6 +311,8 @@ describe("the tail of splitText", () => {
       insert(text, parent);
       return text.splitText(2).__node_id;
     })();
+    // The spy's results would keep the tail alive.
+    host.splitText.mockClear();
 
     await collectSentinel();
 

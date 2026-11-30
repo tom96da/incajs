@@ -24,14 +24,7 @@ use crate::Host;
 use crate::bindings::install;
 use inca_document::EventTargetId;
 
-/// The HTML namespace.
-pub const HTML: &str = "http://www.w3.org/1999/xhtml";
-
-/// The SVG namespace.
-pub const SVG: &str = "http://www.w3.org/2000/svg";
-
-/// The `MathML` namespace.
-pub const MATHML: &str = "http://www.w3.org/1998/Math/MathML";
+pub use crate::node::handle::{HTML, MATHML, SVG};
 
 // Snapshot per call: [type, bubbles, cancelable, composed, defaultPrevented
 // before, defaultPrevented after preventDefault(), eventPhase,
@@ -130,13 +123,13 @@ const MEMBER_PRELUDE: &str = r"
     const body = n.bodyElement(n.documentNodeId());
     const h = (id) => n.nodeHandle(id)[0];
     const mk = (tag) => {
-        const id = n.createNode(tag);
+        const id = n.createNode(tag)[0].__node_id;
         n.appendChild(body, id);
         return h(id);
     };
-    const loose = (tag) => h(n.createNode(tag));
+    const loose = (tag) => h(n.createNode(tag)[0].__node_id);
     const txt = (data) => {
-        const id = n.createNode('#text');
+        const id = n.createNode('#text')[0].__node_id;
         n.setCharacterData(id, data);
         n.appendChild(body, id);
         return h(id);

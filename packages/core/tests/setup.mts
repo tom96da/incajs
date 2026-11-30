@@ -3,7 +3,7 @@
 
 import { beforeEach, vi } from "vitest";
 
-import type { ElementName } from "../src/ffi/index.mts";
+import type { ElementName, NodeHandleResult } from "../src/ffi/index.mts";
 
 // The globals the host defines before an app runs.
 
@@ -270,10 +270,7 @@ function defineHostMembers(chain: InterfaceChain): void {
  * @param parented - whether the node has a parent
  * @returns the result of the native
  */
-export function standInNodeHandle(
-  id: number,
-  parented = false,
-): Native["nodeHandle"] extends (...args: never[]) => infer R ? R : never {
+export function standInNodeHandle(id: number, parented = false): NodeHandleResult {
   const declared = declaredOf(id);
   const chain = interfaceChain();
   let proto: object;
@@ -403,35 +400,57 @@ Object.defineProperty(globalThis, "AbortSignal", {
 type Native = typeof globalThis.__inca_native__;
 
 /**
+ * The natives a test passes to {@link nativeStub}. A creating native gives the id of the node it
+ * makes and, for an element, its name parts, and the stub builds the handle from them.
+ */
+export type StubNatives = Partial<
+  Omit<Native, "createNode" | "createElement" | "createElementNS">
+> & {
+  createNode?: (tag: string, data?: string) => number;
+  createElement?: (localName: string) => [id: number, localName: string];
+  createElementNS?: (
+    namespace: string | null,
+    qualifiedName: string,
+  ) => [
+    id: number,
+    localName: string,
+    namespaceURI: string | null,
+    prefix: string | null,
+    tagName: string,
+  ];
+};
+
+/**
  * A stand-in for `__inca_native__` with the calls core makes while it builds `document` and
  * `window`, the prototypes of the interfaces, and the release that the collection of a handle
  * makes at any time.
  * @param extra - the calls and values a test adds or replaces
  * @returns the stand-in, in which `documentNodeId()` gives 1
  */
-export function nativeStub(extra: Partial<Native> = {}): Native {
+export function nativeStub(extra: StubNatives = {}): Native {
   const { createNode, createElement, createElementNS } = extra;
   // A node a test creates is declared from the tag or the name its creating native gets or gives.
   const declaring: Partial<Native> = {};
   if (createNode) {
-    declaring.createNode = (tag) => {
-      const id = createNode(tag);
+    declaring.createNode = (tag, data) => {
+      const id = createNode(tag, data);
       declareNode(id, KINDS[tag] ?? { kind: "element", name: tag });
-      return id;
+      if (typeof data === "string") dataStore().set(id, data);
+      return standInNodeHandle(id);
     };
   }
   if (createElement) {
     declaring.createElement = (name) => {
       const entry = createElement(name);
       declareNode(entry[0], { kind: "element", name: entry[1] });
-      return entry;
+      return standInNodeHandle(entry[0]);
     };
   }
   if (createElementNS) {
     declaring.createElementNS = (namespace, name) => {
       const entry = createElementNS(namespace, name);
       declareNode(entry[0], { kind: "element", name: [entry[1], entry[2], entry[3], entry[4]] });
-      return entry;
+      return standInNodeHandle(entry[0]);
     };
   }
   return {

@@ -372,8 +372,8 @@ export interface Event {
    * key events. A key event with no focused element goes to the `body` element, or else the
    * document element. A script dispatch at `document` or `window` gives that object.
    */
-  // At run time it is null for an event that no dispatch has reached, and for a node with no live
-  // handle, as one made by createNode directly or a collected one.
+  // At run time it is null for an event that no dispatch has reached, and for a node whose handle
+  // was collected.
   readonly target: EventTarget | null;
   /** The same object as {@link Event.target}. */
   readonly srcElement: EventTarget | null;
