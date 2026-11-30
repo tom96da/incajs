@@ -31,4 +31,6 @@ pub use bundle::{BundleError, launcher_bundle};
 pub use entry::{print_config, run_bundle};
 pub(crate) use session::{Failure, Session, clock_of};
 pub(crate) use size::maybe_auto_resize_to_content;
-pub(crate) use window::{HostedApp, Loading, open, start};
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use window::start;
+pub(crate) use window::{HostedApp, Loading, open};

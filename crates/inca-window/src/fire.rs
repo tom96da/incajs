@@ -89,8 +89,8 @@ impl EventDispatcher {
     /// the walk and the window refreshes. A call made while the window draws
     /// has no refresh to make, and the caller requests the next frame.
     ///
-    /// The script runs the listeners through [`Script::walk`]. A listener that
-    /// throws is reported, and the remaining listeners run.
+    /// The script runs the listeners through [`Script::walk`](crate::Script::walk). A listener
+    /// that throws is reported, and the remaining listeners run.
     pub fn fire(
         &self,
         start: NodeId,
