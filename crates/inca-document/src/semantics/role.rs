@@ -35,9 +35,10 @@ impl Resolved {
 impl DocumentState {
     /// The role of `node`. It is its explicit role, else the `none` it inherits from a
     /// presentational ancestor, else its implicit role of HTML-AAM, raised to `group` when it is
-    /// `generic` or `none` and the element has `autofocus` or is draggable. An element of another
-    /// namespace has its explicit role only. `None` for a node that is not an element, an unknown
-    /// id and an element of another namespace without an explicit role.
+    /// `generic` or `none` and the element has `autofocus` or is draggable, or when it is
+    /// `generic` and the element has `popover`. An element of another namespace has its explicit
+    /// role only. `None` for a node that is not an element, an unknown id and an element of another
+    /// namespace without an explicit role.
     #[must_use]
     pub fn role(&self, node: NodeId) -> Option<Role> {
         self.role_with(node, Named::Compute)
@@ -93,13 +94,14 @@ impl DocumentState {
             }
             None => implicit?,
         };
+        let attributes = element.attributes();
         let minimum = matches!(explicit, None | Some(Role::None | Role::Generic))
-            && matches!(implicit, Some(Role::Generic | Role::None))
-            && (element.attributes().contains_key("autofocus")
-                || element
-                    .attributes()
-                    .get("draggable")
-                    .is_some_and(|value| value.text().eq_ignore_ascii_case("true")));
+            && (matches!(implicit, Some(Role::Generic | Role::None))
+                && (attributes.contains_key("autofocus")
+                    || attributes
+                        .get("draggable")
+                        .is_some_and(|value| value.text().eq_ignore_ascii_case("true")))
+                || (implicit == Some(Role::Generic) && attributes.contains_key("popover")));
         Some(Resolved {
             role: if minimum { Role::Group } else { role },
             explicit,
@@ -429,7 +431,10 @@ mod tests {
     #[case::paragraph(r#"<p id="t" autofocus></p>"#, "paragraph")]
     #[case::explicit_generic(r#"<button id="t" role="generic" autofocus></button>"#, "generic")]
     #[case::inherited_none(r#"<ul role="none"><li id="t" autofocus></li></ul>"#, "none")]
-    fn a_generic_element_with_autofocus_or_draggable_is_a_group(
+    #[case::popover(r#"<div id="t" popover></div>"#, "group")]
+    #[case::paragraph_popover(r#"<p id="t" popover></p>"#, "paragraph")]
+    #[case::implicit_none_popover(r#"<img id="t" alt="" popover>"#, "none")]
+    fn a_generic_element_with_autofocus_draggable_or_popover_is_a_group(
         #[case] markup: &str,
         #[case] want: &str,
     ) {
