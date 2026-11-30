@@ -979,10 +979,12 @@ A fixed entry is deleted and its ID is never reused.
   `type` renders as plain text, so a password shows its characters. `select`
   and `selectionchange` are never dispatched. `selectionStart`,
   `selectionEnd`, `selectionDirection`, `setSelectionRange()`, `select()`,
-  `defaultValue`, `maxLength`, `size` and `textarea` are missing. Fix: word
-  boundaries from `unicode-segmentation`, an edit history with `historyUndo`
-  and `historyRedo`, the selection members over the host's selection, and a
-  masked display for `type="password"`.
+  `defaultValue`, `maxLength`, `size` and `textarea` are missing. The `value` attribute does not
+  set the initial value, so an `input` made with `setAttribute("value", ...)` reads `""` until
+  `value` is set or the user types, and an element that holds it leaves its value out of its name.
+  Fix: word boundaries from `unicode-segmentation`, an edit history with `historyUndo` and
+  `historyRedo`, the selection members over the host's selection, a masked display for
+  `type="password"`, and the `value` attribute as the initial value until the first edit.
 
 - **B-229 `copy`, `cut` and `paste` are never dispatched**
   `Units: gpui,bridge,core,docs · Size: M · Impact: Low`
@@ -2017,3 +2019,20 @@ A fixed entry is deleted and its ID is never reused.
   SVG-AAM and MathML-AAM map their elements to roles. SVG-AAM also names an SVG element from a
   child `title` and makes a child `desc` its description. The host maps neither. Fix: the implicit
   roles of SVG-AAM and MathML-AAM beside those of HTML-AAM, and the `title` name rule of SVG-AAM.
+
+- **B-387 `aria-owns` takes no part in the accessibility tree**
+  `Units: document · Size: M · Impact: Low`
+
+  `aria-owns` reflects as a property, but the role and the accessible name never read it. ARIA
+  makes the owned elements children of the owner in the accessibility tree, so the chosen option of
+  a `combobox` or `listbox` can be an owned element. The host looks only at the descendants and the
+  elements of `aria-controls`. Fix: the owned elements as children wherever the tree is walked for
+  a role or a name.
+
+- **B-388 A landmark scope reads only the first `role` token**
+  `Units: document · Size: S · Impact: Low`
+
+  The scope that decides the role of `header`, `footer` and `aside` reads the first token of an
+  ancestor's `role`. The role of the ancestor itself skips an unnamed `region` or `form` and takes
+  the next token, so `role="region navigation"` without a name scopes as no landmark although the
+  ancestor is a `navigation`. Fix: read the scope from the role the ancestor resolves to.
