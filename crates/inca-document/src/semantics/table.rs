@@ -127,10 +127,11 @@ impl Slots {
         for cell in
             html_children(tree, tr.id()).filter(|cell| cell.is_html("td") || cell.is_html("th"))
         {
-            while let Some(covering) = self
-                .cells
-                .iter()
-                .find(|covering| x < self.width && covering.covers(x, self.current))
+            while x < self.width
+                && let Some(covering) = self
+                    .cells
+                    .iter()
+                    .find(|covering| covering.covers(x, self.current))
             {
                 x = covering.x + covering.width;
             }
