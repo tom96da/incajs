@@ -14,10 +14,16 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 - `mount()` takes a selector, and so does the `to` of a `Teleport` ([8b86cf15](https://github.com/tom96da/incajs/commit/8b86cf15))
 - `document` has `body` and `head`, an app mounts under `document.body`, and `html` sizes the window ([acc7651d](https://github.com/tom96da/incajs/commit/acc7651d))
+- `Window` is available as a global, and `window` is an instance of it ([70ecd6e7](https://github.com/tom96da/incajs/commit/70ecd6e7))
+- the viewport scrolls when the content is taller or wider than the window ([a659fba7](https://github.com/tom96da/incajs/commit/a659fba7))
+- `window` has `scrollTo` and the other viewport scroll members ([baa4a9fb](https://github.com/tom96da/incajs/commit/baa4a9fb))
+- `document` has `scrollingElement` ([72a3ab81](https://github.com/tom96da/incajs/commit/72a3ab81))
+- a scroll of the viewport fires `scroll` at the document, which bubbles to `window` ([2f618af0](https://github.com/tom96da/incajs/commit/2f618af0))
 
 ### Changed
 
 - a touch listener is passive by default like a wheel one, on html and body in place of the app root ([3140a758](https://github.com/tom96da/incajs/commit/3140a758))
+- the scroll methods of an element return a promise, and their options are named `ScrollToOptions` ([e838cdcd](https://github.com/tom96da/incajs/commit/e838cdcd))
 
 ### Fixed
 
