@@ -11,7 +11,6 @@ import type {
   Text,
 } from "../src/element/types.mts";
 import type { ElementName } from "../src/ffi/index.mts";
-import type { Document } from "../src/types.mts";
 
 /**
  * Builds the handle of an element node through the stand-in `nodeHandle`, which names it as given.
@@ -56,14 +55,4 @@ export function adoptComment(id: number): Comment {
 export function adoptFragment(id: number): DocumentFragment {
   declareNode(id, { kind: "fragment" });
   return adoptHandle(id) as DocumentFragment;
-}
-
-/**
- * Builds the handle of a copy of the document.
- * @param id - the node id
- * @returns the handle
- */
-export function adoptDocument(id: number): Document {
-  declareNode(id, { kind: "document" });
-  return adoptHandle(id) as Document;
 }

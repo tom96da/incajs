@@ -21,6 +21,6 @@ export default defineConfig({
     fsModuleCache: false,
     setupFiles: ["./tests/setup.mts"],
     unstubGlobals: true,
-    include: ["src/**/*.test.mts", "tests/*.test.mts"],
+    include: ["src/**/*.test.mts", "tests/**/*.test.mts"],
   },
 });

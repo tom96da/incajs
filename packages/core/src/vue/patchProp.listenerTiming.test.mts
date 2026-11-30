@@ -1,17 +1,16 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { createRenderer, h, nextTick, ref } from "@vue/runtime-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { nativeStub } from "../../tests/setup.mts";
 import * as rendererCore from "../rendererCore.mts";
-import { createNodeOps } from "./nodeOps.mts";
 import { createPatchProp } from "./patchProp.mts";
 import type { RendererCore, Element } from "../rendererCore.mts";
 
 /** What the host calls: it passes the event object first. */
 type Callback = (...args: unknown[]) => void;
+
+type Native = typeof globalThis.__inca_native__;
 
 /** The function a registration call received, callable with any event. */
 const listenerOf = (call: readonly unknown[]): ((...args: unknown[]) => void) =>
@@ -155,41 +154,6 @@ describe("a listener attached while an event is handled", () => {
     send(7);
     expect(attachedInner).toHaveBeenCalledTimes(1);
   });
-
-  it("is skipped by the ancestor dispatch of the event that caused the re-render", async () => {
-    let id = 1;
-    vi.stubGlobal(
-      "__inca_native__",
-      nativeStub({
-        createNode: () => ++id,
-        insertBefore: () => {},
-        linkedNode: () => null,
-      } as never),
-    );
-    const renderer = createRenderer({ ...createNodeOps(core), patchProp });
-    const armed = ref(false);
-    const onAncestor = spy();
-    const App = {
-      render: () =>
-        h("view", { onClick: armed.value ? onAncestor : undefined }, [
-          h("view", { onClick: () => (armed.value = true) }),
-        ]),
-    };
-    renderer.createApp(App).mount(el);
-    const ancestor = 2;
-    const child = 3;
-
-    // The host runs the child, drains jobs, then runs the ancestor.
-    send(1, child);
-    await nextTick();
-    send(1, ancestor);
-    expect(onAncestor).not.toHaveBeenCalled();
-
-    send(2, child);
-    await nextTick();
-    send(2, ancestor);
-    expect(onAncestor).toHaveBeenCalledTimes(1);
-  });
 });
 
 describe("with the event tracker of the events layer", () => {
@@ -205,15 +169,11 @@ describe("with the event tracker of the events layer", () => {
   });
   const other = { ...makeEl(), __node_id: 2 };
 
+  const native: Pick<Native, "addEventListener"> = { addEventListener };
+
   beforeEach(() => {
     addEventListener.mockClear();
-    vi.stubGlobal(
-      "__inca_native__",
-      nativeStub({
-        addEventListener,
-        removeEventListener: vi.fn<() => boolean>(() => true),
-      } as never),
-    );
+    vi.stubGlobal("__inca_native__", native as unknown as Native);
   });
 
   // Delivers event `eventId` to the newest registration for `nodeId`.

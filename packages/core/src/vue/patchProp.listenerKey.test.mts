@@ -4,9 +4,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import type { MockInstance } from "vitest";
 
-import { nativeStub } from "../../tests/setup.mts";
 import * as rendererCore from "../rendererCore.mts";
-import { createNodeOps } from "./nodeOps.mts";
 import { createPatchProp } from "./patchProp.mts";
 import type { RendererCore, Element, AddEventListenerOptions } from "../rendererCore.mts";
 
@@ -325,37 +323,5 @@ describe("onXxx values", () => {
     registered()();
 
     expect(handler).toHaveBeenCalledOnce();
-  });
-});
-
-describe("patchProp on a removed element", () => {
-  const core = rendererCore;
-
-  it("adds a listener slot without reaching the host", () => {
-    const released = new Set<number>();
-    vi.stubGlobal(
-      "__inca_native__",
-      nativeStub({
-        createNode: vi.fn<() => number>(() => 2),
-        holdNode: vi.fn<() => void>(),
-        releaseNode: vi.fn<() => void>(),
-        removeNode: vi.fn<(id: number) => [number[], number[]]>((id) => {
-          released.add(id);
-          return [[], [id]];
-        }),
-        addEventListener: vi.fn<(id: number) => number>((id) => {
-          if (released.has(id)) throw new TypeError(`node ${id} is not live`);
-          return 0;
-        }),
-        removeEventListener: vi.fn<() => boolean>(() => true),
-      } as never),
-    );
-    const ops = createNodeOps(core);
-    const el = ops.createElement("view") as Element;
-    ops.remove(el);
-
-    const patch = createPatchProp(core);
-
-    expect(() => patch(el, "onClick", null, () => {}, undefined, null)).not.toThrow();
   });
 });
