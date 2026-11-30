@@ -3,7 +3,7 @@
 
 //! The value that an embedded control gives the name of the element that holds it.
 
-use inca_node::tree::{AttributeValue, NodeId, VirtualNode};
+use inca_node::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree};
 
 use super::AriaReferences;
 use super::implicit_role::{Named, display_size};
@@ -65,11 +65,8 @@ impl Walk<'_> {
             return self.input_value(id);
         }
         if node.is_html("select") {
-            let options: Vec<NodeId> = tree
-                .subtree(id)
-                .into_iter()
-                .filter(|&option| tree.get(option).is_some_and(|node| node.is_html("option")))
-                .collect();
+            let mut options = Vec::new();
+            list_of_options(tree, id, false, &mut options);
             let has = |option: NodeId, name| {
                 tree.get(option)
                     .is_some_and(|node| node.attributes().contains_key(name))
@@ -81,9 +78,7 @@ impl Walk<'_> {
                         .skip(1)
                         .find_map(|ancestor| {
                             let node = tree.get(ancestor)?;
-                            ["select", "hr", "datalist", "option", "optgroup"]
-                                .into_iter()
-                                .any(|name| node.is_html(name))
+                            (node.is_html("select") || node.is_html("optgroup"))
                                 .then(|| node.is_html("optgroup") && has(ancestor, "disabled"))
                         })
                         .unwrap_or(false)
@@ -136,6 +131,27 @@ impl Walk<'_> {
             ..cx
         };
         self.reach(option, cx).text
+    }
+}
+
+/// Appends the options of the `select` subtree below `id` in tree order. An option inside a
+/// `select`, `hr`, `option`, `datalist` or nested `optgroup` is not one of them.
+fn list_of_options(tree: &VirtualTree, id: NodeId, in_optgroup: bool, options: &mut Vec<NodeId>) {
+    for &child in tree.get(id).map_or(&[][..], VirtualNode::children) {
+        let Some(node) = tree.get(child) else {
+            continue;
+        };
+        if node.is_html("option") {
+            options.push(child);
+        }
+        let optgroup = node.is_html("optgroup");
+        let skipped = ["select", "hr", "option", "datalist"]
+            .into_iter()
+            .any(|name| node.is_html(name))
+            || (optgroup && in_optgroup);
+        if !skipped {
+            list_of_options(tree, child, in_optgroup || optgroup, options);
+        }
     }
 }
 
@@ -240,18 +256,24 @@ mod tests {
     }
 
     #[rstest]
-    #[case::select("select")]
-    #[case::hr("hr")]
-    #[case::datalist("datalist")]
-    #[case::option("option")]
-    fn an_option_in_a_select_hr_datalist_or_option_ignores_a_disabled_optgroup(#[case] tag: &str) {
+    #[case::select("select", "")]
+    #[case::hr("hr", "")]
+    #[case::datalist("datalist", "")]
+    #[case::option("option", " disabled")]
+    #[case::nested_optgroup("optgroup", "")]
+    fn an_option_inside_a_skipped_element_is_not_an_option_of_the_select(
+        #[case] tag: &str,
+        #[case] attributes: &str,
+    ) {
         let (mut document, ids) = page(&format!(
-            r#"<button id="t" aria-labelledby="s"></button><select id="s"><optgroup id="g" disabled></optgroup></select><div><{tag} id="b"></{tag}><option id="o">x</option></div>"#
+            r#"<button id="t">a<select id="s"></select>b</button><div><optgroup id="g"></optgroup><{tag} id="b"{attributes}></{tag}><option id="x">x</option><option id="y">y</option></div>"#
         ));
         let view = RecordingView::default();
+        document.append_child(&view, ids["s"], ids["g"]).unwrap();
         document.append_child(&view, ids["g"], ids["b"]).unwrap();
-        document.append_child(&view, ids["b"], ids["o"]).unwrap();
+        document.append_child(&view, ids["b"], ids["x"]).unwrap();
+        document.append_child(&view, ids["s"], ids["y"]).unwrap();
 
-        assert_eq!(document.accessible_name(ids["t"]), "x");
+        assert_eq!(document.accessible_name(ids["t"]), "a y b");
     }
 }
