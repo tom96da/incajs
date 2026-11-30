@@ -88,8 +88,9 @@ drawn. You can also render one with `h("style", css)` or `<component is="style">
   - `title`
   - `desc`
 - In a name computed from content, an element whose `display` is block-level is set apart by a
-  space, and so is an `img` that is neither hidden nor of the role `none`. Any other element, one
-  without a `display` included, joins its text without one.
+  space, and so is an `img` that is neither hidden nor of the role `none`. An embedded control, a
+  text box, combo box, list box or range, is set apart too, whatever its `display`. Any other
+  element, one without a `display` included, joins its text without one.
 - A `details` without a `summary` has no default summary and no name from one.
 - The default names of an `input` in the Submit, Reset and Image Button states are always English.
 
