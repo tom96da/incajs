@@ -29,7 +29,11 @@ impl DocumentState {
         if role.name_from() == NameFrom::Prohibited {
             return String::new();
         }
-        let part = Walk::new(self, node).compute(node, Context::default(), Some(role));
+        let mut walk = Walk::new(self, node);
+        if walk.skips(node, Context::default()) {
+            return String::new();
+        }
+        let part = walk.compute(node, Context::default(), Some(role));
         let text = flatten(&part.text);
         if matches!(part.source, Source::Content | Source::Alternative) {
             text.trim_matches(' ').to_owned()
@@ -122,13 +126,14 @@ impl<'a> Walk<'a> {
         }
     }
 
-    /// The result of `id` reached by a reference or by content. A node consulted before gives `""`,
-    /// and so does the labeled control of the `label` traversal.
+    /// The result of `id` reached by a reference or by content. A hidden node, a node consulted
+    /// before and the labeled control of the `label` traversal give `""`.
     pub(super) fn reach(&mut self, id: NodeId, cx: Context) -> Part {
         if cx.control == Some(id) {
             return Part::new("", Source::LeftOut);
         }
-        if !self.consulted.insert(id) {
+        // A skipped node stays unconsulted, so a later reference can still read it.
+        if self.skips(id, cx) || !self.consulted.insert(id) {
             return Part::empty();
         }
         self.compute(id, cx, None)
@@ -141,12 +146,9 @@ impl<'a> Walk<'a> {
         !referenced_hidden && self.state.hidden_for(id, self.focused)
     }
 
-    /// The text alternative of `id`, with `role` given for the root.
+    /// The text alternative of `id` that the walk does not skip, with `role` given for the root.
     fn compute(&mut self, id: NodeId, cx: Context, role: Option<Role>) -> Part {
         let state = self.state;
-        if self.skips(id, cx) {
-            return Part::empty();
-        }
         let node = match state.tree.get(id) {
             Some(node) if node.kind() == NodeKind::Text => {
                 return Part::new(node.data(), Source::Other);
@@ -371,6 +373,16 @@ mod tests {
         #[case] want: &str,
     ) {
         assert_eq!(name_of(markup), want);
+    }
+
+    #[test]
+    fn a_hidden_node_skipped_in_content_is_still_named_by_its_own_reference() {
+        assert_eq!(
+            name_of(
+                r#"<button id="t" aria-labelledby="a b"></button><div id="a">A<span id="b" hidden>B</span></div>"#
+            ),
+            "A B"
+        );
     }
 
     #[test]
