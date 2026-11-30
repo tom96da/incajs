@@ -4,6 +4,8 @@
 //! The role of an element: the explicit role, the `none` it inherits, the implicit role and the
 //! minimum role.
 
+use std::collections::HashMap;
+
 use inca_node::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree};
 
 use super::TabIndex;
@@ -14,6 +16,7 @@ use super::tab_index::is_summary_of_details;
 use crate::DocumentState;
 
 /// The role of an element with the roles it was decided from.
+#[derive(Clone, Copy)]
 pub(crate) struct Resolved {
     pub(crate) role: Role,
     /// The explicit role that holds. `None` without one and for a `none` that is ignored.
@@ -24,7 +27,7 @@ pub(crate) struct Resolved {
 impl Resolved {
     /// Whether the role of the element is `none`, other than the implicit `none` of an `img` with
     /// an empty `alt`.
-    pub(crate) fn is_presentational(&self) -> bool {
+    pub(crate) fn is_presentational(self) -> bool {
         self.role == Role::None && !(self.explicit.is_none() && self.implicit == Some(Role::None))
     }
 }
@@ -45,6 +48,31 @@ impl DocumentState {
     }
 
     pub(crate) fn resolve(&self, node: NodeId, named: Named) -> Option<Resolved> {
+        self.resolve_in(node, named, &mut HashMap::new())
+    }
+
+    /// The resolved role of `node`, remembered in `known` for the rest of one read.
+    fn resolve_in(
+        &self,
+        node: NodeId,
+        named: Named,
+        known: &mut HashMap<NodeId, Option<Resolved>>,
+    ) -> Option<Resolved> {
+        if let Some(&resolved) = known.get(&node) {
+            return resolved;
+        }
+        let resolved = self.decide(node, named, known);
+        known.insert(node, resolved);
+        resolved
+    }
+
+    /// The role of `node`, with the roles of its ancestors taken from `known`.
+    fn decide(
+        &self,
+        node: NodeId,
+        named: Named,
+        known: &mut HashMap<NodeId, Option<Resolved>>,
+    ) -> Option<Resolved> {
         let element = self.tree.get(node).filter(|node| node.is_element())?;
         let implicit = implicit_role(self, node, named);
         let mut explicit = self.explicit_role(node, element, named);
@@ -60,7 +88,7 @@ impl DocumentState {
                 implicit?
             }
             Some(role) => role,
-            None if self.inherits_none(node, element, implicit?, named) && !keeps_role() => {
+            None if self.inherits_none(node, element, implicit?, named, known) && !keeps_role() => {
                 Role::None
             }
             None => implicit?,
@@ -96,6 +124,7 @@ impl DocumentState {
         element: &VirtualNode,
         implicit: Role,
         named: Named,
+        known: &mut HashMap<NodeId, Option<Resolved>>,
     ) -> bool {
         let tree = &self.tree;
         let parent = element.parent().and_then(|parent| tree.get(parent));
@@ -105,7 +134,7 @@ impl DocumentState {
             return false;
         }
         for ancestor in tree.ancestors(node).skip(1) {
-            let Some(resolved) = self.resolve(ancestor, named) else {
+            let Some(resolved) = self.resolve_in(ancestor, named, known) else {
                 return false;
             };
             let passes = resolved.role == Role::None
@@ -237,7 +266,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use crate::DocumentState;
-    use crate::tests::{page, role_of};
+    use crate::tests::{RecordingView, page, role_of};
     use inca_node::tree::NodeId;
     use rstest::rstest;
 
@@ -405,6 +434,24 @@ mod tests {
         #[case] want: &str,
     ) {
         assert_eq!(role_of(markup), Some(want));
+    }
+
+    #[test]
+    fn an_li_nested_40_deep_in_a_presentational_list_is_none() {
+        let (mut document, ids) = page(&format!(
+            r#"<ul id="u" role="none">{}</ul>"#,
+            "<li></li>".repeat(40)
+        ));
+        let items = document.tree().get(ids["u"]).unwrap().children().to_vec();
+        let view = RecordingView::default();
+        for pair in items.windows(2) {
+            document.append_child(&view, pair[0], pair[1]).unwrap();
+        }
+
+        assert_eq!(
+            document.role(items[39]).map(crate::Role::as_str),
+            Some("none")
+        );
     }
 
     #[rstest]
