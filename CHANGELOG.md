@@ -10,11 +10,21 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Added
+
+- `mount()` takes a selector, and so does the `to` of a `Teleport` ([8b86cf15](https://github.com/tom96da/incajs/commit/8b86cf15))
+- `document` has `body` and `head`, an app mounts under `document.body`, and `html` sizes the window ([acc7651d](https://github.com/tom96da/incajs/commit/acc7651d))
+
+### Changed
+
+- a touch listener is passive by default like a wheel one, on html and body in place of the app root ([3140a758](https://github.com/tom96da/incajs/commit/3140a758))
+
 ### Fixed
 
 - an edit saved while the app loads in `inca dev` is applied ([ed55709f](https://github.com/tom96da/incajs/commit/ed55709f))
 - a change to an array of event handlers shows from the next event ([15c3c145](https://github.com/tom96da/incajs/commit/15c3c145))
 - a project reached through a symlink builds a bundle that carries no path of the machine ([cfa2c42b](https://github.com/tom96da/incajs/commit/cfa2c42b))
+- a retry after a failed first load picks up a file saved meanwhile ([db45c0f0](https://github.com/tom96da/incajs/commit/db45c0f0))
 
 ## [0.0.35] - 2026-11-19
 
