@@ -83,10 +83,8 @@ drawn. You can also render one with `h("style", css)` or `<component is="style">
 
 `role` and the `aria-*` attributes reach no assistive technology. `ariaNotify()` is missing.
 
-- SVG and MathML elements take a role only from their `role` attribute. They take no name from
-  these children:
-  - `title`
-  - `desc`
+- SVG and MathML elements take a role only from their `role` attribute. An SVG element takes no
+  name from a child `title`.
 - In a name computed from content, an element whose `display` is block-level is set apart by a
   space, and so is an `img` that is neither hidden nor of the role `none`. An embedded control, a
   text box, combo box, list box or range, is set apart too, whatever its `display`. Any other

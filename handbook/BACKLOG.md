@@ -2011,9 +2011,9 @@ A fixed entry is deleted and its ID is never reused.
   `container` as the enum `ScrollIntoViewContainer` and stop the reveal chain at the nearest scroll
   container.
 
-- **B-386 SVG and MathML elements have no implicit role and no name from `title` or `desc`**
+- **B-386 SVG and MathML elements have no implicit role, and SVG elements no name from `title`**
   `Units: document · Size: M · Impact: Low`
 
-  SVG-AAM and MathML-AAM map their elements to roles and name them from `title` and `desc`. The
-  host maps neither. Fix: the implicit role and the name rules of SVG-AAM and MathML-AAM beside
-  those of HTML-AAM.
+  SVG-AAM and MathML-AAM map their elements to roles. SVG-AAM also names an SVG element from a
+  child `title` and makes a child `desc` its description. The host maps neither. Fix: the implicit
+  roles of SVG-AAM and MathML-AAM beside those of HTML-AAM, and the `title` name rule of SVG-AAM.
