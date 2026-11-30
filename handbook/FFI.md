@@ -461,7 +461,7 @@ its number, or `null` for a value that is no signal.
     of -1), the lowest held button index + 1 on the other mouse events and 0
     with none held, 0 on `wheel`, `keyCode` on key events and 0 on
     focus events. `view` is `null` and `detail` is 0 on key and focus events.
-    `keyCode` comes from the key as printed on the keyboard.
+    On `keydown` and `keyup`, `keyCode` comes from the key as printed on the keyboard.
 - The Command key on macOS and the Super key elsewhere set `metaKey`, and the Fn key sets no flag.
   `getModifierState` converts its argument to a string and reads `ctrlKey`, `shiftKey`, `altKey` and
   `metaKey` for `Control`, `Shift`, `Alt` and `Meta`. `Accel` reads `metaKey` on macOS and `ctrlKey`
