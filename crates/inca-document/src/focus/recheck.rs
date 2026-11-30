@@ -5,10 +5,11 @@
 //! that decides whether a node can take focus.
 
 use inca_node::{NodeId, VirtualTree, is_disabled_control};
-use inca_style::{StyleCache, is_display_none, is_drawn_kind};
+use inca_style::StyleCache;
 
 use super::FocusModel;
 use crate::TabIndex;
+use crate::semantics::hidden_from_rendering;
 
 impl FocusModel {
     /// Queues the focus re-check the change of the attribute `key` of `node_id` needs.
@@ -91,11 +92,7 @@ impl FocusModel {
         if !tree.is_connected(node_id) {
             return None;
         }
-        let hidden = tree.ancestors(node_id).any(|id| {
-            tree.get(id).is_some_and(|ancestor| {
-                !is_drawn_kind(ancestor) || ancestor.attributes().contains_key("inert")
-            }) || is_display_none(tree, cache, id)
-        });
+        let hidden = hidden_from_rendering(tree, cache, node_id);
         let by_default = node.is_focusable_by_default();
         if !node.is_element() || hidden || is_disabled_control(node) {
             return None;

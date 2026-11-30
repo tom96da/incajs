@@ -2031,3 +2031,10 @@ A fixed entry is deleted and its ID is never reused.
   nearest scroll container and rejects a value that is not `"all"` or `"nearest"`. Fix: read
   `container` as the enum `ScrollIntoViewContainer` and stop the reveal chain at the nearest scroll
   container.
+
+- **B-386 SVG and MathML elements have no implicit role and no name from `title` or `desc`**
+  `Units: document · Size: M · Impact: Low`
+
+  SVG-AAM and MathML-AAM map their elements to roles and name them from `title` and `desc`. The
+  host maps neither. Fix: the implicit role and the name rules of SVG-AAM and MathML-AAM beside
+  those of HTML-AAM.

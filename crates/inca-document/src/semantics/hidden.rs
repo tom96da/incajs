@@ -5,8 +5,8 @@
 //! tree.
 
 use crate::DocumentState;
-use inca_node::tree::{NodeId, VirtualNode};
-use inca_style::{is_display_none, is_drawn_kind};
+use inca_node::tree::{NodeId, VirtualNode, VirtualTree};
+use inca_style::{StyleCache, is_display_none, is_drawn_kind};
 
 impl DocumentState {
     /// Whether `node` is excluded from the accessibility tree. It is when the node or an ancestor
@@ -27,14 +27,21 @@ impl DocumentState {
         let document = self.document();
         let exempt = [tree.html_element(document), tree.body_element(document)];
         let test_aria = focused != Some(node);
-        tree.ancestors(node).any(|id| {
-            tree.get(id).is_some_and(|element| {
-                !is_drawn_kind(element)
-                    || element.attributes().contains_key("inert")
-                    || (test_aria && aria_hidden(element) && !exempt.contains(&Some(id)))
-            }) || is_display_none(tree, &self.style, id)
-        })
+        hidden_from_rendering(tree, &self.style, node)
+            || (test_aria
+                && tree
+                    .ancestors(node)
+                    .any(|id| tree.get(id).is_some_and(aria_hidden) && !exempt.contains(&Some(id))))
     }
+}
+
+/// Whether `node` or an ancestor is not drawn, is `inert` or has `display: none`.
+pub(crate) fn hidden_from_rendering(tree: &VirtualTree, style: &StyleCache, node: NodeId) -> bool {
+    tree.ancestors(node).any(|id| {
+        tree.get(id).is_some_and(|element| {
+            !is_drawn_kind(element) || element.attributes().contains_key("inert")
+        }) || is_display_none(tree, style, id)
+    })
 }
 
 /// Whether `element` has `aria-hidden` whose value, without its leading and trailing ASCII

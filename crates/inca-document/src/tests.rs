@@ -206,3 +206,15 @@ pub(crate) fn page(markup: &str) -> (DocumentState, HashMap<String, NodeId>) {
         .collect();
     (document, ids)
 }
+
+/// The computed role of the element `t` of `markup`, parsed by `page`.
+pub(crate) fn role_of(markup: &str) -> Option<&'static str> {
+    let (document, ids) = page(markup);
+    document.role(ids["t"]).map(crate::Role::as_str)
+}
+
+/// The accessible name of the element `t` of `markup`, parsed by `page`.
+pub(crate) fn name_of(markup: &str) -> String {
+    let (document, ids) = page(markup);
+    document.accessible_name(ids["t"])
+}

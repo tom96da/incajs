@@ -83,6 +83,16 @@ drawn. You can also render one with `h("style", css)` or `<component is="style">
 
 `role` and the `aria-*` attributes reach no assistive technology. `ariaNotify()` is missing.
 
+- SVG and MathML elements take a role only from their `role` attribute. They take no name from
+  these children:
+  - `title`
+  - `desc`
+- In a name computed from content, an element whose `display` is block-level is set apart by a
+  space, and so is an `img` that is neither hidden nor of the role `none`. Any other element, one
+  without a `display` included, joins its text without one.
+- A `details` without a `summary` has no default summary and no name from one.
+- The default names of an `input` in the Submit, Reset and Image Button states are always English.
+
 ## Recognized style keys
 
 `:style` takes an object or a string. Only the keys below are read.

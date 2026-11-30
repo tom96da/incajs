@@ -201,7 +201,7 @@ impl AriaReferences for VirtualTree {
 /// For each of `ids` that names an element of the tree under `root`, `root` included, the first
 /// such element in tree order, in the order of `ids`. The empty text matches nothing. The
 /// content of a template is its own tree. One walk serves all of `ids`.
-fn elements_with_ids(tree: &VirtualTree, root: NodeId, ids: &[&str]) -> Vec<NodeId> {
+pub(crate) fn elements_with_ids(tree: &VirtualTree, root: NodeId, ids: &[&str]) -> Vec<NodeId> {
     let mut found: HashMap<&str, NodeId> = HashMap::new();
     let wanted: HashSet<&str> = ids.iter().copied().filter(|id| !id.is_empty()).collect();
     let mut pending = vec![root];

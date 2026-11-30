@@ -36,8 +36,8 @@ pub use markup::{Position, children_of};
 pub use registration::{Added, AnySignal, Released};
 pub use reveal::{Reveal, RevealOrigin, RevealQueue, Reveals};
 pub use semantics::{
-    ARIA_REFLECTIONS, AriaKind, AriaReferences, AriaReflection, TabIndex, aria_reflection,
-    element_aria_attribute,
+    ARIA_REFLECTIONS, AriaKind, AriaReferences, AriaReflection, HtmlRole, Role, TabIndex,
+    aria_reflection, element_aria_attribute,
 };
 pub use text::{Edit, InputPayload, InputState, InputType, Motion};
 pub use view::{NodeBox, ScrollRange, View};
