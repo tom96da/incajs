@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The automation requests of the development protocol: `click`, `snapshot` and `waitIdle`.
+//! The automation requests of the development protocol: `click`, `type`, `snapshot` and `waitIdle`.
 
 use gpui::{
     AnyWindowHandle, App, InputEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -13,6 +13,7 @@ use serde_json::Value;
 
 use super::ErrorCode;
 use super::serve::{Serve, reply};
+use super::typing;
 use super::wire::Automation;
 use crate::app::{Failure, HostedApp};
 use crate::snapshot::{Node, drawn_box, nearest_bounds, snapshot};
@@ -38,6 +39,7 @@ impl Serve {
                 Automation::Snapshot => snapshot_of(window, cx)
                     .map(|root| serde_json::to_value(root).expect("a snapshot serializes")),
                 Automation::WaitIdle => settle(window, cx).map(|()| Value::Null),
+                Automation::Type => typing::type_steps(window, cx, params).map(|()| Value::Null),
             },
         };
         match outcome {
@@ -49,13 +51,13 @@ impl Serve {
 
 /// The failure of a window update on a closed window. The update's error says nothing more, so
 /// it is dropped.
-fn closed(_: impl std::fmt::Display) -> Failure {
+pub(super) fn closed(_: impl std::fmt::Display) -> Failure {
     Failure::Message(ErrorCode::Unavailable, NO_WINDOW.to_owned())
 }
 
 /// Runs the queued jobs and the frame callbacks requested so far, then draws a frame of the
 /// current tree, the one hit tests and snapshots read.
-fn settle(window: WindowHandle<HostedApp>, cx: &mut App) -> Result<(), Failure> {
+pub(super) fn settle(window: WindowHandle<HostedApp>, cx: &mut App) -> Result<(), Failure> {
     window
         .update(cx, |app, window, cx| {
             app.session.dispatcher.drain_jobs_and_refresh(window, cx);
@@ -144,7 +146,7 @@ fn click(
     Ok(Value::Null)
 }
 
-fn invalid(message: String) -> Failure {
+pub(super) fn invalid(message: String) -> Failure {
     Failure::Message(ErrorCode::InvalidParams, message)
 }
 
