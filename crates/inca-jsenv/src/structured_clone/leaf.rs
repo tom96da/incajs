@@ -19,6 +19,11 @@ impl<'js> Walk<'js> {
         crate::geometry::copy(&self.ctx, value)
     }
 
+    /// The clone of a `Blob`, a plain `Blob` with the same bytes and type.
+    pub(super) fn clone_blob(&self, value: &Value<'js>) -> JsResult<Value<'js>> {
+        crate::blob::copy(&self.ctx, value)
+    }
+
     /// The clone of a boxed primitive, a `Date` or a `RegExp`.
     pub(super) fn clone_leaf(&self, kind: Kind, value: &Value<'js>) -> JsResult<Value<'js>> {
         match kind {
@@ -51,7 +56,7 @@ impl<'js> Walk<'js> {
 mod tests {
     use rstest::rstest;
 
-    use crate::tests::run;
+    use crate::tests::{run, run_async};
 
     #[rstest]
     #[case::number("Object(5)", "Number,5")]
@@ -102,6 +107,74 @@ mod tests {
                 `${c[0] === c[1]}${c[0] !== r}`;
                 "),
             "truetrue"
+        );
+    }
+
+    #[test]
+    fn a_blob_gives_a_new_blob_of_the_same_bytes_and_type() {
+        assert_eq!(
+            run_async(
+                r"
+                const source = new Blob(['abc'], { type: 'text/x' });
+                const c = structuredClone(source);
+                const same = Object.getPrototypeOf(c) === Blob.prototype;
+                return `${same}:${c !== source}:${c.type}:${await c.text()}`;
+                "
+            ),
+            "true:true:text/x:abc"
+        );
+    }
+
+    #[test]
+    fn a_blob_subclass_gives_a_plain_blob_without_its_fields() {
+        assert_eq!(
+            run(r"
+                class Sub extends Blob {
+                    field = 1;
+                }
+                const c = structuredClone(new Sub(['abc']));
+                `${Object.getPrototypeOf(c) === Blob.prototype}:${c.field}:${c.size}`;
+                "),
+            "true:undefined:3"
+        );
+    }
+
+    #[test]
+    fn a_blob_nested_in_an_object_is_cloned() {
+        assert_eq!(
+            run(r"
+                const b = new Blob(['ab']);
+                const c = structuredClone({ b });
+                `${c.b !== b}${c.b.size}`;
+                "),
+            "true2"
+        );
+    }
+
+    #[test]
+    fn an_object_with_only_the_blob_prototype_gives_an_empty_plain_object() {
+        assert_eq!(
+            run(r"
+                const c = structuredClone(Object.create(Blob.prototype));
+                `${Object.getPrototypeOf(c) === Object.prototype}:${Object.keys(c).length}`;
+                "),
+            "true:0"
+        );
+    }
+
+    #[test]
+    fn a_redefined_size_getter_changes_nothing_cloned() {
+        assert_eq!(
+            run(r"
+                Object.defineProperty(Blob.prototype, 'size', {
+                    get() {
+                        throw new Error('called');
+                    },
+                });
+                const c = structuredClone(new Blob(['abc']));
+                String(Object.getPrototypeOf(c) === Blob.prototype);
+                "),
+            "true"
         );
     }
 

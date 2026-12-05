@@ -8,6 +8,7 @@
 //! reaches for `console` to look at.
 
 mod array;
+mod blob;
 mod builtins;
 mod collections;
 mod object;

@@ -9,7 +9,7 @@ use rquickjs::promise::PromiseState;
 use rquickjs::{Object, Promise, Value, object::Filter};
 
 use super::value::{Mode, plain, put, quote, settled, unproxied, write_value};
-use super::{builtins, rect, url};
+use super::{blob, builtins, rect, url};
 use crate::paint::Style;
 use crate::quickjs::ObjectExt;
 
@@ -77,6 +77,7 @@ pub(super) fn write_object(out: &mut String, value: &Value<'_>, depth: usize, mo
     if builtins::write(out, object, depth, mode)
         || url::write(out, value, depth, mode)
         || rect::write(out, value, depth, mode)
+        || blob::write(out, value, depth, mode)
     {
         return;
     }

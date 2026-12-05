@@ -17,7 +17,11 @@ mod urls;
 pub use data::BlobData;
 pub use urls::resolve_blob_url;
 
-use rquickjs::{Ctx, Result as JsResult};
+use rquickjs::{Class, Ctx, Result as JsResult, Value};
+
+use crate::class::receiver;
+use crate::vault::required_prototype;
+use data::BlobInstance;
 
 /// Keeps the store of object URLs in the vault of `ctx`'s realm and defines the global `Blob`.
 ///
@@ -27,4 +31,28 @@ use rquickjs::{Ctx, Result as JsResult};
 pub(crate) fn install(ctx: &Ctx<'_>) -> JsResult<()> {
     urls::install(ctx)?;
     construct::define_blob(ctx)
+}
+
+/// Whether `value` is a `Blob` instance.
+pub(crate) fn is_blob(value: &Value<'_>) -> bool {
+    Class::<BlobInstance>::from_value(value).is_ok()
+}
+
+/// A new `Blob` with the data of the `Blob` `value` and the `Blob` prototype of the realm.
+///
+/// # Errors
+///
+/// Returns a `TypeError` if `value` is no `Blob`.
+pub(crate) fn copy<'js>(ctx: &Ctx<'js>, value: &Value<'js>) -> JsResult<Value<'js>> {
+    let data = receiver::<BlobInstance>(ctx, value)?.borrow().0.clone();
+    let proto = required_prototype(ctx, "Blob")?;
+    Ok(Class::instance_proto(BlobInstance(data), proto)?.into_value())
+}
+
+/// The size and the type of `value` when it is a `Blob`, `None` for any other value. They are read
+/// from the state of the instance, so no script code runs.
+pub(crate) fn printed(value: &Value<'_>) -> Option<(usize, String)> {
+    let class = Class::<BlobInstance>::from_value(value).ok()?;
+    let blob = class.borrow();
+    Some((blob.0.len(), blob.0.content_type().to_owned()))
 }
