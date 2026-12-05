@@ -12,6 +12,8 @@ use super::{ControlState, NodeId, VirtualTree};
 #[derive(Debug, Default)]
 pub(super) struct InteractionState {
     focus: Option<NodeId>,
+    /// Whether the focus of the focused node is indicated.
+    focus_indicated: bool,
     /// The ids on the path from the deepest hovered container to the root.
     hover: HashSet<NodeId>,
     /// The ids on the pressed path.
@@ -50,11 +52,30 @@ impl VirtualTree {
         self.interaction.active.contains(&id) && self.is_connected(id)
     }
 
-    /// Sets the focused node, or none. Returns whether the value changed.
+    /// Sets the focused node, or none. Another node clears the indication. Returns whether the
+    /// value changed.
     pub fn set_focus(&mut self, node: Option<NodeId>) -> bool {
         let changed = self.interaction.focus != node;
+        if changed {
+            self.interaction.focus_indicated = false;
+        }
         self.interaction.focus = node;
         changed
+    }
+
+    /// Sets whether the focus of the focused node is indicated. With no focused node it stays
+    /// false. Returns whether the indication changed.
+    pub fn set_focus_indicated(&mut self, indicated: bool) -> bool {
+        let indicated = indicated && self.interaction.focus.is_some();
+        let changed = self.interaction.focus_indicated != indicated;
+        self.interaction.focus_indicated = indicated;
+        changed
+    }
+
+    /// Whether `id` is the focused node, connected, and its focus is indicated.
+    #[must_use]
+    pub fn is_focus_indicated(&self, id: NodeId) -> bool {
+        self.interaction.focus_indicated && self.is_focused(id)
     }
 
     /// Whether `id` is the focused node and is connected.
@@ -252,6 +273,75 @@ mod tests {
         let copy = s.f.tree.clone_subtree(s.input, false).unwrap()[0].1;
 
         assert!(s.f.tree.control_state(copy).is_none());
+    }
+
+    #[rstest]
+    #[case::indicating(false, true, true)]
+    #[case::indicating_again(true, true, false)]
+    #[case::clearing(true, false, true)]
+    #[case::clearing_again(false, false, false)]
+    fn set_focus_indicated_reports_whether_the_indication_changed(
+        #[case] before: bool,
+        #[case] after: bool,
+        #[case] expected: bool,
+    ) {
+        let mut s = scene();
+        s.f.tree.set_focus(Some(s.input));
+        s.f.tree.set_focus_indicated(before);
+
+        assert_eq!(s.f.tree.set_focus_indicated(after), expected);
+    }
+
+    #[test]
+    fn set_focus_indicated_without_a_focused_node_changes_nothing() {
+        let mut s = scene();
+
+        assert!(!s.f.tree.set_focus_indicated(true));
+        s.f.tree.set_focus(Some(s.input));
+        assert!(!s.f.tree.is_focus_indicated(s.input));
+    }
+
+    #[test]
+    fn set_focus_to_another_node_clears_the_indication() {
+        let mut s = scene();
+        s.f.tree.set_focus(Some(s.input));
+        s.f.tree.set_focus_indicated(true);
+        s.f.tree.set_focus(Some(s.card));
+
+        assert!(!s.f.tree.is_focus_indicated(s.card));
+        s.f.tree.set_focus(Some(s.input));
+        assert!(!s.f.tree.is_focus_indicated(s.input));
+    }
+
+    #[test]
+    fn set_focus_to_the_same_node_keeps_the_indication() {
+        let mut s = scene();
+        s.f.tree.set_focus(Some(s.input));
+        s.f.tree.set_focus_indicated(true);
+        s.f.tree.set_focus(Some(s.input));
+
+        assert!(s.f.tree.is_focus_indicated(s.input));
+    }
+
+    #[test]
+    fn only_the_indicated_focused_node_is_focus_indicated() {
+        let mut s = scene();
+        s.f.tree.set_focus(Some(s.input));
+        assert!(!s.f.tree.is_focus_indicated(s.input));
+
+        s.f.tree.set_focus_indicated(true);
+        assert!(s.f.tree.is_focus_indicated(s.input));
+        assert!(!s.f.tree.is_focus_indicated(s.card));
+    }
+
+    #[test]
+    fn a_destroyed_indicated_node_is_not_focus_indicated_under_a_document() {
+        let mut s = scene();
+        s.f.tree.set_focus(Some(s.input));
+        s.f.tree.set_focus_indicated(true);
+        s.f.tree.destroy_node(s.input);
+
+        assert!(!s.f.tree.is_focus_indicated(s.input));
     }
 
     #[rstest]
