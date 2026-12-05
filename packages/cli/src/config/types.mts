@@ -1,6 +1,9 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import type { Bundler, Frontend } from "../types.mts";
+import type { ModuleReference } from "./moduleReference.mts";
+
 /**
  * An app's own `inca.config.ts` (or `.js`/`.json`), loaded by `@incajs/cli`.
  * `package.json`'s `"inca"` key still works as a fallback, but is
@@ -27,8 +30,8 @@ export interface IncaConfig {
   /**
    * The app's entry point.
    * @default resolved automatically: a committed `src/main.mts`,
-   * `src/main.ts` or `src/main.js`, or `src/App.vue` wrapped in a
-   * synthesized one
+   * `src/main.ts` or `src/main.js`, or the app file of the frontend wrapped
+   * in a synthesized one
    */
   entry?: string;
   /**
@@ -36,6 +39,10 @@ export interface IncaConfig {
    * @default "dist"
    */
   outDir?: string;
+  /** How the app is written and started, such as the frontend of `incajs/vue`. */
+  frontend: Frontend | ModuleReference;
+  /** What bundles the app, such as the bundler of `@incajs/cli/vite`. */
+  bundler: Bundler | ModuleReference;
   /**
    * Whether `inca build` and `inca package` write `bundle.js.map` beside
    * the bundle. `inca dev` always writes it.

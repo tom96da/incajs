@@ -7,12 +7,12 @@ import { styleText } from "node:util";
 
 import { withAppRoot } from "./config/appRoot.mts";
 import {
+  requireStack,
   resolveAppConfig,
   resolveBuildConfig,
   resolveRuntimeConfig,
   runtimeConfigOf,
 } from "./config/loader.mts";
-import { defaultBundler, defaultFrontend } from "./defaultPlugins.mts";
 import { HostClient } from "./dev-client/index.mts";
 import { acquireDevLock } from "./devLock.mts";
 import { entryRoot, resolveEntry, selectEntry } from "./entry.mts";
@@ -37,9 +37,9 @@ export interface DevOptions {
    * when the selection changes.
    */
   entry?: string;
-  /** Overrides the bundler. See {@link defaultBundler} for what's wired in by default. */
+  /** Overrides `bundler` of `inca.config.ts`. */
   bundler?: Bundler;
-  /** Overrides the frontend. Defaults to {@link defaultFrontend}. */
+  /** Overrides `frontend` of `inca.config.ts`. */
   frontend?: Frontend;
   /**
    * Overrides `dev.hmr`. `true` delivers module-granular updates over `bundler.hmr`; `false`
@@ -220,18 +220,17 @@ export async function dev(options: DevOptions): Promise<void> {
     if (stopping) return;
     await assertHostBin(bin);
     if (stopping) return;
-    const bundler: Bundler = options.bundler ?? defaultBundler;
-    const frontend: Frontend = options.frontend ?? defaultFrontend;
 
     const resolved = await retryOnEdit({
       cwd,
       signal: options.signal,
       stdout,
       stderr,
-      appFile: frontend.appFile,
-      async attempt() {
+      async attempt(watch) {
         const config = await resolveBuildConfig(cwd);
         if (stopping) return undefined;
+        const { frontend, bundler } = requireStack(config, options);
+        watch.add(path.join(cwd, "src", frontend.appFile));
         const automaticEntry = options.entry === undefined && config.entry === undefined;
         const entry = options.entry ?? config.entry ?? (await resolveEntry(cwd, frontend));
         if (stopping) return undefined;
@@ -241,11 +240,20 @@ export async function dev(options: DevOptions): Promise<void> {
           ? runtimeConfigOf(metadata, { dev: true })
           : await resolveRuntimeConfig(cwd, { dev: true });
         if (stopping) return undefined;
-        return { entry, automaticEntry, metadata, runtimeConfig, wantsHmr: config.dev.hmr };
+        return {
+          entry,
+          automaticEntry,
+          metadata,
+          runtimeConfig,
+          wantsHmr: config.dev.hmr,
+          frontend,
+          bundler,
+        };
       },
     });
     if (!resolved) return;
-    const { entry, automaticEntry, metadata, runtimeConfig, wantsHmr } = resolved;
+    const { entry, automaticEntry, metadata, runtimeConfig, wantsHmr, frontend, bundler } =
+      resolved;
     const wanted = options.hmr ?? wantsHmr;
     const hmr = wanted ? bundler.hmr?.bind(bundler) : undefined;
     if (wanted && !hmr) {
@@ -380,6 +388,7 @@ export async function dev(options: DevOptions): Promise<void> {
       if (hmr) {
         const channel: HmrChannel = await hmr({
           entry,
+          frontend,
           root: entryRoot(cwd, entry),
           envDir: cwd,
           publicDir: path.join(cwd, "public"),
@@ -427,6 +436,7 @@ export async function dev(options: DevOptions): Promise<void> {
       } else {
         closable = await bundler.watch({
           entry,
+          frontend,
           root: entryRoot(cwd, entry),
           envDir: cwd,
           publicDir: path.join(cwd, "public"),
@@ -484,13 +494,25 @@ export async function dev(options: DevOptions): Promise<void> {
       }
     }
 
+    /** Watches the files that decide the entry, the app file of the frontend among them. */
+    function watchEntry(): EditWatch {
+      const watch = watchForEdit(cwd);
+      try {
+        watch.add(path.join(cwd, "src", frontend.appFile));
+      } catch (error) {
+        watch.close();
+        throw error;
+      }
+      return watch;
+    }
+
     /** Selects the entry again after every change to a file that decides it. */
     async function monitorEntry(first: EditWatch): Promise<void> {
       let watch = first;
       // `stopped` comes first so that it wins over an edit that lands with it.
       while (await Promise.race([stopped.then(() => false), watch.edited.then(() => true)])) {
         watch.close();
-        watch = entryWatch = watchForEdit(cwd, { appFile: frontend.appFile });
+        watch = entryWatch = watchEntry();
         queue = queue.then(reselect);
         await queue;
       }
@@ -499,7 +521,7 @@ export async function dev(options: DevOptions): Promise<void> {
     let initial: string | undefined = entry;
     if (automaticEntry) {
       // Armed before the recheck, so a change made after it is not lost.
-      entryWatch = watchForEdit(cwd, { appFile: frontend.appFile });
+      entryWatch = watchEntry();
       try {
         initial = await resolveEntry(cwd, frontend);
       } catch (error) {

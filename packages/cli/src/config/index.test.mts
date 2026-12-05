@@ -7,7 +7,11 @@ import { defaultConfig, defineConfig } from "./index.mts";
 
 describe("defineConfig", () => {
   it("is an identity function at runtime", () => {
-    const config = { productName: "Click Counter" };
+    const config = {
+      frontend: "incajs/vue",
+      bundler: "@incajs/cli/vite",
+      productName: "Click Counter",
+    };
     expect(defineConfig(config)).toBe(config);
   });
 });

@@ -12,6 +12,8 @@ export const watches = {
   list: [] as { closed: boolean }[],
   /** Makes the next `watchForEdit` call throw, as when the OS refuses a watcher. */
   refuseNext: false,
+  /** Makes the next `add` call of a watch throw, as when the OS refuses a watcher. */
+  refuseNextAdd: false,
   /** Whether every watch that was opened is closed again. */
   allClosed(): boolean {
     return this.list.every((watch) => watch.closed);
@@ -21,6 +23,7 @@ export const watches = {
 beforeEach(() => {
   watches.list = [];
   watches.refuseNext = false;
+  watches.refuseNextAdd = false;
 });
 
 /**
@@ -39,6 +42,13 @@ export function recordWatches(actual: WatchModule): WatchModule {
       watches.list.push(record);
       return {
         ...watch,
+        add(file) {
+          if (watches.refuseNextAdd) {
+            watches.refuseNextAdd = false;
+            throw new Error("too many open files");
+          }
+          watch.add(file);
+        },
         close() {
           record.closed = true;
           watch.close();

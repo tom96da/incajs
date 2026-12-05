@@ -126,9 +126,9 @@ Code reaches another layer through what that layer injects.
   composition root imports it as a value. The other files import its types and take it as a
   parameter.
 - **Bundler adapters** reach the CLI only through the injected `adapterCore`, its types included.
-  Only the Vite adapter imports Vite, and only the default bundler imports the adapter. The 
-  adapter builds with Vite's library mode and runs the dev flow through its middleware mode and
-  Runtime API. It starts no listening server.
+  Only the Vite adapter imports Vite. Only `vite()`, the composition root of the adapter, imports
+  `adapterCore` as a value. The adapter builds with Vite's library mode and runs the dev flow
+  through its middleware mode and Runtime API. It starts no listening server.
 
 ## Names in packages
 

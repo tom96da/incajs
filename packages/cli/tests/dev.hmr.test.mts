@@ -6,7 +6,6 @@ import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
-import { dev } from "../src/dev.mts";
 import { scratchConfigApp } from "./scratchConfigApp.mts";
 import {
   waitFor,
@@ -20,6 +19,8 @@ import {
   makeSink,
   makeFakeBundler,
   makeFakeHmrBundler,
+  devWithFrontend,
+  FAKE_FRONTEND,
 } from "./support/dev.mts";
 
 describe("dev with HMR", () => {
@@ -32,7 +33,7 @@ describe("dev with HMR", () => {
     const stdout = makeSink();
     const controller = new AbortController();
 
-    const running = dev({
+    const running = devWithFrontend({
       cwd: await scratch.makeApp({}),
       entry: "unused",
       bundler,
@@ -58,7 +59,7 @@ describe("dev with HMR", () => {
     const stdout = makeSink();
     const controller = new AbortController();
 
-    const running = dev({
+    const running = devWithFrontend({
       cwd: await scratch.makeApp({}),
       entry: "unused",
       bundler,
@@ -75,6 +76,28 @@ describe("dev with HMR", () => {
     await running;
   });
 
+  it("hands the frontend to the HMR channel", async () => {
+    const bundler = makeFakeHmrBundler("/unused/entry.js");
+    const stdout = makeSink();
+    const controller = new AbortController();
+
+    const running = devWithFrontend({
+      cwd: await scratch.makeApp({}),
+      entry: "unused",
+      bundler,
+      hostBin: hmrMockHost,
+      stdout: stdout.stream,
+      stderr: makeSink().stream,
+      signal: controller.signal,
+    });
+
+    await waitFor(() => expect(stdout.text()).toContain("[inca] ready"));
+    expect(bundler.channels[0]!.options.frontend).toBe(FAKE_FRONTEND);
+
+    controller.abort();
+    await running;
+  });
+
   it("opens no channel when the app sets dev.hmr to false", async () => {
     const hmrBundler = makeFakeHmrBundler("/unused/entry.js");
     const watcher = makeFakeBundler();
@@ -82,7 +105,7 @@ describe("dev with HMR", () => {
     const stderr = makeSink();
     const controller = new AbortController();
 
-    const running = dev({
+    const running = devWithFrontend({
       cwd: await scratch.makeApp({ name: "no-hmr", inca: { dev: { hmr: false } } }),
       entry: "unused",
       bundler,
@@ -109,7 +132,7 @@ describe("dev with HMR", () => {
     const stderr = makeSink();
     const controller = new AbortController();
 
-    const running = dev({
+    const running = devWithFrontend({
       cwd,
       entry: "unused",
       bundler,
@@ -142,7 +165,7 @@ describe("dev with HMR", () => {
       return hmr(options);
     };
 
-    await dev({
+    await devWithFrontend({
       cwd,
       entry: "unused",
       bundler,
@@ -160,7 +183,7 @@ describe("dev with HMR", () => {
     const stdout = makeSink();
     const controller = new AbortController();
 
-    const running = dev({
+    const running = devWithFrontend({
       cwd: await scratch.makeApp({}),
       entry: "unused",
       bundler,
@@ -185,7 +208,7 @@ describe("dev with HMR", () => {
     const stderr = makeSink();
     const controller = new AbortController();
 
-    const running = dev({
+    const running = devWithFrontend({
       cwd: await scratch.makeApp({}),
       entry: "unused",
       bundler,
@@ -213,7 +236,7 @@ describe("dev with HMR", () => {
     const controller = new AbortController();
     const cwd = await scratch.makeApp({});
 
-    const running = dev({
+    const running = devWithFrontend({
       cwd,
       entry: "unused",
       bundler,
@@ -241,7 +264,7 @@ describe("dev with HMR", () => {
     const controller = new AbortController();
     const cwd = await scratch.makeApp({});
 
-    const running = dev({
+    const running = devWithFrontend({
       cwd,
       entry: "unused",
       bundler,
@@ -268,7 +291,7 @@ describe("dev with HMR", () => {
     const stderr = makeSink();
     const controller = new AbortController();
 
-    const running = dev({
+    const running = devWithFrontend({
       cwd: await scratch.makeApp({}),
       entry: "unused",
       bundler,
@@ -295,7 +318,7 @@ describe("dev with HMR", () => {
     const stderr = makeSink();
     const controller = new AbortController();
 
-    const running = dev({
+    const running = devWithFrontend({
       cwd: await scratch.makeApp({}),
       entry: "unused",
       bundler,
@@ -324,7 +347,7 @@ describe("dev with HMR", () => {
     const controller = new AbortController();
 
     const cwd = await scratch.makeApp({});
-    const running = dev({
+    const running = devWithFrontend({
       cwd,
       entry: "unused",
       bundler,
@@ -356,7 +379,7 @@ describe("dev with HMR", () => {
     const stderr = makeSink();
     const controller = new AbortController();
 
-    const running = dev({
+    const running = devWithFrontend({
       cwd: await scratch.makeApp({}),
       entry: "unused",
       bundler,
@@ -389,7 +412,7 @@ describe("dev with HMR", () => {
     const stderr = makeSink();
     const controller = new AbortController();
 
-    const running = dev({
+    const running = devWithFrontend({
       cwd,
       entry: "unused",
       bundler,
@@ -421,7 +444,7 @@ describe("dev with HMR", () => {
     const stderr = makeSink();
     const controller = new AbortController();
 
-    const running = dev({
+    const running = devWithFrontend({
       cwd: await scratch.makeApp({}),
       entry: "unused",
       bundler,
@@ -446,7 +469,7 @@ describe("dev with HMR", () => {
     const controller = new AbortController();
     const cwd = await scratch.makeApp({});
 
-    const running = dev({
+    const running = devWithFrontend({
       cwd,
       entry: path.join(cwd, "node_modules/.inca/entry.mts"),
       bundler,
@@ -469,7 +492,7 @@ describe("dev with HMR", () => {
     const controller = new AbortController();
     const cwd = await scratch.makeApp({});
 
-    const running = dev({
+    const running = devWithFrontend({
       cwd,
       entry: path.join(cwd, "node_modules/.inca/entry.mts"),
       bundler,
@@ -516,7 +539,7 @@ describe("dev with HMR", () => {
     const stderr = makeSink();
     const hostLog = await useHostLog(cwd);
     onTestFinished(() => controller.abort());
-    const running = dev({
+    const running = devWithFrontend({
       cwd,
       bundler,
       hostBin,
@@ -575,7 +598,7 @@ describe("dev with HMR", () => {
     const stderr = makeSink();
     const controller = new AbortController();
     onTestFinished(() => controller.abort());
-    const running = dev({
+    const running = devWithFrontend({
       cwd,
       bundler,
       hostBin: slowReadyMockHost,
@@ -708,7 +731,7 @@ describe("dev with HMR", () => {
     const stderr = makeSink();
     const controller = new AbortController();
     onTestFinished(() => controller.abort());
-    const running = dev({
+    const running = devWithFrontend({
       cwd,
       bundler,
       hostBin: slowReadyMockHost,

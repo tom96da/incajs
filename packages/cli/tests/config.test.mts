@@ -302,3 +302,105 @@ describe("the config module cache", () => {
     },
   );
 });
+
+/** Writes the package `name` into the `node_modules` of `app`, with `source` as its module. */
+async function writePackage(
+  app: string,
+  name: string,
+  source: string,
+  files: Record<string, string> = {},
+  exports: object = { import: "./index.mjs" },
+): Promise<void> {
+  const dir = path.join(app, "node_modules", name);
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, "package.json"), JSON.stringify({ name, exports }));
+  await writeFile(path.join(dir, "index.mjs"), source);
+  for (const [file, text] of Object.entries(files)) await writeFile(path.join(dir, file), text);
+}
+
+/** Loads the config of `app` that sets `frontend` to the source text `value`. */
+async function frontendOf(app: string, value: string): Promise<unknown> {
+  await writeFile(path.join(app, "inca.config.mjs"), `export default { frontend: ${value} };\n`);
+  return (await resolveBuildConfig(app)).frontend;
+}
+
+describe("a frontend that a config names by module", () => {
+  it("is what the default export makes, called with no argument for a name", async () => {
+    const app = await makeApp({ name: "scratch-app" });
+    await writePackage(app, "alpha", "export default (...args) => ({ args });\n");
+
+    expect(await frontendOf(app, '"alpha"')).toEqual({ args: [undefined] });
+  });
+
+  it("is what the default export makes, called with the second item of a pair", async () => {
+    const app = await makeApp({ name: "scratch-app" });
+    await writePackage(app, "alpha", "export default (...args) => ({ args });\n");
+
+    expect(await frontendOf(app, '["alpha", { mode: 1 }]')).toEqual({ args: [{ mode: 1 }] });
+  });
+
+  it("is what the default export makes, called with no argument for a pair of one", async () => {
+    const app = await makeApp({ name: "scratch-app" });
+    await writePackage(app, "alpha", "export default (...args) => ({ args });\n");
+
+    expect(await frontendOf(app, '["alpha"]')).toEqual({ args: [undefined] });
+  });
+
+  it("is what the promise of the default export resolves to", async () => {
+    const app = await makeApp({ name: "scratch-app" });
+    await writePackage(app, "alpha", "export default async () => ({ late: true });\n");
+
+    expect(await frontendOf(app, '"alpha"')).toEqual({ late: true });
+  });
+
+  it("resolves from the app root with the import condition only", async () => {
+    const app = await makeApp({ name: "scratch-app" });
+    await writePackage(
+      app,
+      "alpha",
+      "export default () => ({ from: 'import' });\n",
+      { "node.mjs": "export default () => ({ from: 'node' });\n" },
+      { node: "./node.mjs", import: "./index.mjs" },
+    );
+
+    expect(await frontendOf(app, '"alpha"')).toEqual({ from: "import" });
+  });
+
+  it("is refused when the module can't be found", async () => {
+    const app = await makeApp({ name: "scratch-app" });
+
+    await expect(frontendOf(app, '"missing-frontend"')).rejects.toThrow(
+      expect.objectContaining({
+        code: "ERR_INCA_CONFIG_INVALID",
+        message: expect.stringContaining('"missing-frontend" in inca.config.ts can\'t be loaded: '),
+      }),
+    );
+  });
+
+  it("is refused when the default export is no function", async () => {
+    const app = await makeApp({ name: "scratch-app" });
+    await writePackage(app, "alpha", "export default { not: 'a function' };\n");
+
+    await expect(frontendOf(app, '"alpha"')).rejects.toThrow(
+      expect.objectContaining({
+        code: "ERR_INCA_CONFIG_INVALID",
+        message: '"alpha" in inca.config.ts has no default export that is a function',
+      }),
+    );
+  });
+
+  it.each([
+    ["3", "3"],
+    ["Promise.resolve(null)", "null"],
+  ])("is refused when the default export makes %s", async (made, shown) => {
+    const app = await makeApp({ name: "scratch-app" });
+    await writePackage(app, "alpha", `export default () => ${made};\n`);
+
+    await expect(frontendOf(app, '"alpha"')).rejects.toThrow(
+      expect.objectContaining({
+        code: "ERR_INCA_CONFIG_INVALID",
+        message: `"alpha" in inca.config.ts made ${shown}. it must make an object`,
+      }),
+    );
+  });
+});

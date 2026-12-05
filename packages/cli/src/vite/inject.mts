@@ -4,8 +4,7 @@
 import { transformWithOxc } from "vite";
 import type { Plugin } from "vite";
 
-/** The free names the oxc transform binds to an import, as it declares them. */
-export type Inject = NonNullable<NonNullable<Parameters<typeof transformWithOxc>[2]>["inject"]>;
+import type { Frontend } from "../adapterCore.mts";
 
 const EXTENSIONS = new Set(["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue"]);
 
@@ -14,10 +13,10 @@ const EXTENSIONS = new Set(["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx"
  * development server, after the Vue and TypeScript transforms. The injected modules resolve from
  * the app root.
  *
- * @param inject - the names to bind and the modules they come from
+ * @param names - the names to bind, each with the module and the export it comes from
  */
-export function injectNames(inject: Inject): Plugin {
-  const modules = Object.values(inject).map((to) => (typeof to === "string" ? to : to[0]));
+export function injectNames(names: Frontend["inject"]): Plugin {
+  const modules = Object.values(names).map(([module]) => module);
   return {
     name: "inca:inject",
     enforce: "post",
@@ -25,8 +24,11 @@ export function injectNames(inject: Inject): Plugin {
     async transform(code, id) {
       const extension = id.split("?")[0]!.split(".").pop()!;
       if (!EXTENSIONS.has(extension)) return null;
-      if (!Object.keys(inject).some((name) => code.includes(name))) return null;
-      const result = await transformWithOxc(code, id, { lang: "js", inject });
+      if (!Object.keys(names).some((name) => code.includes(name))) return null;
+      const result = await transformWithOxc(code, id, {
+        lang: "js",
+        inject: names as Record<string, [string, string]>,
+      });
       return { code: result.code, map: result.map };
     },
   };

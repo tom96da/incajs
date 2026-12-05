@@ -9,6 +9,7 @@ packages:
   - "tests"
 catalog:
   "@types/node": ^26.6.6
+  "@vitejs/plugin-vue": ^6.0.11
   "@vitest/mocker": 5.1.0
   "@vue/runtime-core": ^3.5.46
   "@vue/runtime-dom": ^3.5.46

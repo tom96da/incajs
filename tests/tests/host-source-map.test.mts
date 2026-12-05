@@ -12,8 +12,8 @@ import { Writable } from "node:stream";
 
 import { afterAll, expect, it } from "vitest";
 
-import { defaultBundler } from "../../packages/cli/src/defaultPlugins.mts";
 import { resolveTestHostBin } from "../support/hostBin.mts";
+import { bundler, frontend } from "../support/stack.mts";
 import type { BuildOutput, Watcher } from "../../packages/cli/src/types.mts";
 
 /** The throw sits on line 5, after an interface that the generated code drops. */
@@ -57,7 +57,8 @@ it("reports a thrown entry at its source file, line and column", async () => {
     resolveBuild = resolve;
     rejectBuild = reject;
   });
-  const watcher: Watcher = await defaultBundler.watch({
+  const watcher: Watcher = await bundler.watch({
+    frontend,
     entry,
     outDir,
     mode: "development",

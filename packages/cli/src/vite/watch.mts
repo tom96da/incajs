@@ -2,12 +2,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { build } from "vite";
-import type { Rolldown } from "vite";
+import type { PluginOption, Rolldown } from "vite";
 
 import { toBuildOutput } from "./captureOutput.mts";
 import { resolveViteConfig } from "./config.mts";
 import type { AdapterCore, BundlerOptions, Watcher } from "../adapterCore.mts";
-import type { ViteIntegration } from "./integration.mts";
 
 /**
  * Builds `entry` into a build under `outDir` and rebuilds it on every
@@ -16,7 +15,7 @@ import type { ViteIntegration } from "./integration.mts";
  */
 export async function watch(
   core: AdapterCore,
-  integration: ViteIntegration,
+  plugins: () => PluginOption[],
   {
     onBuild,
     onError,
@@ -31,7 +30,7 @@ export async function watch(
   const result = await build(
     resolveViteConfig({
       core,
-      integration,
+      plugins,
       ...buildOptions,
       watch: true,
       stdout,

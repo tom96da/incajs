@@ -7,18 +7,31 @@ import path from "node:path";
 import { Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
 
+import vuePlugin from "@vitejs/plugin-vue";
 import dedent from "ts-dedent";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 
-import { defaultBundler } from "../src/defaultPlugins.mts";
+import { vite } from "../../src/vite/index.mts";
+import type { Frontend } from "../../src/types.mts";
 
-const scratchRoot = path.join(import.meta.dirname, "tmp", "default-bundler");
+const bundler = vite({ plugins: [vuePlugin()] });
+
+/** A frontend that binds `document` and `window` of `incajs` and takes its styles from it. */
+const FRONTEND: Frontend = {
+  peers: [],
+  appFile: "App.vue",
+  entryCode: () => "",
+  inject: { document: ["incajs", "document"], window: ["incajs", "window"] },
+  styleModule: "incajs/style",
+};
+
+const scratchRoot = path.join(import.meta.dirname, "tmp", "vite");
 
 beforeAll(() => mkdir(scratchRoot, { recursive: true }));
 afterAll(() => rm(scratchRoot, { recursive: true, force: true }));
 
 /**
- * Builds an app whose template is `template` through `defaultBundler`. The entry starts with
+ * Builds an app whose template is `template` through `vite()`. The entry starts with
  * `imports`.
  * @returns the text of the bundle
  */
@@ -44,8 +57,9 @@ async function bundleOf(template: string, imports = ""): Promise<string> {
   await writeFile(entry, `${imports}import App from "./App.vue";\nexport default App;\n`);
   const sink = new Writable({ write: (_chunk, _encoding, callback) => callback() });
 
-  const output = await defaultBundler.build({
+  const output = await bundler.build({
     entry,
+    frontend: FRONTEND,
     outDir: path.join(appDir, "dist"),
     stdout: sink,
     stderr: sink,
@@ -73,6 +87,12 @@ it.each([
   20000,
 );
 
+it("compiles a template of 20 static siblings to static content with the plugin's defaults", async () => {
+  const bundle = await bundleOf("<p>x</p>".repeat(20));
+
+  expect(bundle).toContain(`"${"<p>x</p>".repeat(20)}"`);
+}, 20000);
+
 type StyleCall = [key: string, css: string];
 
 let styleRoot: string;
@@ -84,7 +104,7 @@ afterAll(() => rm(styleRoot, { recursive: true, force: true }));
 afterEach(() => Reflect.deleteProperty(globalThis, "__styleCalls"));
 
 /**
- * Builds an app of `files` (the entry imports `./App.vue`) through `defaultBundler`, in a
+ * Builds an app of `files` (the entry imports `./App.vue`) through `vite()`, in a
  * directory outside every named package, with `incajs/style` stubbed to record its calls.
  * @returns the files the build wrote and the calls of `updateStyle` that running the bundle makes
  */
@@ -136,8 +156,9 @@ async function stylesOf(
   const sink = new Writable({ write: (_chunk, _encoding, callback) => callback() });
   const outDir = path.join(appDir, "dist");
 
-  const output = await defaultBundler.build({
+  const output = await bundler.build({
     entry,
+    frontend: FRONTEND,
     outDir,
     stdout: sink,
     stderr: sink,

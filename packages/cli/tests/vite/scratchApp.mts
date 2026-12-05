@@ -7,8 +7,9 @@ import { Writable } from "node:stream";
 
 import vue from "@vitejs/plugin-vue";
 import dedent from "ts-dedent";
+import type { PluginOption } from "vite";
 
-import type { ViteIntegration } from "../../src/vite/index.mts";
+import type { Frontend } from "../../src/types.mts";
 
 export interface ScratchApp {
   entry: string;
@@ -33,27 +34,15 @@ function sink(): { stream: Writable; text: () => string } {
   };
 }
 
-/**
- * Writes the fake frontend package under `appDir/node_modules`, listing the peers
- * each frontend in `frontends` needs. Every scratch app gets one without peers.
- */
-export async function writeIncajs(
-  appDir: string,
-  frontends: Record<string, string[]> = {},
-  pkg = "incajs",
-): Promise<void> {
-  const dir = path.join(appDir, "node_modules", pkg);
+/** Writes the fake `incajs` package under `appDir/node_modules`. Every scratch app gets one. */
+export async function writeIncajs(appDir: string): Promise<void> {
+  const dir = path.join(appDir, "node_modules", "incajs");
   await mkdir(dir, { recursive: true });
   await writeFile(
     path.join(dir, "package.json"),
     JSON.stringify({
-      name: pkg,
+      name: "incajs",
       exports: { ".": "./index.mjs", "./style": "./style.mjs" },
-      incajs: {
-        frontends: Object.fromEntries(
-          Object.entries(frontends).map(([name, peers]) => [name, { peers }]),
-        ),
-      },
     }),
   );
   // `vue` calls document.createElement when it loads.
@@ -72,18 +61,14 @@ export async function writeIncajs(
   );
 }
 
-/** A Vue integration for the scratch apps, which resolve `incajs` to a stub. */
-export const TEST_INTEGRATION: ViteIntegration = {
-  frontend: ["incajs", "vue"],
-  plugins: () => [
-    vue({
-      template: {
-        // Hoisted static content becomes createStaticVNode, which needs insertStaticContent.
-        compilerOptions: { hoistStatic: false },
-      },
-    }),
-  ],
-  unsupported: [],
+/** The Vite plugins of the scratch apps. */
+export const TEST_PLUGINS = (): PluginOption[] => [vue()];
+
+/** A Vue frontend for the scratch apps, which resolve `incajs` to a stub. */
+export const TEST_FRONTEND: Frontend = {
+  peers: [],
+  appFile: "App.vue",
+  entryCode: (appImport) => `import App from ${appImport};\nexport default App;`,
   inject: { document: ["incajs", "document"] },
   styleModule: "incajs/style",
 };

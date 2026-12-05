@@ -10,10 +10,16 @@ import type { DevConfig, IncaConfig } from "./types.mts";
  *
  * @example
  * ```ts
- * import { defaultConfig, defineConfig } from "@incajs/cli/config";
+ * import vite from "@incajs/cli/vite";
+ * import vuePlugin from "@vitejs/plugin-vue";
+ * import vue from "incajs/vue";
+ *
+ * import { defaultConfig, defineConfig } from "@incajs/cli";
  *
  * export default defineConfig({
  *   ...defaultConfig,
+ *   frontend: vue(),
+ *   bundler: vite({ plugins: [vuePlugin()] }),
  *   outDir: "build",
  * });
  * ```

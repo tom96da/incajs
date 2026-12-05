@@ -4,8 +4,12 @@
 import path from "node:path";
 
 import { withAppRoot } from "./config/appRoot.mts";
-import { assertOutDir, resolveBuildConfig, resolveRuntimeConfig } from "./config/loader.mts";
-import { defaultBundler, defaultFrontend } from "./defaultPlugins.mts";
+import {
+  assertOutDir,
+  requireStack,
+  resolveBuildConfig,
+  resolveRuntimeConfig,
+} from "./config/loader.mts";
 import { entryRoot, resolveEntry } from "./entry.mts";
 import type { ResolvedBuildConfig, RuntimeConfig } from "./config/loader.mts";
 import type { Bundler, BuildOutput, Frontend } from "./types.mts";
@@ -19,9 +23,9 @@ export interface BuildAppOptions {
    * wrapped in a synthesized one.
    */
   entry?: string;
-  /** Overrides the bundler. See {@link defaultBundler} for what's wired in by default. */
+  /** Overrides `bundler` of `inca.config.ts`. */
   bundler?: Bundler;
-  /** Overrides the frontend. Defaults to {@link defaultFrontend}. */
+  /** Overrides `frontend` of `inca.config.ts`. */
   frontend?: Frontend;
   /** An already-resolved config. It lets `packageApp` avoid loading it twice. */
   config?: ResolvedBuildConfig;
@@ -43,8 +47,7 @@ export async function build(options: BuildAppOptions = {}): Promise<BuildOutput>
   const cwd = options.cwd ?? process.cwd();
   const config = options.config ?? (await resolveBuildConfig(cwd));
   const outDir = path.resolve(cwd, config.outDir);
-  const bundler: Bundler = options.bundler ?? defaultBundler;
-  const frontend: Frontend = options.frontend ?? defaultFrontend;
+  const { frontend, bundler } = requireStack(config, options);
 
   const entry = options.entry ?? config.entry ?? (await resolveEntry(cwd, frontend));
   assertOutDir(cwd, outDir, entry);
@@ -52,6 +55,7 @@ export async function build(options: BuildAppOptions = {}): Promise<BuildOutput>
 
   return bundler.build({
     entry,
+    frontend,
     root: entryRoot(cwd, entry),
     envDir: cwd,
     publicDir: path.join(cwd, "public"),

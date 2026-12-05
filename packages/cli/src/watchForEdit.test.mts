@@ -44,7 +44,7 @@ async function makeApp(): Promise<string> {
 /** Arms a watch that the test closes on its way out. */
 async function arm(cwd: string): Promise<EditWatch> {
   await fsLag();
-  const watcher = watchForEdit(cwd, { appFile: "App.alpha", debounceMs: DEBOUNCE });
+  const watcher = watchForEdit(cwd, { debounceMs: DEBOUNCE });
   open.push(watcher);
   await fsLag();
   return watcher;
@@ -102,15 +102,6 @@ describe("watchForEdit", () => {
     const watcher = await arm(app);
 
     await writeFile(path.join(app, "src", file), "");
-
-    expect(await settled(watcher.edited, SETTLE_MS)).toBe(true);
-  });
-
-  it("resolves once the app file of the frontend exists", async () => {
-    const app = await makeApp();
-    const watcher = await arm(app);
-
-    await writeFile(path.join(app, "src", "App.alpha"), "");
 
     expect(await settled(watcher.edited, SETTLE_MS)).toBe(true);
   });
@@ -307,7 +298,7 @@ describe("watchForEdit", () => {
           throw new Error("EMFILE: too many open files");
         });
 
-      expect(() => watchForEdit(app, { appFile: "App.alpha" })).toThrow("EMFILE");
+      expect(() => watchForEdit(app)).toThrow("EMFILE");
       expect(first.close).toHaveBeenCalledTimes(1);
     });
 

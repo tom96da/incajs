@@ -20,25 +20,40 @@ Bun works too.
 
 ```sh [npm]
 $ npm install vue incajs
-$ npm install -D @incajs/cli
+$ npm install -D @incajs/cli @vitejs/plugin-vue
 ```
 
 ```sh [pnpm]
 $ pnpm add vue incajs
-$ pnpm add -D @incajs/cli
+$ pnpm add -D @incajs/cli @vitejs/plugin-vue
 ```
 
 ```sh [yarn]
 $ yarn add vue incajs
-$ yarn add -D @incajs/cli
+$ yarn add -D @incajs/cli @vitejs/plugin-vue
 ```
 
 ```sh [bun]
 $ bun add vue incajs
-$ bun add -D @incajs/cli
+$ bun add -D @incajs/cli @vitejs/plugin-vue
 ```
 
 :::
+
+Write `inca.config.ts` in the project root:
+
+```ts [inca.config.ts]
+import vite from "@incajs/cli/vite";
+import vuePlugin from "@vitejs/plugin-vue";
+import vue from "incajs/vue";
+
+import { defineConfig } from "@incajs/cli";
+
+export default defineConfig({
+  frontend: vue(),
+  bundler: vite({ plugins: [vuePlugin()] }),
+});
+```
 
 > [!WARNING]
 > Incarnative.js supports only ES modules.

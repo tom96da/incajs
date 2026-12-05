@@ -11,9 +11,11 @@ import { entryRoot, resolveEntry, selectEntry } from "./entry.mts";
 import type { Frontend } from "./types.mts";
 
 const ALPHA: Frontend = {
-  id: ["alpha-pkg", "alpha"],
+  peers: [],
   appFile: "App.alpha",
   entryCode: (appImport) => `load(${appImport});`,
+  inject: {},
+  styleModule: "alpha-style",
 };
 
 let cwd: string | undefined;

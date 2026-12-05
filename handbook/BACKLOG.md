@@ -547,13 +547,6 @@ A fixed entry is deleted and its ID is never reused.
   host's stderr and the HMR events at the point of the timeout would show
   which one is missing.
 
-- **B-104 A user cannot select a bundler adapter**
-  `Units: cli · Size: M · Impact: Low`
-
-  `defaultBundler` (`packages/cli/src/defaultPlugins.mts`) wires in the Vite
-  adapter, and the CLI picks it itself. How a user selects another adapter
-  is not decided. One planned shape is an `@incajs/cli/rspack` entry.
-
 - **B-105 The quickjs module mirrors two gaps of rquickjs**
   `Units: jsenv · Size: S · Impact: Low`
 
@@ -816,16 +809,11 @@ A fixed entry is deleted and its ID is never reused.
   step to the inner container. Fix: none until Chromium's rule is specified;
   it varies with the listener position and layout.
 
-- **B-206 `inca.config.ts` cannot configure Vue's compiler features**
+- **B-206 `vite()` cannot set `define`**
   `Units: cli,docs · Size: M · Impact: Low`
 
-  `@vitejs/plugin-vue` takes `features` options such as `optionsAPI`,
-  `prodDevtools` and `prodHydrationMismatchDetails`, and Vite takes
-  `define`. The CLI runs Vite with `configFile: false`, and `IncaConfig` has
-  no field for either, so an app cannot turn the Options API off or set its
-  own compile-time flags. B-104 covers choosing a bundler adapter. Fix: an
-  `inca.config.ts` field that the default Vite integration passes to
-  `vue()` and `define`.
+  `vite()` takes no `define`, so an app cannot set its own compile-time flags. Vue's `features`
+  reach `@vitejs/plugin-vue` through its own options. Fix: a `define` option of `vite()`.
 
 - **B-207 An event handler attribute runs nothing**
   `Units: core · Size: L · Impact: Low`
@@ -1209,18 +1197,6 @@ A fixed entry is deleted and its ID is never reused.
   running for a covered window that has pending frame callbacks, or drive the
   callbacks from a timer while GPUI reports the window occluded.
 
-- **B-266 The config has no `frontend` field**
-  `Units: cli,core · Size: L · Impact: Low`
-
-  The CLI wires the Vue frontend in `packages/cli/src/defaultPlugins.mts`, and
-  `inca.config.ts` cannot select or replace it. `incajs/vue` exports no `vue()`,
-  so an app cannot write `frontend: vue()`. Fix: let the config take a frontend
-  object whose members are the `Frontend` of the CLI and the plugin list for a
-  named bundler. Needs: the Vite slot of that contract; `inca config` printing
-  a field that holds a function; a decision for `package.json` `"inca"` and the
-  JSON configs, which cannot hold one; moving `@vitejs/plugin-vue` from the
-  dependencies of `@incajs/cli` to an optional peer of `incajs`.
-
 - **B-269 A style warning names no source file**
   `Units: bridge,cli · Size: M · Impact: Low`
 
@@ -1428,14 +1404,6 @@ A fixed entry is deleted and its ID is never reused.
   In browsers `document.createElement(name, options)` reads `options.is` to build a customized
   built-in element. The host ignores the argument.
 
-- **B-303 The default stack names Vue and Vite in several places**
-  `Units: cli · Size: M · Impact: Low`
-
-  `defaultPlugins.mts` names `incajs` in two ways: `inject` holds `["incajs", "document"]` and
-  `["incajs", "window"]`, and `styleModule` holds `"incajs/style"`. `build.mts` and `dev.mts` import
-  `defaultFrontend` and `defaultBundler` from it, so both commands depend on the module that names
-  Vue and Vite.
-
 - **B-304 `DOMTokenList` has no indexed access**
   `Units: bridge · Size: M · Impact: Low`
 
@@ -1604,7 +1572,7 @@ A fixed entry is deleted and its ID is never reused.
   tests `typeof window` takes its browser branch and finds a window with the event members and the
   viewport scroll members only. The injection adds no build time (170 ms before and after). Fix: an
   exclude list or an allow list per package and per name, applied in the inject plugin by the
-  module's package. Needs: B-266, which decides where the list is configured.
+  module's package. The list is an option of the frontend, beside its `inject`.
 
 - **B-329 `window` and `document` are not global properties**
   `Units: cli,core · Size: M · Impact: Low`

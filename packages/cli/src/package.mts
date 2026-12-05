@@ -28,9 +28,9 @@ export interface PackageAppOptions {
    * or the app file of the frontend wrapped in a synthesized one.
    */
   entry?: string;
-  /** Overrides the bundler. See {@link build}'s default. */
+  /** Overrides `bundler` of `inca.config.ts`. */
   bundler?: Bundler;
-  /** Overrides the frontend. See {@link build}'s default. */
+  /** Overrides `frontend` of `inca.config.ts`. */
   frontend?: Frontend;
   /**
    * Overrides which host binary gets embedded in the packaged

@@ -264,7 +264,8 @@ build.
 **Duty**: the core JS package. It holds:
 - the host-call wrapper, the only code that calls the natives;
 - the element handles, the document and window objects, and the event targets;
-- the Vue renderer under the `incajs/vue` subpath.
+- the Vue renderer under the `incajs/vue` subpath;
+- the frontend description `vue()`, which a config passes to the CLI.
 
 **Edges**:
 - The core features import no framework.
@@ -275,12 +276,13 @@ build.
 ### `@incajs/cli`
 
 **Duty**: the `inca` commands, the dev-protocol client that runs the host as a child, the config
-loader and the Vite adapter.
+loader, the Vite adapter and its `vite()` entry.
 
 **Edges**:
 - An adapter reaches the CLI through the injected `adapterCore`.
 - Only the Vite adapter imports Vite.
-- One file names `incajs` and the renderer module.
+- The CLI names no frontend package. The frontend in the config names its modules.
+- `vite()` is the composition root of the Vite adapter and injects `adapterCore`.
 - The CLI depends on no Rust crate. It runs the host binary of the platform package.
 
 ### Platform packages

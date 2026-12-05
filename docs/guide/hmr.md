@@ -23,9 +23,15 @@ the module you edited when a component or a style accepts the edit:
 Set `dev.hmr` to `false` in `inca.config.ts` to reload the whole app on every edit:
 
 ```ts
-import { defineConfig } from "@incajs/cli/config";
+import vite from "@incajs/cli/vite";
+import vuePlugin from "@vitejs/plugin-vue";
+import vue from "incajs/vue";
+
+import { defineConfig } from "@incajs/cli";
 
 export default defineConfig({
+  frontend: vue(),
+  bundler: vite({ plugins: [vuePlugin()] }),
   dev: { hmr: false },
 });
 ```

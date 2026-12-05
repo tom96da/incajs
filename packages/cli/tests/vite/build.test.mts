@@ -8,20 +8,20 @@ import path from "node:path";
 import dedent from "ts-dedent";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import * as adapterCore from "../../src/adapterCore.mts";
-import { createViteBundler } from "../../src/vite/index.mts";
-import { scratchApp, TEST_INTEGRATION, writeIncajs } from "./scratchApp.mts";
-import type { Bundler } from "../../src/types.mts";
+import { vite } from "../../src/vite/index.mts";
+import { scratchApp, TEST_FRONTEND, TEST_PLUGINS } from "./scratchApp.mts";
+import type { Bundler, Frontend } from "../../src/types.mts";
 
-const vite = createViteBundler(adapterCore, TEST_INTEGRATION);
-const build: Bundler["build"] = (options) => vite.build(options);
+const bundler = vite({ plugins: TEST_PLUGINS });
+const build: Bundler["build"] = (options) => bundler.build(options);
 
 const { setUp, tearDown, makeApp } = scratchApp("build");
 
 beforeAll(setUp);
 afterAll(tearDown);
 
-const domPeer = { vue: ["@vue/runtime-dom"] };
+/** A frontend that lists `@vue/runtime-dom` as a peer. */
+const DOM_PEER: Frontend = { ...TEST_FRONTEND, peers: ["@vue/runtime-dom"] };
 
 describe("build", () => {
   it("writes Vite's own build log to the stream it was given", async () => {
@@ -29,7 +29,7 @@ describe("build", () => {
       `<script setup>\nconst msg = "hello";\n</script>\n<template><div>{{ msg }}</div></template>\n`,
     );
 
-    await build({ entry, outDir, ...streams });
+    await build({ entry, outDir, frontend: TEST_FRONTEND, ...streams });
 
     expect(logs()).toContain("built in");
   }, 20000);
@@ -39,7 +39,7 @@ describe("build", () => {
       `<script setup>\nconst msg = "hello";\n</script>\n<template><div>{{ msg }}</div></template>\n`,
     );
 
-    const output = await build({ entry, outDir, ...streams });
+    const output = await build({ entry, outDir, frontend: TEST_FRONTEND, ...streams });
 
     expect(output.outDir).toBe(outDir);
     expect(output.entryFile).toBe(path.join(outDir, "bundle.js"));
@@ -62,7 +62,12 @@ describe("build", () => {
       `import("./App.vue").then((m) => { globalThis.loaded = m.default; });\n`,
     );
 
-    const output = await build({ entry: dynamicEntry, outDir, ...streams });
+    const output = await build({
+      entry: dynamicEntry,
+      outDir,
+      frontend: TEST_FRONTEND,
+      ...streams,
+    });
 
     expect(output.files.length).toBeGreaterThan(1);
     expect(output.files.some((file) => file.startsWith("chunks/"))).toBe(true);
@@ -76,7 +81,7 @@ describe("build", () => {
     const stalePath = `${outDir}/stale.js`;
     await writeFile(stalePath, "// leftover from a previous build\n");
 
-    await build({ entry, outDir, ...streams });
+    await build({ entry, outDir, frontend: TEST_FRONTEND, ...streams });
 
     await expect(readFile(stalePath, "utf8")).rejects.toThrow(/ENOENT/);
   }, 20000);
@@ -90,7 +95,14 @@ describe("build", () => {
     await mkdir(root);
     await writeFile(path.join(envDir, ".env"), "VITE_FROM_ROOT=env-in-app\n");
 
-    const output = await build({ entry, root, envDir, outDir, ...streams });
+    const output = await build({
+      entry,
+      root,
+      envDir,
+      outDir,
+      frontend: TEST_FRONTEND,
+      ...streams,
+    });
 
     expect(await readFile(output.entryFile, "utf8")).toContain("env-in-app");
   }, 20000);
@@ -104,7 +116,14 @@ describe("build", () => {
     await mkdir(publicDir);
     await writeFile(path.join(publicDir, "x.txt"), "x");
 
-    const output = await build({ entry, root, publicDir, outDir, ...streams });
+    const output = await build({
+      entry,
+      root,
+      publicDir,
+      outDir,
+      frontend: TEST_FRONTEND,
+      ...streams,
+    });
 
     expect(existsSync(path.join(outDir, "x.txt"))).toBe(true);
     expect(output.files).toContain("x.txt");
@@ -119,9 +138,8 @@ describe("build", () => {
         <template><div /></template>
       `,
     );
-    await writeIncajs(path.dirname(entry), domPeer);
 
-    await expect(build({ entry, outDir, ...streams })).rejects.toThrow(
+    await expect(build({ entry, outDir, frontend: DOM_PEER, ...streams })).rejects.toThrow(
       "ERR_INCA_PEER_NOT_FOUND: @vue/runtime-dom can't be resolved. add it to the app's dependencies",
     );
   }, 20000);
@@ -131,7 +149,6 @@ describe("build", () => {
       `<script setup>\nimport "incajs";\n</script>\n<template><div /></template>\n`,
     );
     const app = path.dirname(entry);
-    await writeIncajs(app, domPeer);
     const packageDir = path.join(app, "node_modules/incajs");
     const manifest = JSON.parse(await readFile(path.join(packageDir, "package.json"), "utf8"));
     await writeFile(
@@ -147,41 +164,21 @@ describe("build", () => {
     );
     await writeFile(path.join(packageDir, "index.js"), 'import "@vue/runtime-dom";\n');
 
-    await expect(build({ entry, outDir, ...streams })).rejects.toThrow(
+    await expect(build({ entry, outDir, frontend: DOM_PEER, ...streams })).rejects.toThrow(
       "ERR_INCA_PEER_NOT_FOUND: @vue/runtime-dom can't be resolved. add it to the app's dependencies",
     );
   }, 20000);
 
-  it("leaves a peer only another frontend lists", async () => {
+  it("leaves a module the frontend does not list as a peer", async () => {
     const { entry, outDir, streams } = await makeApp(
       `<script setup>\nimport "@vue/runtime-dom";\n</script>\n<template><div /></template>\n`,
     );
-    await writeIncajs(path.dirname(entry), domPeer);
-    const react = createViteBundler(adapterCore, {
-      ...TEST_INTEGRATION,
-      frontend: ["incajs", "react" as "vue"],
-    });
 
-    const result = await react
-      .build({ entry, outDir, ...streams })
-      .catch((error: unknown) => error);
+    const result = await build({ entry, outDir, frontend: TEST_FRONTEND, ...streams }).catch(
+      (error: unknown) => error,
+    );
 
     expect(String(result)).not.toContain("ERR_INCA_PEER_NOT_FOUND");
-  }, 20000);
-
-  it("reads the peer list from the package the bundler names", async () => {
-    const { entry, outDir, streams } = await makeApp(
-      `<script setup>\nimport "@vue/runtime-dom";\n</script>\n<template><div /></template>\n`,
-    );
-    await writeIncajs(path.dirname(entry), domPeer, "other-pkg");
-    const named = createViteBundler(adapterCore, {
-      ...TEST_INTEGRATION,
-      frontend: ["other-pkg", "vue"],
-    });
-
-    await expect(named.build({ entry, outDir, ...streams })).rejects.toThrow(
-      "ERR_INCA_PEER_NOT_FOUND",
-    );
   }, 20000);
 
   it("creates the plugins again for each build", async () => {
@@ -189,14 +186,36 @@ describe("build", () => {
     let created = 0;
     const counting = () => {
       created++;
-      return TEST_INTEGRATION.plugins();
+      return TEST_PLUGINS();
     };
-    const bundler = createViteBundler(adapterCore, { ...TEST_INTEGRATION, plugins: counting });
+    const counted = vite({ plugins: counting });
 
-    await bundler.build({ entry, outDir, ...streams });
-    await bundler.build({ entry, outDir, ...streams });
+    await counted.build({ entry, outDir, frontend: TEST_FRONTEND, ...streams });
+    await counted.build({ entry, outDir, frontend: TEST_FRONTEND, ...streams });
 
     expect(created).toBe(2);
+  }, 20000);
+
+  it("uses a list of plugins for every build", async () => {
+    const { entry, outDir, streams } = await makeApp(`<template><div /></template>\n`);
+    let started = 0;
+    const listed = vite({
+      plugins: [...TEST_PLUGINS(), { name: "test:count", buildStart: () => void started++ }],
+    });
+
+    await listed.build({ entry, outDir, frontend: TEST_FRONTEND, ...streams });
+    await listed.build({ entry, outDir, frontend: TEST_FRONTEND, ...streams });
+
+    expect(started).toBe(2);
+  }, 20000);
+
+  it("builds a plain script when given no plugins", async () => {
+    const { entry, outDir, streams } = await makeApp(`<template><div /></template>\n`);
+    await writeFile(entry, "export default 1;\n");
+
+    const output = await vite().build({ entry, outDir, frontend: TEST_FRONTEND, ...streams });
+
+    expect(await readFile(output.entryFile, "utf8")).toContain("export");
   }, 20000);
 
   it("rejects with a readable error on a syntax error", async () => {
@@ -204,6 +223,8 @@ describe("build", () => {
       `<script setup>\nconst broken = ;\n</script>\n<template><div/></template>\n`,
     );
 
-    await expect(build({ entry, outDir, ...streams })).rejects.toThrow(/./);
+    await expect(build({ entry, outDir, frontend: TEST_FRONTEND, ...streams })).rejects.toThrow(
+      /./,
+    );
   }, 20000);
 });

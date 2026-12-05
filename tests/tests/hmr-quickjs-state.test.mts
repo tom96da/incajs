@@ -14,12 +14,12 @@ import { Writable } from "node:stream";
 
 import { afterAll, beforeAll, describe, expect, it, onTestFailed, vi } from "vitest";
 
-import { defaultBundler } from "../../packages/cli/src/defaultPlugins.mts";
 import { click, snapshot, waitIdle } from "../../packages/cli/src/dev-client/automation.mts";
 import { HostClient } from "../../packages/cli/src/dev-client/client.mts";
 import { resolveTestHostBin } from "../support/hostBin.mts";
 import { reloadHost, settleReloads } from "../support/reloads.mts";
 import { find } from "../support/snapshot.mts";
+import { bundler, frontend } from "../support/stack.mts";
 import type { SnapshotNode } from "../../packages/cli/src/dev-client/automation.mts";
 import type { AppErrorParams } from "../../packages/cli/src/dev-client/protocol.mts";
 import type { BuildFailure, HmrChannel } from "../../packages/cli/src/types.mts";
@@ -140,7 +140,8 @@ beforeAll(async () => {
   await writeFile(vuePath, appVue(STYLE_V1, ""));
   await writeFile(entry, ENTRY_MTS);
 
-  channel = await defaultBundler.hmr!({
+  channel = await bundler.hmr!({
+    frontend,
     entry,
     cwd: fixtureDir,
     stdout: discard(),
@@ -322,7 +323,8 @@ describe("a session that starts on a broken source", () => {
     let stderr = "";
     let isReady = false;
     const session = { buildErrors: [], appErrors: [] } as unknown as Session;
-    const channel = await defaultBundler.hmr!({
+    const channel = await bundler.hmr!({
+      frontend,
       entry,
       cwd: dir,
       stdout: discard(),

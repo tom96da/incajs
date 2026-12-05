@@ -20,16 +20,17 @@ function sink(): Writable {
   return new Writable({ write: (_chunk, _encoding, callback) => callback() });
 }
 
-/** A plugin that tells the config test which integration produced the plugin list. */
+/** A plugin that tells the config test that the plugins of the config reach the Vite config. */
 const alphaPlugin: Plugin = { name: "alpha-plugin" };
 
 function optionsFor(mode: ResolveConfigOptions["mode"]): ResolveConfigOptions {
   return {
     core,
-    integration: {
-      frontend: ["alpha-pkg", "alpha"],
-      plugins: () => [alphaPlugin],
-      unsupported: [],
+    plugins: () => [alphaPlugin],
+    frontend: {
+      peers: [],
+      appFile: "App.alpha",
+      entryCode: () => "",
       inject: {},
       styleModule: "alpha-style",
     },
@@ -112,8 +113,7 @@ describe("development library build", () => {
 
   it("writes a linked bundle.js.map with source paths only", async () => {
     const srcDir = path.join(scratch, "app");
-    await mkdir(path.join(srcDir, "node_modules/alpha-pkg"), { recursive: true });
-    await writeFile(path.join(srcDir, "node_modules/alpha-pkg/package.json"), "{}");
+    await mkdir(srcDir, { recursive: true });
     const entry = path.join(srcDir, "main.ts");
     await writeFile(
       entry,
@@ -146,7 +146,7 @@ describe("development library build", () => {
 });
 
 describe("resolveViteConfig plugins", () => {
-  it("adds the plugins of the integration to the config", () => {
+  it("adds the plugins of the config", () => {
     const plugins = (resolveViteConfig(optionsFor("production")).plugins ?? []).flat();
     const names = plugins.map((plugin) => (plugin as { name?: string }).name);
 

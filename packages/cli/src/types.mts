@@ -1,21 +1,22 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-/** A frontend's package and its key in that package's `incajs.frontends`. */
-export type FrontendId = readonly [pkg: string, frontend: string];
-
 /** What the CLI needs to know of a frontend. */
 export interface Frontend {
-  /** The package that lists the frontend's peers, and its key there. */
-  id: FrontendId;
+  /** The packages the app provides for the frontend. A build fails when one can't be resolved. */
+  readonly peers: readonly string[];
   /** The file name in `src/` that is a whole app, such as `App.vue`. */
-  appFile: string;
+  readonly appFile: string;
   /**
    * The source of the synthesized entry for the app file.
    * @param appImport - the JSON-quoted import specifier of the app file, with `/` separators
    * @returns the file text, without a trailing newline
    */
   entryCode(appImport: string): string;
+  /** The free names every module binds to an export, such as `{ document: ["incajs", "document"] }`. */
+  readonly inject: Readonly<Record<string, readonly [module: string, exportName: string]>>;
+  /** The module that exports `updateStyle(id, css)` and `removeStyle(id)`. */
+  readonly styleModule: string;
 }
 
 /** A running build watch. {@link Bundler.watch} resolves to this value. */
@@ -28,6 +29,8 @@ export interface Watcher {
 export interface BuildOptions {
   /** The app's own entry point. It may import the files of the frontend. */
   entry: string;
+  /** The frontend the app is written in. */
+  frontend: Frontend;
   /** The app's root directory for Vite. `envDir` and `publicDir` default to locations under it. Defaults to the entry's directory. */
   root?: string;
   /** The directory Vite reads `.env*` files from. Defaults to `root`. */
@@ -95,6 +98,8 @@ export interface BuildOutput {
 export interface HmrOptions {
   /** The app's own entry point. It may import the files of the frontend. */
   entry: string;
+  /** The frontend the app is written in. */
+  frontend: Frontend;
   /** The directory the app's module urls are relative to. Defaults to the entry's directory. */
   root?: string;
   /** The directory Vite reads `.env*` files from. Defaults to `root`. */

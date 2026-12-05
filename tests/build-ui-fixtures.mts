@@ -10,7 +10,7 @@ import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promis
 import path from "node:path";
 import { Writable } from "node:stream";
 
-import { defaultBundler, defaultFrontend } from "../packages/cli/src/defaultPlugins.mts";
+import { bundler, frontend } from "./support/stack.mts";
 
 const outDir = process.argv[2];
 if (!outDir) {
@@ -22,7 +22,6 @@ if (!outDir) {
 const fixturesDir = path.join(import.meta.dirname, "tests/ui-fixtures");
 // Under this package so the entries resolve `incajs/vue` from its node_modules.
 const entriesRoot = path.join(import.meta.dirname, "node_modules/.inca-ui");
-const bundler = defaultBundler;
 const sink = new Writable({
   write(_chunk, _encoding, callback) {
     callback();
@@ -41,10 +40,11 @@ for (const name of names) {
   const entry = path.join(entriesDir, `${name}.mts`);
   const buildDir = path.join(outDir, `${name}.build`);
   const app = JSON.stringify(path.join(fixturesDir, `${name}.vue`));
-  await writeFile(entry, defaultFrontend.entryCode(app));
+  await writeFile(entry, frontend.entryCode(app));
   try {
     const output = await bundler.build({
       entry,
+      frontend,
       outDir: buildDir,
       stdout: sink,
       stderr: sink,

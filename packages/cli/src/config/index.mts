@@ -12,9 +12,15 @@ export type { DevConfig, IncaConfig } from "./types.mts";
  *
  * @example
  * ```ts
- * import { defineConfig } from "@incajs/cli/config";
+ * import vite from "@incajs/cli/vite";
+ * import vuePlugin from "@vitejs/plugin-vue";
+ * import vue from "incajs/vue";
+ *
+ * import { defineConfig } from "@incajs/cli";
  *
  * export default defineConfig({
+ *   frontend: vue(),
+ *   bundler: vite({ plugins: [vuePlugin()] }),
  *   productName: "Click Counter",
  *   identifier: "com.example.click-counter",
  * });

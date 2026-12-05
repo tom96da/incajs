@@ -41,7 +41,22 @@
 
 ```sh
 $ npm install vue incajs
-$ npm install -D @incajs/cli
+$ npm install -D @incajs/cli @vitejs/plugin-vue
+```
+
+Write `inca.config.ts` in the project root:
+
+```ts [inca.config.ts]
+import vite from "@incajs/cli/vite";
+import vuePlugin from "@vitejs/plugin-vue";
+import vue from "incajs/vue";
+
+import { defineConfig } from "@incajs/cli";
+
+export default defineConfig({
+  frontend: vue(),
+  bundler: vite({ plugins: [vuePlugin()] }),
+});
 ```
 
 Drop a `src/App.vue`. No entry point or bootstrapping code needed:
