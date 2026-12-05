@@ -9,6 +9,8 @@ use std::ops::Range;
 use inca_node::input_text::sanitized;
 use unicode_segmentation::UnicodeSegmentation;
 
+use super::word::Words;
+
 /// A caret move.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Motion {
@@ -16,6 +18,10 @@ pub enum Motion {
     Forward,
     Start,
     End,
+    /// To the stop before the caret, also from a selection.
+    WordBack(Words),
+    /// To the stop after the caret, also from a selection.
+    WordForward(Words),
 }
 
 /// The text state of one text control.
@@ -155,6 +161,8 @@ impl TextControlState {
             Motion::Forward => self.step(caret, true),
             Motion::Start => 0,
             Motion::End => self.value.len(),
+            Motion::WordBack(words) => words.back(&self.value, caret),
+            Motion::WordForward(words) => words.forward(&self.value, caret),
         };
         if !extend {
             self.select(target, target);
@@ -348,6 +356,27 @@ mod tests {
     }
 
     #[rstest]
+    #[case::back(4..4, false, Motion::WordBack(Words::Segmented), false, 0..0)]
+    #[case::forward(0..0, false, Motion::WordForward(Words::Segmented), false, 3..3)]
+    #[case::extend_back(8..8, false, Motion::WordBack(Words::Segmented), true, 4..8)]
+    #[case::extend_forward(0..0, false, Motion::WordForward(Words::Segmented), true, 0..3)]
+    #[case::forward_from_a_selection(1..6, false, Motion::WordForward(Words::Segmented), false, 7..7)]
+    #[case::back_from_a_reversed_selection(1..6, true, Motion::WordBack(Words::Segmented), false, 0..0)]
+    #[case::extend_keeps_the_anchor(1..6, true, Motion::WordBack(Words::Segmented), true, 0..6)]
+    #[case::whole(4..4, false, Motion::WordForward(Words::Whole), false, 11..11)]
+    fn a_word_motion_starts_from_the_caret(
+        #[case] selection: Range<usize>,
+        #[case] reversed: bool,
+        #[case] motion: Motion,
+        #[case] extend: bool,
+        #[case] want: Range<usize>,
+    ) {
+        let mut state = at("foo bar baz", selection, reversed);
+        state.motion(motion, extend, false);
+        assert_eq!(state.selection(), want);
+    }
+
+    #[rstest]
     #[case::combining("e\u{301}x", 3, false, 0)]
     #[case::emoji_forward("😀a", 0, true, 4)]
     fn a_step_crosses_one_grapheme(
@@ -416,7 +445,7 @@ mod tests {
     fn end_focus_reports_nothing_for_a_value_edited_back() {
         let mut state = focused("ab");
         state.apply(&state.insert("x", InputType::InsertText).unwrap());
-        state.apply(&state.delete(false));
+        state.apply(&state.delete(false, crate::Unit::Grapheme));
         assert!(!state.end_focus());
     }
 

@@ -5,7 +5,7 @@
 
 use gpui::{App, ClipboardItem, Keystroke, MouseButton, Window};
 use inca_document::{EventPayload, MousePayload};
-use inca_document::{InputPayload, InputType, Motion, TextControlState};
+use inca_document::{InputPayload, InputType, Motion, TextControlState, Unit};
 use inca_gpui::{TextControlLayout, opens_context_menu};
 use inca_node::input_text::pasted;
 use inca_node::{NodeId, is_disabled_control};
@@ -164,7 +164,9 @@ impl EventDispatcher {
             }
             key @ ("backspace" | "delete") if plain => {
                 if editable {
-                    let edit = self.text_control_state(node).delete(key == "delete");
+                    let edit = self
+                        .text_control_state(node)
+                        .delete(key == "delete", Unit::Grapheme);
                     self.run_edit(node, &edit, window, cx);
                 }
             }

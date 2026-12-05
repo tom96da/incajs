@@ -52,7 +52,7 @@ The duty of each crate and package, the layers they form and the edges allowed b
 | --- | --- | --- |
 | `inca-node` | none | `html5ever` (markup parsing) |
 | `inca-style` | `inca-node` | `cssparser`, `selectors` |
-| `inca-document` | `inca-node`, `inca-style` | `unicode-segmentation` |
+| `inca-document` | `inca-node`, `inca-style` | `icu_segmenter`, `unicode-segmentation` |
 | `inca-jsenv` | none | `rquickjs` |
 | `inca-gpui` | the document model | `gpui` |
 | `inca-window` | the document model, `inca-gpui` | none |

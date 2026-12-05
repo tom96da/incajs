@@ -28,6 +28,7 @@ test-support = []
 [dependencies]
 inca-node = { path = "../inca-node" }
 inca-style = { path = "../inca-style" }
+icu_segmenter.workspace = true
 unicode-segmentation.workspace = true
 
 [dev-dependencies]

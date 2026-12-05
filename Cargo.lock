@@ -2833,6 +2833,7 @@ dependencies = [
 name = "inca-document"
 version = "0.0.36"
 dependencies = [
+ "icu_segmenter",
  "inca-node",
  "inca-style",
  "rstest",

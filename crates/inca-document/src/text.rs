@@ -8,6 +8,8 @@
 
 mod edit;
 mod state;
+mod word;
 
-pub use edit::{Edit, InputPayload, InputType};
+pub use edit::{Edit, InputPayload, InputType, Unit};
 pub use state::{Motion, TextControlState};
+pub use word::Words;

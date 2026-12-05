@@ -2036,3 +2036,11 @@ A fixed entry is deleted and its ID is never reused.
   ancestor's `role`. The role of the ancestor itself skips an unnamed `region` or `form` and takes
   the next token, so `role="region navigation"` without a name scopes as no landmark although the
   ancestor is a `navigation`. Fix: read the scope from the role the ancestor resolves to.
+
+- **B-389 CJK word stops can differ from Chromium's**
+  `Units: document · Size: M · Impact: Low`
+
+  CJK word stops follow the `icu_segmenter` dictionary and can differ from the dictionary of
+  Chromium on some words. 私は東京に住んでいます ends in 住 | んで | いま | す in the host, with a
+  stop at 10, and in 住 | んで | い | ます in Chromium, with a stop at 9. Fix: a segmenter whose
+  dictionary gives Chromium's stops, or a correction table for the words that differ.
