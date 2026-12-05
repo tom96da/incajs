@@ -48,6 +48,35 @@ export async function click(host: HostClient, node: number, timeoutMs?: number):
   await host.call("click", { node }, timeoutMs);
 }
 
+/** One step of {@link type}. */
+export type TypeStep =
+  /** Presses the keys of `text`, one key per character. */
+  | { kind: "text"; text: string }
+  /** Sets the composition of the focused text control to `text`. */
+  | { kind: "mark"; text: string }
+  /** Replaces the composition of the focused text control with `text` and ends it. */
+  | { kind: "commit"; text: string }
+  /** Ends the composition of the focused text control and keeps its text. */
+  | { kind: "unmark" };
+
+/**
+ * Types into the focused node, through key presses and the input method.
+ *
+ * @param host - the client of a host built with the automation feature
+ * @param steps - the steps to run in order
+ * @param node - the id of a node to focus first
+ * @param timeoutMs - how long to wait for the answer
+ * @returns resolves once every step has run
+ */
+export async function type(
+  host: HostClient,
+  steps: TypeStep[],
+  node?: number,
+  timeoutMs?: number,
+): Promise<void> {
+  await host.call("type", { node, steps }, timeoutMs);
+}
+
 /**
  * Reads the window's node tree.
  *
