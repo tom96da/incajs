@@ -7,6 +7,7 @@ use std::ops::Range;
 
 use super::TextControlState;
 use super::state::bytes_of_units;
+use super::word::Words;
 
 /// The `inputType` of an edit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,6 +19,8 @@ pub enum InputType {
     InsertLineBreak,
     DeleteContentBackward,
     DeleteContentForward,
+    DeleteWordBackward,
+    DeleteWordForward,
     DeleteByCut,
 }
 
@@ -32,9 +35,20 @@ impl InputType {
             Self::InsertLineBreak => "insertLineBreak",
             Self::DeleteContentBackward => "deleteContentBackward",
             Self::DeleteContentForward => "deleteContentForward",
+            Self::DeleteWordBackward => "deleteWordBackward",
+            Self::DeleteWordForward => "deleteWordForward",
             Self::DeleteByCut => "deleteByCut",
         }
     }
+}
+
+/// What a delete removes when the selection is empty.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unit {
+    /// The grapheme after the caret, the char before it.
+    Grapheme,
+    /// Up to the word stop of the caret.
+    Word(Words),
 }
 
 /// A change to the value and the state after it.
@@ -166,23 +180,36 @@ impl TextControlState {
         }
     }
 
-    /// The edit for Backspace or Delete: the selection, else the char before
-    /// the caret, or the grapheme after it going `forward`. At an edge the
-    /// range is empty.
+    /// The edit for Backspace or Delete: the selection, else the `unit` before
+    /// the caret, or after it going `forward`. At an edge the range is empty.
     #[must_use]
-    pub fn delete(&self, forward: bool) -> Edit {
-        let input_type = if forward {
-            InputType::DeleteContentForward
-        } else {
-            InputType::DeleteContentBackward
-        };
+    pub fn delete(&self, forward: bool, unit: Unit) -> Edit {
         let caret = self.caret();
-        let range = if !self.selection.is_empty() {
-            self.selection.clone()
-        } else if forward {
-            caret..self.step(caret, true)
-        } else {
-            self.clamp(caret.saturating_sub(1))..caret
+        let (input_type, range) = match (unit, forward) {
+            _ if !self.selection.is_empty() => (
+                if forward {
+                    InputType::DeleteContentForward
+                } else {
+                    InputType::DeleteContentBackward
+                },
+                self.selection.clone(),
+            ),
+            (Unit::Grapheme, true) => (
+                InputType::DeleteContentForward,
+                caret..self.step(caret, true),
+            ),
+            (Unit::Grapheme, false) => (
+                InputType::DeleteContentBackward,
+                self.clamp(caret.saturating_sub(1))..caret,
+            ),
+            (Unit::Word(words), true) => (
+                InputType::DeleteWordForward,
+                caret..words.forward(&self.value, caret),
+            ),
+            (Unit::Word(words), false) => (
+                InputType::DeleteWordBackward,
+                words.back(&self.value, caret)..caret,
+            ),
         };
         removal(range, input_type)
     }
@@ -291,7 +318,7 @@ mod tests {
         #[case] want: Range<usize>,
         #[case] input_type: InputType,
     ) {
-        let edit = at(value, selection, false).delete(forward);
+        let edit = at(value, selection, false).delete(forward, Unit::Grapheme);
         assert_eq!(edit.range, want);
         assert_eq!(edit.input_type, input_type);
         assert_eq!(edit.text, "");
@@ -307,7 +334,53 @@ mod tests {
         #[case] forward: bool,
         #[case] want: Range<usize>,
     ) {
-        assert_eq!(caret_at("abc", caret).delete(forward).range, want);
+        assert_eq!(
+            caret_at("abc", caret).delete(forward, Unit::Grapheme).range,
+            want
+        );
+    }
+
+    #[rstest]
+    #[case::back("foo bar baz", 11..11, false, 8..11, InputType::DeleteWordBackward)]
+    #[case::forward("foo bar baz", 0..0, true, 0..3, InputType::DeleteWordForward)]
+    #[case::selection_back("foo bar baz", 1..6, false, 1..6, InputType::DeleteContentBackward)]
+    #[case::selection_forward("foo bar baz", 1..6, true, 1..6, InputType::DeleteContentForward)]
+    fn delete_by_word_removes_up_to_the_stop(
+        #[case] value: &str,
+        #[case] selection: Range<usize>,
+        #[case] forward: bool,
+        #[case] want: Range<usize>,
+        #[case] input_type: InputType,
+    ) {
+        let edit = at(value, selection, false).delete(forward, Unit::Word(Words::Segmented));
+        assert_eq!(edit.range, want);
+        assert_eq!(edit.input_type, input_type);
+    }
+
+    #[rstest]
+    #[case::back_at_start(0, false, 0..0)]
+    #[case::forward_at_end(3, true, 3..3)]
+    fn delete_by_word_at_an_edge_is_an_empty_edit(
+        #[case] caret: usize,
+        #[case] forward: bool,
+        #[case] want: Range<usize>,
+    ) {
+        let edit = caret_at("abc", caret).delete(forward, Unit::Word(Words::Segmented));
+        assert_eq!(edit.range, want);
+    }
+
+    #[rstest]
+    #[case::back(11, false, 0..11, InputType::DeleteWordBackward)]
+    #[case::forward(4, true, 4..11, InputType::DeleteWordForward)]
+    fn delete_by_whole_word_removes_to_the_end_of_the_value(
+        #[case] caret: usize,
+        #[case] forward: bool,
+        #[case] want: Range<usize>,
+        #[case] input_type: InputType,
+    ) {
+        let edit = caret_at("foo bar baz", caret).delete(forward, Unit::Word(Words::Whole));
+        assert_eq!(edit.range, want);
+        assert_eq!(edit.input_type, input_type);
     }
 
     #[test]
@@ -387,6 +460,8 @@ mod tests {
     #[case(InputType::InsertLineBreak, "insertLineBreak")]
     #[case(InputType::DeleteContentBackward, "deleteContentBackward")]
     #[case(InputType::DeleteContentForward, "deleteContentForward")]
+    #[case(InputType::DeleteWordBackward, "deleteWordBackward")]
+    #[case(InputType::DeleteWordForward, "deleteWordForward")]
     #[case(InputType::DeleteByCut, "deleteByCut")]
     fn input_type_names_follow_input_events(#[case] input_type: InputType, #[case] want: &str) {
         assert_eq!(input_type.as_str(), want);
