@@ -7,9 +7,11 @@
 //! here.
 
 mod edit;
+mod selection;
 mod state;
 mod word;
 
 pub use edit::{Edit, InputPayload, InputType, Unit};
+pub use selection::Direction;
 pub use state::{Motion, TextControlState};
 pub use word::Words;

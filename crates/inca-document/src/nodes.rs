@@ -52,7 +52,7 @@ impl DocumentState {
                 .text_control(original)
                 .map(|state| state.value().to_owned());
             if let (true, Some(typed)) = (is_input, typed) {
-                self.set_text_control_value(copy, &typed);
+                self.seed_text_control_value(copy, &typed);
             }
         }
         made.first()

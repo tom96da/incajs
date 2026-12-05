@@ -35,6 +35,7 @@ inca-node = { path = "../inca-node" }
 inca-style = { path = "../inca-style" }
 
 [dev-dependencies]
+inca-document = { path = "../inca-document", features = ["test-support"] }
 rstest.workspace = true
 inca-test-macros = { path = "../inca-test-macros" }
 env_logger.workspace = true

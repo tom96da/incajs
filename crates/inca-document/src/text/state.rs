@@ -9,6 +9,7 @@ use std::ops::Range;
 use inca_node::input_text::sanitized;
 use unicode_segmentation::UnicodeSegmentation;
 
+use super::selection::Direction;
 use super::word::Words;
 
 /// A caret move.
@@ -29,7 +30,7 @@ pub enum Motion {
 pub struct TextControlState {
     pub(super) value: String,
     pub(super) selection: Range<usize>,
-    pub(super) reversed: bool,
+    pub(super) direction: Direction,
     pub(super) composition: Option<Range<usize>>,
     /// The value the field had when it took focus or at its last `change`;
     /// `None` while unfocused.
@@ -53,6 +54,20 @@ pub(super) fn bytes_of_units(text: &str, units: usize) -> usize {
 }
 
 impl TextControlState {
+    /// A state holding `value` with `anchor` to `focus` selected and one composition update for
+    /// each text of `marked`.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn with_text(value: &str, anchor: usize, focus: usize, marked: &[&str]) -> Self {
+        let mut state = Self::default();
+        state.set_value(value);
+        state.select(anchor, focus);
+        for text in marked {
+            state.apply(&state.compose(None, text, None));
+        }
+        state
+    }
+
     /// The text.
     #[must_use]
     pub fn value(&self) -> &str {
@@ -65,16 +80,10 @@ impl TextControlState {
         self.selection.clone()
     }
 
-    /// Whether the caret sits at the start of the selection.
-    #[must_use]
-    pub fn reversed(&self) -> bool {
-        self.reversed
-    }
-
     /// The end of the selection that moves.
     #[must_use]
     pub fn caret(&self) -> usize {
-        if self.reversed {
+        if self.reversed() {
             self.selection.start
         } else {
             self.selection.end
@@ -84,7 +93,7 @@ impl TextControlState {
     /// The end of the selection that stays.
     #[must_use]
     pub fn anchor(&self) -> usize {
-        if self.reversed {
+        if self.reversed() {
             self.selection.end
         } else {
             self.selection.start
@@ -111,7 +120,7 @@ impl TextControlState {
     /// Replaces the text with `value` without CR and LF. A changed text puts
     /// the caret at its end and ends the composition. Returns whether the
     /// text changed.
-    pub fn set_value(&mut self, value: &str) -> bool {
+    pub(crate) fn set_value(&mut self, value: &str) -> bool {
         let value = sanitized(value);
         if value == self.value {
             return false;
@@ -119,20 +128,21 @@ impl TextControlState {
         let end = value.len();
         self.value = value;
         self.selection = end..end;
-        self.reversed = false;
+        self.direction = Direction::None;
         self.composition = None;
         true
     }
 
-    /// Selects from `anchor` to `focus`. The caret sits at `focus`.
-    pub fn select(&mut self, anchor: usize, focus: usize) {
+    /// Selects from `anchor` to `focus`. The caret sits at `focus`, and a collapsed selection has
+    /// no direction.
+    pub(crate) fn select(&mut self, anchor: usize, focus: usize) {
         let (anchor, focus) = (self.clamp(anchor), self.clamp(focus));
         self.selection = anchor.min(focus)..anchor.max(focus);
-        self.reversed = focus < anchor;
+        self.direction = Direction::between(anchor, focus);
     }
 
     /// Selects the whole text.
-    pub fn select_all(&mut self) {
+    pub(crate) fn select_all(&mut self) {
         self.select(0, self.value.len());
     }
 
@@ -151,7 +161,7 @@ impl TextControlState {
     /// Moves the caret, and the selection end with it while `extend` holds.
     /// `macos` makes Shift+Home and Shift+End extend the selection to the
     /// target and keep its far end.
-    pub fn motion(&mut self, motion: Motion, extend: bool, macos: bool) {
+    pub(crate) fn motion(&mut self, motion: Motion, extend: bool, macos: bool) {
         let caret = self.caret();
         let collapses = !extend && !self.selection.is_empty();
         let target = match motion {
@@ -167,20 +177,20 @@ impl TextControlState {
         if !extend {
             self.select(target, target);
         } else if macos && matches!(motion, Motion::Start | Motion::End) {
-            let reversed = if self.selection.is_empty() {
-                target < caret
+            let direction = if self.selection.is_empty() {
+                Direction::between(caret, target)
             } else {
-                self.reversed
+                self.direction
             };
             self.selection = self.selection.start.min(target)..self.selection.end.max(target);
-            self.reversed = reversed;
+            self.direction = direction;
         } else {
             self.select(self.anchor(), target);
         }
     }
 
     /// Puts the caret at `offset`, and keeps the anchor while `extend` holds.
-    pub fn place(&mut self, offset: usize, extend: bool) {
+    pub(crate) fn place(&mut self, offset: usize, extend: bool) {
         if extend {
             self.select(self.anchor(), offset);
         } else {
@@ -257,7 +267,7 @@ impl TextControlState {
     }
 
     /// Ends the composition and keeps its text.
-    pub fn unmark(&mut self) {
+    pub(crate) fn unmark(&mut self) {
         self.composition = None;
     }
 }
@@ -291,7 +301,7 @@ mod tests {
         state.composition = Some(0..1);
         assert!(state.set_value("abc"));
         assert_eq!(state.selection(), 3..3);
-        assert!(!state.reversed());
+        assert_eq!(state.direction(true), Direction::None);
         assert_eq!(state.composition(), None);
     }
 
@@ -304,42 +314,44 @@ mod tests {
     }
 
     #[rstest]
-    #[case::forward("abcd", 1, 3, 1..3, false)]
-    #[case::backward("abcd", 3, 1, 1..3, true)]
-    #[case::clamped("abcd", 1, 99, 1..4, false)]
-    #[case::inside_a_char("é", 1, 1, 0..0, false)]
+    #[case::forward("abcd", 1, 3, 1..3, Direction::Forward)]
+    #[case::backward("abcd", 3, 1, 1..3, Direction::Backward)]
+    #[case::clamped("abcd", 1, 99, 1..4, Direction::Forward)]
+    #[case::collapsed("abcd", 2, 2, 2..2, Direction::None)]
+    #[case::inside_a_char("é", 1, 1, 0..0, Direction::None)]
     fn select_orders_the_ends_by_direction(
         #[case] value: &str,
         #[case] anchor: usize,
         #[case] focus: usize,
         #[case] want: Range<usize>,
-        #[case] reversed: bool,
+        #[case] direction: Direction,
     ) {
         let mut state = caret_at(value, 0);
         state.select(anchor, focus);
         assert_eq!(state.selection(), want);
-        assert_eq!(state.reversed(), reversed);
+        assert_eq!(state.direction(true), direction);
     }
 
     #[rstest]
-    #[case::back(2..2, false, Motion::Back, false, false, 1..1, false)]
-    #[case::back_collapses(1..3, false, Motion::Back, false, false, 1..1, false)]
-    #[case::forward_collapses(1..3, false, Motion::Forward, false, false, 3..3, false)]
-    #[case::forward(2..2, false, Motion::Forward, false, false, 3..3, false)]
-    #[case::back_at_start(0..0, false, Motion::Back, false, false, 0..0, false)]
-    #[case::forward_at_end(4..4, false, Motion::Forward, false, false, 4..4, false)]
-    #[case::start(2..2, false, Motion::Start, false, false, 0..0, false)]
-    #[case::end(2..2, false, Motion::End, false, false, 4..4, false)]
-    #[case::extend_back(2..2, false, Motion::Back, true, false, 1..2, true)]
+    #[case::back(2..2, false, Motion::Back, false, false, 1..1, Direction::None)]
+    #[case::back_collapses(1..3, false, Motion::Back, false, false, 1..1, Direction::None)]
+    #[case::forward_collapses(1..3, false, Motion::Forward, false, false, 3..3, Direction::None)]
+    #[case::forward(2..2, false, Motion::Forward, false, false, 3..3, Direction::None)]
+    #[case::back_at_start(0..0, false, Motion::Back, false, false, 0..0, Direction::None)]
+    #[case::forward_at_end(4..4, false, Motion::Forward, false, false, 4..4, Direction::None)]
+    #[case::start(2..2, false, Motion::Start, false, false, 0..0, Direction::None)]
+    #[case::end(2..2, false, Motion::End, false, false, 4..4, Direction::None)]
+    #[case::extend_back(2..2, false, Motion::Back, true, false, 1..2, Direction::Backward)]
     #[case::extend_forward_from_a_reversed_selection(
-        1..2, true, Motion::Forward, true, false, 2..2, false
+        1..2, true, Motion::Forward, true, false, 2..2, Direction::None
     )]
-    #[case::extend_start(2..2, false, Motion::Start, true, false, 0..2, true)]
-    #[case::extend_end(2..2, false, Motion::End, true, false, 2..4, false)]
-    #[case::linux_end_after_home(0..2, true, Motion::End, true, false, 2..4, false)]
-    #[case::mac_home_from_caret(2..2, false, Motion::Start, true, true, 0..2, true)]
-    #[case::mac_end_after_home(0..2, true, Motion::End, true, true, 0..4, true)]
-    #[case::mac_end_from_caret(2..2, false, Motion::End, true, true, 2..4, false)]
+    #[case::extend_start(2..2, false, Motion::Start, true, false, 0..2, Direction::Backward)]
+    #[case::extend_end(2..2, false, Motion::End, true, false, 2..4, Direction::Forward)]
+    #[case::linux_end_after_home(0..2, true, Motion::End, true, false, 2..4, Direction::Forward)]
+    #[case::mac_home_from_caret(2..2, false, Motion::Start, true, true, 0..2, Direction::Backward)]
+    #[case::mac_end_after_home(0..2, true, Motion::End, true, true, 0..4, Direction::Backward)]
+    #[case::mac_end_from_caret(2..2, false, Motion::End, true, true, 2..4, Direction::Forward)]
+    #[case::mac_home_at_the_start(0..0, false, Motion::Start, true, true, 0..0, Direction::None)]
     fn a_motion_moves_or_extends_the_caret(
         #[case] selection: Range<usize>,
         #[case] reversed: bool,
@@ -347,12 +359,12 @@ mod tests {
         #[case] extend: bool,
         #[case] macos: bool,
         #[case] want: Range<usize>,
-        #[case] want_reversed: bool,
+        #[case] direction: Direction,
     ) {
         let mut state = at("abcd", selection, reversed);
         state.motion(motion, extend, macos);
         assert_eq!(state.selection(), want);
-        assert_eq!(state.reversed(), want_reversed);
+        assert_eq!(state.direction(true), direction);
     }
 
     #[rstest]

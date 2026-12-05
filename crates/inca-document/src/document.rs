@@ -69,7 +69,7 @@ pub struct DocumentState {
     /// The node a script asked to capture the mouse pointer. Its `gotpointercapture` fires before
     /// the next pointer event. Changed only through the capture requests of the document.
     pub(crate) capture_request: Option<NodeId>,
-    /// The text states of the `input` nodes, created on first use. Read through
+    /// The text states of the text controls, created on first use. Read through
     /// [`Self::text_control`] and changed only through the operations of the document.
     pub(crate) text_controls: HashMap<NodeId, TextControlState>,
 }

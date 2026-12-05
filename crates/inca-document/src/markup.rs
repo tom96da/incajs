@@ -195,7 +195,7 @@ fn finish(state: &mut DocumentState, parsed: &ParsedHtml) {
             .and_then(AttributeValue::as_str)
             .map(str::to_owned);
         if let Some(typed) = typed {
-            state.set_text_control_value(node.id, &typed);
+            state.seed_text_control_value(node.id, &typed);
         }
     }
     state.tree.destroy_node(parsed.fragment);

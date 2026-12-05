@@ -123,14 +123,11 @@ pub(crate) fn apply_frame(
 /// A text state holding `value` with `selection` selected. The caret sits at the start of the
 /// selection when `reversed`, else at its end.
 pub(crate) fn at(value: &str, selection: Range<usize>, reversed: bool) -> TextControlState {
-    let mut state = TextControlState::default();
-    state.set_value(value);
     if reversed {
-        state.select(selection.end, selection.start);
+        TextControlState::with_text(value, selection.end, selection.start, &[])
     } else {
-        state.select(selection.start, selection.end);
+        TextControlState::with_text(value, selection.start, selection.end, &[])
     }
-    state
 }
 
 /// A text state with a caret at `caret` in `value`.

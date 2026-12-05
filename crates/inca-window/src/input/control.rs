@@ -73,13 +73,9 @@ impl EventDispatcher {
             .unwrap_or_default()
     }
 
-    /// Runs `f` on the text state of `node`, created when missing. The borrow of the document
-    /// ends when it returns.
-    pub(super) fn with_input<R>(
-        &self,
-        node: NodeId,
-        f: impl FnOnce(&mut TextControlState) -> R,
-    ) -> R {
+    /// Runs `f` on the text state of `node` for a focus or `change` step that changes neither
+    /// its text nor its selection. The borrow of the document ends when it returns.
+    fn edit_focus_state<R>(&self, node: NodeId, f: impl FnOnce(&mut TextControlState) -> R) -> R {
         self.cells.document.borrow_mut().edit_text_control(node, f)
     }
 
@@ -103,7 +99,7 @@ impl EventDispatcher {
 
     /// Fires `change` for an `input` the window leaves while it keeps its focus.
     pub(crate) fn input_window_blur(&self, node: NodeId, window: &mut Window, cx: &mut App) {
-        if self.is_input(node) && self.with_input(node, TextControlState::commit) {
+        if self.is_input(node) && self.edit_focus_state(node, TextControlState::commit) {
             self.fire_change(node, window, cx);
         }
     }
@@ -117,18 +113,21 @@ impl EventDispatcher {
         cx: &mut App,
     ) {
         if let Some(node) = transition.blurred().filter(|&node| self.is_input(node)) {
-            let state = self.text_control_state(node);
-            if let Some(range) = state.composition() {
-                self.with_input(node, TextControlState::unmark);
-                let composed = state.value()[range].to_owned();
+            let composed = self.cells.document.borrow_mut().unmark_text_control(node);
+            if let Some(composed) = composed {
                 self.fire_composition(node, "compositionend", &composed, window, cx);
             }
-            if self.with_input(node, TextControlState::end_focus) {
+            if self
+                .cells
+                .document
+                .borrow_mut()
+                .end_text_control_focus(node)
+            {
                 self.fire_change(node, window, cx);
             }
         }
         if let Some(node) = transition.focused().filter(|&node| self.is_input(node)) {
-            self.with_input(node, TextControlState::begin_focus);
+            self.edit_focus_state(node, TextControlState::begin_focus);
         }
     }
 
@@ -158,8 +157,12 @@ impl EventDispatcher {
                     "home" | "up" => Motion::Start,
                     _ => Motion::End,
                 };
-                let macos = cfg!(target_os = "macos");
-                self.with_input(node, |state| state.motion(motion, modifiers.shift, macos));
+                self.cells.document.borrow_mut().move_text_control_caret(
+                    node,
+                    motion,
+                    modifiers.shift,
+                    cfg!(target_os = "macos"),
+                );
                 Self::input_changed(window);
             }
             key @ ("backspace" | "delete") if plain => {
@@ -171,7 +174,7 @@ impl EventDispatcher {
                 }
             }
             "a" if secondary => {
-                self.with_input(node, TextControlState::select_all);
+                self.select_input(node);
                 Self::input_changed(window);
             }
             "c" if secondary => self.copy(node, cx),
@@ -195,7 +198,7 @@ impl EventDispatcher {
                     is_composing: false,
                 });
                 self.fire(node, "beforeinput", &payload, window, cx);
-                if self.is_input(node) && self.with_input(node, TextControlState::commit) {
+                if self.is_input(node) && self.edit_focus_state(node, TextControlState::commit) {
                     self.fire_change(node, window, cx);
                 }
                 return false;
@@ -251,16 +254,24 @@ impl EventDispatcher {
             macos,
         );
         let offset = self.text_control_layout(target).offset_at(mouse.client_x);
-        self.with_input(target, |state| {
-            if menu {
-                let selection = state.selection();
-                if !(selection.start..=selection.end).contains(&offset) {
-                    state.place(offset, false);
-                }
-            } else {
-                state.place(offset, mouse.modifiers.shift());
-            }
-        });
+        let (extend, places) = if menu {
+            let selection = self
+                .cells
+                .document
+                .borrow()
+                .text_control(target)
+                .map(TextControlState::selection)
+                .unwrap_or_default();
+            (false, !(selection.start..=selection.end).contains(&offset))
+        } else {
+            (mouse.modifiers.shift(), true)
+        };
+        if places {
+            self.cells
+                .document
+                .borrow_mut()
+                .place_text_control_caret(target, offset, extend, macos);
+        }
         if !menu {
             self.state.input_drag.set(Some(target));
         }
@@ -273,14 +284,23 @@ impl EventDispatcher {
             return;
         };
         let offset = self.text_control_layout(node).offset_at(mouse.client_x);
-        self.with_input(node, |state| state.place(offset, true));
+        self.cells.document.borrow_mut().place_text_control_caret(
+            node,
+            offset,
+            true,
+            cfg!(target_os = "macos"),
+        );
         Self::input_changed(window);
     }
 
     /// Selects all the text of `node` when it is an `input`.
     pub(crate) fn select_input(&self, node: NodeId) {
         if self.is_input(node) {
-            self.with_input(node, TextControlState::select_all);
+            let macos = cfg!(target_os = "macos");
+            self.cells
+                .document
+                .borrow_mut()
+                .select_all_text_control(node, macos);
         }
     }
 }
@@ -530,7 +550,7 @@ mod tests {
         s.cells
             .document
             .borrow_mut()
-            .set_text_control_value(svg_input, "");
+            .seed_text_control_value(svg_input, "");
         forget(&s);
         s.in_window(cx, |scene, window, cx| {
             scene
