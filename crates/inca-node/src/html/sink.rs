@@ -36,9 +36,32 @@ pub(super) struct Context {
 impl Context {
     /// The `body` element of the HTML namespace.
     pub(super) fn body() -> Self {
+        Self::html("body")
+    }
+
+    /// The `template` element of the HTML namespace.
+    pub(super) fn template() -> Self {
+        Self::html("template")
+    }
+
+    /// The `svg` element of the SVG namespace.
+    pub(super) fn svg() -> Self {
+        Self::foreign(ns!(svg), "svg")
+    }
+
+    /// The `math` element of the `MathML` namespace.
+    pub(super) fn math() -> Self {
+        Self::foreign(ns!(mathml), "math")
+    }
+
+    fn html(local_name: &str) -> Self {
+        Self::foreign(ns!(html), local_name)
+    }
+
+    fn foreign(namespace: Namespace, local_name: &str) -> Self {
         Self {
-            namespace: Some(ns!(html)),
-            local_name: "body".to_owned(),
+            namespace: Some(namespace),
+            local_name: local_name.to_owned(),
             integration_point: false,
         }
     }

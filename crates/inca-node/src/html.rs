@@ -20,5 +20,5 @@ mod serialize;
 mod sink;
 
 use parse::StyleHook;
-pub use parse::{ParsedHtml, ParsedNode};
+pub use parse::{MarkupNamespace, ParsedHtml, ParsedNode};
 pub use serialize::HtmlScope;

@@ -8,7 +8,7 @@ pub mod input_text;
 pub mod tree;
 
 pub use dataset::{DatasetError, data_attribute, data_key};
-pub use html::{HtmlScope, ParsedHtml, ParsedNode};
+pub use html::{HtmlScope, MarkupNamespace, ParsedHtml, ParsedNode};
 pub use input_text::{LineBreaks, normalized, pasted, sanitized, typed};
 pub use tree::{
     AlignSpec, AttributeValue, ClassListError, ControlState, DisplaySpec, FlexDirectionSpec,

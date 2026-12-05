@@ -21,6 +21,17 @@ pub(super) fn store_as_written(
     Ok(Vec::new())
 }
 
+/// The namespace that markup is parsed as the content of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarkupNamespace {
+    /// The content of a `template`, so `tr` and `td` stay at the top level.
+    Html,
+    /// The content of an `svg` element.
+    Svg,
+    /// The content of a `math` element.
+    MathMl,
+}
+
 /// One node of a parsed fragment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedNode {
@@ -97,9 +108,38 @@ impl VirtualTree {
                 }
             }
         };
+        self.parse_in(&context, markup, style)
+    }
+
+    /// Parses `markup` as the content of `namespace` and returns the nodes in a new fragment. No
+    /// node of the tree stands for the context.
+    ///
+    /// # Errors
+    ///
+    /// - [`TreeError::IdsExhausted`] when no id is left. The tree keeps none of the nodes made.
+    pub fn parse_html_in(
+        &mut self,
+        namespace: MarkupNamespace,
+        markup: &str,
+        style: &mut StyleHook<'_>,
+    ) -> Result<ParsedHtml, TreeError> {
+        let context = match namespace {
+            MarkupNamespace::Html => Context::template(),
+            MarkupNamespace::Svg => Context::svg(),
+            MarkupNamespace::MathMl => Context::math(),
+        };
+        self.parse_in(&context, markup, style)
+    }
+
+    fn parse_in(
+        &mut self,
+        context: &Context,
+        markup: &str,
+        style: &mut StyleHook<'_>,
+    ) -> Result<ParsedHtml, TreeError> {
         let sink = HtmlSink::new(self, style)?;
         let document = sink.document_id();
-        let context_handle = sink.create_context(&context);
+        let context_handle = sink.create_context(context);
         let context_id = node_of(context_handle);
         let end = parse_fragment(sink, context_handle, markup);
         let outcome = match end.failure {
@@ -190,6 +230,46 @@ mod tests {
         #[case] expected: &str,
     ) {
         assert_eq!(result_shape(context, markup), expected);
+    }
+
+    fn shape_in(namespace: MarkupNamespace, markup: &str) -> (VirtualTree, ParsedHtml) {
+        let mut tree = VirtualTree::new();
+        let html = tree
+            .parse_html_in(namespace, markup, &mut store_as_written)
+            .unwrap();
+        (tree, html)
+    }
+
+    #[test]
+    fn html_content_keeps_table_parts_at_the_top_level() {
+        let (tree, html) = shape_in(MarkupNamespace::Html, "<tr><td>a</td></tr>");
+
+        assert_eq!(children_shape(&tree, html.fragment), "tr(td(\"a\"))");
+    }
+
+    #[rstest]
+    #[case::svg(
+        MarkupNamespace::Svg,
+        "<circle/>",
+        "circle",
+        "http://www.w3.org/2000/svg"
+    )]
+    #[case::mathml(
+        MarkupNamespace::MathMl,
+        "<mi>x</mi>",
+        "mi",
+        "http://www.w3.org/1998/Math/MathML"
+    )]
+    fn foreign_content_takes_its_namespace(
+        #[case] namespace: MarkupNamespace,
+        #[case] markup: &str,
+        #[case] tag: &str,
+        #[case] uri: &str,
+    ) {
+        let (_, html) = shape_in(namespace, markup);
+
+        assert_eq!(html.nodes[0].tag, tag);
+        assert_eq!(html.nodes[0].namespace.as_deref(), Some(uri));
     }
 
     #[test]
