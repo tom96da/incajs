@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use inca_node::{NodeId, VirtualTree};
 use inca_style::StyleCache;
 
+use crate::text::History;
 use crate::warnings::StyleWarnings;
 use crate::{EventListeners, FocusModel, RevealQueue, Signals, TextControlState};
 
@@ -72,6 +73,9 @@ pub struct DocumentState {
     /// The text states of the text controls, created on first use. Read through
     /// [`Self::text_control`] and changed only through the operations of the document.
     pub(crate) text_controls: HashMap<NodeId, TextControlState>,
+    /// The undo and redo steps of all the text controls. Changed only through the operations of
+    /// the document.
+    pub(crate) history: History,
 }
 
 impl Default for DocumentState {
@@ -97,6 +101,7 @@ impl DocumentState {
             last_event_id: 0,
             capture_request: None,
             text_controls: HashMap::new(),
+            history: History::default(),
         }
     }
 

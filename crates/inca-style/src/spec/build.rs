@@ -9,7 +9,9 @@ use super::scroll::apply_used_overflow;
 use super::{DisplaySpec, StyleSpec};
 use crate::StyleCache;
 use inca_node::input_text::sanitized;
-use inca_node::tree::{AttributeValue, NodeId, NodeKind, StyleMap, VirtualNode, VirtualTree};
+use inca_node::tree::{
+    AttributeValue, NodeId, NodeKind, StyleMap, VirtualNode, VirtualTree, is_read_only_control,
+};
 
 /// What kind of element a [`VirtualNode`] maps to.
 ///
@@ -122,8 +124,7 @@ fn build_spec_inner(
                     // `shape_line` takes one line.
                     .map(sanitized)
                     .unwrap_or_default(),
-                editable: !attributes.contains_key("readonly")
-                    && !attributes.contains_key("disabled"),
+                editable: !is_read_only_control(node),
             }
         }
         _ => ElementTag::Container,

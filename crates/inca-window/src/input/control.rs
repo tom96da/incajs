@@ -8,7 +8,7 @@ use inca_document::{EventPayload, MousePayload};
 use inca_document::{InputPayload, InputType, Motion, TextControlState, Unit};
 use inca_gpui::{TextControlLayout, opens_context_menu};
 use inca_node::input_text::pasted;
-use inca_node::{NodeId, is_disabled_control};
+use inca_node::{NodeId, is_disabled_control, is_read_only_control};
 
 use inca_document::FocusTransition;
 
@@ -24,14 +24,13 @@ impl EventDispatcher {
             .is_some_and(|node| node.is_html("input"))
     }
 
-    /// Reads `node` once: whether it is an `input`, has `readonly`, and is a disabled control.
+    /// Reads `node` once: whether it is an `input`, takes no edits, and is a disabled control.
     fn input_flags(&self, node: NodeId) -> Option<(bool, bool, bool)> {
         let document = self.cells.document.borrow();
         document.tree().get(node).map(|node| {
-            let attributes = node.attributes();
             (
                 node.is_html("input"),
-                attributes.contains_key("readonly"),
+                is_read_only_control(node),
                 is_disabled_control(node),
             )
         })

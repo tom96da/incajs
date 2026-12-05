@@ -244,6 +244,7 @@ impl DocumentState {
         for &id in ids {
             self.warnings.forget(id);
             self.text_controls.remove(&id);
+            self.history.forget(id);
             self.focus.forget(id);
             self.reveals.forget(id);
         }
@@ -252,13 +253,17 @@ impl DocumentState {
 }
 
 /// Runs the steps that follow a tree change that took `removals` out of the tree. A node that had
-/// a parent drops the focus it held with the reveals a focus asked for, and moves the Tab start.
-/// Every node queues a focus re-check and resets the scroll offsets of its subtree in `view`.
+/// a parent drops the focus it held with the reveals a focus asked for, moves the Tab start and
+/// drops the undo steps of every text control of its subtree. Every node queues a focus re-check
+/// and resets the scroll offsets of its subtree in `view`.
 pub(crate) fn settle(state: &mut DocumentState, view: &dyn View, removals: &[Removal]) {
     for removal in removals {
         if removal.attached {
             state.drop_focus_in(removal.id);
             state.move_tab_start(removal.id, removal.before);
+            for node in state.tree.subtree(removal.id) {
+                state.history.forget(node);
+            }
         }
         state.mark_focus_dirty(removal.id);
         view.reset_scroll(&state.tree, removal.id);
@@ -277,6 +282,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
+    use crate::tests::history::{depth, typed};
     use crate::tests::{BODY, RecordingView, rooted_tree};
     use crate::{Align, EventTargetId, Reveal, RevealOrigin};
     use inca_node::VirtualTree;
@@ -359,6 +365,49 @@ mod tests {
     }
 
     #[test]
+    fn an_attached_node_that_leaves_loses_only_its_own_undo_steps() {
+        let (mut tree, ids) = rooted_tree(2);
+        let removals = tree.removals(&[ids[1]]);
+        tree.remove_child(BODY, ids[1]).unwrap();
+
+        let state = settled(tree, &removals, |state| {
+            typed(&mut state.history, ids[0], 0, "x");
+            typed(&mut state.history, ids[1], 0, "y");
+        });
+
+        assert_eq!(depth(&state.history), 1);
+        assert_eq!(state.history.undo_edit("x", 1..1).unwrap().0, ids[0]);
+    }
+
+    #[test]
+    fn an_attached_node_that_leaves_drops_the_undo_steps_of_its_subtree() {
+        let (mut tree, ids) = rooted_tree(1);
+        let inner = tree.create_node("input").unwrap();
+        tree.append_child(ids[0], inner).unwrap();
+        let removals = tree.removals(&[ids[0]]);
+        tree.remove_child(BODY, ids[0]).unwrap();
+
+        let state = settled(tree, &removals, |state| {
+            typed(&mut state.history, inner, 0, "x");
+        });
+
+        assert_eq!(depth(&state.history), 0);
+    }
+
+    #[test]
+    fn a_detached_node_that_leaves_keeps_its_undo_steps() {
+        let (mut tree, _) = rooted_tree(1);
+        let loose = tree.create_node("input").unwrap();
+        let removals = tree.removals(&[loose]);
+
+        let state = settled(tree, &removals, |state| {
+            typed(&mut state.history, loose, 0, "x");
+        });
+
+        assert_eq!(depth(&state.history), 1);
+    }
+
+    #[test]
     fn settle_applies_the_removals_then_resets_the_scroll_of_each_node() {
         let (tree, ids) = rooted_tree(2);
         let removals = tree.removals(&[ids[0], ids[1]]);
@@ -408,6 +457,19 @@ mod tests {
                 .is_empty()
         );
         assert_eq!(state.listeners().listeners_for(target(5), "click").len(), 1);
+    }
+
+    #[test]
+    fn free_ids_drops_the_undo_steps_of_a_freed_text_control() {
+        let mut state = crate::tests::text_document(3, "", 0, 0);
+        state.seed_text_control_value(4, "");
+        crate::tests::type_into(&mut state, 3, "a");
+        crate::tests::type_into(&mut state, 4, "b");
+
+        free_ids(&mut state, &mut RecordingView::default(), &[4]);
+
+        assert_eq!(crate::tests::undo(&mut state), Some(3));
+        assert_eq!(crate::tests::undo(&mut state), None);
     }
 
     #[test]

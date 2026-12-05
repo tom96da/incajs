@@ -13,7 +13,7 @@ pub use tree::{
     AlignSpec, AttributeValue, ClassListError, DisplaySpec, FlexDirectionSpec, InsertArg, Inserted,
     Insertion, Link, NodeId, NodeKind, OverflowSpec, Placement, Removal, STYLE_KEYS, StyleKey,
     StyleMap, TreeError, ValueKind, VirtualNode, VirtualTree, is_disabled_control,
-    valid_attribute_name,
+    is_read_only_control, valid_attribute_name,
 };
 
 #[cfg(test)]

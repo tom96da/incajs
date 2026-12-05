@@ -7,11 +7,14 @@
 //! here.
 
 mod edit;
+mod history;
 mod selection;
 mod state;
 mod word;
 
 pub use edit::{Edit, InputPayload, InputType, Unit};
+pub use history::StepId;
+pub(crate) use history::{Effect, History, unchanged};
 pub use selection::Direction;
 pub use state::{Motion, TextControlState};
 pub use word::Words;
