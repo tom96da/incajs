@@ -3,7 +3,8 @@
 
 //! The options of a `select` and the ones it has selected.
 
-use crate::tree::{NodeId, VirtualNode, VirtualTree};
+use super::kind::input_kind;
+use crate::tree::{NodeId, VirtualNode, VirtualTree, parse_wide_integer};
 
 /// The options of the `select` `id` in tree order. An option inside a `select`, `hr`, `option`,
 /// `datalist` or nested `optgroup` is not one of them.
@@ -75,12 +76,64 @@ pub fn selected_options(tree: &VirtualTree, id: NodeId, displayed_alone: bool) -
     }
 }
 
+/// The display size of a `select` without `multiple`: its `size` parsed as a non-negative
+/// integer, else 1.
+#[must_use]
+pub fn display_size(select: &VirtualNode) -> i64 {
+    select
+        .attributes()
+        .get("size")
+        .and_then(|size| parse_wide_integer(&size.text()))
+        .filter(|&size| size >= 0)
+        .unwrap_or(1)
+}
+
+/// Whether `select` shows one option: it has no `multiple` and its display size is 1.
+pub(super) fn displayed_alone(select: &VirtualNode) -> bool {
+    !select.attributes().contains_key("multiple") && display_size(select) == 1
+}
+
+/// Whether the `option` `id` is selected. Inside a `select` that is its selectedness by the
+/// rules of [`selected_options`], else the presence of `selected`.
+#[must_use]
+pub fn is_selected(tree: &VirtualTree, id: NodeId) -> bool {
+    let has_selected = || {
+        tree.get(id).is_some_and(|node| {
+            node.is_html("option") && node.attributes().contains_key("selected")
+        })
+    };
+    let owner = tree.ancestors(id).skip(1).find(|&ancestor| {
+        tree.get(ancestor)
+            .is_some_and(|node| node.is_html("select"))
+            && options(tree, ancestor).contains(&id)
+    });
+    owner.map_or_else(has_selected, |select| {
+        let alone = tree.get(select).is_some_and(displayed_alone);
+        selected_options(tree, select, alone).contains(&id)
+    })
+}
+
+/// Whether `id` is checked: an `input` in the Checkbox or Radio state with `checked`, or a selected
+/// `option`.
+#[must_use]
+pub fn is_checked(tree: &VirtualTree, id: NodeId) -> bool {
+    let Some(node) = tree.get(id) else {
+        return false;
+    };
+    if node.is_html("option") {
+        return is_selected(tree, id);
+    }
+    node.is_html("input")
+        && input_kind(node).checkedness_applies()
+        && node.attributes().contains_key("checked")
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use super::{options, selected_options};
-    use crate::tests::{Fixture, children, parsed};
+    use super::{is_checked, is_selected, options, selected_options};
+    use crate::tests::{Fixture, children, page, parsed};
     use rstest::rstest;
 
     /// The `value` of each id, joined by spaces.
@@ -159,5 +212,50 @@ mod tests {
         let kept = fixture.add(outer, "option", "y");
 
         assert_eq!(options(&fixture.tree, select), [kept]);
+    }
+
+    /// Whether the element with `id="x"` of `markup` is checked.
+    fn checked(markup: &str) -> bool {
+        let page = page(markup);
+
+        is_checked(&page.tree, page.id("x"))
+    }
+
+    #[rstest]
+    #[case::checkbox("<input id=x type=checkbox checked>", true)]
+    #[case::radio("<input id=x type=radio checked>", true)]
+    #[case::type_in_any_case("<input id=x type=CheckBox checked>", true)]
+    #[case::unchecked_checkbox("<input id=x type=checkbox>", false)]
+    #[case::text_input("<input id=x checked>", false)]
+    #[case::selected_option_outside_a_select("<option id=x selected>", true)]
+    #[case::option_without_selected_outside_a_select("<option id=x>", false)]
+    #[case::selected_option("<select><option><option id=x selected></select>", true)]
+    #[case::option_overridden_by_a_later_selected(
+        "<select><option id=x selected><option selected></select>",
+        false
+    )]
+    #[case::first_option_of_a_select_displayed_alone(
+        "<select><option id=x><option></select>",
+        true
+    )]
+    #[case::disabled_first_option_is_skipped(
+        "<select><option id=x disabled><option></select>",
+        false
+    )]
+    #[case::first_option_of_a_select_with_a_size("<select size=2><option id=x></select>", false)]
+    #[case::first_option_of_a_multiple_select("<select multiple><option id=x></select>", false)]
+    #[case::selected_option_of_a_multiple_select(
+        "<select multiple><option id=x selected></select>",
+        true
+    )]
+    fn is_checked_follows_checkedness_and_selectedness(#[case] markup: &str, #[case] want: bool) {
+        assert_eq!(checked(markup), want);
+    }
+
+    #[test]
+    fn a_node_that_is_no_option_is_not_selected() {
+        let (tree, html) = parsed(Some("div"), "<span selected>");
+
+        assert!(!is_selected(&tree, children(&tree, html.fragment)[0]));
     }
 }

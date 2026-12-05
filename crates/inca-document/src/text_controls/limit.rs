@@ -3,9 +3,9 @@
 
 //! The `maxlength` limit of the edits that a user makes to a text control.
 
-use inca_node::input_text::length_limit_applies;
+use inca_node::NodeId;
+use inca_node::form::input_kind;
 use inca_node::tree::parse_non_negative_saturating;
-use inca_node::{AttributeValue, NodeId};
 
 use crate::{DocumentState, Edit, TextControlState};
 
@@ -16,8 +16,7 @@ impl DocumentState {
     #[must_use]
     pub fn max_length(&self, node: NodeId) -> Option<u32> {
         let node = self.tree.get(node)?;
-        let kind = node.attributes().get("type").map(AttributeValue::text);
-        if node.is_html("input") && !length_limit_applies(kind.as_deref()) {
+        if node.is_html("input") && !input_kind(node).length_limits_apply() {
             return None;
         }
         let value = node.attributes().get("maxlength")?.text();

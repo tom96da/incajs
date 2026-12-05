@@ -11,10 +11,10 @@ pub use dataset::{DatasetError, data_attribute, data_key};
 pub use html::{HtmlScope, ParsedHtml, ParsedNode};
 pub use input_text::{pasted, sanitized, typed};
 pub use tree::{
-    AlignSpec, AttributeValue, ClassListError, DisplaySpec, FlexDirectionSpec, InsertArg, Inserted,
-    Insertion, Link, NodeId, NodeKind, OverflowSpec, Placement, Removal, STYLE_KEYS, StyleKey,
-    StyleMap, TreeError, ValueKind, VirtualNode, VirtualTree, is_disabled_control,
-    is_read_only_control, valid_attribute_name,
+    AlignSpec, AttributeValue, ClassListError, ControlState, DisplaySpec, FlexDirectionSpec,
+    InsertArg, Inserted, Insertion, Link, NodeId, NodeKind, OverflowSpec, Placement, Removal,
+    STYLE_KEYS, StyleKey, StyleMap, TreeError, ValueKind, VirtualNode, VirtualTree,
+    is_disabled_control, is_read_only_control, valid_attribute_name,
 };
 
 #[cfg(test)]

@@ -50,7 +50,7 @@ The duty of each crate and package, the layers they form and the edges allowed b
 
 | Module | May depend on | Main external dependencies it adds |
 | --- | --- | --- |
-| `inca-node` | none | `html5ever` (markup parsing) |
+| `inca-node` | none | `html5ever` (markup parsing), `regress` (the `pattern` attribute), `url` (absolute URLs) |
 | `inca-style` | `inca-node` | `cssparser`, `selectors` |
 | `inca-document` | `inca-node`, `inca-style` | `icu_segmenter`, `unicode-segmentation` |
 | `inca-jsenv` | none | `rquickjs` |
@@ -81,6 +81,7 @@ The duty of each crate and package, the layers they form and the edges allowed b
 - markup parsing and serialization;
 - the interaction state that selectors read;
 - the text rules of form controls: typed text, pasted text and the stored value;
+- form control states, value sanitization and constraint validation;
 - a change counter that lets a cache built from the tree detect that it is stale.
 
 **Knows nothing of**: the cascade, events, layout, gpui and JS.

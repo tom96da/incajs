@@ -3,8 +3,8 @@
 
 //! The implicit role of an HTML element, by the element role mappings of HTML-AAM.
 
-use inca_node::form::{InputKind, input_kind};
-use inca_node::tree::{NodeId, VirtualNode, VirtualTree, parse_integer_saturating};
+use inca_node::form::{InputKind, display_size, input_kind};
+use inca_node::tree::{NodeId, VirtualNode, VirtualTree};
 
 use super::aria::elements_with_ids;
 use super::role::role_tokens;
@@ -180,17 +180,6 @@ fn select_role(select: &VirtualNode) -> Role {
     } else {
         Role::Combobox
     }
-}
-
-/// The display size of a `select` without `multiple`: its `size` parsed as a non-negative
-/// integer, else 1.
-pub(super) fn display_size(select: &VirtualNode) -> i32 {
-    select
-        .attributes()
-        .get("size")
-        .and_then(|size| parse_integer_saturating(&size.text()))
-        .filter(|&size| size >= 0)
-        .unwrap_or(1)
 }
 
 /// Whether the nearest `table` ancestor of `id` has the role `grid` or `treegrid`.

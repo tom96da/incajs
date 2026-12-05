@@ -2059,3 +2059,13 @@ A fixed entry is deleted and its ID is never reused.
   and changes no selection, so no `selectionchange` fires, and Chromium fires one at both inputs.
   Fix: queue the event for the focus onto selected text and for the history step of a read-only
   input.
+
+- **B-405 A control in a disabled `fieldset` and a disabled `select` match `:enabled`**
+  `Units: node,style,document,window,bridge · Size: M · Impact: Low`
+
+  `:disabled`, `:enabled`, focus, editing and clicks read the own `disabled` attribute of a
+  `button` or an `input` only. An `input` in a `fieldset` with `disabled` matches `:enabled`, takes
+  focus and edits, while it is neither `:valid` nor `:invalid`. A `select` with `disabled` matches
+  neither `:disabled` nor `:enabled`. Fix: one check of a disabled control that takes the tree and
+  covers the `fieldset`, the `select` and the `textarea`, used by the selectors, the focus, the
+  edit and the clicks.

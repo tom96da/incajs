@@ -132,3 +132,33 @@ pub(crate) fn children_shape(tree: &VirtualTree, id: NodeId) -> String {
     let shapes: Vec<String> = children.iter().map(|&c| shape(tree, c)).collect();
     shapes.join(" ")
 }
+
+/// A tree parsed from markup, whose nodes `id` finds by their `id` attribute.
+pub(crate) struct Page {
+    pub(crate) tree: VirtualTree,
+    root: NodeId,
+}
+
+pub(crate) fn page(markup: &str) -> Page {
+    let (tree, html) = parsed(Some("div"), markup);
+    Page {
+        tree,
+        root: html.fragment,
+    }
+}
+
+impl Page {
+    /// The first node in tree order whose `id` attribute is `id`.
+    pub(crate) fn id(&self, id: &str) -> NodeId {
+        self.tree
+            .subtree(self.root)
+            .into_iter()
+            .find(|&node| {
+                self.tree
+                    .get(node)
+                    .and_then(|node| node.attributes().get("id"))
+                    .is_some_and(|value| value.text() == id)
+            })
+            .unwrap()
+    }
+}

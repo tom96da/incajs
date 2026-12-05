@@ -3,8 +3,8 @@
 
 //! The operations of the document on the text states of its text controls.
 
-use inca_node::input_text::whole_word;
-use inca_node::{AttributeValue, NodeId};
+use inca_node::NodeId;
+use inca_node::form::input_kind;
 
 use crate::text::StepId;
 use crate::{
@@ -138,10 +138,10 @@ impl DocumentState {
     /// type that gives a whole word, else by the word stops.
     #[must_use]
     pub fn text_control_words(&self, node: NodeId) -> Words {
-        let whole = self.tree.get(node).is_some_and(|node| {
-            let kind = node.attributes().get("type").map(AttributeValue::text);
-            node.is_html("input") && whole_word(kind.as_deref())
-        });
+        let whole = self
+            .tree
+            .get(node)
+            .is_some_and(|node| node.is_html("input") && input_kind(node).whole_word());
         if whole {
             Words::Whole
         } else {

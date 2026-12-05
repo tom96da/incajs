@@ -1,0 +1,228 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The form owner of a control, its radio button group and the default button of a form.
+
+use super::kind::{InputKind, input_kind};
+use super::options::is_checked;
+use crate::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree};
+
+/// The form owner of `id`: the `form` whose id the `form` attribute names in the same tree, else
+/// the nearest `form` ancestor.
+#[must_use]
+pub fn form_owner(tree: &VirtualTree, id: NodeId) -> Option<NodeId> {
+    let node = tree.get(id)?;
+    if let Some(name) = node.attributes().get("form") {
+        let name = name.text();
+        let root = tree.root_of(id).ok()?;
+        return tree.subtree(root).into_iter().find(|&candidate| {
+            tree.get(candidate).is_some_and(|form| {
+                form.is_html("form")
+                    && form
+                        .attributes()
+                        .get("id")
+                        .is_some_and(|value| value.text() == name)
+            })
+        });
+    }
+    tree.ancestors(id)
+        .skip(1)
+        .find(|&ancestor| tree.get(ancestor).is_some_and(|node| node.is_html("form")))
+}
+
+/// Whether `node` is a Radio `input`.
+fn is_radio(node: &VirtualNode) -> bool {
+    node.is_html("input") && input_kind(node) == InputKind::Radio
+}
+
+/// The radio button group of the Radio `id` in tree order: the Radio `input`s of the same tree and
+/// form owner with the same non-empty `name`. A Radio without a name is alone.
+#[must_use]
+pub fn radio_group(tree: &VirtualTree, id: NodeId) -> Vec<NodeId> {
+    let name = tree
+        .get(id)
+        .and_then(|node| node.attributes().get("name"))
+        .map(AttributeValue::text)
+        .filter(|name| !name.is_empty());
+    let (Some(name), Ok(root)) = (name, tree.root_of(id)) else {
+        return vec![id];
+    };
+    let owner = form_owner(tree, id);
+    tree.subtree(root)
+        .into_iter()
+        .filter(|&member| {
+            tree.get(member).is_some_and(|node| {
+                is_radio(node)
+                    && node
+                        .attributes()
+                        .get("name")
+                        .is_some_and(|value| value.text() == name)
+            }) && form_owner(tree, member) == owner
+        })
+        .collect()
+}
+
+/// Whether `node` is a submit button: a `button` of the submit type, or an `input` in the Submit
+/// or Image state.
+pub(super) fn is_submit_button(node: &VirtualNode) -> bool {
+    if node.is_html("button") {
+        return node.attributes().get("type").is_none_or(|kind| {
+            !["reset", "button"].contains(&kind.text().to_ascii_lowercase().as_str())
+        });
+    }
+    node.is_html("input") && matches!(input_kind(node), InputKind::Submit | InputKind::Image)
+}
+
+/// The default button of the `form`: the first submit button in tree order whose form owner it is.
+#[must_use]
+pub fn default_button(tree: &VirtualTree, form: NodeId) -> Option<NodeId> {
+    let root = tree.root_of(form).ok()?;
+    tree.subtree(root).into_iter().find(|&button| {
+        tree.get(button).is_some_and(is_submit_button) && form_owner(tree, button) == Some(form)
+    })
+}
+
+/// Whether `id` is indeterminate: a Radio `input` whose group has no checked member, or a
+/// `progress` without a `value`.
+#[must_use]
+pub fn is_indeterminate(tree: &VirtualTree, id: NodeId) -> bool {
+    let Some(node) = tree.get(id) else {
+        return false;
+    };
+    if node.is_html("progress") {
+        return !node.attributes().contains_key("value");
+    }
+    is_radio(node)
+        && !radio_group(tree, id)
+            .into_iter()
+            .any(|member| is_checked(tree, member))
+}
+
+/// Whether `id` is a default: the default button of its form owner, a Checkbox or Radio `input`
+/// with `checked`, or an `option` with `selected`.
+#[must_use]
+pub fn is_default(tree: &VirtualTree, id: NodeId) -> bool {
+    let Some(node) = tree.get(id) else {
+        return false;
+    };
+    let has = |name| node.attributes().contains_key(name);
+    if node.is_html("option") {
+        return has("selected");
+    }
+    if node.is_html("input") && input_kind(node).checkedness_applies() {
+        return has("checked");
+    }
+    is_submit_button(node)
+        && form_owner(tree, id).is_some_and(|form| default_button(tree, form) == Some(id))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+    use crate::tests::page;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case::alone("<input id=a type=radio>", "a", true)]
+    #[case::named_group_with_none_checked(
+        "<input id=a type=radio name=g><input type=radio name=g>",
+        "a",
+        true
+    )]
+    #[case::group_with_a_checked_member(
+        "<input id=a type=radio name=g><input type=radio name=g checked>",
+        "a",
+        false
+    )]
+    #[case::group_with_a_checked_member_beside_a_disabled_one(
+        "<input id=a type=radio name=g disabled><input type=radio name=g checked>",
+        "a",
+        false
+    )]
+    #[case::checked_in_another_group(
+        "<input id=a type=radio name=g><input type=radio name=h checked>",
+        "a",
+        true
+    )]
+    #[case::names_are_case_sensitive(
+        "<input id=a type=radio name=a><input type=radio name=A checked>",
+        "a",
+        true
+    )]
+    #[case::checked_under_another_form(
+        "<form><input id=a type=radio name=g></form><form><input type=radio name=g checked></form>",
+        "a",
+        true
+    )]
+    #[case::progress_without_a_value("<progress id=a>", "a", true)]
+    #[case::progress_with_a_value("<progress id=a value=0>", "a", false)]
+    #[case::checkbox("<input id=a type=checkbox>", "a", false)]
+    fn is_indeterminate_reads_the_radio_group_and_the_progress_value(
+        #[case] markup: &str,
+        #[case] id: &str,
+        #[case] want: bool,
+    ) {
+        let page = page(markup);
+
+        assert_eq!(is_indeterminate(&page.tree, page.id(id)), want);
+    }
+
+    #[rstest]
+    #[case::first_submit("<form><button id=a></button><button id=b></button></form>", "a", true)]
+    #[case::second_submit(
+        "<form><button id=a></button><button id=b></button></form>",
+        "b",
+        false
+    )]
+    #[case::image_input("<form><input id=a type=image></form>", "a", true)]
+    #[case::submit_input_after_a_button(
+        "<form><button type=button></button><input id=a type=submit></form>",
+        "a",
+        true
+    )]
+    #[case::plain_button("<form><button id=a type=button></button></form>", "a", false)]
+    #[case::reset_button("<form><button id=a type=reset></button></form>", "a", false)]
+    #[case::without_a_form("<button id=a></button>", "a", false)]
+    #[case::checked_checkbox("<input id=a type=checkbox checked>", "a", true)]
+    #[case::unchecked_checkbox("<input id=a type=checkbox>", "a", false)]
+    #[case::option_with_selected("<option id=a selected>", "a", true)]
+    #[case::option_without_selected("<option id=a>", "a", false)]
+    fn is_default_matches_the_default_button_and_the_initial_choices(
+        #[case] markup: &str,
+        #[case] id: &str,
+        #[case] want: bool,
+    ) {
+        let page = page(markup);
+
+        assert_eq!(is_default(&page.tree, page.id(id)), want);
+    }
+
+    #[test]
+    fn the_form_attribute_makes_a_button_outside_the_form_its_default_button() {
+        let page = page("<form id=f></form><button id=a form=f></button>");
+
+        assert!(is_default(&page.tree, page.id("a")));
+        assert_eq!(form_owner(&page.tree, page.id("a")), Some(page.id("f")));
+    }
+
+    #[test]
+    fn a_form_attribute_that_names_no_form_leaves_no_owner() {
+        let page = page("<form><button id=a form=none></button></form>");
+
+        assert_eq!(form_owner(&page.tree, page.id("a")), None);
+    }
+
+    #[test]
+    fn the_radio_group_lists_the_members_in_tree_order() {
+        let page = page(
+            "<input id=a type=radio name=g><input id=b type=radio name=g><input id=c type=radio name=h>",
+        );
+
+        assert_eq!(
+            radio_group(&page.tree, page.id("a")),
+            [page.id("a"), page.id("b")]
+        );
+    }
+}
