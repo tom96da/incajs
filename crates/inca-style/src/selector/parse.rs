@@ -19,7 +19,7 @@ use inca_node::tree::{NodeId, VirtualTree};
 /// The interaction state classes a selector list names, nested positions included.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct StateFlags {
-    /// `:focus` or `:focus-within`.
+    /// `:focus`, `:focus-visible` or `:focus-within`.
     pub(crate) focus: bool,
     /// `:hover` or `:active`.
     pub(crate) pointer: bool,
@@ -42,7 +42,9 @@ impl Tracker {
     fn note(&self, class: &PseudoClass) {
         let mut flags = self.0.get();
         match class {
-            PseudoClass::Focus | PseudoClass::FocusWithin => flags.focus = true,
+            PseudoClass::Focus | PseudoClass::FocusVisible | PseudoClass::FocusWithin => {
+                flags.focus = true;
+            }
             PseudoClass::Hover | PseudoClass::Active => flags.pointer = true,
             _ => {}
         }
@@ -115,7 +117,6 @@ impl PrecomputedHash for Atom {
 
 /// The names a selector accepts without a way to evaluate them.
 const NEVER_MATCHING_PSEUDO_CLASSES: &[&str] = &[
-    "focus-visible",
     "target",
     "visited",
     "link",
@@ -156,6 +157,7 @@ pub(super) enum PseudoClass {
     Hover,
     Active,
     Focus,
+    FocusVisible,
     FocusWithin,
     /// `:dir(ltr)`: every element has the directionality `ltr`.
     DirLtr,
@@ -185,6 +187,7 @@ impl ToCss for PseudoClass {
             PseudoClass::Hover => "hover",
             PseudoClass::Active => "active",
             PseudoClass::Focus => "focus",
+            PseudoClass::FocusVisible => "focus-visible",
             PseudoClass::FocusWithin => "focus-within",
             PseudoClass::DirLtr => "dir(ltr)",
             PseudoClass::ReadOnly => "read-only",
@@ -357,6 +360,7 @@ impl<'i> Parser<'i> for SelectorParser {
             "hover" => PseudoClass::Hover,
             "active" => PseudoClass::Active,
             "focus" => PseudoClass::Focus,
+            "focus-visible" => PseudoClass::FocusVisible,
             "focus-within" => PseudoClass::FocusWithin,
             "read-only" => PseudoClass::ReadOnly,
             "read-write" => PseudoClass::ReadWrite,
@@ -532,7 +536,6 @@ mod tests {
     #[case::target_text("::target-text")]
     #[case::cue("::cue")]
     #[case::view_transition("::view-transition")]
-    #[case::focus_visible(":focus-visible")]
     #[case::open(":open")]
     #[case::before("::before")]
     #[case::slotted("::slotted(x)")]

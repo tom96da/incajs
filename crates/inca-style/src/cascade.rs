@@ -157,7 +157,7 @@ impl StyleCache {
         cache.parsed = parsed;
     }
 
-    /// Whether a connected `<style>` rule names `:focus` or `:focus-within`.
+    /// Whether a connected `<style>` rule names `:focus`, `:focus-visible` or `:focus-within`.
     #[must_use]
     pub fn uses_focus_state(&self, tree: &VirtualTree) -> bool {
         self.sheet_flags(tree).focus
@@ -242,6 +242,7 @@ mod tests {
 
     #[rstest]
     #[case::focus(":focus")]
+    #[case::focus_visible(":focus-visible")]
     #[case::focus_within(":focus-within")]
     #[case::negated(":not(:focus)")]
     #[case::inside_is(":is(.a:focus)")]

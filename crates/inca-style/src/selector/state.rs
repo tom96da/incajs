@@ -2,26 +2,26 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The interaction-state pseudo-classes: `:hover` and `:active` read the state the tree keeps,
-//! and `:focus` and `:focus-within` read the focus a match names. The tests of these sit in the
-//! same file.
+//! and `:focus`, `:focus-visible` and `:focus-within` read the focus a match names. The tests of
+//! these sit in the same file.
 
 use inca_node::tree::NodeId;
 
 use super::{Node, PseudoClass};
 
-/// The focus that `:focus` and `:focus-within` match against.
+/// The focus that `:focus`, `:focus-visible` and `:focus-within` match against.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum MatchFocus {
     /// The focus the tree holds, which the drawn frame shows.
     #[default]
     Drawn,
-    /// The given node, or no node.
-    Given(Option<NodeId>),
+    /// The given focused node, or no node, and whether its focus is indicated.
+    Given(Option<NodeId>, bool),
 }
 
 impl Node<'_> {
-    /// Whether the element is in the interaction state `class`, with `focus` for `:focus` and
-    /// `:focus-within`. Any other pseudo-class is false.
+    /// Whether the element is in the interaction state `class`, with `focus` for `:focus`,
+    /// `:focus-visible` and `:focus-within`. Any other pseudo-class is false.
     pub(super) fn is_in_interaction_state(&self, class: &PseudoClass, focus: MatchFocus) -> bool {
         let id = self.node.id();
         let tree = self.tree;
@@ -30,10 +30,14 @@ impl Node<'_> {
             (PseudoClass::Active, _) => tree.is_active(id),
             (PseudoClass::Focus, MatchFocus::Drawn) => tree.is_focused(id),
             (PseudoClass::FocusWithin, MatchFocus::Drawn) => tree.is_focus_within(id),
-            (PseudoClass::Focus, MatchFocus::Given(node)) => {
+            (PseudoClass::FocusVisible, MatchFocus::Drawn) => tree.is_focus_indicated(id),
+            (PseudoClass::Focus, MatchFocus::Given(node, _)) => {
                 node == Some(id) && tree.is_connected(id)
             }
-            (PseudoClass::FocusWithin, MatchFocus::Given(node)) => node.is_some_and(|focus| {
+            (PseudoClass::FocusVisible, MatchFocus::Given(node, indicated)) => {
+                indicated && node == Some(id) && tree.is_connected(id)
+            }
+            (PseudoClass::FocusWithin, MatchFocus::Given(node, _)) => node.is_some_and(|focus| {
                 tree.is_connected(focus) && tree.ancestors(focus).any(|a| a == id)
             }),
             _ => false,
@@ -118,12 +122,33 @@ mod tests {
         assert_eq!(s.f.matches(node(&s), ":focus-within"), expected);
     }
 
-    #[test]
-    fn focus_visible_never_matches_the_focused_node() {
+    #[rstest]
+    #[case::indicated_node(|s: &Scene| s.input, true, true)]
+    #[case::unindicated_node(|s: &Scene| s.input, false, false)]
+    #[case::ancestor_of_the_indicated_node(|s: &Scene| s.card, true, false)]
+    fn focus_visible_matches_only_the_focused_node_whose_focus_is_indicated(
+        #[case] node: fn(&Scene) -> NodeId,
+        #[case] indicated: bool,
+        #[case] expected: bool,
+    ) {
         let mut s = scene();
         s.f.tree.set_focus(Some(s.input));
+        s.f.tree.set_focus_indicated(indicated);
 
-        assert!(!s.f.matches(s.input, ":focus-visible"));
+        assert_eq!(s.f.matches(node(&s), ":focus-visible"), expected);
+    }
+
+    #[test]
+    fn a_detached_indicated_node_matches_focus_visible_again_once_attached() {
+        let mut s = scene();
+        s.f.tree.set_focus(Some(s.input));
+        s.f.tree.set_focus_indicated(true);
+        s.f.tree.remove_child(s.f.root, s.card).unwrap();
+        let detached = s.f.matches(s.input, ":focus-visible");
+        s.f.tree.insert_before(s.f.root, s.card, None).unwrap();
+
+        assert!(!detached);
+        assert!(s.f.matches(s.input, ":focus-visible"));
     }
 
     #[rstest]
@@ -195,9 +220,9 @@ mod tests {
         assert_eq!(width(&s.f, s.input), None);
     }
 
-    /// Whether `node` matches `selector` with `focus` given for the match.
+    /// Whether `node` matches `selector` with `focus` given for the match, unindicated.
     fn matches_given(s: &Scene, node: NodeId, selector: &str, focus: Option<NodeId>) -> bool {
-        matches_selector(&s.f.tree, node, selector, MatchFocus::Given(focus)).unwrap()
+        matches_selector(&s.f.tree, node, selector, MatchFocus::Given(focus, false)).unwrap()
     }
 
     #[rstest]
@@ -222,6 +247,24 @@ mod tests {
             matches_given(&s, node(&s), selector, Some(s.input)),
             expected
         );
+    }
+
+    #[rstest]
+    #[case::indicated(true, true)]
+    #[case::unindicated(false, false)]
+    fn a_given_focus_matches_focus_visible_only_when_it_is_indicated(
+        #[case] indicated: bool,
+        #[case] expected: bool,
+    ) {
+        let mut s = scene();
+        s.f.tree.set_focus(Some(s.other));
+        let given = MatchFocus::Given(Some(s.input), indicated);
+
+        assert_eq!(
+            matches_selector(&s.f.tree, s.input, ":focus-visible", given).unwrap(),
+            expected
+        );
+        assert!(!matches_selector(&s.f.tree, s.other, ":focus-visible", given).unwrap());
     }
 
     #[test]

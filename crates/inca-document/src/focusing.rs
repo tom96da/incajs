@@ -97,11 +97,12 @@ impl DocumentState {
         self.publish_focus()
     }
 
-    /// The focus a script query matches `:focus` and `:focus-within` against: the node that holds
-    /// focus once the queued requests apply, or none while the window is inactive.
+    /// The focus a script query matches `:focus`, `:focus-visible` and `:focus-within` against: the
+    /// node that holds focus once the queued requests apply, or none while the window is inactive.
+    /// Its focus is not indicated yet.
     #[must_use]
     pub fn query_focus(&self) -> MatchFocus {
-        MatchFocus::Given(self.focus.visual_focus(&self.tree, &self.style))
+        MatchFocus::Given(self.focus.visual_focus(&self.tree, &self.style), false)
     }
 
     /// Writes the drawn focus, the focus that style rules read, into the tree. Returns whether

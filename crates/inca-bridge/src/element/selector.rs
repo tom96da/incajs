@@ -3,7 +3,7 @@
 
 //! Selectors: the natives `closest`, `querySelector` and `querySelectorAll`, and the member
 //! `matches`, which gives `false` for a freed element and still checks the selector. Each matches
-//! `:focus` and `:focus-within` against the focus once the queued requests apply.
+//! `:focus`, `:focus-visible` and `:focus-within` against the focus once the queued requests apply.
 
 use std::rc::Rc;
 
