@@ -48,9 +48,11 @@ impl DocumentState {
                 .tree
                 .get(copy)
                 .is_some_and(|node| node.is_html("input"));
-            let typed = self.input(original).map(|input| input.value().to_owned());
+            let typed = self
+                .text_control(original)
+                .map(|state| state.value().to_owned());
             if let (true, Some(typed)) = (is_input, typed) {
-                self.set_input_value(copy, &typed);
+                self.set_text_control_value(copy, &typed);
             }
         }
         made.first()
@@ -241,7 +243,7 @@ impl DocumentState {
     pub(crate) fn forget(&mut self, ids: &[NodeId]) -> Vec<u32> {
         for &id in ids {
             self.warnings.forget(id);
-            self.inputs.remove(&id);
+            self.text_controls.remove(&id);
             self.focus.forget(id);
             self.reveals.forget(id);
         }

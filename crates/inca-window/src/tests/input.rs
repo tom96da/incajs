@@ -11,7 +11,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui::{App, AppContext as _, Keystroke, TestAppContext, WindowHandle};
-use inca_document::InputState;
+use inca_document::TextControlState;
 use inca_document::{EventPayload, EventTargetId, MousePayload, flags_of};
 use inca_gpui::{EventSink, InputRequest};
 use inca_node::NodeId;
@@ -57,7 +57,7 @@ fn tree(cells: &Cells, value: &str) -> [NodeId; 3] {
         .unwrap();
     h.set_style_prop(input, "width", 100.0).unwrap();
     h.set_style_prop(input, "text_size", 10.0).unwrap();
-    h.set_input_value(input, value);
+    h.set_text_control_value(input, value);
     [parent, input, button]
 }
 
@@ -74,7 +74,7 @@ pub(crate) fn input_scene(cx: &mut TestAppContext, value: &str) -> InputScene {
             let value = {
                 let document = cells.document.borrow();
                 document
-                    .input(input)
+                    .text_control(input)
                     .map_or_else(String::new, |state| state.value().to_owned())
             };
             logged.borrow_mut().push(Logged {
@@ -182,11 +182,11 @@ impl InputScene {
         self.pointer(cx, "mouseup", self.input, mouse_of(x, 0, false));
     }
 
-    pub(crate) fn state(&self) -> InputState {
+    pub(crate) fn state(&self) -> TextControlState {
         self.cells
             .document
             .borrow()
-            .input(self.input)
+            .text_control(self.input)
             .unwrap()
             .clone()
     }
@@ -194,7 +194,7 @@ impl InputScene {
     /// Selects `anchor` to `focus` in the input.
     pub(crate) fn select(&self, anchor: usize, focus: usize) {
         let mut document = self.cells.document.borrow_mut();
-        document.edit_input(self.input, |state| state.select(anchor, focus));
+        document.edit_text_control(self.input, |state| state.select(anchor, focus));
     }
 
     /// Writes `value` into the input, which `setInputValue` does for a script.
@@ -328,7 +328,10 @@ pub(crate) fn cancel(s: &InputScene, node: NodeId, event: &str) {
 
 /// Writes `value` into the text state of `input`, which `setInputValue` does for a script.
 pub(crate) fn write_value(cells: &Cells, input: NodeId, value: &str) {
-    cells.document.borrow_mut().set_input_value(input, value);
+    cells
+        .document
+        .borrow_mut()
+        .set_text_control_value(input, value);
 }
 
 /// A mouse payload of `button` at window x `x` and y 5.

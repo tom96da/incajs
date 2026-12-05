@@ -14,7 +14,7 @@ use gpui::{
 };
 use inca_document::{EVENTS, PointerSource, WheelPayload};
 use inca_document::{EventPayload, EventTargetId, KeyPayload, MousePayload};
-use inca_gpui::{EventSink, InputLayout, InputRequest};
+use inca_gpui::{EventSink, InputRequest, TextControlLayout};
 use inca_node::NodeId;
 use inca_style::set_style;
 use inca_window::{Cells, EventDispatcher};
@@ -47,7 +47,7 @@ pub fn js_input_scene_of(cx: &mut TestAppContext, value: &str) -> InputScene {
             .unwrap();
         h.set_style_prop(input, "width", 100.0).unwrap();
         h.set_style_prop(input, "text_size", 10.0).unwrap();
-        h.set_input_value(input, value);
+        h.set_text_control_value(input, value);
         [parent, input, button]
     };
     let engine = wiring::engine_for(&rig);
@@ -107,11 +107,11 @@ impl InputScene {
         });
     }
 
-    pub fn state(&self) -> inca_document::InputState {
+    pub fn state(&self) -> inca_document::TextControlState {
         self.cells
             .document
             .borrow()
-            .input(self.input)
+            .text_control(self.input)
             .unwrap()
             .clone()
     }

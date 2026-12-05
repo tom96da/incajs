@@ -28,7 +28,7 @@ pub enum ElementTag {
     /// and LF ([`inca_node::input_text::sanitized`]; missing or non-string → empty).
     /// `editable` is false with a `readonly` or `disabled` attribute. Its
     /// children are not rendered.
-    Input { placeholder: String, editable: bool },
+    TextControl { placeholder: String, editable: bool },
 }
 
 /// A recursive description of one [`VirtualNode`] and its subtree.
@@ -115,7 +115,7 @@ fn build_spec_inner(
         NodeKind::Text => ElementTag::Text(node.data().to_owned()),
         _ if node.is_html("input") => {
             let attributes = node.attributes();
-            ElementTag::Input {
+            ElementTag::TextControl {
                 placeholder: attributes
                     .get("placeholder")
                     .and_then(AttributeValue::as_str)
@@ -135,7 +135,7 @@ fn build_spec_inner(
     if hidden_with(node, &computed) {
         style.display = Some(DisplaySpec::None);
     }
-    let children = if matches!(tag, ElementTag::Text(_) | ElementTag::Input { .. }) {
+    let children = if matches!(tag, ElementTag::Text(_) | ElementTag::TextControl { .. }) {
         Vec::new()
     } else {
         node.children()
@@ -283,7 +283,7 @@ mod tests {
         for value in placeholder {
             tree.set_attribute(id, "placeholder", value).unwrap();
         }
-        let want = ElementTag::Input {
+        let want = ElementTag::TextControl {
             placeholder: want.to_owned(),
             editable: true,
         };
@@ -303,7 +303,7 @@ mod tests {
         for flag in flags {
             tree.set_attribute(id, *flag, true).unwrap();
         }
-        let want = ElementTag::Input {
+        let want = ElementTag::TextControl {
             placeholder: String::new(),
             editable: want,
         };

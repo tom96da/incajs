@@ -62,7 +62,7 @@ fn tree(cells: &Cells, value: Option<&str>) -> [NodeId; 5] {
         Some(value) => {
             h.set_style_prop(field, "width", 100.0).unwrap();
             h.set_style_prop(field, "text_size", 10.0).unwrap();
-            h.set_input_value(field, value);
+            h.set_text_control_value(field, value);
         }
         None => h.set_attribute(field, "tabindex", "0").unwrap(),
     }
@@ -212,11 +212,11 @@ impl Scene {
     }
 
     /// The text state of the input field.
-    pub(crate) fn state(&self) -> inca_document::InputState {
+    pub(crate) fn state(&self) -> inca_document::TextControlState {
         self.cells
             .document
             .borrow()
-            .input(self.field)
+            .text_control(self.field)
             .unwrap()
             .clone()
     }

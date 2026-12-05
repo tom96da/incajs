@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The text, caret, selection and composition of an `input` node, in byte offsets of its value on
+//! The text, caret, selection and composition of a text control, in byte offsets of its value on
 //! char boundaries, with the conversions to the UTF-16 code units of the platform's text input.
 
 use std::ops::Range;
@@ -18,9 +18,9 @@ pub enum Motion {
     End,
 }
 
-/// The text state of one `input` node.
+/// The text state of one text control.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct InputState {
+pub struct TextControlState {
     pub(super) value: String,
     pub(super) selection: Range<usize>,
     pub(super) reversed: bool,
@@ -46,7 +46,7 @@ pub(super) fn bytes_of_units(text: &str, units: usize) -> usize {
     text.len()
 }
 
-impl InputState {
+impl TextControlState {
     /// The text.
     #[must_use]
     pub fn value(&self) -> &str {
@@ -264,7 +264,7 @@ mod tests {
     use rstest::rstest;
 
     /// A focused state holding `value`.
-    fn focused(value: &str) -> InputState {
+    fn focused(value: &str) -> TextControlState {
         let mut state = caret_at(value, value.len());
         state.begin_focus();
         state
@@ -272,7 +272,7 @@ mod tests {
 
     #[test]
     fn set_value_strips_line_breaks() {
-        let mut state = InputState::default();
+        let mut state = TextControlState::default();
         state.set_value("a\nb");
         assert_eq!(state.value(), "ab");
     }

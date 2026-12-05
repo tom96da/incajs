@@ -4,9 +4,9 @@
 //! The sink that receives the events a dispatch fires.
 
 use crate::element::NodeLayout;
-use crate::input::{InputLayout, InputRequest};
+use crate::input::{InputRequest, TextControlLayout};
 use gpui::{App, MouseUpEvent, Window};
-use inca_document::{EventPayload, InputState};
+use inca_document::{EventPayload, TextControlState};
 use inca_node::tree::NodeId;
 
 /// What [`crate::element`] needs from something that can dispatch a native
@@ -170,17 +170,16 @@ pub trait EventSink {
     /// changes nothing.
     fn bar_drag(&self, node_id: NodeId, active: bool, window: &mut Window, cx: &mut App);
 
-    /// The text state of the `input` node `node_id`, `None` for any other
-    /// node.
-    fn input(&self, node_id: NodeId) -> Option<InputState>;
+    /// The text state of the text control `node_id`, `None` for any other node.
+    fn text_control(&self, node_id: NodeId) -> Option<TextControlState>;
 
     /// Where the last frame drew the text of `node_id`; empty before one did.
-    fn input_layout(&self, _node_id: NodeId) -> InputLayout {
-        InputLayout::default()
+    fn text_control_layout(&self, _node_id: NodeId) -> TextControlLayout {
+        TextControlLayout::default()
     }
 
     /// Stores where the frame being drawn put the text of `node_id`.
-    fn record_input(&self, node_id: NodeId, layout: InputLayout);
+    fn record_text_control(&self, node_id: NodeId, layout: TextControlLayout);
 
     /// Carries a call of the platform's text input for the focused `input`
     /// `node_id`: an insertion, a composition, the end of a composition or a
@@ -280,13 +279,13 @@ macro_rules! noop_sink_methods {
     (@one bar_drag) => {
         fn bar_drag(&self, _: inca_node::NodeId, _: bool, _: &mut gpui::Window, _: &mut gpui::App) {}
     };
-    (@one input) => {
-        fn input(&self, _: inca_node::NodeId) -> Option<inca_document::InputState> {
+    (@one text_control) => {
+        fn text_control(&self, _: inca_node::NodeId) -> Option<inca_document::TextControlState> {
             None
         }
     };
-    (@one record_input) => {
-        fn record_input(&self, _: inca_node::NodeId, _: $crate::input::InputLayout) {}
+    (@one record_text_control) => {
+        fn record_text_control(&self, _: inca_node::NodeId, _: $crate::input::TextControlLayout) {}
     };
     (@one input_request) => {
         fn input_request(

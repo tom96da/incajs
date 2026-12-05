@@ -10,13 +10,13 @@ pub mod focus;
 pub mod focusing;
 pub mod geometry;
 pub mod inline_style;
-pub mod inputs;
 pub mod markup;
 pub mod nodes;
 pub mod registration;
 pub mod reveal;
 pub mod semantics;
 pub mod text;
+pub mod text_controls;
 pub mod view;
 mod warnings;
 
@@ -39,7 +39,7 @@ pub use semantics::{
     ARIA_REFLECTIONS, AriaKind, AriaReferences, AriaReflection, HtmlRole, Role, TabIndex,
     aria_reflection, element_aria_attribute,
 };
-pub use text::{Edit, InputPayload, InputState, InputType, Motion};
+pub use text::{Edit, InputPayload, InputType, Motion, TextControlState};
 pub use view::{NodeBox, ScrollRange, View};
 
 #[cfg(test)]

@@ -16,7 +16,7 @@ use rstest::rstest;
 use super::support::*;
 use crate::support::Wired;
 use inca_document::{EVENTS, MousePayload, PointerSource};
-use inca_gpui::{EventSink, InputLayout};
+use inca_gpui::{EventSink, TextControlLayout};
 use inca_node::NodeId;
 
 #[gpui::test]

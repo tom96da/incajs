@@ -22,7 +22,7 @@ fn mouse_button_payload(button: u8) -> EventPayload {
     })
 }
 use inca_document::{EVENTS, MousePayload, PointerSource};
-use inca_gpui::{EventSink, InputLayout};
+use inca_gpui::{EventSink, TextControlLayout};
 use inca_node::NodeId;
 
 /// One body: the presses set the held-button tracker that the move reads.

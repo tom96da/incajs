@@ -10,4 +10,4 @@ mod edit;
 mod state;
 
 pub use edit::{Edit, InputPayload, InputType};
-pub use state::{InputState, Motion};
+pub use state::{Motion, TextControlState};

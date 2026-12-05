@@ -15,7 +15,7 @@ pub use event_sink::{
     modifiers_of, mouse_at, mouse_down_payload, mouse_move_payload, mouse_up_payload,
     wheel_payload,
 };
-pub use input::{InputLayout, InputRequest};
+pub use input::{InputRequest, TextControlLayout};
 pub use pointer::{clear_presses, mouse_target, opens_context_menu, pressed_target};
 pub use scrollbar::Scrollbars;
 

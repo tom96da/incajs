@@ -35,7 +35,7 @@ fn input_value<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<S
         let host = host.document.borrow();
         input_node(&ctx, &host, node_id, "read")?;
         Ok(host
-            .input(node_id)
+            .text_control(node_id)
             .map_or_else(String::new, |input| input.value().to_owned()))
     }
 }
@@ -44,7 +44,7 @@ fn set_input_value<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId, String) -
     move |ctx, JsNodeId(node_id), value| {
         let mut host = host.document.borrow_mut();
         input_node(&ctx, &host, node_id, "write")?;
-        host.set_input_value(node_id, &value);
+        host.set_text_control_value(node_id, &value);
         Ok(())
     }
 }

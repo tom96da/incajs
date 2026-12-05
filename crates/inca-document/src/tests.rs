@@ -7,8 +7,8 @@
 
 use crate::geometry::Align;
 use crate::{
-    DocumentState, FocusModel, FocusPlan, FocusStep, FocusTransition, InputState, NodeBox, Reveal,
-    RevealQueue, ScrollRange, View, new_document_tree,
+    DocumentState, FocusModel, FocusPlan, FocusStep, FocusTransition, NodeBox, Reveal, RevealQueue,
+    ScrollRange, TextControlState, View, new_document_tree,
 };
 use inca_node::tree::{AttributeValue, NodeId, VirtualTree};
 use inca_style::StyleCache;
@@ -120,10 +120,10 @@ pub(crate) fn apply_frame(
     plan.transitions
 }
 
-/// An input state holding `value` with `selection` selected. The caret sits at the start of the
+/// A text state holding `value` with `selection` selected. The caret sits at the start of the
 /// selection when `reversed`, else at its end.
-pub(crate) fn at(value: &str, selection: Range<usize>, reversed: bool) -> InputState {
-    let mut state = InputState::default();
+pub(crate) fn at(value: &str, selection: Range<usize>, reversed: bool) -> TextControlState {
+    let mut state = TextControlState::default();
     state.set_value(value);
     if reversed {
         state.select(selection.end, selection.start);
@@ -133,8 +133,8 @@ pub(crate) fn at(value: &str, selection: Range<usize>, reversed: bool) -> InputS
     state
 }
 
-/// An input state with a caret at `caret` in `value`.
-pub(crate) fn caret_at(value: &str, caret: usize) -> InputState {
+/// A text state with a caret at `caret` in `value`.
+pub(crate) fn caret_at(value: &str, caret: usize) -> TextControlState {
     at(value, caret..caret, false)
 }
 

@@ -14,7 +14,7 @@ use gpui::{
 };
 use inca_document::{EVENTS, PointerSource, WheelPayload};
 use inca_document::{EventPayload, EventTargetId, KeyPayload, MousePayload};
-use inca_gpui::{EventSink, InputLayout, InputRequest};
+use inca_gpui::{EventSink, InputRequest, TextControlLayout};
 use inca_node::NodeId;
 use inca_style::set_style;
 use inca_window::{Cells, EventDispatcher};

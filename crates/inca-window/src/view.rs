@@ -12,7 +12,7 @@ use gpui::{App, Pixels, ScrollHandle, Window, point, px};
 
 use inca_document::geometry::{Align, scroll_chain};
 use inca_document::{DocumentState, NodeBox, Released, RevealOrigin, Reveals, ScrollRange, View};
-use inca_gpui::{InputLayout, NodeLayout, rect_of};
+use inca_gpui::{NodeLayout, TextControlLayout, rect_of};
 use inca_node::{NodeId, VirtualTree};
 use inca_style::{StyleCache, is_scroll_container};
 
@@ -37,9 +37,9 @@ pub struct WindowState {
     pub(crate) scroll_reported: HashMap<NodeId, gpui::Point<gpui::Pixels>>,
     /// Boxes of the last drawn frame. Its own cell, as the draw runs under a shared borrow.
     pub(crate) layout: RefCell<HashMap<NodeId, NodeLayout>>,
-    /// Where the last frame drew the text of each `input` node. Its own cell, as the draw runs
+    /// Where the last frame drew the text of each text control node. Its own cell, as the draw runs
     /// under a shared borrow.
-    pub(crate) input_layouts: RefCell<HashMap<NodeId, InputLayout>>,
+    pub(crate) text_control_layouts: RefCell<HashMap<NodeId, TextControlLayout>>,
     /// Every mouse button currently held, as the `buttons` bitmask of the events. GPUI's own mouse
     /// events carry only the one button each is about, not which others are held alongside it.
     pub(crate) held_buttons: u8,
@@ -60,7 +60,7 @@ impl WindowState {
             scroll_handles: RefCell::new(HashMap::new()),
             scroll_reported: HashMap::new(),
             layout: RefCell::new(HashMap::new()),
-            input_layouts: RefCell::new(HashMap::new()),
+            text_control_layouts: RefCell::new(HashMap::new()),
             held_buttons: 0,
             capture_active: None,
             wake,
@@ -199,7 +199,7 @@ impl View for WindowState {
         for id in ids {
             self.scroll_handles.get_mut().remove(id);
             self.scroll_reported.remove(id);
-            self.input_layouts.get_mut().remove(id);
+            self.text_control_layouts.get_mut().remove(id);
         }
         for &id in ids {
             self.focus.forget(id);

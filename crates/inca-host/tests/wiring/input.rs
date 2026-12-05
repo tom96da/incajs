@@ -16,7 +16,7 @@ use rstest::rstest;
 use super::support::*;
 use crate::support::Rig;
 use inca_document::{EVENTS, MousePayload, PointerSource};
-use inca_gpui::{EventSink, InputLayout};
+use inca_gpui::{EventSink, TextControlLayout};
 use inca_node::NodeId;
 
 #[test]
@@ -37,19 +37,21 @@ fn a_freed_input_drops_its_state() {
         )
         .unwrap();
     let node: inca_node::NodeId = engine.eval("globalThis.node").unwrap();
-    let drawn = InputLayout {
+    let drawn = TextControlLayout {
         height: 12.0,
-        ..InputLayout::default()
+        ..TextControlLayout::default()
     };
-    dispatcher.dispatcher().record_input(node, drawn.clone());
-    assert_eq!(dispatcher.dispatcher().input_layout(node), drawn);
+    dispatcher
+        .dispatcher()
+        .record_text_control(node, drawn.clone());
+    assert_eq!(dispatcher.dispatcher().text_control_layout(node), drawn);
     engine
         .eval::<()>("__inca_native__.destroyNode(globalThis.node)")
         .unwrap();
-    assert!(cells.document.borrow().input(node).is_none());
+    assert!(cells.document.borrow().text_control(node).is_none());
     assert_eq!(
-        dispatcher.dispatcher().input_layout(node),
-        InputLayout::default()
+        dispatcher.dispatcher().text_control_layout(node),
+        TextControlLayout::default()
     );
 }
 
@@ -114,7 +116,7 @@ fn enter_after_a_beforeinput_that_destroys_the_input_leaves_no_state(cx: &mut Te
     );
     s.key(cx, "enter");
     assert_eq!(types(&s), Vec::<String>::new());
-    assert!(s.cells.document.borrow().input(s.input).is_none());
+    assert!(s.cells.document.borrow().text_control(s.input).is_none());
 }
 
 #[gpui::test]

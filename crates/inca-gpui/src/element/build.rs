@@ -47,7 +47,7 @@ fn build_element_inner<E: EventSink + Clone + 'static>(
 ) -> AnyElement {
     match &spec.tag {
         ElementTag::Text(content) => content.clone().into_any_element(),
-        ElementTag::Container | ElementTag::Input { .. } => {
+        ElementTag::Container | ElementTag::TextControl { .. } => {
             let id = spec.id;
             let handle = dispatch
                 .filter(|_| spec.style.is_scroll_container())
@@ -121,7 +121,7 @@ where
     if spec.style.is_scroll_container() {
         element = element.child(scroll_anchor(&spec.style));
     }
-    if let ElementTag::Input {
+    if let ElementTag::TextControl {
         placeholder,
         editable,
     } = &spec.tag
@@ -208,8 +208,8 @@ impl EventSink for NoSink {
         pointer_input,
         pointer_released,
         key_input,
-        input,
-        record_input,
+        text_control,
+        record_text_control,
         input_request,
         bar_pressed,
         bar_released,
