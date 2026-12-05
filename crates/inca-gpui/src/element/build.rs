@@ -6,6 +6,7 @@ use gpui::{AnyElement, App, Bounds, ElementId, Pixels, Point, ScrollHandle, Size
 
 use super::children::{has_bar, record_children, rendered_children};
 use super::input::InputElement;
+use super::outline::outlined;
 use super::style::{apply_style, clip_scroll_axes, reserve_gutter};
 use super::wheel::{scroll_anchor, wire_scroll};
 use crate::event_sink::{EventSink, noop_sink_methods};
@@ -64,7 +65,7 @@ fn build_element_inner<E: EventSink + Clone + 'static>(
             });
 
             let hover = track && !spec.inert;
-            if spec.style.is_scroll_container() || (dispatch.is_some() && hover) {
+            let built = if spec.style.is_scroll_container() || (dispatch.is_some() && hover) {
                 let element = element.id(ElementId::Integer(u64::from(id)));
                 let element = wire_focus(element, dispatch, id);
                 let element = wire_scroll(element, handle.clone(), spec, root, dispatch);
@@ -82,7 +83,8 @@ fn build_element_inner<E: EventSink + Clone + 'static>(
                     mode,
                     None,
                 )
-            }
+            };
+            outlined(spec, built)
         }
     }
 }

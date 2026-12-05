@@ -129,9 +129,9 @@ A fixed entry is deleted and its ID is never reused.
   colors, `none` and `calc()` inside `rgb()`, and `rgb(10%20%30%)` without
   spaces. `var(--x)` waits for CSS variables. A parsing crate such as
   `csscolorparser` covers part of the list, and its range needs a check before
-  use. Only `background`, `border_color` and `text_color` take a color.
-  `outline-color`, per-side border colors, `box-shadow` and
-  `text-decoration-color` come with the properties they belong to.
+  use. Only `background`, `border_color`, `outline_color` and `text_color` take a
+  color. Per-side border colors, `box-shadow` and `text-decoration-color` come with the properties
+  they belong to.
 
 - **B-126 No test resolves `incajs/vue` and `incajs/style` through the published `exports`**
   `Units: cli,core · Size: S · Impact: Low`
@@ -2061,6 +2061,14 @@ A fixed entry is deleted and its ID is never reused.
   `setCustomValidity()`, `checked` or `selected` member exists, so a Vue binding of `checked` or
   `selected` writes the attribute and also changes `:default`. Fix: the form submission step and
   the members, with the bindings of `checked` and `selected` set as properties.
+
+- **B-403 Outline styles other than `none`, `auto`, `solid` and `dashed` are not drawn, and dashes differ**
+  `Units: style,gpui · Size: S · Impact: Low`
+
+  `outline-style` takes `none`, `auto`, `solid` and `dashed` only. `dotted`, `double`, `groove`,
+  `ridge`, `inset` and `outset` warn, and `outline-width` takes no keyword. A `dashed` outline
+  draws dashes 2 widths long with gaps of 1 width, where Chromium draws 3 widths and near 2. Fix:
+  draw the outline dashes as quads of their own.
 
 - **B-405 A control in a disabled `fieldset` and a disabled `select` match `:enabled`**
   `Units: node,style,document,window,bridge · Size: M · Impact: Low`
