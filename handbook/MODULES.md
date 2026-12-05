@@ -141,8 +141,8 @@ tree and its style.
   keeps the functions that a script registered, under ids, so Rust holds no JS value;
 - the module loader, source maps and value inspection;
 - `console` with its formatting and the decoration of each log level;
-- the Web built-ins: `URL`, encoding, `crypto`, `structuredClone`, `performance`, `DOMRect` and
-  `DOMRectReadOnly`;
+- the Web built-ins: `URL`, `Blob`, encoding, `crypto`, `structuredClone`, `performance`,
+  `DOMRect` and `DOMRectReadOnly`;
 - the vault: one object per realm, with no prototype, in which host code keeps JS values between
   calls under plain keys. A script cannot reach it. The global that opens it returns `undefined`
   outside a call of host code.

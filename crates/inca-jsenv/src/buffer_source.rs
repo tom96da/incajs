@@ -99,6 +99,14 @@ pub(crate) enum Source<'js> {
     Data(Value<'js>, Value<'js>),
 }
 
+/// Whether `value` is an `ArrayBuffer`, a `SharedArrayBuffer`, a typed array or a `DataView`.
+pub(crate) fn is_buffer_source(store: &Object<'_>, value: &Value<'_>) -> JsResult<bool> {
+    Ok(typed_array_kind(value).is_some()
+        || is_data_view(value)
+        || is_array_buffer(value)
+        || class_id(value) == shared_class(store)?)
+}
+
 /// Finds the buffer of `input` and checks it can be read. `what` names the argument and `pass`
 /// says what to pass, in the `TypeError` for a value that is no buffer source, shared memory or a
 /// resizable buffer. A `SharedArrayBuffer` and a view over one are refused unless `allow_shared`.
@@ -119,16 +127,17 @@ pub(crate) fn source_of<'js>(
     let Some(input) = input.filter(|input| !input.is_undefined()) else {
         return Ok(Source::Empty);
     };
+    if !is_buffer_source(store, &input)? {
+        return Err(wrong());
+    }
     let source = if typed_array_kind(&input).is_some() {
         let buffer = read(store, "typedBuffer", &input)?;
         Source::Typed(input, buffer)
     } else if is_data_view(&input) {
         let buffer = read(store, "viewBuffer", &input)?;
         Source::Data(input, buffer)
-    } else if is_array_buffer(&input) || class_id(&input) == shared_class(store)? {
-        Source::Whole(input)
     } else {
-        return Err(wrong());
+        Source::Whole(input)
     };
     let (Source::Whole(buffer) | Source::Typed(_, buffer) | Source::Data(_, buffer)) = &source
     else {

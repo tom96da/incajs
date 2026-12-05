@@ -26,7 +26,7 @@
 //!
 //! [`Engine`] installs `Performance`, `PerformanceEntry`, `PerformanceMark`, `PerformanceMeasure`,
 //! `performance`, `DOMRectReadOnly`, `DOMRect`, `SVGRect`, `Crypto`, `SubtleCrypto`, `crypto`,
-//! `TextEncoder`, `TextDecoder`, `URL`, `URLSearchParams` and `structuredClone`.
+//! `TextEncoder`, `TextDecoder`, `Blob`, `URL`, `URLSearchParams` and `structuredClone`.
 //! The decoder reads every encoding of the Encoding Standard. The caller installs `console`, the
 //! timers and the frame callbacks.
 //!
@@ -43,6 +43,7 @@ mod engine;
 pub mod frames;
 pub mod geometry;
 
+mod blob;
 mod buffer_source;
 mod compile;
 mod crypto;
@@ -62,6 +63,7 @@ pub mod timers;
 mod url;
 mod vault;
 
+pub use blob::{BlobData, resolve_blob_url};
 pub use compile::compile_async_function;
 pub use engine::{
     Engine, EngineBuilder, EngineError, EngineResult, ErrorReporter, PendingModule, report_jobs,

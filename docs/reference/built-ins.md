@@ -71,6 +71,13 @@ These results for `file:` URLs differ from the ones of browsers:
 - The host `localhost` is dropped, also by the `hostname` setter.
 - `file:///c:/../x` and `/x` against `file:///C:/a/b` keep the drive letter.
 
+## `Blob`
+
+`Blob` follows the [File API](https://www.w3.org/TR/FileAPI/).
+
+- `stream()` and `textStream()` are missing, because the host has no `ReadableStream`.
+- `File` is missing.
+
 ## `structuredClone()`
 
 `structuredClone()` follows the

@@ -14,4 +14,5 @@ mod decoder;
 mod encoder;
 
 pub(crate) use construct::install;
+pub(crate) use decoder::decode_utf8;
 pub(crate) use encoder::encode;
