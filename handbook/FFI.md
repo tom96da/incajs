@@ -212,6 +212,8 @@ be passed, and `undefined` there counts as `null`.
 | `setInnerHtml` | `(nodeId: number, html: string) => number[][]` | Parse `html` in the context of `nodeId` and replace all its children, or the children of its content for a template. Returns the removed subtrees. The old children stay in the host as orphans with their listeners. Throws a `TypeError` for an unknown node. |
 | `setOuterHtml` | `(nodeId: number, html: string) => number[][]` | Parse `html` in the context of the parent of `nodeId` and replace the node with the result. Returns the removed subtrees, and none with no change for a node without a parent. Throws `NoModificationAllowedError` for a node whose parent is a document and a `TypeError` for an unknown node. |
 | `insertAdjacentHtml` | `(nodeId: number, position: string, html: string) => undefined` | Parse `html` and insert the nodes at `position` (`beforebegin`, `afterbegin`, `beforeend` or `afterend`, matched ignoring ASCII case) of `nodeId`. The context is the container the nodes enter, and `body` for an `html` element. Throws `SyntaxError` for another position, `NoModificationAllowedError` for `beforebegin` or `afterend` on a node without a parent or a node whose parent is a document, and a `TypeError` for an unknown node. |
+| `insertMarkup` | `(parentId: number, refId: number \| null, markup: string, namespace: "svg" \| "mathml" \| null) => [number, number] \| null` | Parse `markup` as the content of `namespace` (`null` for HTML) and insert the nodes into `parentId` before `refId`, or last for `null`. Returns the ids of the first and the last inserted node, or `null` when the markup holds no node. Throws `NotFoundError` for a `refId` that is no child of `parentId`, `HierarchyRequestError` for a parent that cannot have children, a `TypeError` for an unknown parent and for another namespace string. |
+| `insertCopies` | `(parentId: number, refId: number \| null, firstId: number, lastId: number) => [number, number] \| null` | Insert deep copies of the siblings from `firstId` along the next siblings to `lastId` into `parentId` before `refId`, or last for `null`. The walk stops at the last sibling when it does not reach `lastId`. Returns the ids of the first and the last copy, or `null` with no change when `firstId` is gone or has no next sibling and is not `lastId`. The copies keep the typed text of an `input`. Throws `NotFoundError` for a `refId` that is no child of `parentId`, `HierarchyRequestError` for a parent that cannot have children and a `TypeError` for an unknown parent. |
 | `compareNodePosition` | `(nodeId: number, otherId: number) => number` | The position of `otherId` relative to `nodeId` as a bit mask: `1` disconnected, `2` preceding, `4` following, `8` contains, `16` contained by, `32` implementation specific. Equal ids give `0`. Nodes of different trees give `1 \| 32` plus `2` or `4`. Throws a `TypeError` for an unknown node. |
 | `rootOf` | `(nodeId: number) => number` | The top of the parent chain of `nodeId`. A connected node gives the document. Throws a `TypeError` for an unknown node. |
 | `isEqualNode` | `(nodeId: number, otherId: number) => boolean` | Whether the two subtrees have the same namespace, prefix, local name, data, attributes, style props and children. The typed text of an `input` is not compared. Throws a `TypeError` for an unknown node. |
@@ -313,8 +315,9 @@ a failure changes nothing and creates no node.
 ### Parsed markup
 
 The natives `setInnerHtml`, `setOuterHtml` and `insertAdjacentHtml` return no node of the parsed
-markup. A `style` attribute applies as style props and its warnings print through the warning sink. An `input`
-takes the typed text of its `value` attribute.
+markup, and `insertMarkup` returns the first and the last. A `style` attribute applies as style
+props and its warnings print through the warning sink. An `input` takes the typed text of its
+`value` attribute.
 
 ### Token lists
 

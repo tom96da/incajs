@@ -21,7 +21,7 @@ import { adoptFragment } from "../adopt.mts";
 import { installFakeHost } from "../fakeHost.mts";
 import { collectGarbage, collectSentinel } from "../gc.mts";
 import type { Node } from "../../src/element/nodeTypes.mts";
-import type { Element } from "../../src/element/types.mts";
+import type { Element, Text } from "../../src/element/types.mts";
 import type { FakeHost } from "../fakeHost.mts";
 
 let host: FakeHost;
@@ -503,5 +503,136 @@ describe("html", () => {
     documentHandle().insertBefore(comment, html);
 
     expect(tree.nextSibling(comment)).toBe(html);
+  });
+});
+
+describe("insertStaticContent", () => {
+  /** A fake host whose natives give the ids of two new nodes as the range. */
+  const hostWithRange = (): {
+    insertMarkup: ReturnType<typeof vi.fn<(...args: unknown[]) => [number, number] | null>>;
+    insertCopies: ReturnType<typeof vi.fn<(...args: unknown[]) => [number, number] | null>>;
+    range: [number, number];
+  } => {
+    const range: [number, number] = [0, 0];
+    const insertMarkup = vi.fn<(...args: unknown[]) => [number, number] | null>(() => range);
+    const insertCopies = vi.fn<(...args: unknown[]) => [number, number] | null>(() => range);
+    host = installFakeHost({ insertMarkup, insertCopies } as never);
+    range[0] = host.create("p");
+    range[1] = host.create("b");
+    return { insertMarkup, insertCopies, range };
+  };
+
+  it("returns the handles of the first and last node of the parsed range", () => {
+    const { insertMarkup, range } = hostWithRange();
+    const parent = div();
+    const anchor = div();
+    tree.insert(anchor, parent);
+
+    const result = tree.insertStaticContent("<p></p><b></b>", parent, anchor);
+
+    expect(result.map((node) => node.__node_id)).toEqual(range);
+    expect(insertMarkup).toHaveBeenCalledWith(
+      parent.__node_id,
+      anchor.__node_id,
+      "<p></p><b></b>",
+      null,
+    );
+  });
+
+  it("inserts one empty text node before the anchor when the markup holds no node", () => {
+    const { insertMarkup } = hostWithRange();
+    insertMarkup.mockReturnValueOnce(null);
+    const parent = div();
+    const anchor = div();
+    tree.insert(anchor, parent);
+
+    const [first, last] = tree.insertStaticContent('<body lang="en"></body>', parent, anchor);
+
+    expect(first).toBe(last);
+    expect(first.nodeType).toBe(3);
+    expect((first as Text).data).toBe("");
+    expect(kids(parent)).toEqual([first, anchor]);
+  });
+
+  it.each([
+    { name: "no namespace", namespace: undefined, passed: null },
+    { name: "svg", namespace: "svg" as const, passed: "svg" },
+    { name: "mathml", namespace: "mathml" as const, passed: "mathml" },
+  ])("passes $name to the parse call", ({ namespace, passed }) => {
+    const { insertMarkup } = hostWithRange();
+    const parent = div();
+
+    tree.insertStaticContent("<i></i>", parent, null, namespace);
+
+    expect(insertMarkup).toHaveBeenCalledWith(parent.__node_id, null, "<i></i>", passed);
+  });
+
+  it.each([
+    { name: "without a run", run: false },
+    { name: "with a run", run: true },
+  ])("throws NotFoundError for a freed anchor and calls no native $name", ({ run }) => {
+    const { insertMarkup, insertCopies } = hostWithRange();
+    const anchor = div();
+    const first = div();
+    markFreed([anchor.__node_id]);
+
+    expect(() =>
+      tree.insertStaticContent("<p></p>", div(), anchor, undefined, run ? first : null, first),
+    ).toThrow(expect.objectContaining({ name: "NotFoundError" }));
+    expect(insertMarkup).not.toHaveBeenCalled();
+    expect(insertCopies).not.toHaveBeenCalled();
+  });
+
+  it("copies the run of an earlier insertion without parsing", () => {
+    const { insertMarkup, insertCopies, range } = hostWithRange();
+    const parent = div();
+    const anchor = div();
+    const first = div();
+    const last = div();
+
+    const result = tree.insertStaticContent("<p></p>", parent, anchor, undefined, first, last);
+
+    expect(result.map((node) => node.__node_id)).toEqual(range);
+    expect(insertCopies).toHaveBeenCalledWith(
+      parent.__node_id,
+      anchor.__node_id,
+      first.__node_id,
+      last.__node_id,
+    );
+    expect(insertMarkup).not.toHaveBeenCalled();
+  });
+
+  it("parses when the first node of the run was freed", () => {
+    const { insertMarkup, insertCopies, range } = hostWithRange();
+    const first = div();
+    markFreed([first.__node_id]);
+
+    const result = tree.insertStaticContent("<p></p>", div(), null, undefined, first, div());
+
+    expect(result.map((node) => node.__node_id)).toEqual(range);
+    expect(insertCopies).not.toHaveBeenCalled();
+    expect(insertMarkup).toHaveBeenCalledTimes(1);
+  });
+
+  it("parses when the run has a first node and no last node", () => {
+    const { insertMarkup, insertCopies, range } = hostWithRange();
+
+    const result = tree.insertStaticContent("<p></p>", div(), null, undefined, div(), null);
+
+    expect(result.map((node) => node.__node_id)).toEqual(range);
+    expect(insertCopies).not.toHaveBeenCalled();
+    expect(insertMarkup).toHaveBeenCalledTimes(1);
+  });
+
+  it("parses with the markup and namespace when the copy call gives null", () => {
+    const { insertMarkup, insertCopies, range } = hostWithRange();
+    insertCopies.mockReturnValueOnce(null);
+    const parent = div();
+    const first = div();
+
+    const result = tree.insertStaticContent("<p></p>", parent, null, "svg", first, first);
+
+    expect(result.map((node) => node.__node_id)).toEqual(range);
+    expect(insertMarkup).toHaveBeenCalledWith(parent.__node_id, null, "<p></p>", "svg");
   });
 });

@@ -67,6 +67,19 @@ export function createNodeOps(core: RendererCore): NodeOps {
       core.insert(child, parent, anchor),
 
     /**
+     * Inserts the markup Vue stringified from a run of static nodes.
+     * @param content - the markup
+     * @param parent - the container the nodes enter
+     * @param anchor - the sibling to insert before, or `null` to append at the end
+     * @param namespace - `svg` or `mathml` for content of those elements
+     * @param start - the first node of an earlier insertion of the same content
+     * @param end - the last node of that insertion
+     * @returns the first and the last inserted node
+     */
+    insertStaticContent: (content, parent, anchor, namespace, start, end) =>
+      core.insertStaticContent(content, parent, anchor, namespace, start, end),
+
+    /**
      * Marks `el` with the empty attribute `id`. A scoped style rule selects the
      * elements of its component through it.
      * @param el - the element of a component with scoped styles

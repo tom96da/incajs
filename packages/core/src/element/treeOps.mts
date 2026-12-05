@@ -5,12 +5,12 @@
 // table in step with it.
 
 import { releaseCallbacks } from "../callbacks.mts";
-import { insertBefore, linkedNode, removeNode } from "../ffi/index.mts";
-import { handleOf } from "./handle.mts";
+import { insertBefore, insertCopies, insertMarkup, linkedNode, removeNode } from "../ffi/index.mts";
+import { createTextNode, handleOf } from "./handle.mts";
 import { entered, isDestroyed, leftHeld, markRemoved } from "./lifecycle.mts";
 import { notFound } from "./nodeMutation.mts";
 import type { HandleNode } from "./handleNode.mts";
-import type { Node } from "./nodeTypes.mts";
+import type { Node, ParentNode } from "./nodeTypes.mts";
 import type { Element } from "./types.mts";
 
 /**
@@ -27,6 +27,44 @@ export function insert(child: HandleNode, parent: Element, anchor?: Node | null)
   if (anchor && isDestroyed(anchor)) throw notFound();
   insertBefore(parent.__node_id, child.__node_id, anchor?.__node_id ?? null);
   if (child.kind !== "fragment") entered(child);
+}
+
+/**
+ * Inserts static markup before `anchor` in `parent`, or last without one. When `first` is a node
+ * that an earlier insertion made, the nodes from `first` to `last` are copied and nothing is
+ * parsed. Otherwise, or when that run is not intact, the markup parses as HTML, or as the content
+ * of `svg` or `mathml`.
+ * @param markup - the markup to parse
+ * @param parent - the container the nodes enter
+ * @param anchor - the child of `parent` to insert before, or `null` to append
+ * @param namespace - the context to parse in, HTML when omitted
+ * @param first - the first node of an earlier insertion of the same markup
+ * @param last - the last node of that insertion
+ * @returns the first and the last inserted node. Markup that parses to no node inserts one empty
+ * text node and returns it as both.
+ * @throws {DOMException} `NotFoundError` when `anchor` was freed or is no child of `parent`
+ */
+export function insertStaticContent(
+  markup: string,
+  parent: ParentNode,
+  anchor: Node | null,
+  namespace?: "svg" | "mathml",
+  first?: Node | null,
+  last?: Node | null,
+): [Node, Node] {
+  if (anchor && isDestroyed(anchor)) throw notFound();
+  const parentId = parent.__node_id;
+  const anchorId = anchor?.__node_id ?? null;
+  const copied =
+    first && last && !isDestroyed(first)
+      ? insertCopies(parentId, anchorId, first.__node_id, last.__node_id)
+      : null;
+  const range = copied ?? insertMarkup(parentId, anchorId, markup, namespace ?? null);
+  if (range) return [handleOf(range[0])!, handleOf(range[1])!];
+  const empty = createTextNode("");
+  insertBefore(parentId, empty.__node_id, anchorId);
+  entered(empty);
+  return [empty, empty];
 }
 
 /**

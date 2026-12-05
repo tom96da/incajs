@@ -32,7 +32,13 @@ export {
 export { isRemoved } from "./element/lifecycle.mts";
 /** @internal */
 export { releaseWhenCollected } from "./element/lifecycle.mts";
-export { insert, nextSibling, parentNode, remove } from "./element/treeOps.mts";
+export {
+  insert,
+  insertStaticContent,
+  nextSibling,
+  parentNode,
+  remove,
+} from "./element/treeOps.mts";
 export { setText } from "./element/text.mts";
 export type * from "./types.mts";
 export type { HandleNode } from "./element/handleNode.mts";
