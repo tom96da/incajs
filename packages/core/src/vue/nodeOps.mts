@@ -89,7 +89,8 @@ export function createNodeOps(core: RendererCore): NodeOps {
      * @param selector - the selector of the target
      * @returns the first element in the document that matches, or `null`
      */
-    querySelector: (selector: string): Element | null => core.document.querySelector(selector),
+    querySelector: (selector: string): Element | null =>
+      core.documentHandle().querySelector(selector),
   };
 }
 

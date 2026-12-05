@@ -4,8 +4,6 @@
 import "./abortSignal.mts";
 import "./targets.mts";
 
-export { document } from "./document.mts";
-export { window } from "./window.mts";
 export { addEventListener, removeEventListener, latestEventId } from "./events.mts";
 export {
   dispatchEvent,
@@ -27,7 +25,9 @@ export {
   createCommentNode,
   createElementNode,
   createTextNode,
+  documentHandle,
   setElementText,
+  windowHandle,
 } from "./element/handle.mts";
 export { isRemoved } from "./element/lifecycle.mts";
 /** @internal */

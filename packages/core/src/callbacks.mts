@@ -114,4 +114,6 @@ const released: typeof globalThis.__inca_released__ = (nodeIds, callbackIds) => 
   markFreed(nodeIds);
 };
 
-Object.defineProperty(globalThis, "__inca_released__", { value: released, configurable: true });
+if (globalThis.__inca_native__ !== undefined) {
+  Object.defineProperty(globalThis, "__inca_released__", { value: released, configurable: true });
+}

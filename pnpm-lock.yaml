@@ -382,6 +382,9 @@ importers:
       oxlint:
         specifier: 'catalog:'
         version: 1.94.0(oxlint-tsgolint@7.0.2007)
+      ts-dedent:
+        specifier: 2.3.0
+        version: 2.3.0
       vitest-pool-quickjs:
         specifier: ^0.2.4
         version: 0.2.4(vitest@5.1.0)
