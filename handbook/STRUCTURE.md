@@ -84,8 +84,8 @@ incajs/
 │   ├── hello_world/         # Vue port of `crates/inca-gpui/examples/hello_world.rs`
 │   └── click_counter/       # Vue port of `crates/inca-host/examples/click_counter.rs`
 ├── docs/                    # the public VitePress site, deployed by .github/workflows/docs.yml
-├── specs/                   # pinned web standards, as git submodules — see below
-└── third_party/             # pinned upstream sources, as git submodules — see below
+├── specs/                   # pinned web standards, as git submodules — see its README
+└── third_party/             # pinned upstream sources, as git submodules — see its README
     ├── zed/                 # zed-industries/zed
     ├── rquickjs/            # DelSkayn/rquickjs
     │   └── sys/quickjs/     # nested submodule: quickjs-ng
@@ -93,59 +93,23 @@ incajs/
     └── vite/                # vitejs/vite
 ```
 
-## `third_party/`: pinned upstream sources
+## Submodules
 
-Git submodules pinned to release tags. They are reference material. The
-build does not use them: it resolves `gpui` from the git tag in the root
-`Cargo.toml`, and every other dependency from crates.io or npm.
+What holds for every submodule of `third_party/` and `specs/`.
 
-| Path | Upstream | Pinned at | Why it's here |
-|---|---|---|---|
-| `third_party/zed` | [zed-industries/zed](https://github.com/zed-industries/zed) | `v1.29.3` | Source of `gpui`. |
-| `third_party/rquickjs` | [DelSkayn/rquickjs](https://github.com/DelSkayn/rquickjs) | `v0.14.0` | Rust bindings to QuickJS. |
-| `third_party/rquickjs/sys/quickjs` | [quickjs-ng/quickjs](https://github.com/quickjs-ng/quickjs) | commit pinned by rquickjs `v0.14.0` | The QuickJS engine, rquickjs's nested submodule. |
-| `third_party/vue` | [vuejs/core](https://github.com/vuejs/core) | `v3.5.46` | Reference for `createRenderer` and `RendererOptions`, which `incajs/vue` implements. |
-| `third_party/vapor` | [vuejs/core](https://github.com/vuejs/core) | `v3.6.0-rc.16` | Reference for Vue Vapor Mode (`runtime-vapor`, `compiler-vapor`). |
-| `third_party/vite` | [vitejs/vite](https://github.com/vitejs/vite) | `v8.3.8` | Reference for Vite's Runtime API (`vite/module-runner`). |
-
-The five top-level submodules are registered shallow
-(`submodule.<name>.shallow = true` in `.gitmodules`), since the full history
-is large and not needed. The nested `third_party/rquickjs/sys/quickjs` is not.
-
-- Clone with submodules: `git clone --recurse-submodules <url>`. This
-  respects the shallow settings.
-- Init or update after a plain clone:
-  `git submodule update --init --depth 1 --recursive`. `--recursive` is
-  required to reach `third_party/rquickjs/sys/quickjs`, which is registered
-  in rquickjs's own `.gitmodules`.
-- `third_party/rquickjs/sys/quickjs/test262`, the ECMA-262 conformance test
-  suite, is left uninitialized because it is very large and not needed.
+- Clone with submodules: `git clone --recurse-submodules <url>`. This respects the shallow settings.
+- Init or update after a plain clone: `git submodule update --init --depth 1`, with `--recursive`
+  for `third_party/`.
 - To bump a pin, `cd` into the submodule, run
-  `git fetch --depth 1 origin <new-tag> && git checkout FETCH_HEAD`, then
-  commit the updated gitlink from the superproject.
+  `git fetch --depth 1 origin <ref> && git checkout FETCH_HEAD`, then commit the updated gitlink
+  from the superproject. The ref is a release tag in `third_party/` and a commit in `specs/`.
 
-## `specs/`: pinned web standards
+### `third_party/`: pinned upstream sources
 
-Git submodules of the standards the framework follows for DOM behavior. They
-are reference material, registered shallow, and pinned to a commit because the
-upstream repositories have no release tags. Init with
-`git submodule update --init --depth 1 specs/whatwg/html`, for example.
-Policy: the standard decides. Where it is silent, two of the three engines
-(Chromium, Firefox, WebKit) decide.
+The list, the pins and the commands that only this directory needs are in
+[third_party/README.md](../third_party/README.md).
 
-| Path | Upstream | Pinned at | Covers |
-|---|---|---|---|
-| `specs/w3c/aria` | [w3c/aria](https://github.com/w3c/aria) | `90cf7d9` (2026-11-17) | `role` and the `ARIAMixin` properties. The text is `index.html`. |
-| `specs/w3c/clipboard-apis` | [w3c/clipboard-apis](https://github.com/w3c/clipboard-apis) | `6201fd1` (2026-06-24) | `copy`, `cut` and `paste`. |
-| `specs/w3c/csswg-drafts` | [w3c/csswg-drafts](https://github.com/w3c/csswg-drafts) | `dddf78d` (2026-10-03) | `display`, `visibility`, `overflow`, `:focus`, scrolling. One folder per spec. |
-| `specs/w3c/input-events` | [w3c/input-events](https://github.com/w3c/input-events) | `2ba5101` (2026-05-01) | `input` and `beforeinput`. |
-| `specs/w3c/pointerevents` | [w3c/pointerevents](https://github.com/w3c/pointerevents) | `707191e` (2026-10-01) | `MouseEvent`, `WheelEvent` and pointer events. |
-| `specs/w3c/pointerlock` | [w3c/pointerlock](https://github.com/w3c/pointerlock) | `c2692a6` (2026-02-25) | `movementX` and `movementY`. |
-| `specs/w3c/uievents` | [w3c/uievents](https://github.com/w3c/uievents) | `8c1b809` (2026-02-21) | `focus`, `blur`, `focusin`, `focusout`, keyboard and mouse events. |
-| `specs/w3c/uievents-code` | [w3c/uievents-code](https://github.com/w3c/uievents-code) | `b201684` (2023-08-18) | The values of `code`. |
-| `specs/w3c/uievents-key` | [w3c/uievents-key](https://github.com/w3c/uievents-key) | `140cae8` (2024-09-28) | The values of `key`. |
-| `specs/w3c/webcrypto` | [w3c/webcrypto](https://github.com/w3c/webcrypto) | `84ce201` (2026-10-22) | `getRandomValues()`, `randomUUID()` and `subtle.digest()`. The text is `spec/Overview.html`. |
-| `specs/whatwg/dom` | [whatwg/dom](https://github.com/whatwg/dom) | `b76da7a` (2026-10-05) | Event dispatch, propagation, `preventDefault`. The text is `dom.bs`. |
-| `specs/whatwg/encoding` | [whatwg/encoding](https://github.com/whatwg/encoding) | `be17ac5` (2026-10-19) | `TextEncoder`, `TextDecoder` and the encoding labels. The text is `encoding.bs`. |
-| `specs/whatwg/html` | [whatwg/html](https://github.com/whatwg/html) | `ba3400b` (2026-10-06) | Focus, `tabindex`, Tab order, the focus fixup rules, `StructuredSerializeInternal`, `StructuredSerializeWithTransfer` and `structuredClone()`. The text is `source`. |
-| `specs/whatwg/url` | [whatwg/url](https://github.com/whatwg/url) | `845bafc` (2026-10-19) | Parsing and serializing URLs, `URL`, `URLSearchParams`. The text is `url.bs`. |
+### `specs/`: pinned web standards
+
+The list, the pins and the commands that only this directory needs are in
+[specs/README.md](../specs/README.md).

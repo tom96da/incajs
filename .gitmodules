@@ -78,3 +78,23 @@
 	path = specs/w3c/aria
 	url = https://github.com/w3c/aria.git
 	shallow = true
+[submodule "specs/w3c/FileAPI"]
+	path = specs/w3c/FileAPI
+	url = https://github.com/w3c/FileAPI.git
+	shallow = true
+[submodule "specs/w3c/selection-api"]
+	path = specs/w3c/selection-api
+	url = https://github.com/w3c/selection-api.git
+	shallow = true
+[submodule "specs/w3c/webdriver"]
+	path = specs/w3c/webdriver
+	url = https://github.com/w3c/webdriver.git
+	shallow = true
+[submodule "specs/whatwg/infra"]
+	path = specs/whatwg/infra
+	url = https://github.com/whatwg/infra.git
+	shallow = true
+[submodule "specs/whatwg/webidl"]
+	path = specs/whatwg/webidl
+	url = https://github.com/whatwg/webidl.git
+	shallow = true
