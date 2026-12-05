@@ -6,7 +6,7 @@ use rquickjs::function::Opt;
 use rquickjs::{Class, Ctx, Exception, FromJs, IntoJs, Result as JsResult, Value};
 
 use inca_document::geometry::Align;
-use inca_node::{NodeId, TreeError, VirtualNode, VirtualTree};
+use inca_node::{MarkupNamespace, NodeId, TreeError, VirtualNode, VirtualTree};
 
 use crate::abort::IncaSignal;
 use crate::event::WINDOW_TAG;
@@ -73,6 +73,27 @@ pub(crate) struct JsAlign(pub(crate) Align);
 impl<'js> FromJs<'js> for JsAlign {
     fn from_js(ctx: &Ctx<'js>, value: Value<'js>) -> JsResult<Self> {
         align_named(ctx, &String::from_js(ctx, value)?).map(Self)
+    }
+}
+
+/// The namespace argument: `null` for HTML, `"svg"` or `"mathml"`. Any other string throws a
+/// `TypeError`.
+pub(crate) struct JsNamespace(pub(crate) MarkupNamespace);
+
+impl<'js> FromJs<'js> for JsNamespace {
+    fn from_js(ctx: &Ctx<'js>, value: Value<'js>) -> JsResult<Self> {
+        if value.is_null() {
+            return Ok(Self(MarkupNamespace::Html));
+        }
+        let name = String::from_js(ctx, value)?;
+        match name.as_str() {
+            "svg" => Ok(Self(MarkupNamespace::Svg)),
+            "mathml" => Ok(Self(MarkupNamespace::MathMl)),
+            _ => Err(Exception::throw_type(
+                ctx,
+                &format!("unknown namespace: {name}. use null, \"svg\" or \"mathml\""),
+            )),
+        }
     }
 }
 
