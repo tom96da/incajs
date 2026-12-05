@@ -304,3 +304,16 @@ pub(crate) mod history {
         history.took_undo(id).unwrap()
     }
 }
+
+/// A document with an `input` node `NODE_IN_TREE` that holds `text`.
+pub(crate) fn input_document(text: &str) -> DocumentState {
+    let mut tree = new_document_tree();
+    let id = tree.create_node("input").unwrap();
+    assert_eq!(id, NODE_IN_TREE);
+    let mut document = DocumentState::from_tree(tree);
+    document.seed_text_control_value(id, text);
+    document
+}
+
+/// The id the first created node of a standard document gets.
+pub(crate) const NODE_IN_TREE: NodeId = 4;

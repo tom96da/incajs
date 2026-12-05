@@ -499,4 +499,21 @@ mod tests {
 
         assert!(state.focus.take_tab_dirty().is_empty());
     }
+
+    #[test]
+    fn a_clone_of_an_edited_input_publishes_its_text_as_untouched() {
+        let mut state = crate::tests::html_document().0;
+        let input = state.create_node("input").unwrap();
+        state.seed_text_control_value(input, "ab");
+        crate::tests::type_into(&mut state, input, "c");
+        state.tree.set_user_validity(input, true);
+
+        let copy = state.clone_node(input, false).unwrap();
+
+        let tree = state.tree();
+        let control = tree.control_state(copy).unwrap();
+        assert_eq!(control.value(), "abc");
+        assert!(!control.is_user_edit() && !control.has_user_validity());
+        assert!(tree.control_state(input).unwrap().has_user_validity());
+    }
 }

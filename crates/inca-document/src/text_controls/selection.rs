@@ -66,7 +66,9 @@ type Snapshot = (Range<usize>, (u32, u32), Direction);
 impl DocumentState {
     /// Runs `f` on the text state of the text control `node`, created on first use, for a change
     /// that comes from `source`. A change that is no edit and leaves another selection closes the
-    /// open step of the history, and every change of the selection queues its events.
+    /// open step of the history, and every change of the selection queues its events. An edit or a
+    /// write, and any change of the value, publishes the value to the tree, as a user edit when
+    /// `source` is an edit.
     pub(super) fn changed(
         &mut self,
         node: NodeId,
@@ -105,6 +107,15 @@ impl DocumentState {
         let text_replaced = replaced && matches!(source, Source::Write | Source::RangeText);
         if (moved || text_replaced) && source != Source::Edit {
             self.history.close();
+        }
+        let published = self.tree.control_value(node);
+        let must_publish = matches!(source, Source::Edit | Source::Write)
+            || self
+                .text_controls
+                .get(&node)
+                .is_some_and(|state| state.value() != published);
+        if must_publish {
+            self.publish_control_state(node, source == Source::Edit);
         }
         if !moved && !text_replaced {
             return replaced;

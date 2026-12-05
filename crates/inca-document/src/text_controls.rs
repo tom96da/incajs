@@ -15,6 +15,7 @@ mod history;
 mod limit;
 mod selection;
 pub(crate) use selection::SelectionEvents;
+mod validity;
 use selection::Source;
 
 impl DocumentState {
@@ -73,6 +74,7 @@ impl DocumentState {
     /// state on first use.
     pub fn seed_text_control_value(&mut self, node: NodeId, value: &str) {
         self.edit_text_control(node, |state| state.set_value(value));
+        self.publish_control_state(node, false);
     }
 
     /// Writes `edit` into the text state of the text control `node` and records it in the undo
@@ -128,12 +130,6 @@ impl DocumentState {
         composed
     }
 
-    /// Ends the focus of the text control `node`. Returns whether a `change` is due.
-    pub fn end_text_control_focus(&mut self, node: NodeId) -> bool {
-        self.history.close();
-        self.edit_text_control(node, TextControlState::end_focus)
-    }
-
     /// How the text control `node` cuts its value into words: as one word for an `input` of a
     /// type that gives a whole word, else by the word stops.
     #[must_use]
@@ -152,7 +148,7 @@ impl DocumentState {
     /// Runs `edit` on the text state of the text control `node`, created on first use, and returns
     /// what `edit` returns. It queues no event and publishes nothing, which the operations of the
     /// document do.
-    pub fn edit_text_control<R>(
+    pub(crate) fn edit_text_control<R>(
         &mut self,
         node: NodeId,
         edit: impl FnOnce(&mut TextControlState) -> R,
@@ -297,7 +293,7 @@ mod tests {
     #[test]
     fn ending_the_focus_after_an_edit_reports_a_change() {
         let mut document = document_of("ab", 2, 2);
-        document.edit_text_control(NODE, TextControlState::begin_focus);
+        document.begin_text_control_focus(NODE);
         let edit = state_of(&document)
             .insert("x", InputType::InsertText)
             .unwrap();
@@ -343,19 +339,6 @@ mod tests {
     fn caret(document: &mut DocumentState, offset: usize) {
         document.select_text_control_bytes(NODE, offset..offset, false);
     }
-
-    /// A document with an `input` node `NODE_IN_TREE` that holds `text`.
-    pub(super) fn input_document(text: &str) -> DocumentState {
-        let mut tree = crate::new_document_tree();
-        let id = tree.create_node("input").unwrap();
-        assert_eq!(id, NODE_IN_TREE);
-        let mut document = DocumentState::from_tree(tree);
-        document.seed_text_control_value(id, text);
-        document
-    }
-
-    /// The id the first created node of a standard document gets.
-    pub(super) const NODE_IN_TREE: NodeId = 4;
 
     #[rstest]
     #[case::caret_before_the_redo(1, 1)]
@@ -639,7 +622,7 @@ mod tests {
     #[test]
     fn replacing_a_range_is_no_edit_for_the_change_event() {
         let mut document = document_of("ab", 2, 2);
-        document.edit_text_control(NODE, TextControlState::begin_focus);
+        document.begin_text_control_focus(NODE);
         document
             .set_text_control_range_text(NODE, "x", None, SelectionMode::End, false)
             .unwrap();

@@ -40,7 +40,7 @@ pub use semantics::{
     aria_reflection, element_aria_attribute,
 };
 pub use text::{
-    Direction, Edit, InputPayload, InputType, Motion, RangeError, SelectionMode, StepId,
+    Direction, Edit, Ending, InputPayload, InputType, Motion, RangeError, SelectionMode, StepId,
     TextControlState, Unit, Words,
 };
 pub use view::{NodeBox, ScrollRange, View};

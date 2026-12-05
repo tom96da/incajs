@@ -316,6 +316,16 @@ mod tests {
     }
 
     #[test]
+    fn a_parsed_input_publishes_the_text_of_its_value_attribute_as_no_user_edit() {
+        let (document, ids) = crate::tests::page(r#"<input id="t" value="ab" required>"#);
+
+        let control = document.tree().control_state(ids["t"]).unwrap();
+
+        assert_eq!(control.value(), "ab");
+        assert!(!control.is_user_edit() && !control.has_user_validity());
+    }
+
+    #[test]
     fn a_parsed_style_attribute_applies_and_warns_once() {
         let (mut state, _ids) = state_of(0);
         let view = RecordingView::default();

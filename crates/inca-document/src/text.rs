@@ -17,5 +17,5 @@ pub use edit::{Edit, InputPayload, InputType, RangeError, SelectionMode, Unit};
 pub use history::StepId;
 pub(crate) use history::{Effect, History, unchanged};
 pub use selection::Direction;
-pub use state::{Motion, TextControlState};
+pub use state::{Ending, Motion, TextControlState};
 pub use word::Words;

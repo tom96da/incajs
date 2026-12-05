@@ -4,6 +4,7 @@
 //! The editing of an `input` node: the requests of the platform's text
 //! input, the editing keys and the mouse selection.
 
+mod change;
 mod compose;
 mod control;
 mod edit;

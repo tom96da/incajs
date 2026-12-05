@@ -41,6 +41,15 @@ pub struct TextControlState {
     pub(super) edited: bool,
 }
 
+/// What the end of a focus or a commit of a text control leaves behind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ending {
+    /// Whether a `change` is due: an edit since the baseline left a different text.
+    pub change: bool,
+    /// Whether the user edited the text since the baseline, whatever text it left.
+    pub edited: bool,
+}
+
 /// The first char boundary of `text` whose UTF-16 count reaches `units`. A
 /// unit inside a surrogate pair rounds up, and a count past the end gives
 /// the length.
@@ -246,29 +255,37 @@ impl TextControlState {
     }
 
     /// Records the text as the baseline of the next `change`.
-    pub fn begin_focus(&mut self) {
+    pub(crate) fn begin_focus(&mut self) {
         self.committed = Some(self.value.clone());
         self.edited = false;
     }
 
-    /// Drops the baseline. Returns whether a `change` is due: an edit since
-    /// the baseline left a different text.
-    pub fn end_focus(&mut self) -> bool {
-        let changed = self.changed();
+    /// Drops the baseline. Returns what the focus leaves: whether a `change` is due and whether
+    /// the user edited the text.
+    pub(crate) fn end_focus(&mut self) -> Ending {
+        let ending = self.ending();
         self.committed = None;
         self.edited = false;
-        changed
+        ending
     }
 
-    /// Returns whether a `change` is due, as [`end_focus`](Self::end_focus)
-    /// does, and moves a set baseline to the text.
-    pub fn commit(&mut self) -> bool {
-        let changed = self.changed();
+    /// Returns what the focus leaves, as [`end_focus`](Self::end_focus) does, and moves a set
+    /// baseline to the text.
+    pub(crate) fn commit(&mut self) -> Ending {
+        let ending = self.ending();
         if self.committed.is_some() {
             self.committed = Some(self.value.clone());
             self.edited = false;
         }
-        changed
+        ending
+    }
+
+    /// What the text holds against its baseline.
+    fn ending(&self) -> Ending {
+        Ending {
+            change: self.changed(),
+            edited: self.edited && self.committed.is_some(),
+        }
     }
 
     /// Ends the composition and keeps its text.
@@ -285,6 +302,10 @@ mod tests {
     use crate::InputType;
     use crate::tests::{at, caret_at};
     use rstest::rstest;
+
+    fn ending(change: bool, edited: bool) -> Ending {
+        Ending { change, edited }
+    }
 
     /// A focused state holding `value`.
     fn focused(value: &str) -> TextControlState {
@@ -455,42 +476,42 @@ mod tests {
     fn end_focus_reports_an_edited_changed_value() {
         let mut state = focused("ab");
         state.apply(&state.insert("x", InputType::InsertText).unwrap());
-        assert!(state.end_focus());
+        assert_eq!(state.end_focus(), ending(true, true));
     }
 
     #[test]
-    fn end_focus_reports_nothing_for_a_value_edited_back() {
+    fn end_focus_reports_an_edit_for_a_value_edited_back() {
         let mut state = focused("ab");
         state.apply(&state.insert("x", InputType::InsertText).unwrap());
         state.apply(&state.delete(false, crate::Unit::Grapheme));
-        assert!(!state.end_focus());
+        assert_eq!(state.end_focus(), ending(false, true));
     }
 
     #[test]
     fn end_focus_reports_nothing_without_an_edit() {
-        assert!(!focused("ab").end_focus());
+        assert_eq!(focused("ab").end_focus(), ending(false, false));
     }
 
     #[test]
     fn end_focus_of_an_unfocused_state_reports_nothing() {
         let mut state = caret_at("ab", 2);
         state.apply(&state.insert("x", InputType::InsertText).unwrap());
-        assert!(!state.end_focus());
+        assert_eq!(state.end_focus(), ending(false, false));
     }
 
     #[test]
     fn commit_moves_the_change_baseline() {
         let mut state = focused("ab");
         state.apply(&state.insert("x", InputType::InsertText).unwrap());
-        assert!(state.commit());
-        assert!(!state.commit());
+        assert_eq!(state.commit(), ending(true, true));
+        assert_eq!(state.commit(), ending(false, false));
     }
 
     #[test]
     fn commit_of_an_unfocused_state_keeps_no_baseline() {
         let mut state = caret_at("ab", 2);
         state.apply(&state.insert("x", InputType::InsertText).unwrap());
-        assert!(!state.commit());
+        assert_eq!(state.commit(), ending(false, false));
         assert_eq!(state.committed, None);
     }
 
@@ -499,13 +520,13 @@ mod tests {
         let mut state = focused("ab");
         state.apply(&state.insert("x", InputType::InsertText).unwrap());
         state.set_value("z");
-        assert!(state.end_focus());
+        assert_eq!(state.end_focus(), ending(true, true));
     }
 
     #[test]
     fn set_value_alone_leaves_no_change() {
         let mut state = focused("ab");
         state.set_value("z");
-        assert!(!state.end_focus());
+        assert_eq!(state.end_focus(), ending(false, false));
     }
 }
