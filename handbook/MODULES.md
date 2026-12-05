@@ -116,7 +116,8 @@ tree and its style.
 - the pointer capture request that waits for the next pointer event;
 - the event model: the event vocabulary and payloads as plain data, event targets, the listener
   registry, the signals and the dispatch algorithm, and key codes;
-- the text-control model: value, selection, composition and edit operations;
+- the text-control model: value, selection, composition, edit operations, the undo history and the
+  queued selection events;
 - the style warnings: the sink and the rules for what it receives;
 - box and scroll geometry as plain numbers.
 

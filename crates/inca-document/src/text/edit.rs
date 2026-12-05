@@ -5,6 +5,8 @@
 
 use std::ops::Range;
 
+use inca_node::input_text::sanitized;
+
 use super::TextControlState;
 use super::selection::Direction;
 use super::state::bytes_of_units;
@@ -54,6 +56,26 @@ pub enum Unit {
     Grapheme,
     /// Up to the word stop of the caret.
     Word(Words),
+}
+
+/// Where the selection goes after `setRangeText` replaces a range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelectionMode {
+    /// Selects the replacement.
+    Select,
+    /// Puts the caret before the replacement.
+    Start,
+    /// Puts the caret after the replacement.
+    End,
+    /// Keeps the selection where it was, moved by the length change.
+    Preserve,
+}
+
+/// Why a replacement of a range is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RangeError {
+    /// The range starts after it ends.
+    IndexSize,
 }
 
 /// A change to the value and the state after it.
@@ -226,11 +248,75 @@ impl TextControlState {
             .then(|| removal(self.selection.clone(), InputType::DeleteByCut))
     }
 
+    /// The edit that puts `replacement` over `range` (UTF-16 offsets), else over the selection,
+    /// and the selection after it in UTF-16 offsets as `mode` places it. An end past the text is
+    /// the end of the text. The text of the edit has no CR and LF.
+    ///
+    /// # Errors
+    ///
+    /// [`RangeError::IndexSize`] when `range` starts after it ends.
+    pub(crate) fn range_text(
+        &self,
+        replacement: &str,
+        range: Option<(u32, u32)>,
+        mode: SelectionMode,
+    ) -> Result<(Edit, (u32, u32)), RangeError> {
+        let (start, end) = range.unwrap_or_else(|| self.selection_utf16());
+        if start > end {
+            return Err(RangeError::IndexSize);
+        }
+        let length = u32::try_from(self.len_utf16()).unwrap_or(u32::MAX);
+        let (start, end) = (start.min(length), end.min(length));
+        let text = sanitized(replacement);
+        let added = u32::try_from(text.encode_utf16().count()).unwrap_or(u32::MAX);
+        let new_end = start.saturating_add(added);
+        let selection = match mode {
+            SelectionMode::Select => (start, new_end),
+            SelectionMode::Start => (start, start),
+            SelectionMode::End => (new_end, new_end),
+            SelectionMode::Preserve => {
+                let (kept_start, kept_end) = self.selection_utf16();
+                let moved = |kept: u32, snap: u32| {
+                    if kept > end {
+                        (kept - (end - start)).saturating_add(added)
+                    } else if kept > start {
+                        snap
+                    } else {
+                        kept
+                    }
+                };
+                (moved(kept_start, start), moved(kept_end, new_end))
+            }
+        };
+        let range = self.from_utf16(start as usize)..self.from_utf16(end as usize);
+        let caret = range.start + text.len();
+        let edit = Edit {
+            input_type: InputType::InsertText,
+            range,
+            data: Some(text.clone()),
+            text,
+            selection: caret..caret,
+            composition: None,
+        };
+        Ok((edit, selection))
+    }
+
+    /// Puts the text of `edit` over its range for a script. It ends the composition and leaves the
+    /// edited flag unset, so no `change` event follows.
+    pub(crate) fn splice(&mut self, edit: &Edit) {
+        self.value.replace_range(edit.range.clone(), &edit.text);
+        self.selection = edit.selection.clone();
+        self.direction = Direction::None;
+        self.range_units = None;
+        self.composition = None;
+    }
+
     /// Writes `edit` into the text, the selection and the composition.
     pub(crate) fn apply(&mut self, edit: &Edit) {
         self.value.replace_range(edit.range.clone(), &edit.text);
         self.selection = edit.selection.clone();
         self.direction = Direction::None;
+        self.range_units = None;
         self.composition.clone_from(&edit.composition);
         self.edited = true;
     }
@@ -490,5 +576,66 @@ mod tests {
     #[case(InputType::HistoryRedo, "historyRedo")]
     fn input_type_names_follow_input_events(#[case] input_type: InputType, #[case] want: &str) {
         assert_eq!(input_type.as_str(), want);
+    }
+
+    #[rstest]
+    #[case::select(SelectionMode::Select, 0..0, (1, 4))]
+    #[case::start(SelectionMode::Start, 0..0, (1, 1))]
+    #[case::end(SelectionMode::End, 0..0, (4, 4))]
+    #[case::preserve_before(SelectionMode::Preserve, 0..1, (0, 1))]
+    #[case::preserve_inside(SelectionMode::Preserve, 2..2, (1, 4))]
+    #[case::preserve_after(SelectionMode::Preserve, 4..5, (5, 6))]
+    #[case::preserve_around(SelectionMode::Preserve, 1..6, (1, 7))]
+    fn range_text_places_the_selection_by_the_mode(
+        #[case] mode: SelectionMode,
+        #[case] selection: Range<usize>,
+        #[case] want: (u32, u32),
+    ) {
+        let state = at("abcdef", selection, false);
+        let (edit, selected) = state.range_text("XYZ", Some((1, 3)), mode).unwrap();
+
+        assert_eq!((edit.range, edit.text.as_str()), (1..3, "XYZ"));
+        assert_eq!(selected, want);
+    }
+
+    #[test]
+    fn range_text_with_a_start_after_the_end_is_refused() {
+        let state = at("abc", 0..0, false);
+
+        assert_eq!(
+            state.range_text("x", Some((2, 1)), SelectionMode::End),
+            Err(RangeError::IndexSize)
+        );
+    }
+
+    #[test]
+    fn range_text_clamps_an_end_past_the_text() {
+        let state = at("abc", 0..0, false);
+        let (edit, selected) = state
+            .range_text("x", Some((1, 99)), SelectionMode::End)
+            .unwrap();
+
+        assert_eq!(edit.range, 1..3);
+        assert_eq!(selected, (2, 2));
+    }
+
+    #[test]
+    fn range_text_without_a_range_replaces_the_selection() {
+        let state = at("abc", 1..2, false);
+        let (edit, selected) = state.range_text("xy", None, SelectionMode::Select).unwrap();
+
+        assert_eq!(edit.range, 1..2);
+        assert_eq!(selected, (1, 3));
+    }
+
+    #[test]
+    fn range_text_counts_the_replacement_in_utf16_units_without_line_breaks() {
+        let state = at("abc", 3..3, false);
+        let (edit, selected) = state
+            .range_text("😀\r\n", None, SelectionMode::End)
+            .unwrap();
+
+        assert_eq!(edit.text, "😀");
+        assert_eq!(selected, (5, 5));
     }
 }

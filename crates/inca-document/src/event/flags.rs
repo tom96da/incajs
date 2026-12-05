@@ -58,7 +58,7 @@ const fn own_buttons(mut event: EventSpec) -> EventSpec {
 }
 
 /// Every event the document dispatches.
-pub const EVENTS: [EventSpec; 35] = [
+pub const EVENTS: [EventSpec; 37] = [
     own_buttons(spec("click", Flags::ALL)),
     own_buttons(spec("dblclick", Flags::ALL)),
     own_buttons(spec("auxclick", Flags::ALL)),
@@ -136,6 +136,20 @@ pub const EVENTS: [EventSpec; 35] = [
     spec("compositionstart", Flags::ALL),
     spec("compositionupdate", Flags::ALL),
     spec("compositionend", Flags::ALL),
+    spec(
+        "select",
+        Flags {
+            bubbles: true,
+            ..Flags::NONE
+        },
+    ),
+    spec(
+        "selectionchange",
+        Flags {
+            bubbles: true,
+            ..Flags::NONE
+        },
+    ),
 ];
 
 /// The rules of `event`. Any other name takes all three flags as false.
@@ -230,5 +244,17 @@ mod tests {
         #[case] bubbles: bool,
     ) {
         assert_eq!(flags_at(event, None, at_document).bubbles, bubbles);
+    }
+
+    #[rstest]
+    #[case::select("select")]
+    #[case::selectionchange("selectionchange")]
+    fn selection_events_bubble_and_cannot_be_canceled(#[case] name: &str) {
+        let flags = spec_of(name).flags;
+
+        assert_eq!(
+            (flags.bubbles, flags.cancelable, flags.composed),
+            (true, false, false)
+        );
     }
 }

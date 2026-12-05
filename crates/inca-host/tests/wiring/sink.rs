@@ -62,6 +62,8 @@ fn base_fields_follow_the_spec_rows_and_prevent_default_needs_cancelable(cx: &mu
         ("compositionstart", true, true, true),
         ("compositionupdate", true, true, true),
         ("compositionend", true, true, true),
+        ("select", true, false, false),
+        ("selectionchange", true, false, false),
     ];
     assert_eq!(rows.len(), EVENTS.len(), "every EVENTS row has a test row");
     for (event, bubbles, cancelable, composed) in rows {

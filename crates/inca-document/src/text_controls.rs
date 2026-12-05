@@ -7,10 +7,13 @@ use inca_node::input_text::whole_word;
 use inca_node::{AttributeValue, NodeId};
 
 use crate::text::StepId;
-use crate::{DocumentState, Edit, InputType, TextControlState, Words};
+use crate::{
+    Direction, DocumentState, Edit, InputType, RangeError, SelectionMode, TextControlState, Words,
+};
 
 mod history;
 mod selection;
+pub(crate) use selection::SelectionEvents;
 use selection::Source;
 
 impl DocumentState {
@@ -27,11 +30,42 @@ impl DocumentState {
         let old = self
             .text_control(node)
             .map(|state| state.value().to_owned());
-        let replaced = self.changed(node, Source::Write, macos, |state| state.set_value(value));
+        let replaced =
+            self.changed_text(node, Source::Write, macos, |state| state.set_value(value));
         if replaced && let Some(state) = self.text_controls.get(&node) {
             self.history
                 .rewritten(node, &old.unwrap_or_default(), state.value());
         }
+    }
+
+    /// Replaces the range `range` (UTF-16 code units), else the selection, of the text control
+    /// `node` with `replacement` for a script. The selection follows `mode`, the composition ends
+    /// and the undo steps of `node` are dropped.
+    ///
+    /// # Errors
+    ///
+    /// [`RangeError::IndexSize`] when `range` starts after it ends.
+    pub fn set_text_control_range_text(
+        &mut self,
+        node: NodeId,
+        replacement: &str,
+        range: Option<(u32, u32)>,
+        mode: SelectionMode,
+        macos: bool,
+    ) -> Result<(), RangeError> {
+        let (edit, (start, end)) =
+            self.text_controls
+                .entry(node)
+                .or_default()
+                .range_text(replacement, range, mode)?;
+        self.history.forget(node);
+        self.changed_text(node, Source::RangeText, macos, |state| {
+            let replaced = state.value()[edit.range.clone()] != edit.text;
+            state.splice(&edit);
+            state.set_selection_range(start, end, Direction::None);
+            replaced
+        });
+        Ok(())
     }
 
     /// Gives the text control `node` the typed text `value` it starts with, creating its text
@@ -132,7 +166,7 @@ mod tests {
     use std::ops::Range;
 
     use crate::tests::{redo, text_document, type_into, undo};
-    use crate::{Direction, InputType, Motion, Unit};
+    use crate::{Direction, InputType, Motion, SelectionMode, Unit};
     use rstest::rstest;
 
     pub(super) const NODE: NodeId = 7;
@@ -522,5 +556,91 @@ mod tests {
             state.selection(),
             state.direction(true),
         )
+    }
+
+    const CHANGE: (NodeId, &str) = (NODE, "selectionchange");
+    const SELECT: (NodeId, &str) = (NODE, "select");
+
+    #[test]
+    fn writing_a_new_text_over_the_same_offsets_schedules_selectionchange_only() {
+        let mut document = document_of("abc", 3, 3);
+        document.set_text_control_value(NODE, "xyz", false);
+
+        assert_eq!(document.take_selection_events(), [CHANGE]);
+    }
+
+    #[test]
+    fn writing_the_same_text_schedules_nothing() {
+        let mut document = document_of("abc", 3, 3);
+        document.set_text_control_value(NODE, "abc", false);
+
+        assert_eq!(document.take_selection_events(), []);
+    }
+
+    /// A document with the text `ab` and the composition `k` after it, then `x` written over its
+    /// first character.
+    fn range_replaced_during_a_composition() -> DocumentState {
+        let mut document = document_of("ab", 2, 2);
+        let compose = state_of(&document).compose(None, "k", None);
+        document.apply_text_control_edit(NODE, &compose, None, false);
+        document
+            .set_text_control_range_text(NODE, "x", Some((0, 1)), SelectionMode::End, false)
+            .unwrap();
+        document
+    }
+
+    #[test]
+    fn replacing_a_range_ends_the_composition() {
+        let document = range_replaced_during_a_composition();
+
+        assert_eq!(shown(&document), ("xbk", 1..1));
+        assert_eq!(state_of(&document).composition(), None);
+    }
+
+    #[test]
+    fn replacing_a_range_drops_the_steps_of_the_node() {
+        let mut document = range_replaced_during_a_composition();
+
+        assert_eq!(undo(&mut document), None);
+    }
+
+    #[rstest]
+    #[case::offsets_kept(SelectionMode::Preserve, vec![CHANGE])]
+    #[case::offsets_changed(SelectionMode::Select, vec![CHANGE, SELECT])]
+    fn replacing_a_range_queues_select_only_when_the_offsets_change(
+        #[case] mode: SelectionMode,
+        #[case] want: Vec<(NodeId, &str)>,
+    ) {
+        let mut document = document_of("abc", 0, 0);
+        document
+            .set_text_control_range_text(NODE, "x", Some((2, 2)), mode, false)
+            .unwrap();
+        document.take_selection_events();
+        document
+            .set_text_control_range_text(NODE, "y", Some((1, 2)), mode, false)
+            .unwrap();
+
+        assert_eq!(document.take_selection_events(), want);
+    }
+
+    #[test]
+    fn replacing_a_range_with_its_own_text_changes_nothing() {
+        let mut document = document_of("abc", 0, 0);
+        document
+            .set_text_control_range_text(NODE, "b", Some((1, 2)), SelectionMode::Preserve, false)
+            .unwrap();
+
+        assert_eq!(document.take_selection_events(), []);
+    }
+
+    #[test]
+    fn replacing_a_range_is_no_edit_for_the_change_event() {
+        let mut document = document_of("ab", 2, 2);
+        document.edit_text_control(NODE, TextControlState::begin_focus);
+        document
+            .set_text_control_range_text(NODE, "x", None, SelectionMode::End, false)
+            .unwrap();
+
+        assert!(!document.end_text_control_focus(NODE));
     }
 }
