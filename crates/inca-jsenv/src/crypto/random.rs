@@ -31,9 +31,7 @@ pub(super) fn define<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResult<()> {
     })?;
     define_this_method(ctx, proto, "randomUUID", 0, |ctx, this, _| {
         receiver::<CryptoInstance>(ctx, &this)?;
-        let mut bytes = [0; 16];
-        bytes.copy_from_slice(&random_bytes(ctx, 16, getrandom::fill)?);
-        Ok(format_uuid(&bytes))
+        random_uuid(ctx)
     })?;
     Ok(())
 }
@@ -89,6 +87,17 @@ fn random_bytes(
     let mut bytes = vec![0; len];
     fill(&mut bytes).map_err(|_| Exception::throw_dom(ctx, "OperationError", SOURCE_FAILED))?;
     Ok(bytes)
+}
+
+/// A new version 4 UUID in lowercase text.
+///
+/// # Errors
+///
+/// Throws an `OperationError` when the system random source fails.
+pub(crate) fn random_uuid(ctx: &Ctx<'_>) -> JsResult<String> {
+    let mut bytes = [0; 16];
+    bytes.copy_from_slice(&random_bytes(ctx, 16, getrandom::fill)?);
+    Ok(format_uuid(&bytes))
 }
 
 /// The version 4 UUID text of `bytes`: the version and variant bits are set, then the bytes are

@@ -12,7 +12,7 @@
 mod construct;
 mod data;
 mod read;
-mod urls;
+pub(crate) mod urls;
 
 pub use data::BlobData;
 pub use urls::resolve_blob_url;

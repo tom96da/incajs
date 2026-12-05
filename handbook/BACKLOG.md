@@ -1331,12 +1331,6 @@ A fixed entry is deleted and its ID is never reused.
   after a move of a node in the hover or press path and clear a press path that
   no longer reaches the root through its recorded parents.
 
-- **B-283 `URL.createObjectURL` and `URL.revokeObjectURL` don't exist**
-  `Units: jsenv · Size: S · Impact: Low`
-
-  The host has no `Blob`, so a script that calls `URL.createObjectURL` throws a
-  `TypeError`. Fix: add `Blob`, then both functions.
-
 - **B-285 A freed reference throws `NotFoundError` before the node checks run**
   `Units: core · Size: S · Impact: Low`
 
