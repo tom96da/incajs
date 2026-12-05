@@ -7,8 +7,8 @@
 
 use crate::geometry::Align;
 use crate::{
-    DocumentState, FocusModel, FocusPlan, FocusStep, FocusTransition, NodeBox, Reveal, RevealQueue,
-    ScrollRange, TextControlState, View, new_document_tree,
+    DocumentState, FocusModel, FocusPlan, FocusStep, FocusTransition, InputType, NodeBox, Reveal,
+    RevealQueue, ScrollRange, TextControlState, View, new_document_tree,
 };
 use inca_node::tree::{AttributeValue, NodeId, VirtualTree};
 use inca_style::StyleCache;
@@ -135,6 +135,43 @@ pub(crate) fn caret_at(value: &str, caret: usize) -> TextControlState {
     at(value, caret..caret, false)
 }
 
+/// A document whose text control `node` holds `value` with `anchor` to `focus` selected.
+pub(crate) fn text_document(
+    node: NodeId,
+    value: &str,
+    anchor: usize,
+    focus: usize,
+) -> DocumentState {
+    let mut document = DocumentState::default();
+    document.seed_text_control_value(node, value);
+    document.edit_text_control(node, |state| state.select(anchor, focus));
+    document
+}
+
+/// Types `text` into the text control `node` as one user edit at its selection.
+pub(crate) fn type_into(document: &mut DocumentState, node: NodeId, text: &str) {
+    let edit = document
+        .text_control(node)
+        .unwrap()
+        .insert(text, InputType::InsertText)
+        .unwrap();
+    document.apply_text_control_edit(node, &edit, None, false);
+}
+
+/// Undoes the next step of the history. Returns the node it changed.
+pub(crate) fn undo(document: &mut DocumentState) -> Option<NodeId> {
+    let (node, id, edit) = document.undo_edit()?;
+    document.apply_text_control_edit(node, &edit, Some(id), false)?;
+    Some(node)
+}
+
+/// Redoes the next step of the history. Returns the node it changed.
+pub(crate) fn redo(document: &mut DocumentState) -> Option<NodeId> {
+    let (node, id, edit) = document.redo_edit()?;
+    document.apply_text_control_edit(node, &edit, Some(id), false)?;
+    Some(node)
+}
+
 /// A `View` that draws nothing, holds the buttons `held`, and records the nodes whose scroll reset
 /// and the nodes it forgot.
 #[derive(Default)]
@@ -214,4 +251,56 @@ pub(crate) fn role_of(markup: &str) -> Option<&'static str> {
 pub(crate) fn name_of(markup: &str) -> String {
     let (document, ids) = page(markup);
     document.accessible_name(ids["t"])
+}
+
+/// Step builders and checks that the tests of the undo history share.
+pub(crate) mod history {
+    use crate::text::{Effect, History};
+    use crate::{Direction, Edit, InputType};
+    use inca_node::tree::NodeId;
+    use std::ops::Range;
+
+    pub(crate) const A: NodeId = 1;
+    pub(crate) const B: NodeId = 2;
+
+    pub(crate) fn edit(input_type: InputType, range: Range<usize>, text: &str) -> Edit {
+        let caret = range.start + text.len();
+        Edit {
+            input_type,
+            range,
+            text: text.to_owned(),
+            selection: caret..caret,
+            composition: None,
+            data: Some(text.to_owned()),
+        }
+    }
+
+    /// Records `text` typed at `at`.
+    pub(crate) fn typed(history: &mut History, node: NodeId, at: usize, text: &str) {
+        let edit = edit(InputType::InsertText, at..at, text);
+        history.record(node, &edit, "", at..at, Direction::None);
+    }
+
+    /// Asserts that `edit` changes no text and leaves `selection`.
+    pub(crate) fn assert_changes_nothing(edit: &Edit, selection: Range<usize>) {
+        let caret = selection.start;
+        assert_eq!((&edit.range, edit.text.as_str()), (&(caret..caret), ""));
+        assert_eq!(edit.selection, selection);
+    }
+
+    /// How many steps undo goes through.
+    pub(crate) fn depth(history: &History) -> usize {
+        let mut history = history.clone();
+        let mut count = 0;
+        while let Some((_, id, _)) = history.undo_edit("", 0..0) {
+            history.took_undo(id);
+            count += 1;
+        }
+        count
+    }
+
+    pub(crate) fn took_undo(history: &mut History) -> (Direction, Effect) {
+        let (_, id, _) = history.undo_edit("", 0..0).unwrap();
+        history.took_undo(id).unwrap()
+    }
 }

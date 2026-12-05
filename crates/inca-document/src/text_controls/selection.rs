@@ -24,15 +24,27 @@ pub(super) enum Source {
 
 impl DocumentState {
     /// Runs `f` on the text state of the text control `node`, created on first use, for a change
-    /// that comes from `source`, and returns what `f` returns.
+    /// that comes from `source`, and returns what `f` returns. A change that is no edit and
+    /// leaves another selection closes the open step of the history.
     pub(super) fn changed<R>(
         &mut self,
         node: NodeId,
-        _source: Source,
-        _macos: bool,
+        source: Source,
+        macos: bool,
         f: impl FnOnce(&mut TextControlState) -> R,
     ) -> R {
-        f(self.text_controls.entry(node).or_default())
+        let snapshot = |document: &Self| {
+            document
+                .text_controls
+                .get(&node)
+                .map(|state| (state.selection(), state.direction(macos)))
+        };
+        let before = snapshot(self);
+        let result = f(self.text_controls.entry(node).or_default());
+        if source != Source::Edit && snapshot(self) != before {
+            self.history.close();
+        }
+        result
     }
 
     /// Moves the caret of the text control `node` by `motion`, and the selection end with it
@@ -74,5 +86,51 @@ impl DocumentState {
         self.changed(node, Source::Drag, macos, |state| {
             state.place(offset, extend);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+    use crate::tests::{text_document, type_into, undo};
+
+    const NODE: NodeId = 7;
+
+    #[test]
+    fn edits_do_not_close_the_open_step() {
+        let mut document = text_document(NODE, "", 0, 0);
+        type_into(&mut document, NODE, "a");
+        type_into(&mut document, NODE, "b");
+
+        undo(&mut document);
+
+        assert_eq!(document.text_control(NODE).unwrap().value(), "");
+    }
+
+    #[test]
+    fn a_user_selection_to_the_same_selection_keeps_the_open_step() {
+        let mut document = text_document(NODE, "", 0, 0);
+        type_into(&mut document, NODE, "a");
+        document.select_text_control_bytes(NODE, 1..1, false);
+        type_into(&mut document, NODE, "b");
+
+        undo(&mut document);
+
+        assert_eq!(document.text_control(NODE).unwrap().value(), "");
+    }
+
+    #[test]
+    fn a_user_selection_change_closes_the_open_step() {
+        let mut document = text_document(NODE, "", 0, 0);
+        type_into(&mut document, NODE, "a");
+        document.select_text_control_bytes(NODE, 0..0, false);
+        document.select_text_control_bytes(NODE, 1..1, false);
+        type_into(&mut document, NODE, "b");
+
+        undo(&mut document);
+
+        assert_eq!(document.text_control(NODE).unwrap().value(), "a");
     }
 }

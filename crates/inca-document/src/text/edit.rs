@@ -23,6 +23,8 @@ pub enum InputType {
     DeleteWordBackward,
     DeleteWordForward,
     DeleteByCut,
+    HistoryUndo,
+    HistoryRedo,
 }
 
 impl InputType {
@@ -39,6 +41,8 @@ impl InputType {
             Self::DeleteWordBackward => "deleteWordBackward",
             Self::DeleteWordForward => "deleteWordForward",
             Self::DeleteByCut => "deleteByCut",
+            Self::HistoryUndo => "historyUndo",
+            Self::HistoryRedo => "historyRedo",
         }
     }
 }
@@ -229,6 +233,12 @@ impl TextControlState {
         self.direction = Direction::None;
         self.composition.clone_from(&edit.composition);
         self.edited = true;
+    }
+
+    /// Writes `edit` as [`apply`](Self::apply) does and gives the selection `direction`.
+    pub(crate) fn restore(&mut self, edit: &Edit, direction: Direction) {
+        self.apply(edit);
+        self.direction = direction;
     }
 }
 
@@ -455,6 +465,18 @@ mod tests {
     }
 
     #[rstest]
+    #[case::undo(InputType::HistoryUndo)]
+    #[case::redo(InputType::HistoryRedo)]
+    fn a_history_edit_has_no_data_on_either_event(#[case] input_type: InputType) {
+        let edit = crate::text::unchanged(input_type, 0..0);
+
+        for before in [true, false] {
+            let payload = edit.payload(before);
+            assert_eq!((payload.data, payload.is_composing), (None, false));
+        }
+    }
+
+    #[rstest]
     #[case(InputType::InsertText, "insertText")]
     #[case(InputType::InsertFromPaste, "insertFromPaste")]
     #[case(InputType::InsertCompositionText, "insertCompositionText")]
@@ -464,6 +486,8 @@ mod tests {
     #[case(InputType::DeleteWordBackward, "deleteWordBackward")]
     #[case(InputType::DeleteWordForward, "deleteWordForward")]
     #[case(InputType::DeleteByCut, "deleteByCut")]
+    #[case(InputType::HistoryUndo, "historyUndo")]
+    #[case(InputType::HistoryRedo, "historyRedo")]
     fn input_type_names_follow_input_events(#[case] input_type: InputType, #[case] want: &str) {
         assert_eq!(input_type.as_str(), want);
     }

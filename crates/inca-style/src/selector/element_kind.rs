@@ -6,14 +6,12 @@
 //! and `:read-only`. The tests of these sit in the same file.
 
 use super::{Node, PseudoClass};
-use inca_node::tree::{AttributeValue, is_disabled_control};
+use inca_node::tree::{AttributeValue, is_disabled_control, is_read_only_control};
 
 impl Node<'_> {
     /// An HTML `input` that has neither `readonly` nor `disabled`.
     fn is_editable(&self) -> bool {
-        self.node.is_html("input")
-            && !self.node.attributes().contains_key("readonly")
-            && !self.node.attributes().contains_key("disabled")
+        self.node.is_html("input") && !is_read_only_control(self.node)
     }
 
     /// The value of the attribute `name`. An element outside the HTML namespace finds the key

@@ -57,6 +57,7 @@ pub(crate) use name::COMMENT_TAG;
 pub(crate) use name::DOCUMENT_TAG;
 pub use name::{FRAGMENT_TAG, NodeKind, TEXT_TAG};
 pub use node::{
-    AttributeValue, NodeId, StyleMap, VirtualNode, is_disabled_control, shortest_number_text,
+    AttributeValue, NodeId, StyleMap, VirtualNode, is_disabled_control, is_read_only_control,
+    shortest_number_text,
 };
 pub use store::{TreeError, VirtualTree};

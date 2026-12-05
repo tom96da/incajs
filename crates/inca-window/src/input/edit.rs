@@ -34,7 +34,7 @@ impl EventDispatcher {
         self.cells
             .document
             .borrow_mut()
-            .apply_text_control_edit(node, edit, macos);
+            .apply_text_control_edit(node, edit, None, macos);
         Self::input_changed(window);
         let payload = EventPayload::Input(edit.payload(false));
         self.fire(node, "input", &payload, window, cx);

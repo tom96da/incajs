@@ -39,7 +39,9 @@ pub use semantics::{
     ARIA_REFLECTIONS, AriaKind, AriaReferences, AriaReflection, HtmlRole, Role, TabIndex,
     aria_reflection, element_aria_attribute,
 };
-pub use text::{Direction, Edit, InputPayload, InputType, Motion, TextControlState, Unit, Words};
+pub use text::{
+    Direction, Edit, InputPayload, InputType, Motion, StepId, TextControlState, Unit, Words,
+};
 pub use view::{NodeBox, ScrollRange, View};
 
 #[cfg(test)]
