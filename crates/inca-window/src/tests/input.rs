@@ -57,7 +57,7 @@ fn tree(cells: &Cells, value: &str) -> [NodeId; 3] {
         .unwrap();
     h.set_style_prop(input, "width", 100.0).unwrap();
     h.set_style_prop(input, "text_size", 10.0).unwrap();
-    h.set_text_control_value(input, value);
+    h.seed_text_control_value(input, value);
     [parent, input, button]
 }
 
@@ -194,7 +194,7 @@ impl InputScene {
     /// Selects `anchor` to `focus` in the input.
     pub(crate) fn select(&self, anchor: usize, focus: usize) {
         let mut document = self.cells.document.borrow_mut();
-        document.edit_text_control(self.input, |state| state.select(anchor, focus));
+        document.select_text_control_bytes(self.input, anchor..focus, false);
     }
 
     /// Writes `value` into the input, which `setInputValue` does for a script.
@@ -331,7 +331,7 @@ pub(crate) fn write_value(cells: &Cells, input: NodeId, value: &str) {
     cells
         .document
         .borrow_mut()
-        .set_text_control_value(input, value);
+        .set_text_control_value(input, value, false);
 }
 
 /// A mouse payload of `button` at window x `x` and y 5.

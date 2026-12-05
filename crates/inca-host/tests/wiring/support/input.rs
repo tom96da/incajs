@@ -47,7 +47,7 @@ pub fn js_input_scene_of(cx: &mut TestAppContext, value: &str) -> InputScene {
             .unwrap();
         h.set_style_prop(input, "width", 100.0).unwrap();
         h.set_style_prop(input, "text_size", 10.0).unwrap();
-        h.set_text_control_value(input, value);
+        h.seed_text_control_value(input, value);
         [parent, input, button]
     };
     let engine = wiring::engine_for(&rig);

@@ -406,8 +406,8 @@ mod tests {
     /// A probe holding `value` as the text state of node 0.
     fn probe_with(tree: VirtualTree, value: &str) -> Probe {
         let probe = probe_of(tree);
-        let mut state = TextControlState::default();
-        state.set_value(value);
+        let end = value.len();
+        let state = TextControlState::with_text(value, end, end, &[]);
         probe.text_controls.borrow_mut().insert(0, state);
         probe
     }
@@ -511,14 +511,11 @@ mod tests {
     }
 
     fn state_with(value: &str, selection: Range<usize>, reversed: bool) -> TextControlState {
-        let mut state = TextControlState::default();
-        state.set_value(value);
         if reversed {
-            state.select(selection.end, selection.start);
+            TextControlState::with_text(value, selection.end, selection.start, &[])
         } else {
-            state.select(selection.start, selection.end);
+            TextControlState::with_text(value, selection.start, selection.end, &[])
         }
-        state
     }
 
     #[gpui::test]
@@ -541,10 +538,7 @@ mod tests {
         #[case] marks: &[&str],
         #[case] want: Option<Range<usize>>,
     ) {
-        let mut state = TextControlState::default();
-        for text in marks {
-            state.apply(&state.compose(None, text, None));
-        }
+        let state = TextControlState::with_text("", 0, 0, marks);
         let (_, mut handler) = handler_over(Some(state), true);
         let got = cx
             .add_empty_window()

@@ -6,6 +6,7 @@
 use std::ops::Range;
 
 use super::TextControlState;
+use super::selection::Direction;
 use super::state::bytes_of_units;
 use super::word::Words;
 
@@ -222,10 +223,10 @@ impl TextControlState {
     }
 
     /// Writes `edit` into the text, the selection and the composition.
-    pub fn apply(&mut self, edit: &Edit) {
+    pub(crate) fn apply(&mut self, edit: &Edit) {
         self.value.replace_range(edit.range.clone(), &edit.text);
         self.selection = edit.selection.clone();
-        self.reversed = false;
+        self.direction = Direction::None;
         self.composition.clone_from(&edit.composition);
         self.edited = true;
     }

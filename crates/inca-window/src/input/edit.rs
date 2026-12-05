@@ -10,7 +10,6 @@ use inca_document::Edit;
 use inca_document::EventPayload;
 use inca_document::InputPayload;
 use inca_document::InputType;
-use inca_document::TextControlState;
 use inca_gpui::InputRequest;
 use inca_node::NodeId;
 use inca_node::input_text::sanitized;
@@ -31,7 +30,11 @@ impl EventDispatcher {
         if !connected || self.text_control_state(node).value() != before {
             return;
         }
-        self.with_input(node, |state| state.apply(edit));
+        let macos = cfg!(target_os = "macos");
+        self.cells
+            .document
+            .borrow_mut()
+            .apply_text_control_edit(node, edit, macos);
         Self::input_changed(window);
         let payload = EventPayload::Input(edit.payload(false));
         self.fire(node, "input", &payload, window, cx);
@@ -49,10 +52,12 @@ impl EventDispatcher {
     ) {
         match request {
             InputRequest::Select(range) => {
-                self.with_input(node, |state| {
-                    let range = state.range_from_utf16(&range);
-                    state.select(range.start, range.end);
-                });
+                let range = self.text_control_state(node).range_from_utf16(&range);
+                let macos = cfg!(target_os = "macos");
+                self.cells
+                    .document
+                    .borrow_mut()
+                    .select_text_control_bytes(node, range, macos);
                 Self::input_changed(window);
             }
             InputRequest::Replace { text, .. } if self.readonly_idle(node) => {
@@ -113,12 +118,10 @@ impl EventDispatcher {
                 }
             }
             InputRequest::Unmark => {
-                let state = self.text_control_state(node);
-                self.with_input(node, TextControlState::unmark);
+                let composed = self.cells.document.borrow_mut().unmark_text_control(node);
                 Self::input_changed(window);
-                if let Some(range) = state.composition() {
-                    let composed = &state.value()[range];
-                    self.fire_composition(node, "compositionend", composed, window, cx);
+                if let Some(composed) = composed {
+                    self.fire_composition(node, "compositionend", &composed, window, cx);
                 }
             }
         }
