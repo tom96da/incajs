@@ -3,12 +3,8 @@
 
 //! The input method and clipboard operations of the [`super::Harness`].
 
-use std::rc::Rc;
-
 use gpui::{ClipboardItem, InputHandler};
 use inca_gpui::TextInputHandler;
-use inca_node::NodeId;
-use inca_style::{ElementTag, build_spec};
 use inca_window::EventDispatcher;
 
 use super::Harness;
@@ -63,35 +59,22 @@ impl Harness {
     /// Sends `text` to the focused `input`, editable or not, as typed text. Sends
     /// nothing when the focused node is no `input`.
     pub(super) fn type_text(&mut self, text: &str) {
-        let Some((node, editable)) = self.focused_input() else {
+        let Some((mut handler, _)) = self.focused_handler() else {
             return;
         };
-        let mut handler = self.handler_for(node, editable);
         self.cx
             .update(|window, cx| handler.replace_text_in_range(None, text, window, cx));
         self.cx.run_until_parked();
     }
 
-    /// An input handler for `node`, wired to the dispatcher of the open window.
-    fn handler_for(&mut self, node: NodeId, editable: bool) -> TextInputHandler<EventDispatcher> {
+    /// The input handler of the focused node and whether it accepts text, when it is a text control.
+    fn focused_handler(&mut self) -> Option<(TextInputHandler<EventDispatcher>, bool)> {
         let dispatcher = self
             .window
             .update(&mut self.cx, |app, _, _| app.session.dispatcher.clone())
             .expect("the window is open");
-        TextInputHandler::new(dispatcher, node, editable)
-    }
-
-    /// The focused node and whether it accepts text, when it is an `input`.
-    pub(super) fn focused_input(&mut self) -> Option<(NodeId, bool)> {
-        let cells = Rc::clone(&self.cells);
-        self.cx.update(|window, cx| {
-            let document = cells.document.borrow();
-            let node = cells.focused_node(window, cx)?;
-            match build_spec(document.tree(), document.style(), node)?.tag {
-                ElementTag::TextControl { editable, .. } => Some((node, editable)),
-                _ => None,
-            }
-        })
+        self.cx
+            .update(|window, cx| dispatcher.focused_text_handler(window, cx))
     }
 
     /// Runs `call` on the input handler of the focused `input`, then settles.
@@ -99,10 +82,9 @@ impl Harness {
         &mut self,
         call: impl FnOnce(&mut TextInputHandler<EventDispatcher>, &mut gpui::Window, &mut gpui::App),
     ) {
-        let Some((node, true)) = self.focused_input() else {
+        let Some((mut handler, true)) = self.focused_handler() else {
             panic!("no focused editable input");
         };
-        let mut handler = self.handler_for(node, true);
         self.cx.update(|window, cx| call(&mut handler, window, cx));
         self.cx.run_until_parked();
         self.settle();

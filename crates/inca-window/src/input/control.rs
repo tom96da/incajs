@@ -6,7 +6,7 @@
 use gpui::{App, ClipboardItem, Keystroke, MouseButton, Window};
 use inca_document::{EventPayload, MousePayload};
 use inca_document::{InputPayload, InputType, Motion, TextControlState, Unit};
-use inca_gpui::{TextControlLayout, opens_context_menu};
+use inca_gpui::{TextControlLayout, TextInputHandler, opens_context_menu};
 use inca_node::input_text::pasted;
 use inca_node::{NodeId, is_disabled_control, is_read_only_control};
 
@@ -22,6 +22,25 @@ impl EventDispatcher {
             .tree()
             .get(node)
             .is_some_and(|node| node.is_html("input"))
+    }
+
+    /// The input handler of the focused node and whether that node takes edits, `None` when the
+    /// focus is not on a text control.
+    #[must_use]
+    pub fn focused_text_handler(
+        &self,
+        window: &Window,
+        cx: &App,
+    ) -> Option<(TextInputHandler<Self>, bool)> {
+        let node = self.cells.focused_node(window, cx)?;
+        let (true, read_only, _) = self.input_flags(node)? else {
+            return None;
+        };
+        let editable = !read_only;
+        Some((
+            TextInputHandler::new(self.clone(), node, editable),
+            editable,
+        ))
     }
 
     /// Reads `node` once: whether it is an `input`, takes no edits, and is a disabled control.
@@ -684,6 +703,47 @@ mod tests {
         s.key(cx, "y");
         s.deactivate(cx);
         assert_eq!(types(&s), ["change", "blur", "focusout", "window blur"]);
+    }
+
+    #[gpui::test]
+    fn the_focused_input_has_a_handler_that_takes_edits(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "abcd");
+        s.focus(cx, s.input);
+        let found = s.in_window(cx, |s, window, cx| {
+            s.dispatcher
+                .focused_text_handler(window, cx)
+                .map(|(_, editable)| editable)
+        });
+        assert_eq!(found, Some(true));
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::readonly("readonly")]
+    #[case::disabled("disabled")]
+    fn a_readonly_or_disabled_focused_input_reports_no_edits(
+        cx: &mut TestAppContext,
+        attribute: &str,
+    ) {
+        let s = input_scene(cx, "abcd");
+        s.focus(cx, s.input);
+        s.set_attribute(attribute);
+        let found = s.in_window(cx, |s, window, cx| {
+            s.dispatcher
+                .focused_text_handler(window, cx)
+                .map(|(_, editable)| editable)
+        });
+        assert_eq!(found, Some(false));
+    }
+
+    #[gpui::test]
+    fn a_focused_node_that_is_no_input_has_no_handler(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "abcd");
+        s.focus(cx, s.button);
+        let found = s.in_window(cx, |s, window, cx| {
+            s.dispatcher.focused_text_handler(window, cx).is_some()
+        });
+        assert!(!found);
     }
 
     /// Blurs the input through the script and draws the frame that applies it.
