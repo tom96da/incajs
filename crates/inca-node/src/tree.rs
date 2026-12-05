@@ -52,7 +52,8 @@ pub use lifetime::Removal;
 pub use props::valid_attribute_name;
 pub use relations::Link;
 pub use style_key::{
-    AlignSpec, DisplaySpec, FlexDirectionSpec, OverflowSpec, STYLE_KEYS, StyleKey, ValueKind,
+    AlignSpec, DisplaySpec, FlexDirectionSpec, OutlineStyleSpec, OverflowSpec, STYLE_KEYS,
+    StyleKey, ValueKind,
 };
 pub use style_key::{css_name, style_key};
 

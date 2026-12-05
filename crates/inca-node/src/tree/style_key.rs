@@ -82,6 +82,17 @@ keywords! {
     }
 }
 
+keywords! {
+    /// The values of `outline-style`.
+    pub enum OutlineStyleSpec {
+        None = "none",
+        /// The user agent ring.
+        Auto = "auto",
+        Solid = "solid",
+        Dashed = "dashed",
+    }
+}
+
 /// The value a style key takes. A value the kind does not accept is dropped
 /// with a warning.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -92,6 +103,8 @@ pub enum ValueKind {
     NonNegativePxOrAuto,
     /// A px value, or `"auto"`. A text beyond the largest length applies at it.
     PxOrAuto,
+    /// A px value, negative allowed. A text beyond the largest length applies at it.
+    Px,
     /// A px value `>= 0`, limited to the largest font size.
     FontSizePx,
     /// A decimal value `>= 0`. A text beyond the largest flex factor applies at it.
@@ -101,6 +114,11 @@ pub enum ValueKind {
     /// A number from `0` to `0xffffff`, or a string: `#rgb`, `#rgba`, `#rrggbb`,
     /// `#rrggbbaa`, `transparent`, `rgb()` or `rgba()`.
     Color,
+    /// `"auto"`, or a color as [`ValueKind::Color`] reads it.
+    ColorOrAuto,
+    /// One to three parts in any order, at most one of each: a px width `>= 0`, an outline style
+    /// and a color.
+    Outline,
     /// One of the names.
     Keyword(&'static [&'static str]),
     /// One or two of the names separated by whitespace: x, then y.
@@ -305,6 +323,31 @@ pub const STYLE_KEYS: &[StyleKey] = &[
         key: "margin_left",
         aliases: &[],
         kind: ValueKind::PxOrAuto,
+    },
+    StyleKey {
+        key: "outline",
+        aliases: &[],
+        kind: ValueKind::Outline,
+    },
+    StyleKey {
+        key: "outline_style",
+        aliases: &[],
+        kind: ValueKind::Keyword(OutlineStyleSpec::NAMES),
+    },
+    StyleKey {
+        key: "outline_width",
+        aliases: &[],
+        kind: ValueKind::NonNegativePx,
+    },
+    StyleKey {
+        key: "outline_color",
+        aliases: &[],
+        kind: ValueKind::ColorOrAuto,
+    },
+    StyleKey {
+        key: "outline_offset",
+        aliases: &[],
+        kind: ValueKind::Px,
     },
 ];
 

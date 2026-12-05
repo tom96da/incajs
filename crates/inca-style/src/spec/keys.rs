@@ -10,7 +10,13 @@ use super::number::non_negative;
 use super::number::non_negative_px;
 use super::number::opacity;
 use super::number::opacity_value;
+use super::number::px;
 use super::number::size_spec_from;
+use super::outline::OutlineColor;
+use super::outline::OutlineParts;
+use super::outline::Outlines;
+use super::outline::outline_color_from;
+use super::outline::outline_parts_from;
 use super::parse::EdgeKeys;
 use super::parse::Overflows;
 use super::parse::StyleFault;
@@ -23,6 +29,7 @@ use inca_node::AlignSpec;
 use inca_node::AttributeValue;
 use inca_node::DisplaySpec;
 use inca_node::FlexDirectionSpec;
+use inca_node::OutlineStyleSpec;
 use inca_node::OverflowSpec;
 use inca_node::tree::{STYLE_KEYS, StyleMap, ValueKind, shortest_number_text, style_key};
 
@@ -36,15 +43,26 @@ macro_rules! style_props {
     (@read NonNegativeNumber, $value:ident) => { non_negative($value) };
     (@read Opacity, $value:ident) => { opacity($value) };
     (@read Color, $value:ident) => { as_color($value) };
+    (@read Px, $value:ident) => { px($value) };
+    (@read ColorOrAuto, $value:ident) => { outline_color_from($value) };
+    (@read Outline, $value:ident) => { outline_parts_from($value) };
     (@read Keyword($ty:ident), $value:ident) => { $value.as_str().and_then($ty::from_name) };
     (@read KeywordPair(OverflowSpec), $value:ident) => {
         $value.as_str().and_then(overflow_pair_from_str)
     };
     (@fault Color) => { StyleFault::InvalidColor };
+    (@fault ColorOrAuto) => { StyleFault::InvalidColor };
     (@fault $($kind:tt)*) => { StyleFault::UnsupportedValue };
     // `read_prop`'s parameters come in as arguments: this arm is another expansion.
-    (@slot style . $field:ident, $style:ident, $overflow:ident) => { &mut $style.$field };
-    (@slot overflow . $field:ident, $style:ident, $overflow:ident) => { &mut $overflow.$field };
+    (@slot style . $field:ident, $style:ident, $overflow:ident, $outline:ident) => {
+        &mut $style.$field
+    };
+    (@slot overflow . $field:ident, $style:ident, $overflow:ident, $outline:ident) => {
+        &mut $overflow.$field
+    };
+    (@slot outline . $field:ident, $style:ident, $overflow:ident, $outline:ident) => {
+        &mut $outline.$field
+    };
     (
         props {
             $(
@@ -78,20 +96,21 @@ macro_rules! style_props {
             };
         )*
 
-        /// Reads one style prop into `style` (and `overflow`), returning the fault
+        /// Reads one style prop into `style` (and `overflow` and `outline`), returning the fault
         /// when the key is unknown or its value is dropped. `key` is a style key in `snake_case`. A
         /// box key is only checked here: `edges_from` resolves the box keys
         /// afterwards.
         pub(super) fn read_prop(
             style: &mut StyleSpec,
             overflow: &mut Overflows,
+            outline: &mut Outlines,
             key: &str,
             value: &AttributeValue,
         ) -> Option<StyleFault> {
             match key {
                 $(
                     $key => store(
-                        style_props!(@slot $target . $field, style, overflow),
+                        style_props!(@slot $target . $field, style, overflow, outline),
                         style_props!(@read $kind $(($arg))?, value),
                         style_props!(@fault $kind),
                     ),
@@ -142,6 +161,11 @@ style_props! {
         "min_height": NonNegativePxOrAuto => style.min_height;
         "max_width": NonNegativePxOrAuto => style.max_width;
         "max_height": NonNegativePxOrAuto => style.max_height;
+        "outline": Outline => outline.all;
+        "outline_style": Keyword(OutlineStyleSpec) => outline.style;
+        "outline_width": NonNegativePx => outline.width;
+        "outline_color": ColorOrAuto => outline.color;
+        "outline_offset": Px => outline.offset;
     }
     edges {
         PADDING_KEYS: NonNegativePx => padding {
@@ -173,6 +197,12 @@ pub(crate) fn css_declaration(key: &str, value: &AttributeValue) -> Option<Strin
     match kind {
         ValueKind::NonNegativePx => non_negative_px(value).map(px_text),
         ValueKind::FontSizePx => font_size_px(value).map(px_text),
+        ValueKind::Px => px(value).map(px_text),
+        ValueKind::ColorOrAuto => Some(match outline_color_from(value)? {
+            OutlineColor::Auto => "auto".to_owned(),
+            OutlineColor::Color(color) => rgb_text(color),
+        }),
+        ValueKind::Outline => outline_parts_from(value).map(OutlineParts::css_text),
         ValueKind::PxOrAuto => margin_length_from(value).map(length_text),
         ValueKind::NonNegativePxOrAuto => size_spec_from(value).map(length_text),
         ValueKind::NonNegativeNumber => non_negative(value).map(shortest_number_text),
@@ -233,6 +263,7 @@ pub fn style_warning(key: &str, value: &AttributeValue) -> Option<String> {
     let fault = read_prop(
         &mut StyleSpec::default(),
         &mut Overflows::default(),
+        &mut Outlines::default(),
         &style_key(key),
         value,
     )?;
@@ -264,7 +295,9 @@ mod tests {
         match kind {
             ValueKind::NonNegativePx | ValueKind::FontSizePx => vec![num(1.0)],
             ValueKind::NonNegativePxOrAuto => vec![text("auto")],
-            ValueKind::PxOrAuto | ValueKind::Opacity => vec![num(-1.0)],
+            ValueKind::PxOrAuto | ValueKind::Opacity | ValueKind::Px => vec![num(-1.0)],
+            ValueKind::ColorOrAuto => vec![text("auto"), text("#fff")],
+            ValueKind::Outline => vec![text("2px dashed #fff")],
             ValueKind::NonNegativeNumber => vec![num(2.0)],
             ValueKind::Color => vec![text("#fff")],
             ValueKind::Keyword(names) => names.iter().map(|name| text(name)).collect(),
@@ -624,6 +657,17 @@ mod tests {
     #[case::color_transparent("border_color", text("TRANSPARENT"), Some("transparent"))]
     #[case::color_transparent_padded("border_color", text(" transparent "), Some("transparent"))]
     #[case::color_transparent_hex("border_color", text("#0000"), Some("rgba(0, 0, 0, 0)"))]
+    #[case::outline_offset("outline_offset", text("-2PX"), Some("-2px"))]
+    #[case::outline_color_auto("outline_color", text("AUTO"), Some("auto"))]
+    #[case::outline_color("outline_color", text("#f00"), Some("rgb(255, 0, 0)"))]
+    #[case::outline_all_parts(
+        "outline",
+        text("#f00 dashed 2px"),
+        Some("2px dashed rgb(255, 0, 0)")
+    )]
+    #[case::outline_initial_width_left_out("outline", text("3px solid"), Some("solid"))]
+    #[case::outline_all_initial("outline", text("3px none"), Some("none"))]
+    #[case::outline_bad_part("outline", text("solid wavy"), None)]
     #[case::bool("width", AttributeValue::Bool(true), None)]
     #[case::empty_string("width", text(""), None)]
     #[case::flagged_string("width", text("bogus"), None)]

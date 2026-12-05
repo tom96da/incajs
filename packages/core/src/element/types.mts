@@ -279,6 +279,15 @@ export interface CSSStyleDeclaration {
   "flex-shrink": string;
   flexShrink: string;
   opacity: string;
+  outline: string;
+  "outline-color": string;
+  outlineColor: string;
+  "outline-offset": string;
+  outlineOffset: string;
+  "outline-style": string;
+  outlineStyle: string;
+  "outline-width": string;
+  outlineWidth: string;
   "min-width": string;
   minWidth: string;
   "min-height": string;

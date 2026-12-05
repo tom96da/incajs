@@ -43,6 +43,10 @@ const SHORTHANDS: &[(&str, &[&str])] = &[
     ("margin_x", &["margin_left", "margin_right"]),
     ("margin_y", &["margin_top", "margin_bottom"]),
     ("overflow", &["overflow_x", "overflow_y"]),
+    (
+        "outline",
+        &["outline_width", "outline_style", "outline_color"],
+    ),
 ];
 
 /// How many longhands `key` overrides: 0 for a key that is no shorthand.
@@ -444,6 +448,7 @@ mod tests {
     #[case::padding_x("padding-left: 1px; padding-x: 2px", "padding_left")]
     #[case::padding_y("padding-top: 1px; padding-y: 2px", "padding_top")]
     #[case::overflow("overflow-x: hidden; overflow: scroll", "overflow_x")]
+    #[case::outline("outline-width: 1px; outline: dashed", "outline_width")]
     fn a_later_shorthand_removes_its_longhand(#[case] declarations: &str, #[case] longhand: &str) {
         let mut f = Fixture::new();
         f.sheet(&format!(".a {{ {declarations} }}"));
@@ -461,6 +466,16 @@ mod tests {
 
         assert_eq!(spec.style.padding.top, Some(8.0));
         assert_eq!(spec.style.padding.left, Some(4.0));
+    }
+
+    #[test]
+    fn an_outline_longhand_after_the_shorthand_wins() {
+        let mut f = Fixture::new();
+        f.sheet(".a { outline: 2px solid; outline-width: 5px }");
+        let a = f.boxed("a");
+        let outline = build_spec(&f.tree, &f.cache, a).unwrap().style.outline;
+
+        assert_eq!(outline.map(|o| o.width), Some(5.0));
     }
 
     #[test]
