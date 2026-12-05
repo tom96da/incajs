@@ -4,9 +4,9 @@
 //! The element rules of HTML-AAM that name an element from its labels, its attributes and its
 //! captions.
 
+use inca_node::form::{InputKind, input_kind};
 use inca_node::tree::{AttributeValue, NodeId, NodeKind, VirtualNode};
 
-use super::implicit_role::{InputKind, input_kind};
 use super::labels::{is_labelable, labels};
 use super::name::{Context, Part, Source, Walk};
 use super::role::first_child_named;

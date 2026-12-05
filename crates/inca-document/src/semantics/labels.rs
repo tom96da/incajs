@@ -3,10 +3,10 @@
 
 //! The `label` elements of a labelable element.
 
+use inca_node::form::{InputKind, input_kind};
 use inca_node::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree};
 
 use super::aria::elements_with_ids;
-use super::implicit_role::{InputKind, input_kind};
 
 /// Whether `element` is a labelable element of HTML.
 pub(crate) fn is_labelable(element: &VirtualNode) -> bool {

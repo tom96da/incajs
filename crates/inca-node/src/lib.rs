@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 mod dataset;
+pub mod form;
 mod html;
 pub mod input_text;
 pub mod tree;

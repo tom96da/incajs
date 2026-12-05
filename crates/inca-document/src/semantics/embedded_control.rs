@@ -3,7 +3,8 @@
 
 //! The value that an embedded control gives the name of the element that holds it.
 
-use inca_node::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree};
+use inca_node::form::selected_options;
+use inca_node::tree::{AttributeValue, NodeId, VirtualNode};
 
 use super::AriaReferences;
 use super::implicit_role::{Named, display_size};
@@ -65,40 +66,7 @@ impl Walk<'_> {
             return self.input_value(id);
         }
         if node.is_html("select") {
-            let mut options = Vec::new();
-            list_of_options(tree, id, false, &mut options);
-            let has = |option: NodeId, name| {
-                tree.get(option)
-                    .is_some_and(|node| node.attributes().contains_key(name))
-            };
-            let disabled = |option: NodeId| {
-                has(option, "disabled")
-                    || tree
-                        .ancestors(option)
-                        .skip(1)
-                        .find_map(|ancestor| {
-                            let node = tree.get(ancestor)?;
-                            (node.is_html("select") || node.is_html("optgroup"))
-                                .then(|| node.is_html("optgroup") && has(ancestor, "disabled"))
-                        })
-                        .unwrap_or(false)
-            };
-            let mut selected = options.iter().filter(|&&option| has(option, "selected"));
-            let chosen: Vec<NodeId> = if node.attributes().contains_key("multiple") {
-                selected.copied().collect()
-            } else {
-                selected
-                    .next_back()
-                    .or_else(|| {
-                        options
-                            .iter()
-                            .find(|&&option| !disabled(option))
-                            .filter(|_| display_size(node) == 1)
-                    })
-                    .into_iter()
-                    .copied()
-                    .collect()
-            };
+            let chosen = selected_options(tree, id, display_size(node) == 1);
             return chosen
                 .into_iter()
                 .map(|option| self.option_text(option, cx))
@@ -131,27 +99,6 @@ impl Walk<'_> {
             ..cx
         };
         self.reach(option, cx).text
-    }
-}
-
-/// Appends the options of the `select` subtree below `id` in tree order. An option inside a
-/// `select`, `hr`, `option`, `datalist` or nested `optgroup` is not one of them.
-fn list_of_options(tree: &VirtualTree, id: NodeId, in_optgroup: bool, options: &mut Vec<NodeId>) {
-    for &child in tree.get(id).map_or(&[][..], VirtualNode::children) {
-        let Some(node) = tree.get(child) else {
-            continue;
-        };
-        if node.is_html("option") {
-            options.push(child);
-        }
-        let optgroup = node.is_html("optgroup");
-        let skipped = ["select", "hr", "option", "datalist"]
-            .into_iter()
-            .any(|name| node.is_html(name))
-            || (optgroup && in_optgroup);
-        if !skipped {
-            list_of_options(tree, child, in_optgroup || optgroup, options);
-        }
     }
 }
 

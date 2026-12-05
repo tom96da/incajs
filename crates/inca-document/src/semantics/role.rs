@@ -6,11 +6,12 @@
 
 use std::collections::HashMap;
 
+use inca_node::form::{InputKind, input_kind};
 use inca_node::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree};
 
 use super::TabIndex;
 use super::hidden_from_rendering;
-use super::implicit_role::{InputKind, Named, implicit_role, input_kind};
+use super::implicit_role::{Named, implicit_role};
 use super::roles::{GLOBAL_ARIA, Role};
 use super::tab_index::is_summary_of_details;
 use crate::DocumentState;
