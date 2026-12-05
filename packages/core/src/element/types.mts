@@ -476,7 +476,8 @@ export interface Element
   getAttribute(name: string): string | null;
   /**
    * Sets the attribute `name` to `String(value)`. Names are ASCII-case-insensitive.
-   * `disabled`, `hidden`, `inert` and `readonly` take effect by presence.
+   * `checked`, `disabled`, `hidden`, `inert`, `multiple`, `readonly`, `required` and `selected`
+   * take effect by presence.
    * @throws DOMException named `InvalidCharacterError` for an empty name, or one that holds ASCII
    * whitespace, NUL, `/`, `=` or `>`
    * @param name - The attribute name.

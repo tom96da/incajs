@@ -300,13 +300,17 @@ function patchEvent(
 
 /**
  * Boolean attributes: a truthy value or `""` sets the attribute to `""`, and any other falsy value
- * removes it. The host reads `disabled`, `hidden` and `inert` by presence; the rest are Vue's
- * special boolean attributes.
+ * removes it. The host reads `checked`, `disabled`, `hidden`, `inert`, `multiple`, `required` and
+ * `selected` by presence; the rest are Vue's special boolean attributes.
  */
 const BOOLEAN_ATTRIBUTES = new Set([
+  "checked",
   "disabled",
   "hidden",
   "inert",
+  "multiple",
+  "required",
+  "selected",
   "allowfullscreen",
   "formnovalidate",
   "ismap",
@@ -391,14 +395,14 @@ const BOOLEAN_ATTRIBUTES = new Set([
  *
  * ### Other props
  *
- * A truthy value or `""` for a boolean attribute (`disabled`, `hidden`, `inert` and the names Vue
- * treats as boolean) goes to `core.setAttribute` as `""`, except `hidden="until-found"` in any
- * letter case, which goes as it is. A falsy value other than `""` goes to
- * `core.removeAttribute`. Any other string, number or boolean goes to `core.setAttribute` as it
- * is. A `null` or `undefined` `nextValue` goes to `core.removeAttribute`, which includes a prop
- * that is absent from the new vnode. Any other value (an object, array, function or symbol) goes
- * to `core.setAttribute` as `String(nextValue)`. An `onUpdate:` key is a component event and sets
- * nothing.
+ * A truthy value or `""` for a boolean attribute (`checked`, `disabled`, `hidden`, `inert`,
+ * `multiple`, `required`, `selected` and the names Vue treats as boolean) goes to
+ * `core.setAttribute` as `""`, except `hidden="until-found"` in any letter case, which goes as it
+ * is. A falsy value other than `""` goes to `core.removeAttribute`. Any other string, number or
+ * boolean goes to `core.setAttribute` as it is. A `null` or `undefined` `nextValue` goes to
+ * `core.removeAttribute`, which includes a prop that is absent from the new vnode. Any other value
+ * (an object, array, function or symbol) goes to `core.setAttribute` as `String(nextValue)`. An
+ * `onUpdate:` key is a component event and sets nothing.
  *
  * @param core - the incajs bindings to drive the native tree through
  */

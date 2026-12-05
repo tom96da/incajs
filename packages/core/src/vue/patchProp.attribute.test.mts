@@ -80,6 +80,10 @@ describe("everything else", () => {
   });
 
   it.each([
+    "checked",
+    "selected",
+    "required",
+    "multiple",
     "disabled",
     "hidden",
     "inert",
