@@ -245,6 +245,7 @@ impl DocumentState {
             self.warnings.forget(id);
             self.text_controls.remove(&id);
             self.history.forget(id);
+            self.selection_events.forget(id);
             self.focus.forget(id);
             self.reveals.forget(id);
         }
@@ -429,6 +430,22 @@ mod tests {
 
         assert_eq!(view.forgotten, [3, 4]);
         assert!(callbacks.is_empty());
+    }
+
+    #[test]
+    fn free_ids_drops_the_queued_selection_events_and_the_schedule_of_the_freed_nodes() {
+        let mut state = DocumentState::default();
+        let mut view = RecordingView::default();
+        state.set_text_control_value(3, "x", false);
+        state.set_text_control_value(4, "y", false);
+
+        free_ids(&mut state, &mut view, &[3]);
+        state.set_text_control_value(3, "z", false);
+
+        assert_eq!(
+            state.take_selection_events(),
+            [(4, "selectionchange"), (3, "selectionchange")]
+        );
     }
 
     #[test]

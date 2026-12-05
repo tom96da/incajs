@@ -31,6 +31,8 @@ pub struct TextControlState {
     pub(super) value: String,
     pub(super) selection: Range<usize>,
     pub(super) direction: Direction,
+    /// The UTF-16 start and end that the last setting of the selection range stored.
+    pub(super) range_units: Option<(u32, u32)>,
     pub(super) composition: Option<Range<usize>>,
     /// The value the field had when it took focus or at its last `change`;
     /// `None` while unfocused.
@@ -129,6 +131,7 @@ impl TextControlState {
         self.value = value;
         self.selection = end..end;
         self.direction = Direction::None;
+        self.range_units = None;
         self.composition = None;
         true
     }
@@ -139,6 +142,7 @@ impl TextControlState {
         let (anchor, focus) = (self.clamp(anchor), self.clamp(focus));
         self.selection = anchor.min(focus)..anchor.max(focus);
         self.direction = Direction::between(anchor, focus);
+        self.range_units = None;
     }
 
     /// Selects the whole text.
@@ -184,6 +188,7 @@ impl TextControlState {
             };
             self.selection = self.selection.start.min(target)..self.selection.end.max(target);
             self.direction = direction;
+            self.range_units = None;
         } else {
             self.select(self.anchor(), target);
         }

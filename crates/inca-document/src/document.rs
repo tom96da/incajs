@@ -10,6 +10,7 @@ use inca_node::{NodeId, VirtualTree};
 use inca_style::StyleCache;
 
 use crate::text::History;
+use crate::text_controls::SelectionEvents;
 use crate::warnings::StyleWarnings;
 use crate::{EventListeners, FocusModel, RevealQueue, Signals, TextControlState};
 
@@ -76,6 +77,9 @@ pub struct DocumentState {
     /// The undo and redo steps of all the text controls. Changed only through the operations of
     /// the document.
     pub(crate) history: History,
+    /// The `select` and `selectionchange` events that wait for the next frame. Changed only
+    /// through the operations of the document.
+    pub(crate) selection_events: SelectionEvents,
 }
 
 impl Default for DocumentState {
@@ -102,6 +106,7 @@ impl DocumentState {
             capture_request: None,
             text_controls: HashMap::new(),
             history: History::default(),
+            selection_events: SelectionEvents::default(),
         }
     }
 
