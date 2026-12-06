@@ -180,8 +180,8 @@ impl DocumentState {
 }
 
 /// The steps that follow a parse once its nodes are in place: prints the style warnings of the
-/// parse, gives an `input` the typed text of its `value` attribute, sanitized by its type, and
-/// frees the result fragment, which is empty.
+/// parse, gives an `input` the typed text of its `value` attribute, sanitized by its type, gives a
+/// `textarea` the text of its children and frees the result fragment, which is empty.
 fn finish(state: &mut DocumentState, parsed: &ParsedHtml) {
     for (node_id, line) in &parsed.warnings {
         state.warn_style(*node_id, line);
@@ -199,6 +199,8 @@ fn finish(state: &mut DocumentState, parsed: &ParsedHtml) {
             state.seed_text_control_value(node.id, &typed);
         }
     }
+    let ids: Vec<NodeId> = parsed.nodes.iter().map(|node| node.id).collect();
+    state.sync_text_areas(&ids);
     state.tree.destroy_node(parsed.fragment);
 }
 
@@ -337,6 +339,15 @@ mod tests {
 
         assert_eq!(control.value(), "ab");
         assert!(!control.is_user_edit() && !control.has_user_validity());
+    }
+
+    #[test]
+    fn a_parsed_textarea_takes_its_child_text_with_a_clean_flag() {
+        let (document, ids) = crate::tests::page(r#"<textarea id="t">a&#13;b</textarea>"#);
+
+        let state = document.text_control(ids["t"]).unwrap();
+
+        assert_eq!((state.value(), state.dirty()), ("a\nb", false));
     }
 
     #[test]

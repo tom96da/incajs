@@ -1,53 +1,15 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The edits of an input value and their event payloads.
+//! The edits of a text control value.
 
 use std::ops::Range;
 
-use inca_node::input_text::sanitized;
-
 use super::TextControlState;
+use super::payload::{Edit, InputType};
 use super::selection::Direction;
 use super::state::bytes_of_units;
 use super::word::Words;
-
-/// The `inputType` of an edit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum InputType {
-    InsertText,
-    InsertFromPaste,
-    InsertCompositionText,
-    /// A line break (Enter).
-    InsertLineBreak,
-    DeleteContentBackward,
-    DeleteContentForward,
-    DeleteWordBackward,
-    DeleteWordForward,
-    DeleteByCut,
-    HistoryUndo,
-    HistoryRedo,
-}
-
-impl InputType {
-    /// The `inputType` string of the variant.
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::InsertText => "insertText",
-            Self::InsertFromPaste => "insertFromPaste",
-            Self::InsertCompositionText => "insertCompositionText",
-            Self::InsertLineBreak => "insertLineBreak",
-            Self::DeleteContentBackward => "deleteContentBackward",
-            Self::DeleteContentForward => "deleteContentForward",
-            Self::DeleteWordBackward => "deleteWordBackward",
-            Self::DeleteWordForward => "deleteWordForward",
-            Self::DeleteByCut => "deleteByCut",
-            Self::HistoryUndo => "historyUndo",
-            Self::HistoryRedo => "historyRedo",
-        }
-    }
-}
 
 /// What a delete removes when the selection is empty.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,33 +40,6 @@ pub enum RangeError {
     IndexSize,
 }
 
-/// A change to the value and the state after it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Edit {
-    pub input_type: InputType,
-    /// The bytes of the value that `text` replaces.
-    pub range: Range<usize>,
-    pub text: String,
-    /// The selection after the edit.
-    pub selection: Range<usize>,
-    /// The composition after the edit.
-    pub composition: Option<Range<usize>>,
-    /// The `data` of the `beforeinput` of this edit.
-    pub data: Option<String>,
-}
-
-/// The fields of `beforeinput` and `input`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InputPayload {
-    /// The inserted text, `None` for a deletion and a line break, and on `input` for an
-    /// empty composition text.
-    pub data: Option<String>,
-    /// The kind of edit.
-    pub input_type: InputType,
-    /// A composition is active.
-    pub is_composing: bool,
-}
-
 /// An edit that removes `range`.
 fn removal(range: Range<usize>, input_type: InputType) -> Edit {
     Edit {
@@ -114,34 +49,7 @@ fn removal(range: Range<usize>, input_type: InputType) -> Edit {
         text: String::new(),
         composition: None,
         data: None,
-    }
-}
-
-impl Edit {
-    /// The fields of the `beforeinput` of this edit when `before` is true, else
-    /// of its `input`.
-    #[must_use]
-    pub fn payload(&self, before: bool) -> InputPayload {
-        let data = if before {
-            self.data.clone()
-        } else {
-            match self.input_type {
-                InputType::InsertText => Some(self.text.clone()),
-                InputType::InsertFromPaste if !self.text.is_empty() => Some(self.text.clone()),
-                InputType::InsertCompositionText
-                    if !self.text.is_empty()
-                        || self.data.as_deref().is_some_and(|data| data != self.text) =>
-                {
-                    Some(self.text.clone())
-                }
-                _ => None,
-            }
-        };
-        InputPayload {
-            data,
-            input_type: self.input_type,
-            is_composing: self.input_type == InputType::InsertCompositionText,
-        }
+        before_input_type: input_type,
     }
 }
 
@@ -160,6 +68,24 @@ impl TextControlState {
             selection: end..end,
             composition: None,
             data: Some(text.to_owned()),
+            before_input_type: input_type,
+        })
+    }
+
+    /// The edit of the Enter key: a line break over the composition, else over the selection.
+    #[must_use]
+    pub fn line_break(&self) -> Option<Edit> {
+        Self::replacement(self.target(), "\n", InputType::InsertLineBreak)
+            .map(|edit| Edit { data: None, ..edit })
+    }
+
+    /// The edit of a typed text that is only a line break: its `beforeinput` is an `insertText`
+    /// of `"\n"` and its `input` an `insertLineBreak`.
+    #[must_use]
+    pub fn typed_line_break(&self) -> Option<Edit> {
+        Self::replacement(self.target(), "\n", InputType::InsertLineBreak).map(|edit| Edit {
+            before_input_type: InputType::InsertText,
+            ..edit
         })
     }
 
@@ -208,6 +134,7 @@ impl TextControlState {
             selection,
             composition: (!text.is_empty()).then_some(start..end),
             data: Some(text.to_owned()),
+            before_input_type: InputType::InsertCompositionText,
         }
     }
 
@@ -233,6 +160,9 @@ impl TextControlState {
                 InputType::DeleteContentBackward,
                 self.clamp(caret.saturating_sub(1))..caret,
             ),
+            (Unit::Word(_), false) if self.value[..caret].ends_with('\n') => {
+                (InputType::DeleteWordBackward, caret - 1..caret)
+            }
             (Unit::Word(words), true) => (
                 InputType::DeleteWordForward,
                 caret..words.forward(&self.value, caret),
@@ -254,7 +184,7 @@ impl TextControlState {
 
     /// The edit that puts `replacement` over `range` (UTF-16 offsets), else over the selection,
     /// and the selection after it in UTF-16 offsets as `mode` places it. An end past the text is
-    /// the end of the text. The text of the edit has no CR and LF.
+    /// the end of the text. The text of the edit has the line breaks that the control keeps.
     ///
     /// # Errors
     ///
@@ -273,7 +203,7 @@ impl TextControlState {
         // The splice falls on char boundaries, so an offset inside a surrogate pair moves with it.
         let units = |at| u32::try_from(self.to_utf16(at)).unwrap_or(u32::MAX);
         let (start, end) = (units(range.start), units(range.end));
-        let text = sanitized(replacement);
+        let text = self.lines.value(replacement);
         let added = u32::try_from(text.encode_utf16().count()).unwrap_or(u32::MAX);
         let new_end = start.saturating_add(added);
         let selection = match mode {
@@ -302,18 +232,22 @@ impl TextControlState {
             text,
             selection: caret..caret,
             composition: None,
+            before_input_type: InputType::InsertText,
         };
         Ok((edit, selection))
     }
 
-    /// Puts the text of `edit` over its range for a script. It ends the composition and keeps the
-    /// edited flag, so a `change` event is due only after an earlier user edit.
+    /// Puts the text of `edit` over its range for a script. It ends the composition, sets the
+    /// dirty flag and keeps the edited flag, so a `change` event is due only after an earlier
+    /// user edit.
     pub(crate) fn splice(&mut self, edit: &Edit) {
         self.value.replace_range(edit.range.clone(), &edit.text);
         self.selection = edit.selection.clone();
         self.direction = Direction::None;
         self.range_units = None;
         self.composition = None;
+        self.upstream = false;
+        self.dirty = true;
     }
 
     /// Writes `edit` into the text, the selection and the composition.
@@ -325,6 +259,8 @@ impl TextControlState {
         self.composition.clone_from(&edit.composition);
         self.edited = true;
         self.touched = true;
+        self.dirty = true;
+        self.upstream = false;
     }
 
     /// Writes `edit` as [`apply`](Self::apply) does and gives the selection `direction`.
@@ -339,7 +275,8 @@ mod tests {
     #![allow(clippy::float_cmp, clippy::unwrap_used)]
 
     use super::*;
-    use crate::tests::{at, caret_at};
+    use crate::tests::{at, caret_at, lines_at};
+    use inca_node::input_text::LineBreaks;
     use rstest::rstest;
 
     #[test]
@@ -354,8 +291,81 @@ mod tests {
             selection: 2..2,
             composition: None,
             data: Some("x".to_owned()),
+            before_input_type: InputType::InsertText,
         };
         assert_eq!(edit, want);
+    }
+
+    #[test]
+    fn an_edit_sets_the_dirty_flag() {
+        let mut state = caret_at("ab", 2);
+        assert!(!state.dirty());
+        state.apply(&state.insert("x", InputType::InsertText).unwrap());
+        assert!(state.dirty());
+    }
+
+    #[test]
+    fn a_range_replacement_sets_the_dirty_flag() {
+        let mut state = caret_at("ab", 2);
+        let (edit, _) = state.range_text("x", None, SelectionMode::End).unwrap();
+        state.splice(&edit);
+        assert!(state.dirty());
+    }
+
+    #[test]
+    fn a_range_replacement_of_a_multi_line_state_keeps_its_line_breaks() {
+        let state = TextControlState::new(LineBreaks::Keep);
+        let (edit, selected) = state
+            .range_text("a\r\nb", None, SelectionMode::End)
+            .unwrap();
+        assert_eq!((edit.text.as_str(), selected), ("a\nb", (3, 3)));
+    }
+
+    #[test]
+    fn line_break_puts_an_lf_over_the_selection_with_no_data() {
+        let edit = at("abcd", 1..3, false).line_break().unwrap();
+        let want = Edit {
+            input_type: InputType::InsertLineBreak,
+            range: 1..3,
+            text: "\n".to_owned(),
+            selection: 2..2,
+            composition: None,
+            data: None,
+            before_input_type: InputType::InsertLineBreak,
+        };
+        assert_eq!(edit, want);
+    }
+
+    #[test]
+    fn typed_line_break_is_an_insert_text_before_and_a_line_break_after() {
+        let edit = at("abcd", 1..3, false).typed_line_break().unwrap();
+        let (before, after) = (edit.payload(true), edit.payload(false));
+        assert_eq!((edit.range.clone(), edit.text.as_str()), (1..3, "\n"));
+        assert_eq!(
+            (before.input_type, before.data),
+            (InputType::InsertText, Some("\n".to_owned()))
+        );
+        assert_eq!(
+            (after.input_type, after.data),
+            (InputType::InsertLineBreak, None)
+        );
+    }
+
+    #[test]
+    fn every_other_edit_has_the_input_type_of_its_beforeinput_as_its_own() {
+        let state = at("abcd", 1..3, false);
+        let edits = [
+            state.insert("x", InputType::InsertFromPaste).unwrap(),
+            state.replace(None, "x").unwrap(),
+            state.compose(None, "x", None),
+            state.delete(false, Unit::Grapheme),
+            state.cut().unwrap(),
+            state.line_break().unwrap(),
+            state.range_text("x", None, SelectionMode::End).unwrap().0,
+        ];
+        for edit in edits {
+            assert_eq!(edit.before_input_type, edit.input_type);
+        }
     }
 
     #[test]
@@ -486,6 +496,28 @@ mod tests {
         assert_eq!(edit.input_type, input_type);
     }
 
+    #[rstest]
+    #[case::after_an_lf("foo\nbar", 4, 3..4)]
+    #[case::after_an_empty_line("foo\n\nbar", 5, 4..5)]
+    #[case::inside_a_line("foo\nbar", 7, 4..7)]
+    #[case::after_the_first_line("foo\nbar", 3, 0..3)]
+    fn delete_by_word_back_after_an_lf_removes_the_lf_alone(
+        #[case] value: &str,
+        #[case] caret: usize,
+        #[case] want: Range<usize>,
+    ) {
+        let edit = lines_at(value, caret..caret).delete(false, Unit::Word(Words::Segmented));
+        assert_eq!(edit.range, want);
+        assert_eq!(edit.input_type, InputType::DeleteWordBackward);
+    }
+
+    #[test]
+    fn delete_by_word_back_with_a_selection_removes_the_selection() {
+        let edit = lines_at("foo\nbar", 2..5).delete(false, Unit::Word(Words::Segmented));
+        assert_eq!(edit.range, 2..5);
+        assert_eq!(edit.input_type, InputType::DeleteContentBackward);
+    }
+
     #[test]
     fn cut_takes_the_selection() {
         let edit = at("abcd", 1..3, false).cut().unwrap();
@@ -510,89 +542,12 @@ mod tests {
             selection: 3..3,
             composition: Some(1..3),
             data: None,
+            before_input_type: InputType::InsertCompositionText,
         });
         assert_eq!(state.value(), "axyd");
         assert_eq!(state.selection(), 3..3);
         assert!(!state.reversed());
         assert_eq!(state.composition(), Some(1..3));
-    }
-
-    #[rstest]
-    #[case::insert_before(InputType::InsertText, "x", Some("x"), true, Some("x"))]
-    #[case::insert_after(InputType::InsertText, "x", Some("x"), false, Some("x"))]
-    #[case::paste_before(InputType::InsertFromPaste, "x y", Some("x\ny"), true, Some("x\ny"))]
-    #[case::paste_after(InputType::InsertFromPaste, "x y", Some("x\ny"), false, Some("x y"))]
-    #[case::cut_insert_after(InputType::InsertText, "", Some("x"), false, Some(""))]
-    #[case::cut_paste_after(InputType::InsertFromPaste, "", Some("xyz"), false, None)]
-    #[case::delete_before(InputType::DeleteContentBackward, "", None, true, None)]
-    #[case::delete_after(InputType::DeleteContentBackward, "", None, false, None)]
-    #[case::empty_composition_before(
-        InputType::InsertCompositionText,
-        "",
-        Some(""),
-        true,
-        Some("")
-    )]
-    #[case::empty_composition_after(InputType::InsertCompositionText, "", Some(""), false, None)]
-    #[case::cut_commit_before(InputType::InsertCompositionText, "x", Some("xy"), true, Some("xy"))]
-    #[case::cut_commit_after(InputType::InsertCompositionText, "x", Some("xy"), false, Some("x"))]
-    #[case::commit_with_no_room_after(
-        InputType::InsertCompositionText,
-        "",
-        Some("x"),
-        false,
-        Some("")
-    )]
-    fn an_edit_payload_reads_data_per_event(
-        #[case] input_type: InputType,
-        #[case] text: &str,
-        #[case] data: Option<&str>,
-        #[case] before: bool,
-        #[case] want: Option<&str>,
-    ) {
-        let edit = Edit {
-            input_type,
-            range: 0..0,
-            text: text.to_owned(),
-            selection: 0..0,
-            composition: None,
-            data: data.map(str::to_owned),
-        };
-        let payload = edit.payload(before);
-        assert_eq!(payload.data.as_deref(), want);
-        assert_eq!(payload.input_type, input_type);
-        assert_eq!(
-            payload.is_composing,
-            input_type == InputType::InsertCompositionText
-        );
-    }
-
-    #[rstest]
-    #[case::undo(InputType::HistoryUndo)]
-    #[case::redo(InputType::HistoryRedo)]
-    fn a_history_edit_has_no_data_on_either_event(#[case] input_type: InputType) {
-        let edit = crate::text::unchanged(input_type, 0..0);
-
-        for before in [true, false] {
-            let payload = edit.payload(before);
-            assert_eq!((payload.data, payload.is_composing), (None, false));
-        }
-    }
-
-    #[rstest]
-    #[case(InputType::InsertText, "insertText")]
-    #[case(InputType::InsertFromPaste, "insertFromPaste")]
-    #[case(InputType::InsertCompositionText, "insertCompositionText")]
-    #[case(InputType::InsertLineBreak, "insertLineBreak")]
-    #[case(InputType::DeleteContentBackward, "deleteContentBackward")]
-    #[case(InputType::DeleteContentForward, "deleteContentForward")]
-    #[case(InputType::DeleteWordBackward, "deleteWordBackward")]
-    #[case(InputType::DeleteWordForward, "deleteWordForward")]
-    #[case(InputType::DeleteByCut, "deleteByCut")]
-    #[case(InputType::HistoryUndo, "historyUndo")]
-    #[case(InputType::HistoryRedo, "historyRedo")]
-    fn input_type_names_follow_input_events(#[case] input_type: InputType, #[case] want: &str) {
-        assert_eq!(input_type.as_str(), want);
     }
 
     #[rstest]

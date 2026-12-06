@@ -3,7 +3,7 @@
 
 //! The cut of an edit to the maximum length of a value.
 
-use super::edit::{Edit, InputType};
+use super::payload::{Edit, InputType};
 
 impl Edit {
     /// The edit cut to the maximum value length `max` (UTF-16 units) over `value`, the text that

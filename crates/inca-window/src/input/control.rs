@@ -248,7 +248,7 @@ impl EventDispatcher {
             self.cells
                 .document
                 .borrow_mut()
-                .place_text_control_caret(target, offset, extend, macos);
+                .place_text_control_caret(target, offset, extend, false, macos);
         }
         if !menu {
             self.state.input_drag.set(Some(target));
@@ -266,6 +266,7 @@ impl EventDispatcher {
             node,
             offset,
             true,
+            false,
             cfg!(target_os = "macos"),
         );
         self.input_changed(window, cx);

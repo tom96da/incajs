@@ -80,6 +80,9 @@ pub struct DocumentState {
     /// The `select` and `selectionchange` events that wait to be fired. Changed only through the
     /// operations of the document.
     pub(crate) selection_events: SelectionEvents,
+    /// Whether the platform keeps a selection with no direction. The steps that no caller drives
+    /// (a type change, a change of the children of a `textarea`) read it.
+    pub(crate) macos: bool,
 }
 
 impl Default for DocumentState {
@@ -107,7 +110,14 @@ impl DocumentState {
             text_controls: HashMap::new(),
             history: History::default(),
             selection_events: SelectionEvents::default(),
+            macos: cfg!(target_os = "macos"),
         }
+    }
+
+    /// Sets the platform rule that the steps no caller drives read, so a test runs either one.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_macos(&mut self, macos: bool) {
+        self.macos = macos;
     }
 
     /// The tree, for reads.

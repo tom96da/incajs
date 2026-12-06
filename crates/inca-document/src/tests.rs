@@ -7,9 +7,10 @@
 
 use crate::geometry::Align;
 use crate::{
-    DocumentState, FocusModel, FocusPlan, FocusStep, FocusTransition, InputType, NodeBox, Reveal,
-    RevealQueue, ScrollRange, TextControlState, View, new_document_tree,
+    DocumentState, FocusModel, FocusPlan, FocusStep, FocusTransition, InputType, Motion, NodeBox,
+    Reveal, RevealQueue, ScrollRange, TextControlState, View, new_document_tree,
 };
+use inca_node::input_text::LineBreaks;
 use inca_node::tree::{AttributeValue, NodeId, VirtualTree};
 use inca_style::StyleCache;
 use std::cell::RefCell;
@@ -188,6 +189,29 @@ pub(crate) fn caret_at(value: &str, caret: usize) -> TextControlState {
     at(value, caret..caret, false)
 }
 
+/// A text state whose caret an `End` put at the end of a soft row, drawn at the end of that row.
+pub(crate) fn upstream_caret() -> TextControlState {
+    let mut state = caret_at("aaaa bbbb cccc", 1);
+    state.motion(
+        Motion::RowEnd {
+            at: 10,
+            upstream: true,
+        },
+        false,
+        false,
+    );
+    state
+}
+
+/// A text state of a multi-line control holding `value` with `selection` selected, the caret at its
+/// end.
+pub(crate) fn lines_at(value: &str, selection: Range<usize>) -> TextControlState {
+    let mut state = TextControlState::new(LineBreaks::Keep);
+    state.set_value(value);
+    state.select(selection.start, selection.end);
+    state
+}
+
 /// A document whose text control `node` holds `value` with `anchor` to `focus` selected.
 pub(crate) fn text_document(
     node: NodeId,
@@ -325,6 +349,7 @@ pub(crate) mod history {
             selection: caret..caret,
             composition: None,
             data: Some(text.to_owned()),
+            before_input_type: input_type,
         }
     }
 
@@ -370,3 +395,21 @@ pub(crate) fn input_document(text: &str) -> DocumentState {
 
 /// The id the first created node of a standard document gets.
 pub(crate) const NODE_IN_TREE: NodeId = 4;
+
+/// A document with a `textarea` `NODE_IN_TREE` with no children.
+pub(crate) fn textarea_document() -> DocumentState {
+    let mut tree = new_document_tree();
+    let id = tree.create_node("textarea").unwrap();
+    assert_eq!(id, NODE_IN_TREE);
+    DocumentState::from_tree(tree)
+}
+
+/// Appends a new text node holding `data` to `parent` of `document`. Returns the text node.
+pub(crate) fn append_text(document: &mut DocumentState, parent: NodeId, data: &str) -> NodeId {
+    let text = document.create_node(inca_node::tree::TEXT_TAG).unwrap();
+    document.set_data(text, data).unwrap();
+    document
+        .append_child(&RecordingView::default(), parent, text)
+        .unwrap();
+    text
+}

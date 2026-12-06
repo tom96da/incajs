@@ -62,6 +62,7 @@ impl TextControlState {
         self.selection = self.from_utf16(start as usize)..self.from_utf16(end as usize);
         self.direction = direction;
         self.range_units = Some((start, end));
+        self.upstream = false;
     }
 
     /// The direction of the selection. Where `macos` does not hold, no direction reads as
@@ -82,7 +83,7 @@ mod tests {
     use std::ops::Range;
 
     use super::*;
-    use crate::tests::at;
+    use crate::tests::{at, upstream_caret};
     use crate::{InputType, Motion, Unit};
     use rstest::rstest;
 
@@ -95,6 +96,30 @@ mod tests {
     })]
     fn a_state_stores_no_direction_before_a_selection_move(#[case] state: TextControlState) {
         assert_eq!(state.direction, Direction::None);
+    }
+
+    #[test]
+    fn a_row_end_with_the_flag_sets_upstream() {
+        assert!(upstream_caret().upstream());
+    }
+
+    #[rstest]
+    #[case::select(|state: &mut TextControlState| state.select(3, 3))]
+    #[case::set_selection_range(|state: &mut TextControlState| {
+        state.set_selection_range(3, 3, Direction::None);
+    })]
+    #[case::set_value(|state: &mut TextControlState| _ = state.set_value("other"))]
+    #[case::reset_value(|state: &mut TextControlState| _ = state.reset_value("other"))]
+    #[case::apply(|state: &mut TextControlState| {
+        state.apply(&state.insert("x", InputType::InsertText).unwrap());
+    })]
+    #[case::splice(|state: &mut TextControlState| {
+        state.splice(&state.insert("x", InputType::InsertText).unwrap());
+    })]
+    fn a_write_of_the_selection_clears_upstream(#[case] write: fn(&mut TextControlState)) {
+        let mut state = upstream_caret();
+        write(&mut state);
+        assert!(!state.upstream());
     }
 
     #[rstest]

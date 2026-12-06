@@ -5,9 +5,9 @@
 //! the hover and pressed paths, each with the steps that follow it, and the release of freed
 //! nodes.
 
-use inca_node::{InsertArg, Inserted, NodeId, Placement, Removal, TreeError};
+use inca_node::{InsertArg, Inserted, NodeId, Placement, Removal, TreeError, VirtualNode};
 
-use crate::{DocumentState, Released, View};
+use crate::{DocumentState, Released, TextControlState, View};
 
 impl DocumentState {
     /// Creates a node named `local_name`. See
@@ -35,8 +35,9 @@ impl DocumentState {
         self.tree.create_element_ns(namespace, prefix, local_name)
     }
 
-    /// Copies `node_id`, with its descendants when `deep`, and returns the copy. An HTML `input`
-    /// copy takes the typed text of its original.
+    /// Copies `node_id`, with its descendants when `deep`, and returns the copy. A copy of an HTML
+    /// `input` or `textarea` takes the typed text and the dirty flag of its original, with its
+    /// caret at the start.
     ///
     /// # Errors
     ///
@@ -44,15 +45,13 @@ impl DocumentState {
     pub fn clone_node(&mut self, node_id: NodeId, deep: bool) -> Result<NodeId, TreeError> {
         let made = self.tree.clone_subtree(node_id, deep)?;
         for &(original, copy) in &made {
-            let is_input = self
+            let is_text_control = self
                 .tree
                 .get(copy)
-                .is_some_and(|node| node.is_html("input"));
-            let typed = self
-                .text_control(original)
-                .map(|state| state.value().to_owned());
-            if let (true, Some(typed)) = (is_input, typed) {
-                self.seed_text_control_value(copy, &typed);
+                .is_some_and(|node| node.text_control().is_some());
+            let state = self.text_control(original).map(TextControlState::cloned);
+            if let (true, Some(state)) = (is_text_control, state) {
+                self.adopt_text_state(copy, state);
             }
         }
         made.first()
@@ -82,7 +81,9 @@ impl DocumentState {
     ///
     /// The error of [`VirtualTree::set_data`](inca_node::VirtualTree::set_data).
     pub fn set_data(&mut self, node_id: NodeId, data: impl Into<String>) -> Result<(), TreeError> {
-        self.tree.set_data(node_id, data)
+        self.tree.set_data(node_id, data)?;
+        self.sync_parent_text_area(node_id);
+        Ok(())
     }
 
     /// Replaces `count` units of the data of `node_id` from `offset` with `data`. See
@@ -98,7 +99,9 @@ impl DocumentState {
         count: u32,
         data: &str,
     ) -> Result<(), TreeError> {
-        self.tree.replace_data(node_id, offset, count, data)
+        self.tree.replace_data(node_id, offset, count, data)?;
+        self.sync_parent_text_area(node_id);
+        Ok(())
     }
 
     /// Splits the text node `node_id` at `offset` and returns the new node with the rest. See
@@ -108,7 +111,9 @@ impl DocumentState {
     ///
     /// The error of [`VirtualTree::split_text`](inca_node::VirtualTree::split_text).
     pub fn split_text(&mut self, node_id: NodeId, offset: u32) -> Result<NodeId, TreeError> {
-        self.tree.split_text(node_id, offset)
+        let split = self.tree.split_text(node_id, offset)?;
+        self.sync_parent_text_area(node_id);
+        Ok(split)
     }
 
     /// Stores the hover path: the deepest hovered container and its ancestors. An empty path
@@ -150,7 +155,9 @@ impl DocumentState {
         node_id: NodeId,
         reference_id: Option<NodeId>,
     ) -> Result<usize, TreeError> {
+        let taking = self.taking(&[node_id]);
         let (position, left) = self.tree.insert_before(parent_id, node_id, reference_id)?;
+        self.taken(&taking, &[parent_id]);
         settle(self, view, &left);
         Ok(position)
     }
@@ -167,6 +174,7 @@ impl DocumentState {
         child_id: NodeId,
     ) -> Result<(), TreeError> {
         let left = self.tree.remove_child(parent_id, child_id)?;
+        self.sync_text_areas(&[parent_id]);
         settle(self, view, &left);
         Ok(())
     }
@@ -184,7 +192,9 @@ impl DocumentState {
         node_id: NodeId,
         child_id: NodeId,
     ) -> Result<(), TreeError> {
+        let taking = self.taking(&[child_id, node_id]);
         let (_, left) = self.tree.replace_child(parent_id, node_id, child_id)?;
+        self.taken(&taking, &[parent_id]);
         settle(self, view, &left);
         Ok(())
     }
@@ -206,7 +216,16 @@ impl DocumentState {
         let Some(insertion) = self.tree.plan_insertion(node_id, placement, nodes)? else {
             return Ok(None);
         };
+        let moved = self.moved_by(node_id, placement, nodes);
+        let new_parent = match placement {
+            Placement::Before | Placement::After | Placement::ReplaceWith => {
+                self.tree.get(node_id).and_then(VirtualNode::parent)
+            }
+            Placement::Append | Placement::Prepend | Placement::ReplaceChildren => Some(node_id),
+        };
+        let taking = self.taking(&moved);
         let inserted = self.tree.apply_insertion(insertion)?;
+        self.taken(&taking, &new_parent.into_iter().collect::<Vec<_>>());
         settle(self, view, &inserted.removals);
         Ok(Some(inserted))
     }
@@ -216,7 +235,9 @@ impl DocumentState {
     pub fn destroy_node(&mut self, view: &mut dyn View, node_id: NodeId) -> Released {
         let before = self.tree.preceding(node_id);
         self.move_tab_start(node_id, before);
+        let taking = self.taking(&[node_id]);
         let freed = self.tree.destroy_node(node_id);
+        self.taken(&taking, &[]);
         let callbacks = free_ids(self, view, &freed);
         Released {
             nodes: freed,
@@ -284,9 +305,14 @@ mod tests {
 
     use super::*;
     use crate::tests::history::{depth, typed};
-    use crate::tests::{BODY, RecordingView, rooted_tree};
+    use crate::tests::{
+        BODY, NODE_IN_TREE, RecordingView, append_text, input_document, rooted_tree,
+        textarea_document,
+    };
     use crate::{Align, EventTargetId, Reveal, RevealOrigin};
     use inca_node::VirtualTree;
+    use inca_node::form::is_placeholder_shown;
+    use rstest::rstest;
 
     /// Settles `removals` on a document over `tree` whose focus `prepare` sets up first.
     fn settled(
@@ -298,6 +324,97 @@ mod tests {
         prepare(&mut state);
         settle(&mut state, &RecordingView::default(), removals);
         state
+    }
+
+    /// The text, the selection and the dirty flag of the text control `node`.
+    fn shown(document: &DocumentState, node: NodeId) -> (String, std::ops::Range<usize>, bool) {
+        let state = document.text_control(node).unwrap();
+        (state.value().to_owned(), state.selection(), state.dirty())
+    }
+
+    #[rstest]
+    #[case::clean(false, "abc")]
+    #[case::dirty(true, "xyz")]
+    fn cloning_a_textarea_copies_the_text_state_with_the_caret_at_the_start(
+        #[case] dirty: bool,
+        #[case] want: &str,
+    ) {
+        let mut document = textarea_document();
+        append_text(&mut document, NODE_IN_TREE, "abc");
+        if dirty {
+            document.set_text_control_value(NODE_IN_TREE, "xyz", false);
+        }
+
+        let copy = document.clone_node(NODE_IN_TREE, false).unwrap();
+
+        assert_eq!(shown(&document, copy), (want.to_owned(), 0..0, dirty));
+    }
+
+    #[test]
+    fn a_dirty_copy_of_a_textarea_ignores_a_change_of_its_children() {
+        let mut document = textarea_document();
+        document.set_text_control_value(NODE_IN_TREE, "xyz", false);
+        let copy = document.clone_node(NODE_IN_TREE, false).unwrap();
+
+        append_text(&mut document, copy, "more");
+
+        assert_eq!(document.text_control(copy).unwrap().value(), "xyz");
+    }
+
+    #[test]
+    fn cloning_an_input_puts_the_caret_at_the_start() {
+        let mut document = input_document("abcx");
+        let copy = document.clone_node(NODE_IN_TREE, false).unwrap();
+
+        assert_eq!(shown(&document, copy), ("abcx".to_owned(), 0..0, false));
+    }
+
+    #[test]
+    fn cloning_an_input_schedules_no_selection_event() {
+        let mut document = input_document("abcx");
+        document.clone_node(NODE_IN_TREE, false).unwrap();
+
+        assert_eq!(document.take_selection_events(), vec![]);
+    }
+
+    #[test]
+    fn cloning_an_input_records_no_history_step() {
+        let mut document = input_document("abcx");
+        document.clone_node(NODE_IN_TREE, false).unwrap();
+
+        assert!(document.undo_edit().is_none());
+    }
+
+    #[test]
+    fn a_copy_of_a_textarea_with_text_publishes_it_as_no_user_edit() {
+        let mut document = textarea_document();
+        append_text(&mut document, NODE_IN_TREE, "ab");
+        let copy = document.clone_node(NODE_IN_TREE, false).unwrap();
+
+        let control = document.tree().control_state(copy).unwrap();
+
+        assert_eq!(control.value(), "ab");
+        assert!(!control.is_user_edit() && !control.has_user_validity());
+    }
+
+    #[test]
+    fn a_copy_of_a_textarea_with_text_does_not_match_placeholder_shown() {
+        let mut document = textarea_document();
+        document
+            .set_attribute(NODE_IN_TREE, "placeholder", "p")
+            .unwrap();
+        append_text(&mut document, NODE_IN_TREE, "ab");
+        let copy = document.clone_node(NODE_IN_TREE, false).unwrap();
+
+        assert!(!is_placeholder_shown(document.tree(), copy));
+    }
+
+    #[test]
+    fn cloning_a_textarea_without_a_text_state_makes_none() {
+        let mut document = textarea_document();
+        let copy = document.clone_node(NODE_IN_TREE, false).unwrap();
+
+        assert!(document.text_control(copy).is_none());
     }
 
     #[test]
