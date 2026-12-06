@@ -40,6 +40,17 @@ impl FocusModel {
         self.pending.push_back(PendingFocus::Focus {
             node: node_id,
             scroll,
+            visible: None,
+        });
+    }
+
+    /// Like [`Self::request_focus`], with the `focusVisible` option: `visible` true indicates the
+    /// focus and false does not.
+    pub fn request_focus_visible(&mut self, node_id: NodeId, scroll: bool, visible: bool) {
+        self.pending.push_back(PendingFocus::Focus {
+            node: node_id,
+            scroll,
+            visible: Some(visible),
         });
     }
 
@@ -83,11 +94,11 @@ impl FocusModel {
                     if self.tracked.contains(&node_id) {
                         // Report a click focus first, then the blur, so the
                         // caller sees both. `forget` would skip the blur.
-                        self.sync(&mut draft);
+                        self.sync(tree, &mut draft);
                         draft.blur_if(node_id);
                         self.tracked.remove(&node_id);
                         draft.plan.lost.push(node_id);
-                        self.sync(&mut draft);
+                        self.sync(tree, &mut draft);
                     }
                 }
             }
@@ -97,23 +108,46 @@ impl FocusModel {
             // Nothing queued this frame doesn't mean focus didn't move:
             // the window's own click-to-focus moves it without ever going
             // through `request_focus`.
-            self.sync(&mut draft);
+            self.sync(tree, &mut draft);
             return draft.plan;
         }
         for request in pending {
             match request {
-                PendingFocus::Focus { node, scroll } => {
+                PendingFocus::Focus {
+                    node,
+                    scroll,
+                    visible,
+                } => {
                     // Only a node that takes focus gets it.
                     if self.tracked.contains(&node) {
+                        self.plan_indication(tree, draft.platform, node, visible);
                         draft.focus(node);
                         draft.plan.reveal = FocusReveal::Replace(scroll.then_some(node));
                     }
                 }
                 PendingFocus::Blur(node_id) => draft.blur_if(node_id),
             }
-            self.sync(&mut draft);
+            self.sync(tree, &mut draft);
         }
         draft.plan
+    }
+
+    /// Sets the indication that the focus of `node` gets when a request focuses it, with the
+    /// platform focus on `platform`. A node that already holds focus takes it at once.
+    fn plan_indication(
+        &mut self,
+        tree: &VirtualTree,
+        platform: Option<NodeId>,
+        node: NodeId,
+        visible: Option<bool>,
+    ) {
+        let mut replay = self.replay_from(tree, platform);
+        self.replay_focus(tree, &mut replay, node, visible);
+        if self.focused == Some(node) {
+            self.set_indicated(replay.indicated);
+        } else {
+            self.next_indicated = Some((node, replay.indicated));
+        }
     }
 
     /// Reports a transition if which node is focused changed since the
@@ -121,13 +155,21 @@ impl FocusModel {
     /// only one made through [`Self::request_focus`]. A node that takes focus
     /// becomes where Tab starts, except the one the last press focused (see
     /// [`Self::press_start`]).
-    fn sync(&mut self, draft: &mut Draft) {
+    fn sync(&mut self, tree: &VirtualTree, draft: &mut Draft) {
         let focused_now = draft.platform;
         self.observed = focused_now;
         if focused_now == self.focused {
             return;
         }
         let blurred = self.focused;
+        match focused_now {
+            Some(node) => {
+                let indicated = self.indication_of(tree, node);
+                self.next_indicated = None;
+                self.set_indicated(indicated);
+            }
+            None => self.indicated = false,
+        }
         self.focused = focused_now;
         if let Some(node) = focused_now {
             self.start = match self.start {

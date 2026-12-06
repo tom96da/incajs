@@ -1096,14 +1096,6 @@ A fixed entry is deleted and its ID is never reused.
   reads the `dir` attribute (`:dir(ltr)` matches every element today), and
   `dir="auto"` needs text direction. `:state()` waits for custom elements.
 
-- **B-250 Form-state and focus-visible pseudo-classes never match**
-  `Units: gpui,bridge · Size: M · Impact: Low`
-
-  `:checked` and the other form-state names and `:focus-visible` match nothing
-  in `closest()`, `matches()`, `querySelector()`, `querySelectorAll()` and in
-  rules. Fix: evaluate them in the selector adapter. `:focus-visible` needs
-  the input modality of the last focus change.
-
 - **B-251 The QuickJS run of the core tests is not part of CI**
   `Units: core,ci · Size: M · Impact: Medium`
 

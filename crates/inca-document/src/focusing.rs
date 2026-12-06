@@ -49,6 +49,12 @@ impl DocumentState {
         self.focus.request_focus(node_id, scroll);
     }
 
+    /// Like [`Self::request_focus`], with the `focusVisible` option: `visible` true indicates the
+    /// focus and false does not.
+    pub fn request_focus_visible(&mut self, node_id: NodeId, scroll: bool, visible: bool) {
+        self.focus.request_focus_visible(node_id, scroll, visible);
+    }
+
     /// Queues that `node_id` should be blurred next frame. See [`FocusModel::request_blur`].
     pub fn request_blur(&mut self, node_id: NodeId) {
         self.focus.request_blur(node_id);
@@ -80,9 +86,19 @@ impl DocumentState {
         self.focus.take_tab_dirty()
     }
 
-    /// Records a mouse press on `node_id` as where Tab starts. See [`FocusModel::press_start`].
-    pub fn press_start(&mut self, node_id: NodeId, top: NodeId, focusing: Option<NodeId>) {
+    /// Records a mouse press on `node_id` as where Tab starts. A `prevented` press records only
+    /// that, and leaves the last input and the indication alone. See [`FocusModel::press_start`].
+    pub fn press_start(
+        &mut self,
+        node_id: NodeId,
+        top: NodeId,
+        focusing: Option<NodeId>,
+        prevented: bool,
+    ) {
         self.focus.press_start(node_id, top, focusing);
+        if !prevented {
+            self.focus.press_input(&self.tree, node_id, focusing);
+        }
     }
 
     /// Records the node the window focuses now. See [`FocusModel::observe_node`].
@@ -98,18 +114,27 @@ impl DocumentState {
     }
 
     /// The focus a script query matches `:focus`, `:focus-visible` and `:focus-within` against: the
-    /// node that holds focus once the queued requests apply, or none while the window is inactive.
-    /// Its focus is not indicated yet.
+    /// node that holds focus once the queued requests apply, or none while the window is inactive,
+    /// with whether its focus is indicated.
     #[must_use]
     pub fn query_focus(&self) -> MatchFocus {
-        MatchFocus::Given(self.focus.visual_focus(&self.tree, &self.style), false)
+        let (node, indicated) = self.focus.visual_indication(&self.tree, &self.style);
+        MatchFocus::Given(node, indicated)
     }
 
-    /// Writes the drawn focus, the focus that style rules read, into the tree. Returns whether
-    /// the value changed.
+    /// Runs the key step of the focus for a key press that `counts`, and publishes the drawn
+    /// focus. Returns whether the drawn focus changed.
+    pub fn key_pressed(&mut self, counts: bool) -> bool {
+        self.focus.key_pressed(counts);
+        self.publish_focus()
+    }
+
+    /// Writes the drawn focus and whether it is indicated, the state that style rules read, into
+    /// the tree. Returns whether either changed.
     fn publish_focus(&mut self) -> bool {
-        let node = self.focus.visual_focus(&self.tree, &self.style);
-        self.tree.set_focus(node)
+        let (node, indicated) = self.focus.visual_indication(&self.tree, &self.style);
+        let moved = self.tree.set_focus(node);
+        self.tree.set_focus_indicated(indicated) || moved
     }
 
     /// Plans the focus of this frame from the queued requests, queues the reveal it asks for and
@@ -163,6 +188,8 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use crate::tests::{RecordingView, html_document};
+    use inca_style::MatchFocus;
+    use rstest::rstest;
 
     #[test]
     fn active_element_of_the_live_document_is_the_focused_node() {
@@ -202,5 +229,102 @@ mod tests {
         let (state, nodes) = html_document();
 
         assert_eq!(state.active_element(nodes.body), None);
+    }
+
+    fn state_with_button() -> (crate::DocumentState, inca_node::NodeId) {
+        let view = RecordingView::default();
+        let (mut state, nodes) = html_document();
+        let button = state.create_node("button").unwrap();
+        state.set_attribute(button, "tabindex", "0").unwrap();
+        state.append_child(&view, nodes.body, button).unwrap();
+        (state, button)
+    }
+
+    #[rstest]
+    #[case::visible(true)]
+    #[case::not_visible(false)]
+    fn a_query_sees_the_indication_of_a_queued_focus_before_the_frame(#[case] visible: bool) {
+        let (mut state, button) = state_with_button();
+        state.request_focus_visible(button, false, visible);
+
+        assert!(matches!(
+            state.query_focus(),
+            MatchFocus::Given(Some(node), indicated) if node == button && indicated == visible
+        ));
+    }
+
+    #[test]
+    fn a_query_after_a_queued_blur_has_no_focus() {
+        let (mut state, button) = state_with_button();
+        state.request_focus_visible(button, false, true);
+        state.request_blur(button);
+
+        assert!(matches!(
+            state.query_focus(),
+            MatchFocus::Given(None, false)
+        ));
+    }
+
+    #[test]
+    fn the_frame_publishes_the_indication_into_the_tree() {
+        let (mut state, button) = state_with_button();
+        state.request_focus_visible(button, false, true);
+
+        let _ = state.plan_focus_frame();
+
+        assert!(state.tree().is_focus_indicated(button));
+    }
+
+    #[test]
+    fn a_counting_key_publishes_the_indication_and_reports_the_change() {
+        let (mut state, button) = state_with_button();
+        state.request_focus_visible(button, false, false);
+        let _ = state.plan_focus_frame();
+
+        assert!(!state.tree().is_focus_indicated(button));
+        assert!(state.key_pressed(true));
+        assert!(state.tree().is_focus_indicated(button));
+        assert!(!state.key_pressed(true));
+    }
+
+    #[test]
+    fn window_deactivation_hides_the_indication_and_activation_brings_it_back() {
+        let (mut state, button) = state_with_button();
+        state.request_focus_visible(button, false, true);
+        let _ = state.plan_focus_frame();
+
+        assert!(state.set_window_blurred(true));
+        assert!(!state.tree().is_focus_indicated(button));
+        assert!(state.set_window_blurred(false));
+        assert!(state.tree().is_focus_indicated(button));
+    }
+
+    fn state_with_buttons<const N: usize>() -> (crate::DocumentState, [inca_node::NodeId; N]) {
+        let view = RecordingView::default();
+        let (mut state, nodes) = html_document();
+        let buttons = std::array::from_fn(|_| {
+            let button = state.create_node("button").unwrap();
+            state.set_attribute(button, "tabindex", "0").unwrap();
+            state.append_child(&view, nodes.body, button).unwrap();
+            button
+        });
+        (state, buttons)
+    }
+
+    #[test]
+    fn a_prevented_press_leaves_the_keyboard_as_the_last_input() {
+        let (mut state, [first, second, third]) = state_with_buttons();
+        let _ = state.plan_focus_frame();
+        state.key_pressed(true);
+        state.request_focus_visible(first, false, false);
+        let _ = state.plan_focus_frame();
+
+        state.press_start(second, state.top(), None, true);
+        state.request_focus(third, false);
+
+        assert!(matches!(
+            state.query_focus(),
+            MatchFocus::Given(Some(node), true) if node == third
+        ));
     }
 }

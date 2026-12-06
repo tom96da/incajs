@@ -306,7 +306,9 @@ mod tests {
         let removals = tree.removals(&[ids[1]]);
         tree.remove_child(BODY, ids[1]).unwrap();
 
-        let state = settled(tree, &removals, |state| state.press_start(ids[1], 0, None));
+        let state = settled(tree, &removals, |state| {
+            state.press_start(ids[1], 0, None, false);
+        });
 
         assert_eq!(state.focus().start_node(), Some(ids[0]));
     }
@@ -330,7 +332,9 @@ mod tests {
         tree.append_child(loose, inner).unwrap();
         let removals = tree.removals(&[loose]);
 
-        let state = settled(tree, &removals, |state| state.press_start(inner, 0, None));
+        let state = settled(tree, &removals, |state| {
+            state.press_start(inner, 0, None, false);
+        });
 
         assert_eq!(state.focus().start_node(), Some(inner));
     }

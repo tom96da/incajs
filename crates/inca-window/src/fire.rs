@@ -239,7 +239,12 @@ impl EventDispatcher {
             };
             let focused = document.focus().held_node(handles.focused_node(window, cx));
             let top = document.top();
-            document.press_start(target, top, focusing.filter(|&node| Some(node) != focused));
+            document.press_start(
+                target,
+                top,
+                focusing.filter(|&node| Some(node) != focused),
+                prevented,
+            );
             // The handles index the nodes that take focus, so the press target has one.
             debug_assert!(
                 focusing.is_none_or(|node| handles.handle(node).is_some()),
