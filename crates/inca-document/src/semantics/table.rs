@@ -3,9 +3,7 @@
 
 //! HTML's table model: the slots of a table and the cells a `th` heads.
 
-use inca_node::tree::{NodeId, VirtualNode, VirtualTree};
-
-use super::tab_index::parse_integer_saturating;
+use inca_node::tree::{NodeId, VirtualNode, VirtualTree, parse_integer_saturating};
 
 /// What a `th` heads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -3,43 +3,9 @@
 
 //! The `tabindex` of an element: the parsed attribute and the default of each element kind.
 
-use inca_node::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree, shortest_number_text};
-
-/// Parses an integer attribute value, such as `tabindex`: optional leading ASCII whitespace, an
-/// optional sign, then digits. Trailing characters are ignored. Returns `None` when the digits are
-/// missing or exceed `i32`.
-pub(crate) fn parse_integer(value: &str) -> Option<i32> {
-    i32::try_from(parse_wide_integer(value)?).ok()
-}
-
-/// Parses an integer attribute value as `parse_integer` does, with a value past `i32` saturated
-/// to `i32::MIN` or `i32::MAX`.
-pub(crate) fn parse_integer_saturating(value: &str) -> Option<i32> {
-    let value = parse_wide_integer(value)?;
-    Some(i32::try_from(value).unwrap_or(if value < 0 { i32::MIN } else { i32::MAX }))
-}
-
-/// The integer of `value`, saturated to `i64`.
-fn parse_wide_integer(value: &str) -> Option<i64> {
-    let value = value.trim_start_matches([' ', '\t', '\n', '\x0c', '\r']);
-    let (negative, rest) = match value.as_bytes().first()? {
-        b'-' => (true, &value[1..]),
-        b'+' => (false, &value[1..]),
-        _ => (false, value),
-    };
-    let digits = rest
-        .find(|c: char| !c.is_ascii_digit())
-        .unwrap_or(rest.len());
-    if digits == 0 {
-        return None;
-    }
-    let magnitude = rest[..digits].bytes().fold(0_i64, |number, digit| {
-        number
-            .saturating_mul(10)
-            .saturating_add(i64::from(digit - b'0'))
-    });
-    Some(if negative { -magnitude } else { magnitude })
-}
+use inca_node::tree::{
+    AttributeValue, NodeId, VirtualNode, VirtualTree, parse_integer, shortest_number_text,
+};
 
 /// The `tabindex` reads of a tree.
 pub trait TabIndex {
@@ -120,40 +86,6 @@ mod tests {
     const HTML: &str = "http://www.w3.org/1999/xhtml";
     const SVG: &str = "http://www.w3.org/2000/svg";
     const MATHML: &str = "http://www.w3.org/1998/Math/MathML";
-
-    #[rstest]
-    #[case(" 1.5", Some(1))]
-    #[case("+1", Some(1))]
-    #[case("-0", Some(0))]
-    #[case("-1", Some(-1))]
-    #[case("\t\n 7x", Some(7))]
-    #[case("1e3", Some(1))]
-    #[case("abc", None)]
-    #[case("", None)]
-    #[case("+", None)]
-    #[case("-", None)]
-    #[case(".5", None)]
-    #[case("2147483648", None)]
-    #[case("-2147483649", None)]
-    #[case("99999999999", None)]
-    #[case("2147483647", Some(i32::MAX))]
-    #[case("-2147483648", Some(i32::MIN))]
-    fn an_integer_text_parses_to_its_leading_integer(
-        #[case] text: &str,
-        #[case] want: Option<i32>,
-    ) {
-        assert_eq!(parse_integer(text), want);
-    }
-
-    #[rstest]
-    #[case::above("2147483648", Some(i32::MAX))]
-    #[case::below("-2147483649", Some(i32::MIN))]
-    #[case::past_i64("99999999999999999999", Some(i32::MAX))]
-    #[case::in_range("-7", Some(-7))]
-    #[case::no_digits("-", None)]
-    fn a_saturating_integer_parse_clamps_past_i32(#[case] text: &str, #[case] want: Option<i32>) {
-        assert_eq!(parse_integer_saturating(text), want);
-    }
 
     #[rstest]
     #[case::a(HTML, "a", 0)]

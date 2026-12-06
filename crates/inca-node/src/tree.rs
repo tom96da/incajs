@@ -30,6 +30,7 @@ mod clone;
 mod collection;
 mod insert_nodes;
 mod insertion;
+mod integer;
 mod lifetime;
 mod links;
 mod name;
@@ -44,6 +45,7 @@ mod text;
 
 pub use class_list::ClassListError;
 pub use insert_nodes::{InsertArg, Inserted, Insertion, Placement};
+pub use integer::{parse_integer, parse_integer_saturating, parse_non_negative_saturating};
 pub use lifetime::Removal;
 pub use props::valid_attribute_name;
 pub use relations::Link;

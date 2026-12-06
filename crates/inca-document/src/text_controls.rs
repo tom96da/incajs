@@ -12,6 +12,7 @@ use crate::{
 };
 
 mod history;
+mod limit;
 mod selection;
 pub(crate) use selection::SelectionEvents;
 use selection::Source;
@@ -75,11 +76,12 @@ impl DocumentState {
     }
 
     /// Writes `edit` into the text state of the text control `node` and records it in the undo
-    /// history. `step` is the id that [`undo_edit`](Self::undo_edit) or
+    /// history. An insertion is cut to the `maxlength` of `node`, or refused when nothing fits and
+    /// it replaces no selection. `step` is the id that [`undo_edit`](Self::undo_edit) or
     /// [`redo_edit`](Self::redo_edit) gave for an undo or a redo, and `None` for every other edit.
-    /// Returns the edit that was applied, `None` for an undo or a redo whose step is no longer
-    /// the next one of `node`. A `readonly` or disabled `node` keeps its text and its selection
-    /// under an undo or a redo, which still moves the step.
+    /// Returns the edit that was applied, `None` for a refused insertion and for an undo or a redo
+    /// whose step is no longer the next one of `node`. A `readonly` or disabled `node` keeps its
+    /// text and its selection under an undo or a redo, which still moves the step.
     pub fn apply_text_control_edit(
         &mut self,
         node: NodeId,
@@ -95,6 +97,7 @@ impl DocumentState {
                 macos,
             );
         }
+        let edit = &self.limit_edit(node, edit)?;
         let (removed, before, direction) =
             self.text_control(node)
                 .map_or_else(Default::default, |state| {
