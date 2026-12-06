@@ -10,12 +10,22 @@ import type {
   Element,
   EventHandlers,
   HTMLElement,
+  HTMLInputElement,
+  HTMLTextAreaElement,
   ScrollToOptions,
   Text,
 } from "./element/types.mts";
 import type { AttributeValue, CallbackId, NodeId, ScrollLogicalPosition } from "./ffi/index.mts";
 
 export type { AttributeValue, CallbackId, NodeId, ScrollLogicalPosition };
+
+/** The element interface that `createElement` returns for each tag name that has its own. */
+export interface HTMLElementTagNameMap {
+  /** A one-line text field. */
+  input: HTMLInputElement;
+  /** A multi-line text field. */
+  textarea: HTMLTextAreaElement;
+}
 
 /** Element kind passed to `createNode`. */
 export type TagName = string;
@@ -248,6 +258,15 @@ export interface Document extends ParentNode, EventHandlers<Document> {
    * @returns the new fragment
    */
   createDocumentFragment(): DocumentFragment;
+  /**
+   * Creates an element. The name converts to a string, and its ASCII upper case becomes lower
+   * case. The second argument of the web API is ignored.
+   * @param localName - The element name, such as `"div"`.
+   * @returns The new element, which has no parent.
+   * @throws TypeError when called without an argument
+   * @throws DOMException named `InvalidCharacterError` when `localName` is not a valid element name
+   */
+  createElement<K extends keyof HTMLElementTagNameMap>(localName: K): HTMLElementTagNameMap[K];
   /**
    * Creates an element. The name converts to a string, and its ASCII upper case becomes lower
    * case. The second argument of the web API is ignored.

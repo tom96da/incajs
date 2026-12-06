@@ -383,8 +383,8 @@ const BOOLEAN_ATTRIBUTES = new Set([
  *
  * ### `value`
  *
- * The key assigns the `value` property of an element that has one (an `<input>`). `null` and
- * `undefined` give `""`, and any other value gives its string.
+ * The key assigns the `value` property of an element that has one (an `<input>` or a `<textarea>`).
+ * `null` and `undefined` give `""`, and any other value gives its string.
  *
  * ### `aria` properties
  *

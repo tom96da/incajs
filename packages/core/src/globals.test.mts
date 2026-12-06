@@ -23,6 +23,15 @@ describe("the global types", () => {
     expectTypeOf<HTMLInputElement>().toEqualTypeOf<incajs.HTMLInputElement>();
   });
 
+  it("make the exported and the global HTMLTextAreaElement one type", () => {
+    expectTypeOf<HTMLTextAreaElement>().toEqualTypeOf<incajs.HTMLTextAreaElement>();
+  });
+
+  it("give createElement of textarea the type HTMLTextAreaElement", () => {
+    const create = (): HTMLTextAreaElement => document.createElement("textarea");
+    expectTypeOf(create).returns.toEqualTypeOf<HTMLTextAreaElement>();
+  });
+
   it("declare the node interfaces and the mixins under their exported types", () => {
     expectTypeOf<Node>().toEqualTypeOf<incajs.Node>();
     expectTypeOf<ParentNode>().toEqualTypeOf<incajs.ParentNode>();

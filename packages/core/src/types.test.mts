@@ -15,6 +15,7 @@ import type {
   EventHandler,
   HTMLElement,
   HTMLInputElement,
+  HTMLTextAreaElement,
   ScrollBehavior,
   ScrollIntoViewOptions,
   ScrollOptions,
@@ -130,6 +131,27 @@ describe("the event types", () => {
         selectionMode?: "select" | "start" | "end" | "preserve",
       ): void;
     }>();
+  });
+
+  it("type the members of a textarea element", () => {
+    expectTypeOf<HTMLTextAreaElement["value"]>().toEqualTypeOf<string>();
+    expectTypeOf<HTMLTextAreaElement["rows"]>().toEqualTypeOf<number>();
+    expectTypeOf<HTMLTextAreaElement["readOnly"]>().toEqualTypeOf<boolean>();
+  });
+
+  it("type createElement of textarea as a textarea element", () => {
+    const create = (document: Document) => document.createElement("textarea");
+    expectTypeOf(create).returns.toEqualTypeOf<HTMLTextAreaElement>();
+  });
+
+  it("type createElement of input as an input element", () => {
+    const create = (document: Document) => document.createElement("input");
+    expectTypeOf(create).returns.toEqualTypeOf<HTMLInputElement>();
+  });
+
+  it("type createElement of another name as an HTML element", () => {
+    const create = (document: Document, name: string) => document.createElement(name);
+    expectTypeOf(create).returns.toEqualTypeOf<HTMLElement>();
   });
 
   it("infer the base event of select and selectionchange", () => {

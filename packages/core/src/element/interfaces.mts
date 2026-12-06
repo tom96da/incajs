@@ -27,6 +27,7 @@ import { nodeRelationMembers } from "./nodeRelations.mts";
 import { nodeTreeMembers } from "./nodeTree.mts";
 import { queryMembers, selectorMembers } from "./selectors.mts";
 import { textMembers } from "./text.mts";
+import { textAreaMembers } from "./textArea.mts";
 import type { HandleBuilders } from "./lifecycle.mts";
 
 /**
@@ -115,6 +116,7 @@ export function installInterfaces(builders: HandleBuilders): void {
   defineInsertionMembers(all.Element, parentNodeMutationMembers(), childNodeMutationMembers());
   defineKind(all.Element, "element");
 
+  defineMembers(all.HTMLTextAreaElement, textAreaMembers());
   defineMembers(all.HTMLElement, offsetMembers(builders));
   shared(all.HTMLElement);
   shared(all.ForeignElement);

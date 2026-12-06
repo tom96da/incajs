@@ -31,6 +31,7 @@ import type {
   HTMLCollectionOf as HTMLCollectionOfType,
   HTMLElement as HTMLElementType,
   HTMLInputElement as HTMLInputElementType,
+  HTMLTextAreaElement as HTMLTextAreaElementType,
   HTMLTemplateElement as HTMLTemplateElementType,
   InputEvent as InputEventType,
   KeyboardEvent as KeyboardEventType,
@@ -161,6 +162,7 @@ declare global {
   interface Element extends ElementType {}
   interface HTMLElement extends HTMLElementType {}
   interface HTMLInputElement extends HTMLInputElementType {}
+  interface HTMLTextAreaElement extends HTMLTextAreaElementType {}
   interface HTMLTemplateElement extends HTMLTemplateElementType {}
   interface Text extends TextType {}
   interface Comment extends CommentType {}
@@ -306,6 +308,37 @@ declare global {
         | "setRangeText"
       >;
     [Symbol.hasInstance](value: unknown): value is HTMLInputElement;
+  };
+
+  /** The interface object of `textarea` elements, which a script cannot construct. */
+  var HTMLTextAreaElement: {
+    readonly prototype: (typeof HTMLElement)["prototype"] &
+      Pick<
+        HTMLTextAreaElement,
+        | "value"
+        | "defaultValue"
+        | "textLength"
+        | "type"
+        | "selectionStart"
+        | "selectionEnd"
+        | "selectionDirection"
+        | "setSelectionRange"
+        | "select"
+        | "setRangeText"
+        | "autocomplete"
+        | "dirName"
+        | "name"
+        | "placeholder"
+        | "wrap"
+        | "disabled"
+        | "readOnly"
+        | "required"
+        | "cols"
+        | "rows"
+        | "maxLength"
+        | "minLength"
+      >;
+    [Symbol.hasInstance](value: unknown): value is HTMLTextAreaElement;
   };
 
   /** The interface object of fragments, which a script cannot construct. */

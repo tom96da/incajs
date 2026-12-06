@@ -111,8 +111,8 @@ mod tests {
     use inca_node::input_text::LineBreaks;
 
     use super::*;
-    use crate::tests::{at, caret_at, lines_at};
-    use crate::{TextControlState, Unit};
+    use crate::TextControlState;
+    use crate::tests::lines_at;
     use rstest::rstest;
 
     #[rstest]
