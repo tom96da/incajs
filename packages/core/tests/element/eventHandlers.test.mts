@@ -70,6 +70,14 @@ describe("element handler properties", () => {
     ]);
   });
 
+  it.each(["select", "selectionchange"])("runs the on%s handler for the event", (event) => {
+    const el = element();
+    const calls: unknown[] = [];
+    Reflect.set(el, `on${event}`, (e: unknown) => calls.push(e));
+    const payload = fire(el, event);
+    expect(calls).toEqual([payload]);
+  });
+
   it("reads null before a handler is set", () => {
     expect(element().onclick).toBeNull();
   });

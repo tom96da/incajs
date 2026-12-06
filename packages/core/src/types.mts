@@ -609,8 +609,8 @@ export interface InputEvent extends UIEvent {
   readonly data: string | null;
   /**
    * On the events the host dispatches, one of `insertText`, `insertFromPaste`,
-   * `insertCompositionText`, `insertLineBreak`, `deleteContentBackward`, `deleteContentForward`
-   * and `deleteByCut`.
+   * `insertCompositionText`, `insertLineBreak`, `deleteContentBackward`, `deleteContentForward`,
+   * `deleteByCut`, `deleteWordBackward`, `deleteWordForward`, `historyUndo` and `historyRedo`.
    */
   readonly inputType: string;
   /** Whether the edit belongs to a composition. */
@@ -663,6 +663,8 @@ export interface GlobalEventHandlersEventMap {
   pointerover: PointerEvent;
   pointerup: PointerEvent;
   scroll: Event;
+  select: Event;
+  selectionchange: Event;
   wheel: WheelEvent;
 }
 

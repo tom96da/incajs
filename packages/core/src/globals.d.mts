@@ -292,6 +292,22 @@ declare global {
     [Symbol.hasInstance](value: unknown): value is HTMLElement;
   };
 
+  /** The interface object of `input` elements, which a script cannot construct. */
+  var HTMLInputElement: {
+    readonly prototype: (typeof HTMLElement)["prototype"] &
+      Pick<
+        HTMLInputElement,
+        | "value"
+        | "selectionStart"
+        | "selectionEnd"
+        | "selectionDirection"
+        | "setSelectionRange"
+        | "select"
+        | "setRangeText"
+      >;
+    [Symbol.hasInstance](value: unknown): value is HTMLInputElement;
+  };
+
   /** The interface object of fragments, which a script cannot construct. */
   var DocumentFragment: {
     readonly prototype: ParentMembers;
