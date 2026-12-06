@@ -126,6 +126,7 @@ where
     if let ElementTag::TextControl {
         placeholder,
         editable,
+        size: None,
     } = &spec.tag
     {
         element = element.child(InputElement::new(
@@ -374,6 +375,21 @@ mod tests {
         cx.draw(point(px(0.), px(0.)), size(px(800.), px(600.)), |_, _| {
             render_tree(&tree, &StyleCache::new(), root).unwrap()
         });
+    }
+
+    #[gpui::test]
+    fn a_textarea_builds_no_one_line_text_element(cx: &mut TestAppContext) {
+        let mut tree = VirtualTree::new();
+        let root = boxed(&mut tree, None, 200.0, 100.0);
+        let textarea = tree.create_node("textarea").unwrap();
+        tree.append_child(root, textarea).unwrap();
+
+        let window = cx.add_window(|_, _| TreeView(tree));
+        cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+        let mut cx = VisualTestContext::from_window(window.into(), cx);
+
+        assert_eq!(cx.debug_bounds("node-1").unwrap().size.height, px(0.0));
     }
 
     #[gpui::test]

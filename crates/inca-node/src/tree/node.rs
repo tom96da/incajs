@@ -282,6 +282,7 @@ mod tests {
     #[rstest]
     #[case::button("button", &["disabled"], true)]
     #[case::input("input", &["disabled"], true)]
+    #[case::textarea("textarea", &["disabled"], true)]
     #[case::div("div", &["disabled"], false)]
     #[case::enabled_button("button", &[], false)]
     #[case::link_with_href("a", &["href", "disabled"], false)]

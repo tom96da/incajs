@@ -88,31 +88,38 @@ fn viewport_overflow(tree: &VirtualTree, cache: &StyleCache) -> (OverflowSpec, O
 
 /// Turns the computed `style` of `id` into its used value. The document element takes the
 /// overflow of the viewport and no size, so it fills the window. A `body` whose overflow goes to
-/// the viewport takes `visible`. Every other node keeps `style`.
+/// the viewport takes `visible`. A `textarea` reads an unset or `visible` overflow as `auto`.
+/// Every other node keeps `style`.
 pub(super) fn apply_used_overflow(
     tree: &VirtualTree,
     cache: &StyleCache,
     id: NodeId,
     style: &mut StyleSpec,
 ) {
-    let Some(root) = tree.document_element() else {
-        return;
-    };
-    if id == root {
-        let (x, y) = viewport_overflow(tree, cache);
-        style.overflow_x = Some(x);
-        style.overflow_y = Some(y);
-        style.width = None;
-        style.height = None;
-        style.min_width = None;
-        style.min_height = None;
-        style.max_width = None;
-        style.max_height = None;
-    } else if tree.get(id).and_then(VirtualNode::parent) == Some(root)
-        && viewport_source(tree, cache) == Some(id)
-    {
-        style.overflow_x = Some(OverflowSpec::Visible);
-        style.overflow_y = Some(OverflowSpec::Visible);
+    if let Some(root) = tree.document_element() {
+        if id == root {
+            let (x, y) = viewport_overflow(tree, cache);
+            style.overflow_x = Some(x);
+            style.overflow_y = Some(y);
+            style.width = None;
+            style.height = None;
+            style.min_width = None;
+            style.min_height = None;
+            style.max_width = None;
+            style.max_height = None;
+        } else if tree.get(id).and_then(VirtualNode::parent) == Some(root)
+            && viewport_source(tree, cache) == Some(id)
+        {
+            style.overflow_x = Some(OverflowSpec::Visible);
+            style.overflow_y = Some(OverflowSpec::Visible);
+        }
+    }
+    if tree.get(id).is_some_and(|node| node.is_html("textarea")) {
+        for axis in [&mut style.overflow_x, &mut style.overflow_y] {
+            if matches!(axis, None | Some(OverflowSpec::Visible)) {
+                *axis = Some(OverflowSpec::Auto);
+            }
+        }
     }
 }
 
@@ -354,6 +361,38 @@ mod tests {
             .unwrap()
             .style;
         (style.overflow_x, style.overflow_y)
+    }
+
+    #[rstest]
+    #[case::unset(&[], (OverflowSpec::Auto, OverflowSpec::Auto), true)]
+    #[case::visible(
+        &[("overflow", "visible")],
+        (OverflowSpec::Auto, OverflowSpec::Auto),
+        true
+    )]
+    #[case::hidden(
+        &[("overflow", "hidden")],
+        (OverflowSpec::Hidden, OverflowSpec::Hidden),
+        false
+    )]
+    #[case::each_axis(
+        &[("overflow_x", "hidden")],
+        (OverflowSpec::Hidden, OverflowSpec::Auto),
+        true
+    )]
+    fn a_textarea_takes_its_used_overflow_from_its_style(
+        #[case] styles: &[(&str, &str)],
+        #[case] want: (OverflowSpec, OverflowSpec),
+        #[case] wheel_y: bool,
+    ) {
+        let (mut tree, [_, _, node]) = chain();
+        let textarea = tree.create_node("textarea").unwrap();
+        tree.append_child(node, textarea).unwrap();
+        styled(&mut tree, textarea, styles);
+
+        assert_eq!(used_overflow(&tree, textarea), (Some(want.0), Some(want.1)));
+        assert!(is_scroll_container(&tree, &StyleCache::new(), textarea));
+        assert_eq!(wheel(&tree, textarea).is_some_and(|axes| axes.1), wheel_y);
     }
 
     #[test]
