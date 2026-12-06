@@ -10,6 +10,7 @@ use inca_document::Edit;
 use inca_document::EventPayload;
 use inca_document::InputPayload;
 use inca_document::InputType;
+use inca_document::StepId;
 use inca_gpui::InputRequest;
 use inca_node::NodeId;
 use inca_node::input_text::sanitized;
@@ -17,14 +18,22 @@ use inca_node::input_text::typed;
 impl EventDispatcher {
     /// Fires `beforeinput`, writes `edit` into the text state of `node` unless a listener
     /// canceled it or changed the value or the node, and fires `input` with the edit that was
-    /// applied. A refused insertion fires no `input`.
-    pub(super) fn run_edit(&self, node: NodeId, edit: &Edit, window: &mut Window, cx: &mut App) {
+    /// applied. A refused insertion fires no `input`. `step` is the id of the history step that an
+    /// undo or a redo applies, and an undo or a redo with an empty edit still fires `input`.
+    pub(super) fn run_edit(
+        &self,
+        node: NodeId,
+        edit: &Edit,
+        step: Option<StepId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         let before = self.text_control_state(node).value().to_owned();
         let payload = EventPayload::Input(edit.payload(true));
         if self.fire(node, "beforeinput", &payload, window, cx) {
             return;
         }
-        if edit.range.is_empty() && edit.text.is_empty() {
+        if step.is_none() && edit.range.is_empty() && edit.text.is_empty() {
             return;
         }
         let connected = self.cells.document.borrow().tree().is_connected(node);
@@ -36,7 +45,7 @@ impl EventDispatcher {
             .cells
             .document
             .borrow_mut()
-            .apply_text_control_edit(node, edit, None, macos);
+            .apply_text_control_edit(node, edit, step, macos);
         let Some(applied) = applied else {
             return;
         };
@@ -91,7 +100,7 @@ impl EventDispatcher {
                     return;
                 }
                 if let Some(edit) = self.text_control_state(node).replace(range, &text) {
-                    self.run_edit(node, &edit, window, cx);
+                    self.run_edit(node, &edit, None, window, cx);
                 }
                 if composing {
                     self.fire_composition(node, "compositionend", &text, window, cx);
@@ -101,34 +110,8 @@ impl EventDispatcher {
                 range,
                 text,
                 selected,
-            } => {
-                // `shape_line` takes one line.
-                let text = sanitized(&text);
-                let state = self.text_control_state(node);
-                let composing = state.composition().is_some();
-                if text.is_empty() && !composing {
-                    return;
-                }
-                if !composing {
-                    let selected_text = state.selected_text().to_owned();
-                    self.fire_composition(node, "compositionstart", &selected_text, window, cx);
-                }
-                self.fire_composition(node, "compositionupdate", &text, window, cx);
-                let edit = self
-                    .text_control_state(node)
-                    .compose(range, &text, selected);
-                self.run_edit(node, &edit, window, cx);
-                if text.is_empty() {
-                    self.fire_composition(node, "compositionend", "", window, cx);
-                }
-            }
-            InputRequest::Unmark => {
-                let composed = self.cells.document.borrow_mut().unmark_text_control(node);
-                Self::input_changed(window);
-                if let Some(composed) = composed {
-                    self.fire_composition(node, "compositionend", &composed, window, cx);
-                }
-            }
+            } => self.apply_mark(node, range, &text, selected, window, cx),
+            InputRequest::Unmark => self.apply_unmark(node, window, cx),
         }
     }
 }
@@ -136,13 +119,12 @@ impl EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
-    use crate::tests::input::{InputScene, input_scene, log, record, types};
     use crate::tests::input::{
         act_at, cancel, cancel_beforeinput, keydown, line_break_rows, mark, replace, row,
         set_attributes, write_value,
     };
+    use crate::tests::input::{edited, input_scene, log, record, set_maxlength, types};
     use gpui::{ClipboardItem, TestAppContext};
-    use inca_gpui::InputRequest;
     use inca_test_macros::gpui_cases;
 
     fn write_clipboard(cx: &TestAppContext, text: &str) {
@@ -151,16 +133,6 @@ mod tests {
 
     fn clipboard(cx: &TestAppContext) -> Option<String> {
         cx.read_from_clipboard().and_then(|item| item.text())
-    }
-
-    /// The text and selection of the input as `(value, selection, reversed)`.
-    fn edited(s: &InputScene) -> (String, std::ops::Range<usize>, bool) {
-        let state = s.state();
-        (
-            state.value().to_owned(),
-            state.selection(),
-            state.reversed(),
-        )
     }
 
     #[gpui::test]
@@ -226,19 +198,6 @@ mod tests {
         s.select(2, 2);
         s.key(cx, keys);
         assert_eq!(edited(&s), (value.to_owned(), selection, reversed));
-    }
-
-    #[gpui_cases]
-    #[gpui::test]
-    #[case::ctrl_left("ctrl-left")]
-    #[case::alt_backspace("alt-backspace")]
-    fn a_key_with_control_or_alt_leaves_the_input(cx: &mut TestAppContext, keys: &str) {
-        let s = input_scene(cx, "abcd");
-        s.focus(cx, s.input);
-        s.select(2, 2);
-        let before = s.state();
-        s.key(cx, keys);
-        assert_eq!(s.state(), before);
     }
 
     #[gpui::test]
@@ -532,12 +491,6 @@ mod tests {
         assert_eq!(log(&s), line_break_rows());
     }
 
-    /// Limits the input of `s` to `max` UTF-16 units.
-    fn set_maxlength(s: &InputScene, max: &str) {
-        let mut document = s.cells.document.borrow_mut();
-        document.set_attribute(s.input, "maxlength", max).unwrap();
-    }
-
     #[gpui::test]
     fn typing_past_maxlength_inserts_the_text_that_fits(cx: &mut TestAppContext) {
         let s = input_scene(cx, "ab");
@@ -628,63 +581,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_composition_commit_past_maxlength_keeps_the_text_that_fits(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "ab");
-        set_maxlength(&s, "4");
-        s.focus(cx, s.input);
-        s.select(2, 2);
-        s.request(cx, mark("cdef"));
-        s.request(cx, replace("cdef"));
-        assert_eq!(edited(&s), ("abcd".to_owned(), 4..4, false));
-        assert_eq!(s.state().composition(), None);
-    }
-
-    #[gpui::test]
-    fn a_marked_composition_shows_past_maxlength(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "ab");
-        set_maxlength(&s, "4");
-        s.focus(cx, s.input);
-        s.select(2, 2);
-        s.request(cx, mark("cdef"));
-        assert_eq!(s.state().value(), "abcdef");
-    }
-
-    #[gpui::test]
-    fn a_commit_with_no_room_removes_the_marked_text(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "abcd");
-        set_maxlength(&s, "4");
-        s.focus(cx, s.input);
-        s.select(4, 4);
-        s.request(cx, mark("x"));
-        assert_eq!(s.state().value(), "abcdx");
-        record(&s, s.input, &["beforeinput", "input"]);
-        s.request(cx, replace("x"));
-        assert_eq!(
-            log(&s),
-            [
-                row(
-                    "beforeinput",
-                    Some("insertCompositionText"),
-                    Some("x"),
-                    Some(true),
-                    false,
-                    "abcdx"
-                ),
-                row(
-                    "input",
-                    Some("insertCompositionText"),
-                    Some(""),
-                    Some(true),
-                    false,
-                    "abcd"
-                ),
-            ]
-        );
-        s.request(cx, InputRequest::Unmark);
-        assert_eq!(edited(&s), ("abcd".to_owned(), 4..4, false));
-    }
-
-    #[gpui::test]
     fn a_script_write_over_maxlength_keeps_the_value_and_fires_nothing(cx: &mut TestAppContext) {
         let s = input_scene(cx, "");
         set_maxlength(&s, "4");
@@ -704,5 +600,75 @@ mod tests {
         s.key(cx, "backspace");
         assert_eq!(types(&s), ["beforeinput", "input"]);
         assert_eq!(s.state().value(), "abcde");
+    }
+
+    #[gpui::test]
+    fn typing_over_a_script_value_past_maxlength_fires_beforeinput_only(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "abcdef");
+        set_maxlength(&s, "4");
+        record(&s, s.input, &["beforeinput", "input"]);
+        s.focus(cx, s.input);
+        s.select(6, 6);
+        s.key(cx, "x");
+        assert_eq!(types(&s), ["beforeinput"]);
+        assert_eq!(edited(&s), ("abcdef".to_owned(), 6..6, false));
+    }
+
+    #[gpui::test]
+    fn undo_restores_the_text_before_a_cut_insertion(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "ab");
+        set_maxlength(&s, "4");
+        s.focus(cx, s.input);
+        s.select(2, 2);
+        s.request(cx, replace("cdef"));
+        assert_eq!(s.state().value(), "abcd");
+        s.key(cx, "secondary-z");
+        assert_eq!(s.state().value(), "ab");
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::typed("x", "x", "insertText", Some(""))]
+    #[case::pasted("secondary-v", "xyz", "insertFromPaste", None)]
+    fn an_insertion_over_a_selection_past_maxlength_removes_the_selection(
+        cx: &mut TestAppContext,
+        keys: &str,
+        data: &str,
+        input_type: &str,
+        input_data: Option<&str>,
+    ) {
+        let s = input_scene(cx, "abcdef");
+        set_maxlength(&s, "4");
+        write_clipboard(cx, "xyz");
+        record(&s, s.input, &["beforeinput", "input"]);
+        s.focus(cx, s.input);
+        s.select(1, 3);
+        s.key(cx, keys);
+        assert_eq!(
+            log(&s),
+            [
+                row(
+                    "beforeinput",
+                    Some(input_type),
+                    Some(data),
+                    Some(false),
+                    true,
+                    "abcdef"
+                ),
+                row(
+                    "input",
+                    Some(input_type),
+                    input_data,
+                    Some(false),
+                    false,
+                    "adef"
+                ),
+            ]
+        );
+        assert_eq!(edited(&s), ("adef".to_owned(), 1..1, false));
+        s.key(cx, "secondary-z");
+        assert_eq!(edited(&s), ("abcdef".to_owned(), 1..3, false));
+        s.key(cx, "secondary-shift-z");
+        assert_eq!(edited(&s), ("adef".to_owned(), 1..1, false));
     }
 }

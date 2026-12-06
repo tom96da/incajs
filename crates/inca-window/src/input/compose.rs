@@ -8,6 +8,7 @@ use gpui::App;
 use gpui::Window;
 use inca_document::EventPayload;
 use inca_node::NodeId;
+use inca_node::input_text::sanitized;
 impl EventDispatcher {
     /// Fires the composition event `event` at `node` with `data`.
     pub(super) fn fire_composition(
@@ -23,14 +24,56 @@ impl EventDispatcher {
         };
         self.fire(node, event, &payload, window, cx);
     }
+
+    /// Applies a mark of the platform's text input at `node`: the composition starts or updates
+    /// with `text`, and an empty `text` ends it.
+    pub(super) fn apply_mark(
+        &self,
+        node: NodeId,
+        range: Option<std::ops::Range<usize>>,
+        text: &str,
+        selected: Option<std::ops::Range<usize>>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        // `shape_line` takes one line.
+        let text = sanitized(text);
+        let state = self.text_control_state(node);
+        let composing = state.composition().is_some();
+        if text.is_empty() && !composing {
+            return;
+        }
+        if !composing {
+            let selected_text = state.selected_text().to_owned();
+            self.fire_composition(node, "compositionstart", &selected_text, window, cx);
+        }
+        self.fire_composition(node, "compositionupdate", &text, window, cx);
+        let edit = self
+            .text_control_state(node)
+            .compose(range, &text, selected);
+        self.run_edit(node, &edit, None, window, cx);
+        if text.is_empty() {
+            self.fire_composition(node, "compositionend", "", window, cx);
+        }
+    }
+
+    /// Ends the composition of `node` and keeps its text.
+    pub(super) fn apply_unmark(&self, node: NodeId, window: &mut Window, cx: &mut App) {
+        let composed = self.cells.document.borrow_mut().unmark_text_control(node);
+        Self::input_changed(window);
+        if let Some(composed) = composed {
+            self.fire_composition(node, "compositionend", &composed, window, cx);
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::tests::input::cancel;
-    use crate::tests::input::{InputScene, input_scene, log, on_walk, record, types};
+    use crate::tests::input::{InputScene, edited, input_scene, log, on_walk, record};
     use crate::tests::input::{mark, replace, row};
+    use crate::tests::input::{set_maxlength, types};
     use gpui::TestAppContext;
     use inca_document::EventPayload;
     use inca_gpui::{EventSink as _, InputRequest};
@@ -332,5 +375,86 @@ mod tests {
         log(&s);
         s.focus(cx, s.button);
         assert_eq!(types(&s), ["compositionend", "change", "blur"]);
+    }
+
+    #[gpui::test]
+    fn a_composition_commit_past_maxlength_keeps_the_text_that_fits(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "ab");
+        set_maxlength(&s, "4");
+        s.focus(cx, s.input);
+        s.select(2, 2);
+        s.request(cx, mark("cdef"));
+        s.request(cx, replace("cdef"));
+        assert_eq!(edited(&s), ("abcd".to_owned(), 4..4, false));
+        assert_eq!(s.state().composition(), None);
+    }
+
+    #[gpui::test]
+    fn a_marked_composition_shows_past_maxlength(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "ab");
+        set_maxlength(&s, "4");
+        s.focus(cx, s.input);
+        s.select(2, 2);
+        s.request(cx, mark("cdef"));
+        assert_eq!(s.state().value(), "abcdef");
+    }
+
+    #[gpui::test]
+    fn a_commit_with_no_room_removes_the_marked_text(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "abcd");
+        set_maxlength(&s, "4");
+        s.focus(cx, s.input);
+        s.select(4, 4);
+        s.request(cx, mark("x"));
+        assert_eq!(s.state().value(), "abcdx");
+        record(&s, s.input, &["beforeinput", "input"]);
+        s.request(cx, replace("x"));
+        assert_eq!(
+            log(&s),
+            [
+                row(
+                    "beforeinput",
+                    Some("insertCompositionText"),
+                    Some("x"),
+                    Some(true),
+                    false,
+                    "abcdx"
+                ),
+                row(
+                    "input",
+                    Some("insertCompositionText"),
+                    Some(""),
+                    Some(true),
+                    false,
+                    "abcd"
+                ),
+            ]
+        );
+        s.request(cx, InputRequest::Unmark);
+        assert_eq!(edited(&s), ("abcd".to_owned(), 4..4, false));
+        log(&s);
+        s.key(cx, "secondary-z");
+        assert_eq!(
+            log(&s),
+            [
+                row(
+                    "beforeinput",
+                    Some("historyUndo"),
+                    None,
+                    Some(false),
+                    true,
+                    "abcd"
+                ),
+                row(
+                    "input",
+                    Some("historyUndo"),
+                    None,
+                    Some(false),
+                    false,
+                    "abcd"
+                ),
+            ]
+        );
+        assert_eq!(edited(&s), ("abcd".to_owned(), 4..4, false));
     }
 }

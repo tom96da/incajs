@@ -8,6 +8,7 @@
 
 mod edit;
 mod history;
+mod limit;
 mod selection;
 mod state;
 mod word;
