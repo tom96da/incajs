@@ -645,7 +645,9 @@ export interface HTMLElement extends Element, EventHandlers<HTMLElement> {
 export interface HTMLInputElement extends HTMLElement {
   /**
    * The text of the input. Assigning sets the value as a string, and `null` as `""`; line breaks
-   * are dropped and a changed text puts the caret at its end.
+   * are dropped and a changed text puts the caret at its end. The `type` sanitizes the value: a
+   * Number or date value that does not parse reads `""`, an Email or URL value is trimmed, and a
+   * Color value becomes `#rrggbb`.
    */
   value: string;
   /**

@@ -4,6 +4,7 @@
 //! The writes of attributes and the class list, each with the focus re-check and the style warnings
 //! it needs.
 
+use inca_node::form::{InputKind, input_kind};
 use inca_node::{AttributeValue, ClassListError, NodeId, TreeError};
 use inca_style::set_style_text;
 
@@ -24,8 +25,10 @@ impl DocumentState {
         name: &str,
         value: impl Into<AttributeValue>,
     ) -> Result<(), TreeError> {
+        let before = self.sanitizing_state(node_id);
         let key = store_attribute(self, node_id, name, value.into())?;
         self.mark_attribute_dirty(node_id, &key);
+        self.resanitize_if_changed(node_id, &key, before);
         Ok(())
     }
 
@@ -42,8 +45,10 @@ impl DocumentState {
             .ok_or(TreeError::NodeNotFound(node_id))?
             .attribute_key(name)
             .into_owned();
+        let before = self.sanitizing_state(node_id);
         self.tree.remove_attribute(node_id, &key)?;
         self.mark_attribute_dirty(node_id, &key);
+        self.resanitize_if_changed(node_id, &key, before);
         Ok(())
     }
 
@@ -112,6 +117,40 @@ impl DocumentState {
         new_token: &str,
     ) -> Result<bool, ClassListError> {
         self.tree.replace_class(node_id, token, new_token)
+    }
+}
+
+impl DocumentState {
+    /// What the sanitization of the value of `node_id` depends on among its attributes: the state
+    /// of its `type` and whether it has `multiple`.
+    fn sanitizing_state(&self, node_id: NodeId) -> Option<(InputKind, bool)> {
+        let node = self
+            .tree
+            .get(node_id)
+            .filter(|node| node.is_html("input"))?;
+        Some((input_kind(node), node.attributes().contains_key("multiple")))
+    }
+
+    /// Sanitizes the value again when the write of `key` changed the `type` state, or `multiple`
+    /// on an Email `input`.
+    fn resanitize_if_changed(
+        &mut self,
+        node_id: NodeId,
+        key: &str,
+        before: Option<(InputKind, bool)>,
+    ) {
+        let Some((kind, multiple)) = before else {
+            return;
+        };
+        let Some((now, now_multiple)) = self.sanitizing_state(node_id) else {
+            return;
+        };
+        let kind_changed = key == "type" && now != kind;
+        let multiple_changed =
+            key == "multiple" && now == InputKind::Email && now_multiple != multiple;
+        if kind_changed || multiple_changed {
+            self.resanitize_text_control(node_id);
+        }
     }
 }
 

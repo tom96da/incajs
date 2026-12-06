@@ -13,6 +13,7 @@ use crate::{
 
 mod history;
 mod limit;
+mod sanitize;
 mod selection;
 pub(crate) use selection::SelectionEvents;
 mod validity;
@@ -25,15 +26,17 @@ impl DocumentState {
         self.text_controls.get(&node)
     }
 
-    /// Sets the typed text of the text control `node` to `value` for a script write, creating its
-    /// text state on first use. The undo history of `node` follows the new text. `macos` tells
-    /// whether the platform keeps a selection with no direction.
+    /// Sets the typed text of the text control `node` to what the sanitization of its type makes of
+    /// `value`, for a script write, creating its text state on first use. The undo history of
+    /// `node` follows the new text. `macos` tells whether the platform keeps a selection with no
+    /// direction.
     pub fn set_text_control_value(&mut self, node: NodeId, value: &str, macos: bool) {
         let old = self
             .text_control(node)
             .map(|state| state.value().to_owned());
+        let value = self.sanitized_value(node, value);
         let replaced =
-            self.changed_text(node, Source::Write, macos, |state| state.set_value(value));
+            self.changed_text(node, Source::Write, macos, |state| state.set_value(&value));
         if replaced && let Some(state) = self.text_controls.get(&node) {
             self.history
                 .rewritten(node, &old.unwrap_or_default(), state.value());

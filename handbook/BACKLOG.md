@@ -972,13 +972,15 @@ A fixed entry is deleted and its ID is never reused.
 
   The macOS shortcuts Cmd+Left, Cmd+Right, Cmd+Backspace, Ctrl+A and Ctrl+E,
   double- and triple-click selection, text drag and drop and a blinking caret
-  are missing. Every `type` renders as plain text, so a password shows its
-  characters. `defaultValue`, `maxLength`, `size` and `textarea` are missing. The `value`
-  attribute does not set the initial value, so an `input` made with
-  `setAttribute("value", ...)` reads `""` until `value` is set or the user types, and an
-  element that holds it leaves its value out of its name.
-  Fix: a masked display for `type="password"`, and the `value` attribute as
-  the initial value until the first edit.
+  are missing. Every `type` renders and edits as plain text: a password shows its characters, and
+  no type-specific editor refuses a key, so text a Number or date type cannot parse can be typed
+  and counts as empty for validity. `defaultValue`, `maxLength`, `size` and `textarea` are
+  missing. The `value` attribute does not set the initial value, so an `input` made
+  with `setAttribute("value", ...)` reads `""` until `value` is set or the user types, and an
+  element that holds it leaves its value out of its name. A Range or Color `input` without a
+  `value` attribute in markup reads `""` until its first write, not its default value.
+  Fix: a masked display for `type="password"`, the `value` attribute as the initial value until
+  the first edit, and a type-specific editor for the Number, Range, Color, date and time types.
 
 - **B-229 `copy`, `cut` and `paste` are never dispatched**
   `Units: gpui,bridge,core,docs · Size: M · Impact: Low`
