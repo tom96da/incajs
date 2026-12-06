@@ -120,23 +120,11 @@ const NEVER_MATCHING_PSEUDO_CLASSES: &[&str] = &[
     "visited",
     "link",
     "any-link",
-    "checked",
-    "indeterminate",
-    "required",
-    "optional",
-    "valid",
-    "invalid",
-    "in-range",
-    "out-of-range",
-    "placeholder-shown",
-    "default",
     "fullscreen",
     "modal",
     "popover-open",
     "open",
     "autofill",
-    "user-valid",
-    "user-invalid",
     "-webkit-autofill",
     "-webkit-any-link",
     "-webkit-full-screen",
@@ -175,6 +163,18 @@ pub(super) enum PseudoClass {
     ReadWrite,
     Disabled,
     Enabled,
+    Checked,
+    Indeterminate,
+    Default,
+    Required,
+    Optional,
+    PlaceholderShown,
+    Valid,
+    Invalid,
+    UserValid,
+    UserInvalid,
+    InRange,
+    OutOfRange,
 }
 
 impl ToCss for PseudoClass {
@@ -191,6 +191,18 @@ impl ToCss for PseudoClass {
             PseudoClass::ReadWrite => "read-write",
             PseudoClass::Disabled => "disabled",
             PseudoClass::Enabled => "enabled",
+            PseudoClass::Checked => "checked",
+            PseudoClass::Indeterminate => "indeterminate",
+            PseudoClass::Default => "default",
+            PseudoClass::Required => "required",
+            PseudoClass::Optional => "optional",
+            PseudoClass::PlaceholderShown => "placeholder-shown",
+            PseudoClass::Valid => "valid",
+            PseudoClass::Invalid => "invalid",
+            PseudoClass::UserValid => "user-valid",
+            PseudoClass::UserInvalid => "user-invalid",
+            PseudoClass::InRange => "in-range",
+            PseudoClass::OutOfRange => "out-of-range",
         };
         write!(dest, ":{name}")
     }
@@ -350,6 +362,18 @@ impl<'i> Parser<'i> for SelectorParser {
             "read-write" => PseudoClass::ReadWrite,
             "disabled" => PseudoClass::Disabled,
             "enabled" => PseudoClass::Enabled,
+            "checked" => PseudoClass::Checked,
+            "indeterminate" => PseudoClass::Indeterminate,
+            "default" => PseudoClass::Default,
+            "required" => PseudoClass::Required,
+            "optional" => PseudoClass::Optional,
+            "placeholder-shown" => PseudoClass::PlaceholderShown,
+            "valid" => PseudoClass::Valid,
+            "invalid" => PseudoClass::Invalid,
+            "user-valid" => PseudoClass::UserValid,
+            "user-invalid" => PseudoClass::UserInvalid,
+            "in-range" => PseudoClass::InRange,
+            "out-of-range" => PseudoClass::OutOfRange,
             _ if NEVER_MATCHING_PSEUDO_CLASSES.contains(&name.as_str()) => PseudoClass::Never(name),
             _ => return Err(unsupported()),
         };
@@ -509,7 +533,6 @@ mod tests {
     #[case::cue("::cue")]
     #[case::view_transition("::view-transition")]
     #[case::focus_visible(":focus-visible")]
-    #[case::checked(":checked")]
     #[case::open(":open")]
     #[case::before("::before")]
     #[case::slotted("::slotted(x)")]

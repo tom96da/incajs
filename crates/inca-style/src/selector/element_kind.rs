@@ -3,9 +3,11 @@
 
 //! What a `Node` answers by the kind of element it is: the attribute lookup and the local-name
 //! and same-type checks by namespace, and the form states `:disabled`, `:enabled`, `:read-write`
-//! and `:read-only`. The tests of these sit in the same file.
+//! and `:read-only`. It also answers the form-state names that the tree evaluates, such as
+//! `:checked` and `:valid`. The tests of these sit in the same file.
 
 use super::{Node, PseudoClass};
+use inca_node::form;
 use inca_node::tree::{AttributeValue, is_disabled_control, is_read_only_control};
 
 impl Node<'_> {
@@ -46,11 +48,24 @@ impl Node<'_> {
 
     /// Whether the element is in the form state `class`. Any other pseudo-class is false.
     pub(super) fn is_in_state(&self, class: &PseudoClass) -> bool {
+        let id = self.node.id();
         match class {
             PseudoClass::Disabled => is_disabled_control(self.node),
             PseudoClass::Enabled => self.node.is_form_control() && !is_disabled_control(self.node),
             PseudoClass::ReadWrite => self.is_editable(),
             PseudoClass::ReadOnly => self.node.in_html_namespace() && !self.is_editable(),
+            PseudoClass::Checked => form::is_checked(self.tree, id),
+            PseudoClass::Indeterminate => form::is_indeterminate(self.tree, id),
+            PseudoClass::Default => form::is_default(self.tree, id),
+            PseudoClass::Required => form::is_required(self.tree, id),
+            PseudoClass::Optional => form::is_optional(self.tree, id),
+            PseudoClass::PlaceholderShown => form::is_placeholder_shown(self.tree, id),
+            PseudoClass::Valid => form::is_valid(self.tree, id),
+            PseudoClass::Invalid => form::is_invalid(self.tree, id),
+            PseudoClass::UserValid => form::is_user_valid(self.tree, id),
+            PseudoClass::UserInvalid => form::is_user_invalid(self.tree, id),
+            PseudoClass::InRange => form::is_in_range(self.tree, id),
+            PseudoClass::OutOfRange => form::is_out_of_range(self.tree, id),
             _ => false,
         }
     }
@@ -123,6 +138,82 @@ mod tests {
         let node = f.add(f.root, "a", "n");
         f.attr(node, "href", "u");
         f.attr(node, "disabled", "");
+
+        assert!(!f.matches(node, selector));
+    }
+
+    #[rstest]
+    #[case::checked("input", &[("type", "checkbox"), ("checked", "")], ":checked")]
+    #[case::indeterminate("input", &[("type", "radio")], ":indeterminate")]
+    #[case::default("input", &[("type", "checkbox"), ("checked", "")], ":default")]
+    #[case::required("input", &[("required", "")], ":required")]
+    #[case::optional("input", &[], ":optional")]
+    #[case::placeholder_shown("input", &[("placeholder", "x")], ":placeholder-shown")]
+    #[case::valid("input", &[], ":valid")]
+    #[case::invalid("input", &[("required", "")], ":invalid")]
+    #[case::in_range("input", &[("type", "number"), ("min", "1")], ":in-range")]
+    fn a_form_state_name_matches_by_the_tree_state(
+        #[case] tag: &str,
+        #[case] attributes: &[(&str, &str)],
+        #[case] selector: &str,
+    ) {
+        let mut f = Fixture::new();
+        let node = f.add(f.root, tag, "n");
+        for &(key, value) in attributes {
+            f.attr(node, key, value);
+        }
+
+        assert!(f.matches(node, selector));
+    }
+
+    #[test]
+    fn default_matches_the_first_submit_button_and_not_checked() {
+        let mut f = Fixture::new();
+        let form = f.add(f.root, "form", "f");
+        let button = f.add(form, "button", "b");
+
+        assert!(f.matches(button, ":default"));
+        assert!(!f.matches(button, ":checked"));
+    }
+
+    #[test]
+    fn out_of_range_matches_a_value_past_the_limit() {
+        let mut f = Fixture::new();
+        let node = f.add(f.root, "input", "n");
+        f.attr(node, "type", "number");
+        f.attr(node, "max", "5");
+        f.tree.set_control_value(node, "9", false);
+
+        assert!(f.matches(node, ":out-of-range"));
+        assert!(!f.matches(node, ":in-range"));
+    }
+
+    #[rstest]
+    #[case::user_valid(":user-valid", false)]
+    #[case::user_invalid(":user-invalid", true)]
+    fn user_validity_names_match_once_the_user_validity_is_set(
+        #[case] selector: &str,
+        #[case] required: bool,
+    ) {
+        let mut f = Fixture::new();
+        let node = f.add(f.root, "input", "n");
+        if required {
+            f.attr(node, "required", "");
+        }
+        assert!(!f.matches(node, selector));
+
+        f.tree.set_user_validity(node, true);
+
+        assert!(f.matches(node, selector));
+    }
+
+    #[rstest]
+    #[case::required(":required")]
+    #[case::optional(":optional")]
+    fn an_svg_input_matches_neither_required_nor_optional(#[case] selector: &str) {
+        let mut f = Fixture::new();
+        let node = add_ns(&mut f, SVG, "input");
+        f.tree.set_attribute(node, "required", "").unwrap();
 
         assert!(!f.matches(node, selector));
     }

@@ -493,8 +493,8 @@ export interface Element
    */
   readonly attributes: NamedNodeMap;
   /**
-   * Whether this element matches the selector list. `:focus-visible` and the other interactive and
-   * form-state pseudo-classes never match.
+   * Whether this element matches the selector list. Pseudo-classes that name a state the host does
+   * not track never match.
    * @throws DOMException named `SyntaxError` for an invalid selector, also after this element is
    * removed
    * @param selectors - A selector list.

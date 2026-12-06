@@ -151,7 +151,19 @@ impl Element for Node<'_> {
             PseudoClass::Disabled
             | PseudoClass::Enabled
             | PseudoClass::ReadWrite
-            | PseudoClass::ReadOnly => self.is_in_state(class),
+            | PseudoClass::ReadOnly
+            | PseudoClass::Checked
+            | PseudoClass::Indeterminate
+            | PseudoClass::Default
+            | PseudoClass::Required
+            | PseudoClass::Optional
+            | PseudoClass::PlaceholderShown
+            | PseudoClass::Valid
+            | PseudoClass::Invalid
+            | PseudoClass::UserValid
+            | PseudoClass::UserInvalid
+            | PseudoClass::InRange
+            | PseudoClass::OutOfRange => self.is_in_state(class),
         }
     }
 

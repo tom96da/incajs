@@ -2060,6 +2060,14 @@ A fixed entry is deleted and its ID is never reused.
   Fix: queue the event for the focus onto selected text and for the history step of a read-only
   input.
 
+- **B-392 A form submission does not set user validity, and no form members exist**
+  `Units: bridge,core · Size: M · Impact: Low`
+
+  A form submission does not set user validity, and no `checkValidity()`, `validity`,
+  `setCustomValidity()`, `checked` or `selected` member exists, so a Vue binding of `checked` or
+  `selected` writes the attribute and also changes `:default`. Fix: the form submission step and
+  the members, with the bindings of `checked` and `selected` set as properties.
+
 - **B-405 A control in a disabled `fieldset` and a disabled `select` match `:enabled`**
   `Units: node,style,document,window,bridge · Size: M · Impact: Low`
 
