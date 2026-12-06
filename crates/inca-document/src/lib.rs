@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 pub mod attributes;
+pub mod autofill;
 pub mod capture;
 pub mod create;
 pub mod document;
@@ -12,6 +13,7 @@ pub mod geometry;
 pub mod inline_style;
 pub mod markup;
 pub mod nodes;
+pub mod reflect;
 pub mod registration;
 pub mod reveal;
 pub mod semantics;
@@ -20,6 +22,7 @@ pub mod text_controls;
 pub mod view;
 mod warnings;
 
+pub use autofill::idl_exposed_autofill_value;
 pub use create::{NameError, is_element_local_name, validate_and_extract};
 pub use document::{DocumentState, new_document_tree};
 pub use event::{
@@ -33,6 +36,7 @@ pub use geometry::{
     Align, Rect, client_height, client_width, offset_of, scroll_chain, scroll_delta,
 };
 pub use markup::{Position, children_of};
+pub use reflect::{ReflectError, ReflectKind, Reflected, Reflection, TEXT_AREA_REFLECTIONS};
 pub use registration::{Added, AnySignal, Released};
 pub use reveal::{Reveal, RevealOrigin, RevealQueue, Reveals};
 pub use semantics::{
