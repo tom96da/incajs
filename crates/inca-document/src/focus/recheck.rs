@@ -81,8 +81,9 @@ impl FocusModel {
 
     /// The `tabindex` of `node_id`. A node not connected to the tree's document, a text node, a
     /// node that has an ancestor (or itself) that is not drawn or has `display: none`, `inert` or
-    /// a hiding `hidden`, and a `disabled` HTML button or input have none.
-    /// An HTML button or input, or a link, whose `tabindex` is missing or unparsable has 0.
+    /// a hiding `hidden`, and a `disabled` HTML button, input or textarea have none.
+    /// An HTML button, input or textarea, or a link, whose `tabindex` is missing or unparsable has
+    /// 0.
     pub(super) fn tab_index_of(
         tree: &VirtualTree,
         cache: &StyleCache,

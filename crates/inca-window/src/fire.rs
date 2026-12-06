@@ -83,7 +83,7 @@ impl EventDispatcher {
     /// event object, whose `eventId` is larger than the one of the event
     /// fired before. Returns whether a listener prevented the default
     /// action. `preventDefault()` calls from a passive listener are ignored.
-    /// A pointer `click` or `dblclick` skips a disabled button or input and its
+    /// A pointer `click` or `dblclick` skips a disabled button, input or textarea and its
     /// ancestors, as `mousedown` and `mouseup` do. A `start` that left the
     /// tree fires nothing. When a listener ran, the job queue drains after
     /// the walk and the window refreshes. A call made while the window draws
@@ -180,7 +180,7 @@ impl EventDispatcher {
     }
 
     /// The nodes that receive no pointer `mousedown`, `mouseup`, `click` or
-    /// `dblclick`: a disabled button or input on the path from the mouse target
+    /// `dblclick`: a disabled button, input or textarea on the path from the mouse target
     /// or the pressed target of the event, and the ancestors of that control.
     /// Listeners below the control run. A keyboard click always runs.
     fn cut_by_disabled_control(

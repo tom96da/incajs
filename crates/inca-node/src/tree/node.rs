@@ -124,7 +124,7 @@ pub fn shortest_number_text(value: f64) -> String {
     format!("{sign}{body}")
 }
 
-/// Whether `node` is an HTML `button` or `input` carrying the `disabled`
+/// Whether `node` is an HTML `button`, `input` or `textarea` carrying the `disabled`
 /// attribute.
 #[must_use]
 pub fn is_disabled_control(node: &VirtualNode) -> bool {

@@ -7,7 +7,8 @@ use std::borrow::Cow;
 
 use html5ever::{Namespace, ns};
 
-use super::{NodeId, TreeError, VirtualNode, VirtualTree};
+use super::{NodeId, TreeError, VirtualNode, VirtualTree, parse_non_negative_saturating};
+use crate::input_text::LineBreaks;
 
 /// The tag of a comment.
 pub(crate) const COMMENT_TAG: &str = "#comment";
@@ -21,6 +22,12 @@ pub(crate) const DOCUMENT_TAG: &str = "#document";
 
 /// The tag of a fragment: a node that holds children, has no parent and is never connected.
 pub const FRAGMENT_TAG: &str = "#fragment";
+
+/// The width in characters of a `textarea` with no usable `cols`.
+pub const TEXTAREA_DEFAULT_COLS: u32 = 20;
+
+/// The height in lines of a `textarea` with no usable `rows`.
+pub const TEXTAREA_DEFAULT_ROWS: u32 = 2;
 
 /// The kind of a node, set when the node is allocated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,10 +97,43 @@ impl VirtualNode {
         self.is_html("style") || self.is_svg("style")
     }
 
-    /// Whether the node is an HTML `button` or `input`.
+    /// Whether the node is an HTML `button`, `input` or `textarea`.
     #[must_use]
     pub fn is_form_control(&self) -> bool {
-        self.is_html("button") || self.is_html("input")
+        self.is_html("button") || self.is_html("input") || self.is_html("textarea")
+    }
+
+    /// What the node does with line breaks when it is a text control: `Strip` for an HTML `input`,
+    /// `Keep` for an HTML `textarea`, `None` for any other node.
+    #[must_use]
+    pub fn text_control(&self) -> Option<LineBreaks> {
+        if self.is_html("input") {
+            Some(LineBreaks::Strip)
+        } else if self.is_html("textarea") {
+            Some(LineBreaks::Keep)
+        } else {
+            None
+        }
+    }
+
+    /// The `(cols, rows)` of an HTML `textarea`, where a missing, unparsable or zero attribute
+    /// gives 20 and 2. `None` for any other node.
+    #[must_use]
+    pub fn character_size(&self) -> Option<(u32, u32)> {
+        if !self.is_html("textarea") {
+            return None;
+        }
+        let count = |name, fallback| {
+            self.attributes()
+                .get(name)
+                .and_then(|value| parse_non_negative_saturating(&value.text()))
+                .filter(|&count| count > 0)
+                .unwrap_or(fallback)
+        };
+        Some((
+            count("cols", TEXTAREA_DEFAULT_COLS),
+            count("rows", TEXTAREA_DEFAULT_ROWS),
+        ))
     }
 
     /// Whether the node is a link: an HTML `a` with `href`, or an SVG `a` with `href` or
@@ -105,8 +145,8 @@ impl VirtualNode {
             || (self.is_svg("a") && (has("href") || has("xlink:href")))
     }
 
-    /// Whether the node is an HTML `button` or `input` or a link, which takes focus without a
-    /// `tabindex`.
+    /// Whether the node is an HTML `button`, `input` or `textarea` or a link, which takes focus
+    /// without a `tabindex`.
     #[must_use]
     pub fn is_focusable_by_default(&self) -> bool {
         self.is_form_control() || self.is_link()
@@ -260,6 +300,7 @@ mod tests {
 
     use super::*;
     use crate::tests::{HTML, MATHML, SVG, node};
+    use crate::tree::is_disabled_control;
     use rstest::rstest;
 
     #[rstest]
@@ -411,6 +452,8 @@ mod tests {
     #[case::mathml_a_href(Some(MATHML), "a", &["href"], false, false, false)]
     #[case::html_button(Some(HTML), "button", &[], false, true, true)]
     #[case::html_input(Some(HTML), "input", &[], false, true, true)]
+    #[case::html_textarea(Some(HTML), "textarea", &[], false, true, true)]
+    #[case::svg_textarea(Some(SVG), "textarea", &[], false, false, false)]
     #[case::html_div(Some(HTML), "div", &[], false, false, false)]
     #[case::svg_button(Some(SVG), "button", &[], false, false, false)]
     #[case::svg_input(Some(SVG), "input", &[], false, false, false)]
@@ -548,5 +591,51 @@ mod tests {
         let id = tree.create_element_ns(namespace, None, "a").unwrap();
 
         assert_eq!(tree.get(id).unwrap().namespace_uri(), None);
+    }
+
+    #[rstest]
+    #[case::html_input(Some(HTML), "input", Some(LineBreaks::Strip))]
+    #[case::html_textarea(Some(HTML), "textarea", Some(LineBreaks::Keep))]
+    #[case::svg_textarea(Some(SVG), "textarea", None)]
+    #[case::html_div(Some(HTML), "div", None)]
+    fn text_control_names_the_line_break_rule_of_an_input_or_textarea(
+        #[case] namespace: Option<&str>,
+        #[case] local_name: &str,
+        #[case] expected: Option<LineBreaks>,
+    ) {
+        let mut tree = VirtualTree::new();
+        let id = tree.create_element_ns(namespace, None, local_name).unwrap();
+
+        assert_eq!(tree.get(id).unwrap().text_control(), expected);
+    }
+
+    #[test]
+    fn a_disabled_textarea_is_a_disabled_control() {
+        let mut tree = VirtualTree::new();
+        let id = tree.create_node("textarea").unwrap();
+        tree.set_attribute(id, "disabled", "").unwrap();
+
+        assert!(is_disabled_control(tree.get(id).unwrap()));
+    }
+
+    #[rstest]
+    #[case::missing("textarea", &[], Some((20, 2)))]
+    #[case::valid("textarea", &[("cols", "40"), ("rows", "5")], Some((40, 5)))]
+    #[case::zero("textarea", &[("cols", "0"), ("rows", "0")], Some((20, 2)))]
+    #[case::not_a_number("textarea", &[("cols", "abc"), ("rows", "abc")], Some((20, 2)))]
+    #[case::negative("textarea", &[("cols", "-3"), ("rows", "-3")], Some((20, 2)))]
+    #[case::div("div", &[("cols", "40"), ("rows", "5")], None)]
+    fn character_size_reads_cols_and_rows_of_a_textarea(
+        #[case] local_name: &str,
+        #[case] attributes: &[(&str, &str)],
+        #[case] expected: Option<(u32, u32)>,
+    ) {
+        let mut tree = VirtualTree::new();
+        let id = tree.create_node(local_name).unwrap();
+        for (name, value) in attributes {
+            tree.set_attribute(id, *name, *value).unwrap();
+        }
+
+        assert_eq!(tree.get(id).unwrap().character_size(), expected);
     }
 }

@@ -514,7 +514,8 @@ its number, or `null` for a value that is no signal.
   them. A script's write stays, and an uncanceled step adds to it.
 - Each mouse input fires its events once, and the click events fire after the `mouseup`.
 - The host skips the callbacks of `mousedown`, `mouseup`, a mouse `click` and `dblclick` for a
-  disabled button or input and its ancestors. Listeners below it run, and a key click always runs.
+  disabled button, input or textarea and its ancestors. Listeners below it run, and a key click
+  always runs.
 - `click` fires at the nearest common ancestor of the container pressed with that button and the
   release container. A release with no press of its button fires no `click`, and a press of another
   button keeps the press. Window deactivation clears every press. A release over no container uses
@@ -622,7 +623,7 @@ its number, or `null` for a value that is no signal.
   queued by a listener of a focus change applies on the next frame. A focus
   change dispatches `blur`, `focusout`, `focus`, `focusin` in that order, and
   the `focusin`/`focusout` walk has `target` the node. Changes to `tabindex`
-  (key compared case-insensitively), `disabled` on a button or input,
+  (key compared case-insensitively), `disabled` on a button, input or textarea,
   `href`, `xlink:href`, `hidden`, `inert` and `display`, and moving or removing a node, re-check
   the node's subtree before that frame's queued focus requests.
 - An uncanceled `mousedown` focuses the nearest node on the target's path that can take focus, and
@@ -699,7 +700,8 @@ its number, or `null` for a value that is no signal.
   walk writes no property of the event object, so a frozen event dispatches
   again.
 - `click()` walks a `click` event with the payload of the click of a key. A `click()` at a node
-  whose click is running returns at once, and so does one at a disabled `button` or `input`.
+  whose click is running returns at once, and so does one at a disabled `button`, `input` or
+  `textarea`.
 
 #### Event table
 
