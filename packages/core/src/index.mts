@@ -32,6 +32,7 @@ export type {
   ScrollIntoViewOptions,
   ScrollOptions,
   ScrollToOptions,
+  SelectionMode,
   Text,
 } from "./element/types.mts";
 export type {

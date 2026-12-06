@@ -111,6 +111,37 @@ describe("the event types", () => {
     expectTypeOf<HTMLInputElement["value"]>().toEqualTypeOf<string>();
   });
 
+  it("type the selection members of an input element", () => {
+    expectTypeOf<HTMLInputElement["selectionStart"]>().toEqualTypeOf<number | null>();
+    expectTypeOf<HTMLInputElement["selectionEnd"]>().toEqualTypeOf<number | null>();
+    expectTypeOf<HTMLInputElement["selectionDirection"]>().toEqualTypeOf<
+      "forward" | "backward" | "none" | null
+    >();
+    expectTypeOf<HTMLInputElement["setSelectionRange"]>().toEqualTypeOf<
+      (start: number, end: number, direction?: string) => void
+    >();
+    expectTypeOf<HTMLInputElement["select"]>().toEqualTypeOf<() => void>();
+    expectTypeOf<HTMLInputElement["setRangeText"]>().toEqualTypeOf<{
+      (replacement: string): void;
+      (
+        replacement: string,
+        start: number,
+        end: number,
+        selectionMode?: "select" | "start" | "end" | "preserve",
+      ): void;
+    }>();
+  });
+
+  it("infer the base event of select and selectionchange", () => {
+    const listen = (target: EventTarget) => {
+      target.addEventListener("select", (event) => expectTypeOf(event).toEqualTypeOf<Event>());
+      target.addEventListener("selectionchange", (event) =>
+        expectTypeOf(event).toEqualTypeOf<Event>(),
+      );
+    };
+    expectTypeOf(listen).returns.toBeVoid();
+  });
+
   it("infer the event of a removed listener from the event name", () => {
     const listen = (target: EventTarget) =>
       // The listener stays inline so the compiler infers its event type.

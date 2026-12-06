@@ -46,6 +46,8 @@ export const HANDLER_EVENTS = (<const U extends readonly HandlerEvent[]>(
   "pointerover",
   "pointerup",
   "scroll",
+  "select",
+  "selectionchange",
   "wheel",
 );
 
