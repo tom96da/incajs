@@ -99,6 +99,10 @@ impl EventSink for EventDispatcher {
             .held_modifiers
             .replace(Some(modifiers))
             .unwrap_or(modifiers);
+        if modifiers.shift && !before.shift {
+            let counts = !(modifiers.control || modifiers.alt || modifiers.platform);
+            self.key_pressed(counts, window);
+        }
         let Some(start) = self.key_target(window, cx) else {
             return;
         };
@@ -227,6 +231,10 @@ impl EventSink for EventDispatcher {
         cx: &mut App,
     ) {
         self.turn(window, cx, |window, cx| {
+            if let (false, EventPayload::Key(key)) = (up, payload) {
+                let held = key.modifiers;
+                self.key_pressed(!(held.control() || held.alt() || held.platform()), window);
+            }
             let Some(target) = self.key_target(window, cx) else {
                 return;
             };
@@ -280,6 +288,15 @@ impl EventSink for EventDispatcher {
     }
 }
 
+impl EventDispatcher {
+    /// Runs the key step of the focus before the dispatch, so a `keydown` listener sees the
+    /// indication, and redraws when a rule reads it. Returns whether it redrew.
+    fn key_pressed(&self, counts: bool, window: &mut Window) -> bool {
+        let changed = self.cells.document.borrow_mut().key_pressed(counts);
+        self.restyle(changed, false, window)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -291,6 +308,7 @@ mod tests {
     use inca_document::{DocumentState, EventPayload};
     use inca_gpui::EventSink;
     use inca_node::NodeId;
+    use inca_test_macros::gpui_cases;
     use std::rc::Rc;
 
     /// `inca-gpui` only ever produces a `button` index in `0..=4`, but
@@ -487,5 +505,143 @@ mod tests {
         s.key(cx, "f5", false, false);
 
         assert_eq!(key_walks(&s), [format!("keydown@{body}:f5")]);
+    }
+
+    /// A scene whose first button holds a pointer-press focus, which is not indicated.
+    fn pressed(cx: &mut TestAppContext) -> Scene {
+        let s = scene(cx);
+        s.mouse_down(cx, s.first);
+        assert!(!indicated(&s, s.first));
+        s
+    }
+
+    fn indicated(s: &Scene, node: NodeId) -> bool {
+        s.cells.document.borrow().tree().is_focus_indicated(node)
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::letter("a", true)]
+    #[case::shift_letter("shift-a", true)]
+    #[case::arrow("down", true)]
+    #[case::escape("escape", true)]
+    #[case::enter("enter", true)]
+    #[case::space("space", true)]
+    #[case::function("f2", true)]
+    #[case::control_letter("ctrl-c", false)]
+    #[case::alt_letter("alt-a", false)]
+    #[case::alt_arrow("alt-down", false)]
+    #[case::alt_shift_letter("alt-shift-a", false)]
+    #[case::meta_letter("cmd-c", false)]
+    fn a_key_press_indicates_the_focus_only_when_it_counts(
+        cx: &mut TestAppContext,
+        #[case] key: &str,
+        #[case] expected: bool,
+    ) {
+        let s = pressed(cx);
+
+        s.key(cx, key, false, false);
+
+        assert_eq!(indicated(&s, s.first), expected);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::counting(true, true)]
+    #[case::not_counting(false, false)]
+    fn a_key_press_redraws_only_when_the_indication_changes(
+        cx: &mut TestAppContext,
+        #[case] counts: bool,
+        #[case] expected: bool,
+    ) {
+        let s = pressed(cx);
+
+        let redrawn = s.in_window(cx, |s, window, _| s.dispatcher.key_pressed(counts, window));
+
+        assert_eq!(redrawn, expected);
+    }
+
+    #[gpui::test]
+    fn a_key_release_leaves_the_focus_unindicated(cx: &mut TestAppContext) {
+        let s = pressed(cx);
+
+        s.key(cx, "a", true, false);
+
+        assert!(!indicated(&s, s.first));
+    }
+
+    #[gpui::test]
+    fn a_canceled_keydown_still_indicates_the_focus(cx: &mut TestAppContext) {
+        let s = pressed(cx);
+
+        s.key(cx, "a", false, true);
+
+        assert!(indicated(&s, s.first));
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::shift(Modifiers { shift: true, ..Modifiers::none() }, true)]
+    #[case::control(Modifiers { control: true, ..Modifiers::none() }, false)]
+    #[case::alt(Modifiers { alt: true, ..Modifiers::none() }, false)]
+    #[case::meta(Modifiers { platform: true, ..Modifiers::none() }, false)]
+    #[case::shift_with_alt(Modifiers { shift: true, alt: true, ..Modifiers::none() }, false)]
+    fn a_pressed_modifier_indicates_the_focus_only_when_it_counts(
+        cx: &mut TestAppContext,
+        #[case] modifiers: Modifiers,
+        #[case] expected: bool,
+    ) {
+        let s = pressed(cx);
+
+        s.in_window(cx, |s, window, cx| {
+            s.dispatcher.modifiers_changed(modifiers, window, cx);
+        });
+
+        assert_eq!(indicated(&s, s.first), expected);
+    }
+
+    #[gpui::test]
+    fn a_key_with_nothing_focused_indicates_the_next_script_focus(cx: &mut TestAppContext) {
+        let s = pressed(cx);
+        s.blur(cx, s.first);
+        s.key(cx, "a", false, false);
+
+        s.focus(cx, s.second);
+
+        assert!(indicated(&s, s.second));
+    }
+
+    #[gpui::test]
+    fn a_lone_shift_with_nothing_focused_indicates_the_next_script_focus(cx: &mut TestAppContext) {
+        let s = pressed(cx);
+        s.blur(cx, s.first);
+        let shift = Modifiers {
+            shift: true,
+            ..Modifiers::none()
+        };
+        s.in_window(cx, |s, window, cx| {
+            s.dispatcher.modifiers_changed(shift, window, cx);
+        });
+
+        s.focus(cx, s.second);
+
+        assert!(indicated(&s, s.second));
+    }
+
+    #[gpui::test]
+    fn a_prevented_mousedown_leaves_the_keyboard_as_the_last_input(cx: &mut TestAppContext) {
+        let s = scene(cx);
+        s.key(cx, "a", false, false);
+        s.cells
+            .document
+            .borrow_mut()
+            .request_focus_visible(s.first, false, false);
+        s.focus(cx, s.first);
+        s.cancel_at(s.second, "mousedown");
+        s.mouse_down(cx, s.second);
+
+        s.focus(cx, s.field);
+
+        assert!(indicated(&s, s.field));
     }
 }
