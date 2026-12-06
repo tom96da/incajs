@@ -2091,6 +2091,19 @@ A fixed entry is deleted and its ID is never reused.
   PageUp and PageDown in a `textarea` scroll the caret's row to the top edge, where a browser
   leaves it 2 px below. Fix: find the source of the 2 px and leave the row there.
 
+- **B-397 Typing in a `textarea` scrolls only the `textarea` to the caret**
+  `Units: gpui,window · Size: M · Impact: Low`
+
+  Typing in a `textarea` scrolls only the `textarea`, never its ancestors, to the caret. Fix: queue
+  the caret box as a reveal for the ancestors after the frame.
+
+- **B-398 A composition change in a `textarea` fires one `input`**
+  `Units: window · Size: S · Impact: Low`
+
+  A composition change in a `textarea` fires one `input`, also when its text holds a line break.
+  Fix: fire `insertCompositionText` per hard line of the change, with `data` `null` for each line
+  break.
+
 - **B-399 `HTMLTextAreaElement` has no `form`, `labels` or validation members**
   `Units: bridge,core · Size: M · Impact: Low`
 

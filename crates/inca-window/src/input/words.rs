@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The word moves and word deletes of an `input`.
+//! The word moves and word deletes of a text control.
 
 use crate::dispatch::EventDispatcher;
 use gpui::{App, Keystroke, Window};
@@ -9,8 +9,8 @@ use inca_document::{Motion, Unit};
 use inca_node::NodeId;
 
 impl EventDispatcher {
-    /// Runs the word move or the word delete that `keystroke` asks of the `input` `node`.
-    /// Returns whether the key was one. A `readonly` input moves but deletes nothing.
+    /// Runs the word move or the word delete that `keystroke` asks of the text control `node`.
+    /// Returns whether the key was one. A `readonly` control moves but deletes nothing.
     pub(super) fn word_key(
         &self,
         node: NodeId,
@@ -41,7 +41,7 @@ impl EventDispatcher {
                     modifiers.shift,
                     cfg!(target_os = "macos"),
                 );
-                self.input_changed(window, cx);
+                self.text_changed(node, window, cx);
             }
             key @ ("backspace" | "delete") if !modifiers.shift => {
                 if self.editable(node) {
@@ -315,5 +315,46 @@ mod tests {
         let before = s.state();
         assert!(!s.key(cx, &format!("{}-{extra}-left", word_modifier())));
         assert_eq!(s.state(), before);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::from_0_to_the_line_end("right", 0, 3)]
+    #[case::from_the_line_end_past_the_break("right", 3, 4)]
+    #[case::to_the_next_line_end("right", 4, 7)]
+    #[case::back_to_the_line_start("left", 7, 4)]
+    #[case::back_stays_at_a_line_start("left", 4, 4)]
+    fn a_word_move_in_a_textarea_stops_at_a_line_break(
+        cx: &mut TestAppContext,
+        key: &str,
+        from: usize,
+        to: usize,
+    ) {
+        let s = crate::tests::input::textarea_scene(cx, "foo\nbar");
+        s.focus(cx, s.input);
+        s.select(from, from);
+        assert!(s.key(cx, &word(key)));
+        assert_eq!(s.state().selection(), to..to);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::back_over_a_break("backspace", 4, "foobar", 3)]
+    #[case::forward_over_a_break("delete", 3, "foobar", 3)]
+    #[case::back_at_a_line_start_removes_only_the_break("backspace", 3, "\nbar", 0)]
+    #[case::forward_at_a_line_start_removes_the_break("delete", 4, "foo\n", 4)]
+    fn a_word_delete_in_a_textarea_takes_a_line_break_alone(
+        cx: &mut TestAppContext,
+        key: &str,
+        caret: usize,
+        value: &str,
+        after: usize,
+    ) {
+        let s = crate::tests::input::textarea_scene(cx, "foo\nbar");
+        s.focus(cx, s.input);
+        s.select(caret, caret);
+        s.key(cx, &word(key));
+        assert_eq!(s.state().value(), value);
+        assert_eq!(s.state().selection(), after..after);
     }
 }

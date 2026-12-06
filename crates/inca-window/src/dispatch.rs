@@ -14,6 +14,7 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use gpui::{App, Window};
+use inca_gpui::Reveal;
 use inca_node::NodeId;
 
 use crate::script::Script;
@@ -69,8 +70,12 @@ pub(crate) struct State {
     /// the button. A Space key up clicks it. A click, the mouse release or the
     /// button losing focus ends it, and the next mouse press replaces it.
     pub(crate) mouse_held: Cell<Option<(gpui::WindowId, NodeId)>>,
-    /// The `input` a held left press selects in, until its release.
+    /// The text control a held left press selects in, until its release.
     pub(crate) input_drag: Cell<Option<NodeId>>,
+    /// The text control the next frame scrolls to its caret, and how.
+    pub(crate) caret_reveal: Cell<Option<(NodeId, Reveal)>>,
+    /// The text control, the caret its last vertical move left and the x that move aimed for.
+    pub(crate) vertical_goal: Cell<Option<(NodeId, usize, f32)>>,
     /// The task that sleeps until the next timer is due, or `None` before
     /// [`EventDispatcher::start_timers`] and after [`EventDispatcher::stop_timers`].
     pub(crate) timer_pump: RefCell<Option<gpui::Task<()>>>,

@@ -91,6 +91,8 @@ impl EventDispatcher {
                     self.cells.reveal(node, Align::Reveal, Align::CenterOutside);
                     self.select_input(node);
                 }
+                window.prevent_default();
+                cx.stop_propagation();
                 None
             }
             ("enter", false) if plain => {
@@ -537,5 +539,89 @@ mod tests {
         let m = click.modifiers;
         let got = format!("{},{},{},{}", m.shift(), m.control(), m.alt(), m.platform());
         assert_eq!(got, want);
+    }
+
+    /// A scene whose focus sits at an `origin`: a `button`, an `input`, an `a` with an `href` or a
+    /// `textarea`.
+    fn tab_scene(cx: &mut TestAppContext, origin: &str) -> crate::tests::input::InputScene {
+        use crate::tests::input::{input_scene, textarea_scene};
+        let s = if origin == "input" {
+            input_scene(cx, "ab")
+        } else {
+            textarea_scene(cx, "abcd")
+        };
+        let node = match origin {
+            "button" => s.button,
+            "a" => {
+                let mut document = s.cells.document.borrow_mut();
+                let link = document.create_node("a").unwrap();
+                document.set_attribute(link, "href", "u").unwrap();
+                let window = s.cells.window.borrow();
+                document.append_child(&*window, s.parent, link).unwrap();
+                link
+            }
+            _ => s.input,
+        };
+        s.draw(cx);
+        s.focus(cx, node);
+        s
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::button_tab("button", "tab")]
+    #[case::button_shift_tab("button", "shift-tab")]
+    #[case::link_tab("a", "tab")]
+    #[case::link_shift_tab("a", "shift-tab")]
+    #[case::input_tab("input", "tab")]
+    #[case::input_shift_tab("input", "shift-tab")]
+    #[case::textarea_tab("textarea", "tab")]
+    #[case::textarea_shift_tab("textarea", "shift-tab")]
+    fn a_tab_that_moves_the_focus_is_consumed(cx: &mut TestAppContext, origin: &str, keys: &str) {
+        let s = tab_scene(cx, origin);
+        let from = s.focused(cx);
+        assert!(s.key(cx, keys));
+        assert_ne!(s.focused(cx), from);
+    }
+
+    #[gpui::test]
+    fn a_tab_at_a_textarea_inserts_nothing(cx: &mut TestAppContext) {
+        let s = tab_scene(cx, "textarea");
+        s.key(cx, "tab");
+        assert_eq!(s.state().value(), "abcd");
+    }
+
+    #[gpui::test]
+    fn a_tab_into_a_textarea_keeps_its_selection(cx: &mut TestAppContext) {
+        let s = tab_scene(cx, "button");
+        s.select(1, 3);
+        s.key(cx, "shift-tab");
+        assert_eq!(s.focused(cx), Some(s.input));
+        assert_eq!(s.state().selection(), 1..3);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::control_tab("textarea", "ctrl-tab")]
+    #[case::alt_tab("textarea", "alt-tab")]
+    fn a_tab_with_a_modifier_at_a_textarea_is_consumed_and_the_focus_stays(
+        cx: &mut TestAppContext,
+        origin: &str,
+        keys: &str,
+    ) {
+        let s = tab_scene(cx, origin);
+        assert!(s.key(cx, keys));
+        assert_eq!(s.focused(cx), Some(s.input));
+        assert_eq!(s.state().value(), "abcd");
+    }
+
+    #[gpui::test]
+    fn a_control_tab_at_a_div_is_not_consumed(cx: &mut TestAppContext) {
+        let s = tab_scene(cx, "button");
+        let mut document = s.cells.document.borrow_mut();
+        document.set_attribute(s.parent, "tabindex", "0").unwrap();
+        drop(document);
+        s.focus(cx, s.parent);
+        assert!(!s.key(cx, "ctrl-tab"));
     }
 }

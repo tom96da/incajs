@@ -1,10 +1,11 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The `change` event of an `input` and the commit of its text.
+//! The `change` event of a text control and the commit of its text.
 
 use gpui::{App, Window};
 use inca_document::{EventPayload, FocusTransition};
+use inca_gpui::Reveal;
 use inca_node::NodeId;
 
 use crate::dispatch::EventDispatcher;
@@ -15,9 +16,9 @@ impl EventDispatcher {
         self.fire(node, "change", &EventPayload::None, window, cx);
     }
 
-    /// Fires `change` for an `input` the window leaves while it keeps its focus.
+    /// Fires `change` for a text control the window leaves while it keeps its focus.
     pub(crate) fn input_window_blur(&self, node: NodeId, window: &mut Window, cx: &mut App) {
-        if self.is_input(node) && self.commit_control(node, true) {
+        if self.is_text_control(node) && self.commit_control(node, true) {
             self.fire_change(node, window, cx);
         }
     }
@@ -31,15 +32,18 @@ impl EventDispatcher {
             .commit_text_control(node, leaving)
     }
 
-    /// Ends the composition and fires `change` of an `input` that loses focus, and records the
-    /// text of one that takes it.
+    /// Ends the composition and fires `change` of a text control that loses focus, and records the
+    /// text of one that takes it. A multi-line control that takes it scrolls to its caret.
     pub(crate) fn input_focus_moved(
         &self,
         transition: &FocusTransition,
         window: &mut Window,
         cx: &mut App,
     ) {
-        if let Some(node) = transition.blurred().filter(|&node| self.is_input(node)) {
+        if let Some(node) = transition
+            .blurred()
+            .filter(|&node| self.is_text_control(node))
+        {
             self.apply_unmark(node, window, cx);
             if self
                 .cells
@@ -50,11 +54,17 @@ impl EventDispatcher {
                 self.fire_change(node, window, cx);
             }
         }
-        if let Some(node) = transition.focused().filter(|&node| self.is_input(node)) {
+        if let Some(node) = transition
+            .focused()
+            .filter(|&node| self.is_text_control(node))
+        {
             self.cells
                 .document
                 .borrow_mut()
                 .begin_text_control_focus(node);
+            if self.is_multiline(node) {
+                self.state.caret_reveal.set(Some((node, Reveal::Nearest)));
+            }
         }
     }
 }

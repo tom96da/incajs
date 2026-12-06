@@ -291,6 +291,25 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_line_feed_typed_into_a_textarea_inserts_a_line_break(cx: &mut TestAppContext) {
+        let body = r"
+            const field = make('textarea');
+            globalThis.field = field;
+            watch(field, ['beforeinput', 'input'], '', (e) => e.inputType);
+            n.focusNode(field);
+        ";
+        let (window, sender, _) = scene(cx, &[body]);
+
+        steps(cx, &sender, [text("a\nb")]);
+
+        assert_eq!(value_of(cx, window, "field"), "a\nb");
+        assert_eq!(
+            log_of(cx, window),
+            "beforeinput:insertText,input:insertText,beforeinput:insertLineBreak,input:insertLineBreak,beforeinput:insertText,input:insertText"
+        );
+    }
+
+    #[gpui::test]
     fn a_tab_moves_the_focus_to_the_next_field(cx: &mut TestAppContext) {
         let (window, sender, _) = scene(cx, &[FIELD, OTHER]);
 

@@ -261,7 +261,7 @@ impl EventSink for EventDispatcher {
     }
 
     fn text_control(&self, node_id: NodeId) -> Option<TextControlState> {
-        self.is_input(node_id)
+        self.is_text_control(node_id)
             .then(|| self.text_control_state(node_id))
     }
 
@@ -287,8 +287,12 @@ impl EventSink for EventDispatcher {
         self.apply_input_request(node_id, request, window, cx);
     }
 
-    fn take_caret_reveal(&self, _node_id: NodeId) -> Option<Reveal> {
-        None
+    fn take_caret_reveal(&self, node_id: NodeId) -> Option<Reveal> {
+        let (node, reveal) = self.state.caret_reveal.get()?;
+        (node == node_id).then(|| {
+            self.state.caret_reveal.set(None);
+            reveal
+        })
     }
 }
 

@@ -1,14 +1,13 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The composition events of an `input`.
+//! The composition events of a text control.
 
 use crate::dispatch::EventDispatcher;
 use gpui::App;
 use gpui::Window;
 use inca_document::EventPayload;
 use inca_node::NodeId;
-use inca_node::input_text::sanitized;
 impl EventDispatcher {
     /// Fires the composition event `event` at `node` with `data`.
     pub(super) fn fire_composition(
@@ -36,8 +35,7 @@ impl EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) {
-        // `shape_line` takes one line.
-        let text = sanitized(text);
+        let text = self.lines_of(node).composed(text);
         let state = self.text_control_state(node);
         let composing = state.composition().is_some();
         if text.is_empty() && !composing {
@@ -75,7 +73,7 @@ impl EventDispatcher {
         }
         // A commit ends the composition itself, and then this changes nothing.
         self.cells.document.borrow_mut().unmark_text_control(node);
-        self.input_changed(window, cx);
+        self.text_changed(node, window, cx);
         self.fire_composition(node, "compositionend", &composed, window, cx);
     }
 }
@@ -523,5 +521,13 @@ mod tests {
             ]
         );
         assert_eq!(edited(&s), ("abcd".to_owned(), 4..4, false));
+    }
+
+    #[gpui::test]
+    fn a_composition_text_keeps_line_breaks_in_a_textarea(cx: &mut TestAppContext) {
+        let s = crate::tests::input::textarea_scene(cx, "");
+        s.request(cx, mark("a\r\nb"));
+        assert_eq!(s.state().value(), "a\nb");
+        assert_eq!(s.state().composition(), Some(0..3));
     }
 }
