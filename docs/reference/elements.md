@@ -52,12 +52,9 @@ An `input` is a one-line text field.
 - The caret is a 1px bar in the text color and does not blink. The selection
   is a fixed light blue, and the `placeholder` shows in the text color at half
   opacity.
-- Word-wise moves and deletes, Cmd+Left, Cmd+Right, Cmd+Backspace, Ctrl+A,
-  Ctrl+E and Option with an arrow on macOS, undo, and a double-click word
-  selection are unsupported.
-- `selectionStart`, `selectionEnd`, `selectionDirection`,
-  `setSelectionRange()`, `select()`, `defaultValue`, `maxLength` and `size`
-  are missing.
+- Cmd+Left, Cmd+Right, Cmd+Backspace, Ctrl+A and Ctrl+E on macOS, and a
+  double-click word selection are unsupported.
+- `defaultValue`, `maxLength` and `size` are missing.
 
 ### `style`
 
@@ -220,9 +217,10 @@ with the differences below.
   - `new Text()`
   - `new Comment()`
   - `new DocumentFragment()`
-- An element of the HTML namespace is an instance of `HTMLElement` whatever its tag. The interfaces
-  of single tags are missing, for example:
-  - `HTMLInputElement`
+- An element of the HTML namespace is an instance of `HTMLElement` whatever its tag, except an
+  `input`, which is an instance of `HTMLInputElement`. The interfaces of the other single tags are
+  missing, for example:
+  - `HTMLButtonElement`
   - `HTMLUnknownElement`
 - An element of the SVG or MathML namespace is an instance of `Element`. These interfaces
   are missing:

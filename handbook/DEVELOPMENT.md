@@ -39,7 +39,7 @@ None at the moment.
 
 ### Not started
 
-- `textarea`, word-wise editing, undo and redo, and the selection API.
+- `textarea`.
 - `position` and `z-index`.
 - AccessKit for the platform accessibility APIs.
 - React and other frontends. Vue 3 has to be stable first.
