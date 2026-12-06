@@ -63,8 +63,10 @@ impl EventDispatcher {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::tests::input::{InputScene, input_scene, log, record, types};
-    use crate::tests::input::{cancel_beforeinput, line_break_rows, record_window_blur};
+    use crate::tests::input::{act_at, cancel_beforeinput, line_break_rows, record_window_blur};
     use gpui::TestAppContext;
+    use std::cell::Cell;
+    use std::rc::Rc;
 
     #[gpui::test]
     fn change_fires_before_blur_when_focus_moves(cx: &mut TestAppContext) {
@@ -174,12 +176,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_window_deactivation_after_an_edit_sets_the_user_validity(cx: &mut TestAppContext) {
-        let s = typed_then_deactivated(cx);
-        assert!(user_valid(&s));
-    }
-
-    #[gpui::test]
     fn a_window_deactivation_after_an_edit_back_sets_the_user_validity(cx: &mut TestAppContext) {
         let s = input_scene(cx, "");
         s.focus(cx, s.input);
@@ -197,19 +193,44 @@ mod tests {
     }
 
     #[gpui::test]
-    fn enter_after_an_edit_sets_the_user_validity(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "");
-        s.focus(cx, s.input);
-        s.key(cx, "x enter");
-        assert!(user_valid(&s));
-    }
-
-    #[gpui::test]
     fn enter_after_an_edit_back_leaves_the_user_validity(cx: &mut TestAppContext) {
         let s = input_scene(cx, "");
         s.focus(cx, s.input);
         s.key(cx, "x backspace enter");
         assert!(!user_valid(&s));
+    }
+
+    /// Whether the user validity is set at the moment `change` is fired at the input.
+    fn user_valid_at_change(s: &InputScene) -> Rc<Cell<bool>> {
+        let seen = Rc::new(Cell::new(false));
+        let (cells, input, seen_in) = (Rc::clone(&s.cells), s.input, Rc::clone(&seen));
+        act_at(s, input, "change", move |_| {
+            let document = cells.document.borrow();
+            let control = document.tree().control_state(input);
+            seen_in.set(control.is_some_and(inca_node::ControlState::has_user_validity));
+        });
+        seen
+    }
+
+    #[gpui::test]
+    fn enter_sets_the_user_validity_before_it_fires_change(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "");
+        s.focus(cx, s.input);
+        let seen = user_valid_at_change(&s);
+        s.key(cx, "x enter");
+        assert!(seen.get());
+    }
+
+    #[gpui::test]
+    fn a_window_deactivation_sets_the_user_validity_before_it_fires_change(
+        cx: &mut TestAppContext,
+    ) {
+        let s = input_scene(cx, "");
+        s.focus(cx, s.input);
+        let seen = user_valid_at_change(&s);
+        s.key(cx, "x");
+        s.deactivate(cx);
+        assert!(seen.get());
     }
 
     #[gpui::test]
