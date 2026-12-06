@@ -400,3 +400,19 @@ pub(crate) fn line_break_rows() -> Vec<Value> {
         row("change", None, None, None, false, "x"),
     ]
 }
+
+/// The text and selection of the input as `(value, selection, reversed)`.
+pub(crate) fn edited(s: &InputScene) -> (String, std::ops::Range<usize>, bool) {
+    let state = s.state();
+    (
+        state.value().to_owned(),
+        state.selection(),
+        state.reversed(),
+    )
+}
+
+/// Limits the input of `s` to `max` UTF-16 units.
+pub(crate) fn set_maxlength(s: &InputScene, max: &str) {
+    let mut document = s.cells.document.borrow_mut();
+    document.set_attribute(s.input, "maxlength", max).unwrap();
+}

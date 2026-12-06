@@ -7,3 +7,5 @@
 mod compose;
 mod control;
 mod edit;
+mod history;
+mod words;

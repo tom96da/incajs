@@ -143,6 +143,11 @@ impl EventDispatcher {
         else {
             return false;
         };
+        if self.word_key(node, keystroke, window, cx)
+            || self.history_key(node, keystroke, window, cx)
+        {
+            return true;
+        }
         let modifiers = keystroke.modifiers;
         let plain = !(modifiers.control || modifiers.alt || modifiers.platform);
         let secondary = modifiers.secondary(cx);
@@ -169,7 +174,7 @@ impl EventDispatcher {
                     let edit = self
                         .text_control_state(node)
                         .delete(key == "delete", Unit::Grapheme);
-                    self.run_edit(node, &edit, window, cx);
+                    self.run_edit(node, &edit, None, window, cx);
                 }
             }
             "a" if secondary => {
@@ -181,7 +186,7 @@ impl EventDispatcher {
                 if editable {
                     self.copy(node, cx);
                     if let Some(edit) = self.text_control_state(node).cut() {
-                        self.run_edit(node, &edit, window, cx);
+                        self.run_edit(node, &edit, None, window, cx);
                     }
                 }
             }
@@ -225,7 +230,7 @@ impl EventDispatcher {
             .insert(&pasted(&text), InputType::InsertFromPaste);
         if let Some(mut edit) = edit {
             edit.data = Some(text);
-            self.run_edit(node, &edit, window, cx);
+            self.run_edit(node, &edit, None, window, cx);
         }
     }
 

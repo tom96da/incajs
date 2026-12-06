@@ -971,20 +971,19 @@ A fixed entry is deleted and its ID is never reused.
 - **B-228 The text input lacks commands and members of a browser text field**
   `Units: gpui,bridge,core,docs · Size: L · Impact: Low`
 
-  An `input` moves its caret by grapheme and by the whole line only.
-  Word-wise moves and deletes (Control or Alt with an arrow or Backspace),
-  the macOS shortcuts (Cmd+Left, Cmd+Right, Cmd+Backspace, Option with an
-  arrow, Ctrl+A and Ctrl+E), undo and redo, double- and triple-click
-  selection, text drag and drop and a blinking caret are missing. Every
-  `type` renders as plain text, so a password shows its characters. `select`
-  and `selectionchange` are never dispatched. `selectionStart`,
-  `selectionEnd`, `selectionDirection`, `setSelectionRange()`, `select()`,
-  `defaultValue`, `maxLength`, `size` and `textarea` are missing. The `value` attribute does not
-  set the initial value, so an `input` made with `setAttribute("value", ...)` reads `""` until
-  `value` is set or the user types, and an element that holds it leaves its value out of its name.
-  Fix: word boundaries from `unicode-segmentation`, an edit history with `historyUndo` and
-  `historyRedo`, the selection members over the host's selection, a masked display for
-  `type="password"`, and the `value` attribute as the initial value until the first edit.
+  The macOS shortcuts Cmd+Left, Cmd+Right, Cmd+Backspace, Ctrl+A and Ctrl+E,
+  double- and triple-click selection, text drag and drop and a blinking caret
+  are missing. Every `type` renders as plain text, so a password shows its
+  characters. `select` and `selectionchange` are never dispatched.
+  `selectionStart`, `selectionEnd`, `selectionDirection`,
+  `setSelectionRange()`, `select()`, `defaultValue`, `maxLength`, `size` and
+  `textarea` are missing. The `value` attribute does not set the initial value,
+  so an `input` made with `setAttribute("value", ...)` reads `""` until `value`
+  is set or the user types, and an element that holds it leaves its value out
+  of its name.
+  Fix: the selection members over the host's selection, a masked display for
+  `type="password"`, and the `value` attribute as the initial value until the
+  first edit.
 
 - **B-229 `copy`, `cut` and `paste` are never dispatched**
   `Units: gpui,bridge,core,docs · Size: M · Impact: Low`
