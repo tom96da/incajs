@@ -8,4 +8,5 @@ mod compose;
 mod control;
 mod edit;
 mod history;
+mod selection;
 mod words;

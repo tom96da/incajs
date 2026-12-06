@@ -175,16 +175,23 @@ impl DocumentState {
     }
 
     /// Queues `select` for the text control `node` at the release of a drag, when the drag left a
-    /// selection.
-    pub fn end_text_control_drag(&mut self, node: NodeId) {
-        if self
+    /// selection. Returns whether it queued the event.
+    pub fn end_text_control_drag(&mut self, node: NodeId) -> bool {
+        let selected = self
             .text_control(node)
-            .is_some_and(|state| !state.selection().is_empty())
-        {
+            .is_some_and(|state| !state.selection().is_empty());
+        if selected {
             self.selection_events
                 .queue
                 .push((node, SelectionEvent::Select));
         }
+        selected
+    }
+
+    /// Whether `select` or `selectionchange` events wait for the next frame.
+    #[must_use]
+    pub fn has_selection_events(&self) -> bool {
+        !self.selection_events.queue.is_empty()
     }
 
     /// Sets the selection of the text control `node` to `start` to `end` in UTF-16 code units
@@ -377,7 +384,7 @@ mod tests {
         document.place_text_control_caret(NODE, 2, true, false);
         document.take_selection_events();
 
-        document.end_text_control_drag(NODE);
+        assert!(document.end_text_control_drag(NODE));
 
         assert_eq!(document.take_selection_events(), [SELECT]);
     }
@@ -388,7 +395,7 @@ mod tests {
         document.place_text_control_caret(NODE, 2, false, false);
         document.take_selection_events();
 
-        document.end_text_control_drag(NODE);
+        assert!(!document.end_text_control_drag(NODE));
 
         assert_eq!(document.take_selection_events(), []);
     }
