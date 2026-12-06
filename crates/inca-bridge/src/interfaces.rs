@@ -16,7 +16,7 @@ use rquickjs::{Ctx, Exception, Function, Object, Result as JsResult};
 
 /// The interface objects in parent order: the global, the parent and the message that a call and
 /// `new` throw. A row is defined after its parent.
-const INTERFACES: [(&str, Option<&str>, &str); 12] = [
+const INTERFACES: [(&str, Option<&str>, &str); 13] = [
     (
         "EventTarget",
         None,
@@ -56,6 +56,11 @@ const INTERFACES: [(&str, Option<&str>, &str); 12] = [
         "HTMLElement",
         Some("Element"),
         "an HTMLElement cannot be constructed. create it with document.createElement",
+    ),
+    (
+        "HTMLInputElement",
+        Some("HTMLElement"),
+        "an HTMLInputElement cannot be constructed. create it with document.createElement",
     ),
     (
         "DocumentFragment",
@@ -103,7 +108,7 @@ const NODE_CONSTANTS: [(&str, i32); 18] = [
 
 /// The names `interfacePrototypes` returns: the prototypes of the interfaces that a handle takes,
 /// and `ForeignElement`.
-const HANDLE_PROTOTYPES: [&str; 12] = [
+const HANDLE_PROTOTYPES: [&str; 13] = [
     "EventTarget",
     "Window",
     "Node",
@@ -112,6 +117,7 @@ const HANDLE_PROTOTYPES: [&str; 12] = [
     "Comment",
     "Element",
     "HTMLElement",
+    "HTMLInputElement",
     "ForeignElement",
     "DocumentFragment",
     "Document",
@@ -231,6 +237,8 @@ mod tests {
     const ELEMENT: &str = "an Element cannot be constructed. create it with document.createElement";
     const HTML_ELEMENT: &str =
         "an HTMLElement cannot be constructed. create it with document.createElement";
+    const HTML_INPUT_ELEMENT: &str =
+        "an HTMLInputElement cannot be constructed. create it with document.createElement";
     const FRAGMENT: &str = concat!(
         "a DocumentFragment cannot be constructed. ",
         "create it with document.createDocumentFragment"
@@ -259,6 +267,8 @@ mod tests {
     #[case::element_call("Element()", ELEMENT)]
     #[case::html_element_new("new HTMLElement()", HTML_ELEMENT)]
     #[case::html_element_call("HTMLElement()", HTML_ELEMENT)]
+    #[case::html_input_element_new("new HTMLInputElement()", HTML_INPUT_ELEMENT)]
+    #[case::html_input_element_call("HTMLInputElement()", HTML_INPUT_ELEMENT)]
     #[case::fragment_new("new DocumentFragment()", FRAGMENT)]
     #[case::fragment_call("DocumentFragment()", FRAGMENT)]
     #[case::document_new("new Document()", DOCUMENT)]
@@ -302,6 +312,7 @@ mod tests {
     #[case::comment("Comment")]
     #[case::element("Element")]
     #[case::html_element("HTMLElement")]
+    #[case::html_input_element("HTMLInputElement")]
     #[case::fragment("DocumentFragment")]
     #[case::document("Document")]
     #[case::html_document("HTMLDocument")]
@@ -325,6 +336,7 @@ mod tests {
     #[case::comment("Comment", "CharacterData")]
     #[case::element("Element", "Node")]
     #[case::html_element("HTMLElement", "Element")]
+    #[case::html_input_element("HTMLInputElement", "HTMLElement")]
     #[case::fragment("DocumentFragment", "Node")]
     #[case::shadow_root("ShadowRoot", "DocumentFragment")]
     #[case::document("Document", "Node")]
@@ -349,6 +361,7 @@ mod tests {
     #[case::comment("Comment", "CharacterData")]
     #[case::element("Element", "Node")]
     #[case::html_element("HTMLElement", "Element")]
+    #[case::html_input_element("HTMLInputElement", "HTMLElement")]
     #[case::fragment("DocumentFragment", "Node")]
     #[case::shadow_root("ShadowRoot", "DocumentFragment")]
     #[case::document("Document", "Node")]
@@ -360,6 +373,16 @@ mod tests {
             &format!("Object.getPrototypeOf({child}) === {parent}"),
         );
         assert_eq!(got, serde_json::json!(true));
+    }
+
+    #[test]
+    fn an_input_handle_is_an_instance_of_html_input_element() {
+        let (dispatcher, _host, _reported) = dispatcher_with_engine();
+        let got = eval_json(
+            &dispatcher,
+            "[__inca_native__.createNode('input')[0], __inca_native__.createNode('div')[0]].map((n) => n instanceof HTMLInputElement)",
+        );
+        assert_eq!(got, serde_json::json!([true, false]));
     }
 
     #[test]
@@ -391,6 +414,7 @@ mod tests {
     #[case::comment("Comment")]
     #[case::element("Element")]
     #[case::html_element("HTMLElement")]
+    #[case::html_input_element("HTMLInputElement")]
     #[case::fragment("DocumentFragment")]
     #[case::document("Document")]
     #[case::html_document("HTMLDocument")]
@@ -413,6 +437,7 @@ mod tests {
     #[case::comment("Comment")]
     #[case::element("Element")]
     #[case::html_element("HTMLElement")]
+    #[case::html_input_element("HTMLInputElement")]
     #[case::fragment("DocumentFragment")]
     #[case::document("Document")]
     #[case::html_document("HTMLDocument")]
@@ -489,6 +514,7 @@ mod tests {
     #[case::comment("Comment")]
     #[case::element("Element")]
     #[case::html_element("HTMLElement")]
+    #[case::html_input_element("HTMLInputElement")]
     #[case::fragment("DocumentFragment")]
     #[case::document("Document")]
     #[case::html_document("HTMLDocument")]
@@ -575,7 +601,7 @@ mod tests {
     }
 
     #[test]
-    fn interface_prototypes_holds_the_twelve_names_alone() {
+    fn interface_prototypes_holds_the_thirteen_names_alone() {
         let (dispatcher, _host, _reported) = dispatcher_with_engine();
         let got = eval_json(
             &dispatcher,
@@ -593,6 +619,7 @@ mod tests {
                 "ForeignElement",
                 "HTMLDocument",
                 "HTMLElement",
+                "HTMLInputElement",
                 "Node",
                 "Text",
                 "Window",

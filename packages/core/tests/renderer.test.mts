@@ -11,7 +11,7 @@ import { createNode } from "../src/ffi/index.mts";
 import { createIncaApp } from "../src/vue/index.mts";
 import { vModelText, withDirectives } from "../src/vue/runtime.mts";
 import { adoptElement } from "./adopt.mts";
-import { nativeStub } from "./setup.mts";
+import { inputValues, nativeStub } from "./setup.mts";
 import type { NodeMutationMembers } from "../src/element/nodeMutation.mts";
 import type { NodeRelationMembers } from "../src/element/nodeRelations.mts";
 import type { ChildNode, ParentNodeMutationMembers } from "../src/element/nodeTypes.mts";
@@ -41,9 +41,6 @@ const phases = new Map<number, { capture: boolean; passive: boolean }>();
 
 /** The function the fake host keeps for each registration, as the callback table does. */
 const hostCallbacks = new Map<number, HostCallback>();
-
-/** The text of each input node in the fake host. */
-const inputValues = new Map<NodeId, string>();
 
 /** The node the fake host reports as focused. */
 let focused: NodeId | null = null;
@@ -241,14 +238,6 @@ function installFakeNative(): Map<NodeId, FakeNode> {
       removeStyle(nodeId: NodeId, key: string): void {
         delete requireNode(nodeId).style[key];
       },
-      inputValue(nodeId: NodeId): string {
-        requireNode(nodeId);
-        return inputValues.get(nodeId) ?? "";
-      },
-      setInputValue(nodeId: NodeId, value: string): void {
-        requireNode(nodeId);
-        inputValues.set(nodeId, value);
-      },
       addEventListener(
         nodeId: NodeId,
         event: string,
@@ -345,7 +334,6 @@ describe("incajs/vue renderer, driven end to end through real core internals", (
 
   beforeEach(() => {
     nodes = installFakeNative();
-    inputValues.clear();
     focused = null;
     hostCallbacks.clear();
     const rootId = (createNode("root")[0] as { __node_id: NodeId }).__node_id;
@@ -595,7 +583,6 @@ describe("v-model on an input", () => {
 
   beforeEach(() => {
     nodes = installFakeNative();
-    inputValues.clear();
     focused = null;
     hostCallbacks.clear();
     mountRoot = adoptElement((createNode("div")[0] as { __node_id: NodeId }).__node_id);
@@ -625,13 +612,13 @@ describe("v-model on an input", () => {
   it("writes the model into the input on mount", async () => {
     const { id } = await mountInput(ref("hello"));
 
-    expect(inputValues.get(id)).toBe("hello");
+    expect(inputValues().get(id)).toBe("hello");
   });
 
   it("assigns the input's value to the model on input", async () => {
     const model = ref("");
     const { id, element } = await mountInput(model);
-    inputValues.set(id, "typed");
+    inputValues().set(id, "typed");
 
     dispatch(nodes.get(id)!, "input", { target: element });
 
@@ -646,6 +633,6 @@ describe("v-model on an input", () => {
     model.value = "a";
     await nextTick();
 
-    expect(inputValues.get(id)).toBe("a ");
+    expect(inputValues().get(id)).toBe("a ");
   });
 });

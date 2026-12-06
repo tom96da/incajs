@@ -297,7 +297,7 @@ it(
       `,
     );
     expect(await runInHost(printEntry)).toBe(
-      "[e2e] HTMLElement {} Text {} HTMLElement { value: [Getter/Setter] } " +
+      "[e2e] HTMLElement {} Text {} HTMLInputElement {} " +
         "HTMLElement { content: [Getter] } Element {} Window {}",
     );
   },

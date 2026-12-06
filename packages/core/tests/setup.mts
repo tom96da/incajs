@@ -21,6 +21,7 @@ const INTERFACES = [
   ["Comment", "CharacterData"],
   ["Element", "Node"],
   ["HTMLElement", "Element"],
+  ["HTMLInputElement", "HTMLElement"],
   ["ForeignElement", "Element"],
   ["DocumentFragment", "Node"],
   ["Document", "Node"],
@@ -92,6 +93,21 @@ function dataStore(): Map<number, string> {
 }
 
 beforeEach(() => dataStore().clear());
+
+/** The text of the `input` nodes by node id, made once per realm. */
+const INPUT_VALUES_KEY = Symbol.for("incajs.test.inputValues");
+
+/**
+ * The text that the stand-in `value` of an `input` keeps, by node id. A test reads and sets it to
+ * stand for the host.
+ * @returns the texts, empty at the start of each test
+ */
+export function inputValues(): Map<number, string> {
+  const shared = globalThis as { [INPUT_VALUES_KEY]?: Map<number, string> };
+  return (shared[INPUT_VALUES_KEY] ??= new Map());
+}
+
+beforeEach(() => inputValues().clear());
 
 /**
  * Sets the data of a text node or comment that a test builds without a host.
@@ -251,6 +267,16 @@ function defineHostMembers(chain: InterfaceChain): void {
       return (natives().childCount?.(this.__node_id as never, true as never) as number) ?? 0;
     });
   }
+  defineAccessor(
+    chain.HTMLInputElement,
+    "value",
+    function () {
+      return inputValues().get(this.__node_id) ?? "";
+    },
+    function (value: unknown) {
+      inputValues().set(this.__node_id, value === null ? "" : asText(value));
+    },
+  );
   defineMethod(chain.HTMLElement, "click", (id) => natives().click?.(id as never));
   for (const proto of [chain.HTMLElement, chain.ForeignElement]) {
     defineMethod(proto, "focus", (id, [options]) =>
@@ -274,16 +300,18 @@ export function standInNodeHandle(id: number, parented = false): NodeHandleResul
   const declared = declaredOf(id);
   const chain = interfaceChain();
   let proto: object;
-  let special: "input" | "template" | null = null;
+  let special: "template" | null = null;
   if (declared.kind === "element") {
     const [local, space] = partsOf(id);
     proto =
       space === HTML
-        ? chain.HTMLElement
+        ? local === "input"
+          ? chain.HTMLInputElement
+          : chain.HTMLElement
         : space === SVG || space === MATHML
           ? chain.ForeignElement
           : chain.Element;
-    if (space === HTML && (local === "input" || local === "template")) special = local;
+    if (space === HTML && local === "template") special = local;
   } else {
     proto = {
       text: chain.Text,

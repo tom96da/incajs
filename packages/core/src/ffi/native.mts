@@ -79,11 +79,7 @@ export type NodeScroll = readonly [left: number, top: number, maxLeft: number, m
  * What a native `nodeHandle` and the natives that make a node return for a node: the handle,
  * whether the node has a parent and the special element it is.
  */
-export type NodeHandleResult = [
-  handle: object,
-  parented: boolean,
-  special: "input" | "template" | null,
-];
+export type NodeHandleResult = [handle: object, parented: boolean, special: "template" | null];
 
 /** The target that names `window`, as the host gives it. */
 export type WindowTargetId = string & { readonly __windowTarget: unique symbol };
@@ -110,6 +106,7 @@ export interface InterfacePrototypes {
   Comment: object;
   Element: object;
   HTMLElement: object;
+  HTMLInputElement: object;
   ForeignElement: object;
   DocumentFragment: object;
   Document: object;
@@ -176,8 +173,6 @@ interface NativeBindings {
   setStyle(nodeId: NodeId, key: string, value: AttributeValue): void;
   removeStyle(nodeId: NodeId, key: string): void;
   styleOf(nodeId: NodeId): CSSStyleDeclaration;
-  inputValue(nodeId: NodeId): string;
-  setInputValue(nodeId: NodeId, value: string): void;
   addEventListener(
     target: EventTargetId,
     event: string,

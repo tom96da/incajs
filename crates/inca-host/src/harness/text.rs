@@ -148,10 +148,10 @@ mod tests {
     const LOCKED: &str = "n.setAttribute(field, 'readonly', '');";
 
     /// Gives the `input` of [`FIELD`] the value `abc`.
-    const ABC: &str = "n.setInputValue(field, 'abc');";
+    const ABC: &str = "n.nodeHandle(field)[0].value = 'abc';";
 
     fn value(h: &Harness) -> String {
-        eval_string(h, "__inca_native__.inputValue(globalThis.field)")
+        eval_string(h, "__inca_native__.nodeHandle(globalThis.field)[0].value")
     }
 
     #[gpui::test]

@@ -138,10 +138,10 @@ mod tests {
         let texts: Vec<String> = engine
             .eval(
                 r"
-                const field = n.createNode('input')[0].__node_id;
-                n.setInputValue(field, 'typed');
-                const copy = n.cloneNode(field, false)[0].__node_id;
-                [n.inputValue(copy), n.inputValue(field)];
+                const field = n.createNode('input')[0];
+                field.value = 'typed';
+                const copy = n.cloneNode(field.__node_id, false)[0];
+                [copy.value, field.value];
                 ",
             )
             .unwrap();
@@ -157,13 +157,13 @@ mod tests {
             .eval(
                 r"
                 const box = n.createNode('div')[0].__node_id;
-                const one = n.createNode('input')[0].__node_id;
-                const two = n.createNode('input')[0].__node_id;
-                n.appendChild(box, one);
-                n.appendChild(box, two);
-                n.setInputValue(one, 'first');
-                n.setInputValue(two, 'second');
-                n.childNodeIds(n.cloneNode(box, true)[0].__node_id).map((id) => n.inputValue(id));
+                const one = n.createNode('input')[0];
+                const two = n.createNode('input')[0];
+                n.appendChild(box, one.__node_id);
+                n.appendChild(box, two.__node_id);
+                one.value = 'first';
+                two.value = 'second';
+                n.childNodeIds(n.cloneNode(box, true)[0].__node_id).map((id) => n.nodeHandle(id)[0].value);
                 ",
             )
             .unwrap();
@@ -224,7 +224,7 @@ mod tests {
                 "n.cloneNode(field, false)",
                 "next"
             ),
-            json!([0, "INPUT", false, "input"])
+            json!([0, "INPUT", false, null])
         );
     }
 }

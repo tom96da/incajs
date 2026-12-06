@@ -8,7 +8,7 @@ import * as rendererCore from "../../src/rendererCore.mts";
 import { createNodeOps } from "../../src/vue/nodeOps.mts";
 import { createPatchProp } from "../../src/vue/patchProp.mts";
 import { adoptElement } from "../adopt.mts";
-import { nativeStub } from "../setup.mts";
+import { inputValues, nativeStub } from "../setup.mts";
 import type { RendererCore, Element } from "../../src/rendererCore.mts";
 
 const core: RendererCore = {
@@ -57,13 +57,11 @@ describe("everything else", () => {
 describe("patchProp on the value key", () => {
   const core = rendererCore;
   const setAttribute = vi.fn<(nodeId: number, key: string, value: unknown) => void>();
-  const setInputValue = vi.fn<(nodeId: number, value: string) => void>();
   const patchProp = createPatchProp(core);
 
   beforeEach(() => {
     setAttribute.mockClear();
-    setInputValue.mockClear();
-    vi.stubGlobal("__inca_native__", nativeStub({ setAttribute, setInputValue } as never));
+    vi.stubGlobal("__inca_native__", nativeStub({ setAttribute } as never));
   });
 
   it.each<[unknown, string]>([
@@ -71,14 +69,14 @@ describe("patchProp on the value key", () => {
     [undefined, ""],
   ])("assigns value on an input (%o)", (value, expected) => {
     patchProp(adoptElement(1, "input"), "value", undefined, value);
-    expect(setInputValue).toHaveBeenCalledWith(1, expected);
+    expect(inputValues().get(1)).toBe(expected);
     expect(setAttribute).not.toHaveBeenCalled();
   });
 
   it("sends value on other elements to setAttribute", () => {
     patchProp(adoptElement(1, "div"), "value", undefined, "a");
     expect(setAttribute).toHaveBeenCalledWith(1, "value", "a");
-    expect(setInputValue).not.toHaveBeenCalled();
+    expect(inputValues().size).toBe(0);
   });
 });
 
