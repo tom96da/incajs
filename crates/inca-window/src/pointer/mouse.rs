@@ -110,8 +110,13 @@ impl EventDispatcher {
             self.fire_inner(target, "mouseup", payload, window, cx);
         }
         self.state.mouse_held.set(None);
-        if button == 0 {
-            self.state.input_drag.set(None);
+        if button == 0
+            && let Some(node) = self.state.input_drag.take()
+        {
+            let selected = self.cells.document.borrow_mut().end_text_control_drag(node);
+            if selected {
+                window.refresh();
+            }
         }
         if last {
             self.state.pointerdown_canceled.set(false);

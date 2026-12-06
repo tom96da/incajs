@@ -66,7 +66,8 @@ impl Walked {
 type Handler = Rc<dyn Fn(&Walked) -> bool>;
 
 /// A [`Script`] that records every walk and answers each with what its handler returns as
-/// `canceled`. It runs no listener, and every walk counts as one that reached the script.
+/// `canceled`. It runs no listener, and every walk counts as one that reached the script until
+/// [`FakeScript::reach_nothing`].
 pub(crate) struct FakeScript {
     walks: RefCell<Vec<Walked>>,
     handler: RefCell<Handler>,
@@ -77,6 +78,7 @@ pub(crate) struct FakeScript {
     timer_wait: RefCell<Rc<dyn Fn() -> Option<Duration>>>,
     frames_wait: RefCell<Rc<dyn Fn() -> bool>>,
     wake: RefCell<Option<Sender<()>>>,
+    reaches: Cell<bool>,
 }
 
 impl Default for FakeScript {
@@ -91,6 +93,7 @@ impl Default for FakeScript {
             timer_wait: RefCell::new(Rc::new(|| None)),
             frames_wait: RefCell::new(Rc::new(|| false)),
             wake: RefCell::new(None),
+            reaches: Cell::new(true),
         }
     }
 }
@@ -99,6 +102,11 @@ impl FakeScript {
     /// Runs `handler` on each walk from now on. It returns whether the event is canceled.
     pub(crate) fn on_walk(&self, handler: impl Fn(&Walked) -> bool + 'static) {
         *self.handler.borrow_mut() = Rc::new(handler);
+    }
+
+    /// Makes each walk from now on report that it reached no listener of the script.
+    pub(crate) fn reach_nothing(&self) {
+        self.reaches.set(false);
     }
 
     /// Queues `job` for the next [`Script::drain_jobs`].
@@ -165,7 +173,7 @@ impl Script for FakeScript {
         self.walks.borrow_mut().push(walked.clone());
         Outcome {
             canceled: handler(&walked),
-            entered: true,
+            entered: self.reaches.get(),
         }
     }
 

@@ -15,8 +15,9 @@ impl EventDispatcher {
     /// Runs the work a window owes before it draws a frame: prints the warnings of the `<style>`
     /// sheets, syncs the modifier keys, applies a requested focus, writes the focus that style
     /// rules read and fires the resulting `focus`/`blur` events, frees the nodes nothing reaches,
-    /// reveals the focused node and fires pending `scroll` events, and requests another frame
-    /// while a focus request waits. Call it first in the window's render.
+    /// reveals the focused node, fires pending `scroll` events and the queued `select` and
+    /// `selectionchange` events, and requests another frame while a focus request waits. Call it
+    /// first in the window's render.
     pub fn begin_frame(&self, window: &mut Window, cx: &mut App) {
         self.cells.document.borrow_mut().report_sheet_warnings();
         self.sync_modifiers(window, false);
@@ -30,6 +31,7 @@ impl EventDispatcher {
             window.request_animation_frame();
         }
         self.fire_scrolls(window, cx);
+        self.fire_selection_events(window, cx);
         // A refresh requested while drawing has no effect, so a listener's own focus changes need
         // the next frame.
         if self.cells.document.borrow().focus().has_queued_work() {

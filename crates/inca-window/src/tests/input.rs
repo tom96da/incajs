@@ -18,7 +18,7 @@ use inca_node::NodeId;
 use serde_json::{Value, json};
 
 use crate::test_support::{TestRoot, cells};
-use crate::tests::{Walked, fake_dispatcher_on};
+use crate::tests::{FakeScript, Walked, fake_dispatcher_on};
 use crate::{Cells, EventDispatcher};
 
 type Rule = Box<dyn Fn(&Walked) -> bool>;
@@ -34,6 +34,7 @@ struct Logged {
 pub(crate) struct InputScene {
     pub(crate) window: WindowHandle<TestRoot>,
     pub(crate) dispatcher: EventDispatcher,
+    pub(crate) fake: Rc<FakeScript>,
     pub(crate) cells: Rc<Cells>,
     pub(crate) parent: NodeId,
     pub(crate) input: NodeId,
@@ -100,6 +101,7 @@ pub(crate) fn input_scene(cx: &mut TestAppContext, value: &str) -> InputScene {
     InputScene {
         window,
         dispatcher,
+        fake,
         cells,
         parent,
         input,

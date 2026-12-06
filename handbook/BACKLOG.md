@@ -2043,3 +2043,12 @@ A fixed entry is deleted and its ID is never reused.
   Chromium on some words. 私は東京に住んでいます ends in 住 | んで | いま | す in the host, with a
   stop at 10, and in 住 | んで | い | ます in Chromium, with a stop at 9. Fix: a segmenter whose
   dictionary gives Chromium's stops, or a correction table for the words that differ.
+
+- **B-391 `selectionchange` is not fired on a focus onto selected text and on a read-only undo**
+  `Units: document · Size: S · Impact: Low`
+
+  Tab onto an input whose whole text is already selected fires no `selectionchange`, and Chromium
+  fires one. An undo or a redo whose step sits on a `readonly` or disabled input moves the step
+  and changes no selection, so no `selectionchange` fires, and Chromium fires one at both inputs.
+  Fix: queue the event for the focus onto selected text and for the history step of a read-only
+  input.
