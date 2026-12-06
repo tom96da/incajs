@@ -604,9 +604,11 @@ export interface HTMLElement extends Element, EventHandlers<HTMLElement> {
   /**
    * Focuses this node next frame. The node needs a `tabindex` attribute. A
    * `true` `preventScroll` keeps every scroll container where it is. After
-   * the node is removed, the call does nothing.
+   * the node is removed, the call does nothing. A `true` `focusVisible` shows the focus ring and
+   * `false` hides it. Without it the ring shows when the last input was the keyboard or the node
+   * takes keyboard input.
    */
-  focus(options?: { preventScroll?: boolean }): void;
+  focus(options?: { preventScroll?: boolean; focusVisible?: boolean }): void;
   /** Unfocuses this node next frame, if it is the focused one. */
   blur(): void;
   /**

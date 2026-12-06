@@ -398,6 +398,25 @@ mod tests {
         assert_eq!(got, "SyntaxError");
     }
 
+    #[rstest]
+    #[case::shown("true", true)]
+    #[case::hidden("false", false)]
+    fn focus_visible_shows_in_matches_in_the_same_tick(
+        #[case] value: &str,
+        #[case] expected: bool,
+    ) {
+        let (got, _host) = member_json(&format!(
+            r"
+            const e = mk('button');
+            e.setAttribute('tabindex', '0');
+            e.focus({{ focusVisible: {value} }});
+            return e.matches(':focus-visible');
+            "
+        ));
+
+        assert_eq!(got, json!(expected));
+    }
+
     #[test]
     fn a_focus_request_shows_in_matches_in_the_same_tick() {
         let (got, _host) = member_json(

@@ -45,10 +45,17 @@ fn active_element<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResul
     }
 }
 
-/// Whether the first argument of `focus` is an object whose `preventScroll` is true.
-fn prevent_scroll<'js>(ctx: &Ctx<'js>, args: &[Value<'js>]) -> JsResult<bool> {
-    let value = option_of(ctx, args.first(), "preventScroll")?;
-    Ok(Coerced::<bool>::from_js(ctx, value)?.0)
+/// The `focusVisible` and `preventScroll` members of the first argument of `focus`, read in that
+/// order. `focusVisible` is `None` when it is `undefined`.
+fn focus_options<'js>(ctx: &Ctx<'js>, args: &[Value<'js>]) -> JsResult<(Option<bool>, bool)> {
+    let visible = option_of(ctx, args.first(), "focusVisible")?;
+    let visible = if visible.is_undefined() {
+        None
+    } else {
+        Some(Coerced::<bool>::from_js(ctx, visible)?.0)
+    };
+    let prevent = option_of(ctx, args.first(), "preventScroll")?;
+    Ok((visible, Coerced::<bool>::from_js(ctx, prevent)?.0))
 }
 
 /// Defines `focus` and `blur` on `proto`.
@@ -61,10 +68,13 @@ fn define_focus<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> Js
         0,
         &HTML_OR_SVG,
         |ctx, host, id, _, args| {
-            let prevent = prevent_scroll(ctx, args)?;
+            let (visible, prevent) = focus_options(ctx, args)?;
             let mut host = host.document.borrow_mut();
             if host.tree().is_connected(id) {
-                host.request_focus(id, !prevent);
+                match visible {
+                    Some(visible) => host.request_focus_visible(id, !prevent, visible),
+                    None => host.request_focus(id, !prevent),
+                }
             }
             Ok(())
         },
@@ -114,6 +124,7 @@ mod tests {
     use crate::test_support::{engine_with_bindings, error_name};
     use inca_jsenv::Engine;
     use inca_node::AttributeValue;
+    use inca_style::MatchFocus;
     use rstest::rstest;
     use std::rc::Rc;
 
@@ -349,6 +360,93 @@ mod tests {
         engine.eval::<()>("el.focus()").unwrap();
 
         assert!(!host.document.borrow().focus().has_queued_work());
+    }
+
+    /// An engine with the global `el`, a connected `button` that has a `tabindex`.
+    fn with_connected_button() -> (Engine, Rc<Host>) {
+        let (engine, host) = engine_with_bindings();
+        engine
+            .eval::<()>(
+                r"
+                const n = __inca_native__;
+                const id = n.createNode('button')[0].__node_id;
+                n.setAttribute(id, 'tabindex', 0);
+                n.appendChild(n.bodyElement(n.documentNodeId()), id);
+                globalThis.el = n.nodeHandle(id)[0];
+                ",
+            )
+            .unwrap();
+        (engine, host)
+    }
+
+    fn queried_indication(host: &Rc<Host>) -> Option<bool> {
+        match host.document.borrow().query_focus() {
+            MatchFocus::Given(Some(_), indicated) => Some(indicated),
+            _ => None,
+        }
+    }
+
+    #[rstest]
+    #[case::omitted("el.focus()")]
+    #[case::undefined("el.focus({ focusVisible: undefined })")]
+    fn focus_without_focus_visible_indicates_with_no_input_yet(#[case] call: &str) {
+        let (engine, host) = with_connected_button();
+
+        engine.eval::<()>(call).unwrap();
+
+        assert_eq!(queried_indication(&host), Some(true));
+    }
+
+    #[test]
+    fn focus_reads_focus_visible_before_prevent_scroll() {
+        let (engine, _host) = with_connected_button();
+
+        let order: Vec<String> = engine
+            .eval(
+                r"
+                const read = [];
+                el.focus({
+                    get focusVisible() {
+                        read.push('focusVisible');
+                    },
+                    get preventScroll() {
+                        read.push('preventScroll');
+                    },
+                });
+                read;
+                ",
+            )
+            .unwrap();
+
+        assert_eq!(order, ["focusVisible", "preventScroll"]);
+    }
+
+    #[test]
+    fn focus_throws_from_focus_visible_before_reading_prevent_scroll() {
+        let (engine, _host) = with_connected_button();
+
+        let read: Vec<String> = engine
+            .eval(
+                r"
+                const read = [];
+                try {
+                    el.focus({
+                        get focusVisible() {
+                            throw new Error('x');
+                        },
+                        get preventScroll() {
+                            read.push('preventScroll');
+                        },
+                    });
+                } catch (e) {
+                    read.push(e.message);
+                }
+                read;
+                ",
+            )
+            .unwrap();
+
+        assert_eq!(read, ["x"]);
     }
 
     #[test]
