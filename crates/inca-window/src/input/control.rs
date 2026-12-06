@@ -231,7 +231,9 @@ impl EventDispatcher {
             },
             macos,
         );
-        let offset = self.text_control_layout(target).offset_at(mouse.client_x);
+        let (offset, _) = self
+            .text_control_layout(target)
+            .offset_at(mouse.client_x, mouse.client_y);
         let (extend, places) = if menu {
             let selection = self
                 .cells
@@ -261,7 +263,9 @@ impl EventDispatcher {
         let Some(node) = self.state.input_drag.get() else {
             return;
         };
-        let offset = self.text_control_layout(node).offset_at(mouse.client_x);
+        let (offset, _) = self
+            .text_control_layout(node)
+            .offset_at(mouse.client_x, mouse.client_y);
         self.cells.document.borrow_mut().place_text_control_caret(
             node,
             offset,
@@ -292,7 +296,7 @@ mod tests {
     use crate::tests::input::{InputScene, input_scene, mouse_of};
     use crate::tests::input::{cancel, cut_of, forget, replace, set_attributes, walked};
     use gpui::{MouseButton, TestAppContext, VisualTestContext};
-    use inca_gpui::{EventSink as _, InputRequest, TextControlLayout};
+    use inca_gpui::{EventSink as _, InputRequest, Row, TextControlLayout};
     use inca_test_macros::gpui_cases;
 
     impl InputScene {
@@ -488,9 +492,15 @@ mod tests {
         let layout = TextControlLayout {
             x: 1.0,
             y: 2.0,
-            height: 3.0,
+            line_height: 3.0,
             scroll: 4.0,
-            stops: vec![(0, 0.0)],
+            multiline: false,
+            rows: vec![Row {
+                start: 0,
+                end: 0,
+                soft: false,
+                stops: vec![(0, 0.0)],
+            }],
         };
         s.dispatcher.record_text_control(s.input, layout.clone());
         assert_eq!(s.dispatcher.text_control_layout(s.input), layout);

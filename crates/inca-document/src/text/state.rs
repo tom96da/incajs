@@ -127,12 +127,29 @@ impl TextControlState {
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
     pub fn with_text(value: &str, anchor: usize, focus: usize, marked: &[&str]) -> Self {
-        let mut state = Self::default();
+        Self::with_text_in(LineBreaks::Strip, false, value, anchor, focus, marked)
+    }
+
+    /// A state of a control that treats line breaks as `lines` says, holding `value` with `anchor`
+    /// to `focus` selected and one composition update for each text of `marked`. The caret sits at
+    /// the end of a soft row when `upstream`.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn with_text_in(
+        lines: LineBreaks,
+        upstream: bool,
+        value: &str,
+        anchor: usize,
+        focus: usize,
+        marked: &[&str],
+    ) -> Self {
+        let mut state = Self::new(lines);
         state.set_value(value);
         state.select(anchor, focus);
         for text in marked {
             state.apply(&state.compose(None, text, None));
         }
+        state.upstream = upstream;
         state
     }
 

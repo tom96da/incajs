@@ -38,7 +38,7 @@ fn a_freed_input_drops_its_state() {
         .unwrap();
     let node: inca_node::NodeId = engine.eval("globalThis.node").unwrap();
     let drawn = TextControlLayout {
-        height: 12.0,
+        line_height: 12.0,
         ..TextControlLayout::default()
     };
     dispatcher

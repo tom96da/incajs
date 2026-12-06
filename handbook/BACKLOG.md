@@ -2062,6 +2062,35 @@ A fixed entry is deleted and its ID is never reused.
   `selected` writes the attribute and also changes `:default`. Fix: the form submission step and
   the members, with the bindings of `checked` and `selected` set as properties.
 
+- **B-393 A `textarea` always wraps its text and has no resize grip**
+  `Units: gpui,style · Size: M · Impact: Low`
+
+  A `textarea` wraps its text at the width of its box whatever `wrap` says, so `wrap="off"` keeps
+  the wrapping, and no `resize` property exists, so the box has no grip. Fix: shape without a wrap
+  width and add a horizontal scroll range for `wrap="off"`, and a `resize` property, `both` by
+  default on a `textarea`, with a grip that writes the content-box `width` and `height` inline.
+
+- **B-394 A tab in a `textarea` advances to a stop of 4 spaces on Linux**
+  `Units: gpui · Size: M · Impact: Low`
+
+  A tab in a `textarea` advances to the next stop of 4 spaces on Linux and to the stops that
+  CoreText places on macOS, where `tab-size` gives 8 spaces. Fix: add a `tab-size` property, 8 by
+  default, and pass it through the text system of `gpui` as the tab width that `gpui_wgpu` gives
+  `ShapeLine::new` in place of the fixed 4, and as the tab stops of the `CTLine` on macOS.
+
+- **B-395 The width a `textarea` takes from `cols` steps by the advance of `0`**
+  `Units: gpui · Size: S · Impact: Low`
+
+  The width a `textarea` takes from `cols` steps by the advance of `0`, so a font whose average
+  character width differs from it gets another width. `gpui` reads no average width from the font.
+  Fix: expose the average character width of the primary font from the text system and step by it.
+
+- **B-396 PageUp and PageDown in a `textarea` scroll the caret's row to the top edge**
+  `Units: gpui · Size: S · Impact: Low`
+
+  PageUp and PageDown in a `textarea` scroll the caret's row to the top edge, where a browser
+  leaves it 2 px below. Fix: find the source of the 2 px and leave the row there.
+
 - **B-399 `HTMLTextAreaElement` has no `form`, `labels` or validation members**
   `Units: bridge,core · Size: M · Impact: Low`
 

@@ -10,6 +10,8 @@ mod children;
 mod input;
 mod outline;
 mod style;
+mod textarea;
+mod textarea_size;
 pub(crate) mod wheel;
 
 pub use build::{

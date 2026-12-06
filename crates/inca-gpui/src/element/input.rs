@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The text line of an `input` node and its handler for the platform's text
+//! The text line of an `input` node and the handler of a text control for the platform's text
 //! input.
 
 use std::ops::Range;
@@ -14,17 +14,16 @@ use gpui::{
 
 use crate::event_sink::EventSink;
 use crate::input::{
-    CARET_WIDTH, Highlights, InputRequest, TextControlLayout, highlights, scroll_to_caret,
+    CARET_WIDTH, Highlights, InputRequest, Row, TextControlLayout, highlights, scroll_to_caret,
     stops_of, x_at,
 };
 use inca_document::TextControlState;
 use inca_node::tree::NodeId;
 
 /// The selection fill.
-const SELECTION: u32 = 0x3390_ff66;
+pub(super) const SELECTION: u32 = 0x3390_ff66;
 
-/// Answers the platform's text input for the `input` node `node` through
-/// `sink`.
+/// Answers the platform's text input for the text control `node` through `sink`.
 pub struct TextInputHandler<E> {
     sink: E,
     node: NodeId,
@@ -143,7 +142,10 @@ impl<E: EventSink + 'static> gpui::InputHandler for TextInputHandler<E> {
         _cx: &mut App,
     ) -> Option<usize> {
         let state = self.state()?;
-        Some(state.to_utf16(self.layout().offset_at(f32::from(point.x))))
+        let (offset, _) = self
+            .layout()
+            .offset_at(f32::from(point.x), f32::from(point.y));
+        Some(state.to_utf16(offset))
     }
 
     fn set_selected_text_range(
@@ -277,13 +279,27 @@ impl<E: EventSink + Clone + 'static> Element for InputElement<E> {
             f32::from(bounds.size.width),
         );
         let origin = point(bounds.left() - px(scroll), bounds.top());
-        let highlights = highlights(&stops, &state.selection(), state.caret(), focused);
+        let rows = vec![Row {
+            start: 0,
+            end: stops.last().map_or(0, |&(at, _)| at),
+            soft: false,
+            stops,
+        }];
+        let highlights = highlights(
+            &rows,
+            &state.selection(),
+            state.caret(),
+            false,
+            0.0,
+            focused,
+        );
         let layout = TextControlLayout {
             x: f32::from(origin.x),
             y: f32::from(bounds.top()),
-            height: f32::from(bounds.size.height),
+            line_height: f32::from(bounds.size.height),
             scroll,
-            stops,
+            multiline: false,
+            rows,
         };
         Prepainted {
             line,
@@ -311,12 +327,12 @@ impl<E: EventSink + Clone + 'static> Element for InputElement<E> {
         }
         let origin = prepaint.origin;
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-            if let Some((from, to)) = prepaint.highlights.selection {
-                let span = Bounds::from_corners(
-                    point(origin.x + px(from), bounds.top()),
-                    point(origin.x + px(to), bounds.bottom()),
+            for span in &prepaint.highlights.selection {
+                let quad = Bounds::from_corners(
+                    point(origin.x + px(span.from), bounds.top()),
+                    point(origin.x + px(span.to), bounds.bottom()),
                 );
-                window.paint_quad(fill(span, rgba(SELECTION)));
+                window.paint_quad(fill(quad, rgba(SELECTION)));
             }
             prepaint
                 .line
@@ -329,7 +345,7 @@ impl<E: EventSink + Clone + 'static> Element for InputElement<E> {
                     cx,
                 )
                 .ok();
-            if let Some(at) = prepaint.highlights.caret {
+            if let Some((_, at)) = prepaint.highlights.caret {
                 let bar = Bounds::new(
                     point(origin.x + px(at), bounds.top()),
                     size(px(CARET_WIDTH), bounds.size.height),
@@ -454,9 +470,9 @@ mod tests {
         let probe = probe_with(input_tree(100.0), "ab");
         drawn(cx.add_empty_window(), &probe);
         let layout = layout_of(&probe);
-        assert_eq!(layout.stops, [(0, 0.), (1, 6.), (2, 12.)]);
+        assert_eq!(layout.rows[0].stops, [(0, 0.), (1, 6.), (2, 12.)]);
         assert_eq!(layout.x, 0.);
-        assert_eq!(layout.height, 16.);
+        assert_eq!(layout.line_height, 16.);
     }
 
     #[gpui::test]
@@ -465,7 +481,7 @@ mod tests {
         tree.set_attribute(0, "placeholder", "hint").unwrap();
         let probe = probe_of(tree);
         drawn(cx.add_empty_window(), &probe);
-        assert_eq!(layout_of(&probe).stops, [(0, 0.)]);
+        assert_eq!(layout_of(&probe).rows[0].stops, [(0, 0.)]);
     }
 
     #[gpui::test]
@@ -587,9 +603,15 @@ mod tests {
         let layout = TextControlLayout {
             x: 10.0,
             y: 20.0,
-            height: 16.0,
+            line_height: 16.0,
             scroll: 0.0,
-            stops,
+            multiline: false,
+            rows: vec![Row {
+                start: 0,
+                end: value.len(),
+                soft: false,
+                stops,
+            }],
         };
         (state_with(value, 0..0, false), layout)
     }

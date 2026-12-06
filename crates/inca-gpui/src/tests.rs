@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used)]
 
 use crate::element::*;
-use crate::event_sink::{EventSink, noop_sink_methods};
+use crate::event_sink::{EventSink, Reveal, noop_sink_methods};
 use crate::input::{InputRequest, TextControlLayout};
 use crate::pointer::{mouse_target, pressed_target};
 use crate::scrollbar::Scrollbars;
@@ -18,6 +18,7 @@ use gpui::{Context, Render, TestAppContext, VisualTestContext};
 use gpui::{Pixels, Point};
 use inca_document::EventPayload;
 use inca_document::TextControlState;
+use inca_node::LineBreaks;
 use inca_node::tree::AttributeValue;
 use inca_node::tree::{NodeId, VirtualTree};
 use inca_style::StyleCache;
@@ -57,6 +58,8 @@ pub(crate) struct Probe {
     pub(crate) layouts_of_text_controls: Rc<RefCell<HashMap<NodeId, TextControlLayout>>>,
     /// The requests the platform's text input sent.
     pub(crate) requests: Rc<RefCell<Vec<(NodeId, InputRequest)>>>,
+    /// The reveal each text control waits for, taken by the next frame.
+    pub(crate) reveals: Rc<RefCell<HashMap<NodeId, Reveal>>>,
     /// The node whose focus handle `focus_handle` gives.
     pub(crate) focus: Rc<RefCell<Option<(NodeId, gpui::FocusHandle)>>>,
     /// The mode the view renders its scrollbars in.
@@ -197,6 +200,10 @@ impl EventSink for Probe {
         self.requests.borrow_mut().push((id, request));
     }
 
+    fn take_caret_reveal(&self, id: NodeId) -> Option<Reveal> {
+        self.reveals.borrow_mut().remove(&id)
+    }
+
     noop_sink_methods!(
         pointer_moved,
         pointer_left,
@@ -237,6 +244,7 @@ pub(crate) fn probe() -> Probe {
         text_controls: Rc::default(),
         layouts_of_text_controls: Rc::default(),
         requests: Rc::default(),
+        reveals: Rc::default(),
         focus: Rc::default(),
         mode: Scrollbars::Overlay,
         mode_now: Rc::default(),
@@ -355,6 +363,43 @@ impl BarScene {
         self.cx.update(|window, cx| window.draw(cx).clear(cx));
     }
 
+    /// Focuses `TEXTAREA`, whose focus handle the probe gives, and draws.
+    pub(crate) fn focus(&mut self) {
+        let handle = self.cx.update(|_, cx| cx.focus_handle());
+        *self.probe.focus.borrow_mut() = Some((TEXTAREA, handle.clone()));
+        self.cx.update(|window, cx| handle.focus(window, cx));
+        self.frame();
+    }
+
+    /// The `(x, y, width, height)` in pixels of each quad the last frame painted.
+    pub(crate) fn quads(&mut self) -> Vec<(f32, f32, f32, f32)> {
+        self.cx.update(|window, _| {
+            let scale = window.scale_factor();
+            window
+                .painted_quads()
+                .iter()
+                .map(|quad| scaled(&quad.bounds, scale))
+                .collect()
+        })
+    }
+
+    /// The `(x, y, width, height)` in pixels of each underline the last frame painted.
+    pub(crate) fn underlines(&mut self) -> Vec<(f32, f32, f32, f32)> {
+        self.cx.update(|window, _| {
+            let scale = window.scale_factor();
+            window
+                .painted_underlines()
+                .iter()
+                .map(|underline| scaled(&underline.bounds, scale))
+                .collect()
+        })
+    }
+
+    /// How many callbacks the window ran for the next frame it was asked for.
+    pub(crate) fn next_frame_requests(&mut self) -> usize {
+        self.cx.update(Window::simulate_next_frame)
+    }
+
     /// The scroll handle of `node`, which the first frame created.
     pub(crate) fn handle(&self, node: NodeId) -> ScrollHandle {
         self.probe.handles.borrow()[&node].clone()
@@ -405,6 +450,15 @@ impl BarScene {
         let calls = self.probe.calls.borrow();
         calls.iter().map(|c| (c.0.clone(), c.1)).collect()
     }
+}
+
+fn scaled(bounds: &gpui::Bounds<gpui::ScaledPixels>, scale: f32) -> (f32, f32, f32, f32) {
+    (
+        bounds.origin.x.0 / scale,
+        bounds.origin.y.0 / scale,
+        bounds.size.width.0 / scale,
+        bounds.size.height.0 / scale,
+    )
 }
 
 pub(crate) fn boxed(tree: &mut VirtualTree, parent: Option<NodeId>, w: f64, h: f64) -> NodeId {
@@ -489,3 +543,39 @@ pub(crate) fn report(event: &str, target: NodeId) -> (String, NodeId) {
 }
 
 pub(crate) const LEAF: (f32, f32) = (10., 10.);
+
+/// The node of the `textarea` that [`textarea_tree`] builds.
+pub(crate) const TEXTAREA: NodeId = 1;
+
+/// A tree of an 800x600 root (node 0) that holds one `textarea` (node 1) at text size 10, with 6 px
+/// per char and 16 px rows, styled `props`. The root lets the `textarea` take its own size.
+pub(crate) fn textarea_tree(props: &[(&str, AttributeValue)]) -> VirtualTree {
+    let mut tree = VirtualTree::new();
+    let root = boxed(&mut tree, None, 800., 600.);
+    for (key, value) in [
+        ("display", "flex"),
+        ("flex_direction", "column"),
+        ("align_items", "flex-start"),
+    ] {
+        set_style(&mut tree, root, key, value).unwrap();
+    }
+    let id = tree.create_node("textarea").unwrap();
+    tree.append_child(root, id).unwrap();
+    set_style(&mut tree, id, "text_size", 10.0).unwrap();
+    for (key, value) in props {
+        set_style(&mut tree, id, *key, value.clone()).unwrap();
+    }
+    tree
+}
+
+/// The state of a multi-line control holding `value` with `anchor` to `focus` selected.
+pub(crate) fn lines_state(value: &str, anchor: usize, focus: usize) -> TextControlState {
+    TextControlState::with_text_in(LineBreaks::Keep, false, value, anchor, focus, &[])
+}
+
+/// A probe over `tree` whose `TEXTAREA` holds `state`.
+pub(crate) fn probe_holding(tree: VirtualTree, state: TextControlState) -> Probe {
+    let probe = probe_of(tree);
+    probe.text_controls.borrow_mut().insert(TEXTAREA, state);
+    probe
+}

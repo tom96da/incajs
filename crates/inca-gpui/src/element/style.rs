@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use gpui::{
-    DefiniteLength, Display, Fill, FlexDirection, Hsla, Length, Overflow, Pixels, Size,
+    DefiniteLength, Display, Edges, Fill, FlexDirection, Hsla, Length, Overflow, Pixels, Size,
     StyleRefinement, px, rgba,
 };
 
@@ -79,6 +79,19 @@ pub(super) fn reserve_gutter(style: &mut StyleRefinement, spec: &StyleSpec, gutt
     }
     if let Some(bottom) = side(spec.padding.bottom, gutter.height) {
         style.padding.bottom = Some(bottom);
+    }
+}
+
+/// The padding `spec` sets on each side (0 when it sets none) with the strips of `gutter` on
+/// the right and the bottom, as [`reserve_gutter`] gives them.
+#[allow(clippy::cast_possible_truncation)]
+pub(super) fn padding_of(spec: &StyleSpec, gutter: Size<Pixels>) -> Edges<Pixels> {
+    let side = |padding: Option<f64>| px(padding.unwrap_or(0.0) as f32);
+    Edges {
+        top: side(spec.padding.top),
+        right: side(spec.padding.right) + gutter.width,
+        bottom: side(spec.padding.bottom) + gutter.height,
+        left: side(spec.padding.left),
     }
 }
 

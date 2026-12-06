@@ -118,7 +118,7 @@ pub fn nearest_bounds(
     for ancestor in tree.ancestors(id) {
         let node = tree.get(ancestor)?;
         // A box left from the last frame would place a node moved out of the drawn tree since.
-        if !is_drawn_kind(node) || (ancestor != id && node.is_html("input")) {
+        if !is_drawn_kind(node) || (ancestor != id && node.text_control().is_some()) {
             return None;
         }
         path.push(ancestor);
@@ -470,6 +470,13 @@ mod tests {
         (tree, div, vec![input, div], None)
     }
 
+    fn under_a_textarea() -> Walk {
+        let (mut tree, body) = page();
+        let textarea = add(&mut tree, body, "textarea");
+        let text = add(&mut tree, textarea, "#text");
+        (tree, text, vec![textarea, text], None)
+    }
+
     fn no_box_on_the_path() -> Walk {
         let (mut tree, body) = page();
         let div = add(&mut tree, body, "div");
@@ -485,6 +492,7 @@ mod tests {
     #[case::under_a_template(under_a_template())]
     #[case::under_a_style_document_element(under_a_style_document_element())]
     #[case::under_an_input(under_an_input())]
+    #[case::under_a_textarea(under_a_textarea())]
     #[case::no_box_on_the_path(no_box_on_the_path())]
     fn nearest_bounds_gives_the_box_of_the_node_or_its_closest_ancestor(#[case] walk: Walk) {
         let (tree, id, boxed, expected) = walk;

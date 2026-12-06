@@ -11,5 +11,5 @@ pub use payload::{
     click_payload, context_menu_payload, key_down_payload, key_up_payload, modifiers_of, mouse_at,
     mouse_down_payload, mouse_move_payload, mouse_up_payload, wheel_payload,
 };
-pub use sink::EventSink;
 pub(crate) use sink::noop_sink_methods;
+pub use sink::{EventSink, Reveal};
