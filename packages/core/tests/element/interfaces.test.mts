@@ -227,7 +227,7 @@ describe("the members of each prototype", () => {
   it.each([
     ["an element", () => adoptElement(21), ["__node_id"]],
     ["a text node", () => adoptText(22, "x"), ["__node_id"]],
-    ["an HTML input", () => adoptElement(23, "input"), ["__node_id", "value"]],
+    ["an HTML input", () => adoptElement(23, "input"), ["__node_id"]],
     ["an HTML template", () => document.createElement("template"), ["__node_id", "content"]],
   ] as const)("gives %s only its own state as keys", (_kind, make, keys) => {
     installFakeHost();

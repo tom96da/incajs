@@ -369,7 +369,7 @@ mod tests {
     }
 
     #[rstest]
-    #[case::create_element("n.createElement('INPUT')", json!([0, "INPUT", false, "input"]))]
+    #[case::create_element("n.createElement('INPUT')", json!([0, "INPUT", false, null]))]
     #[case::create_element_ns(
         &format!("n.createElementNS('{HTML}', 'template')"),
         json!([0, "TEMPLATE", false, "template"])

@@ -149,8 +149,9 @@ pub(crate) fn receiver_of<'js>(
 }
 
 /// The name of the stored prototype a node takes.
-fn prototype_name(kind: NodeKind, space: Space) -> &'static str {
+fn prototype_name(kind: NodeKind, space: Space, local_name: &str) -> &'static str {
     match (kind, space) {
+        (NodeKind::Element, Space::Html) if local_name == "input" => "HTMLInputElement",
         (NodeKind::Element, Space::Html) => "HTMLElement",
         (NodeKind::Element, Space::Foreign) => "ForeignElement",
         (NodeKind::Element, Space::Other) => "Element",
@@ -166,8 +167,9 @@ fn prototype_name(kind: NodeKind, space: Space) -> &'static str {
 pub(crate) struct HandleParts {
     kind: NodeKind,
     space: Space,
-    /// `"input"` for an HTML `input`, `"template"` for an HTML `template`, `None` for any other
-    /// node.
+    /// The name of the stored prototype of the node.
+    prototype: &'static str,
+    /// `"template"` for an HTML `template`, `None` for any other node.
     special: Option<&'static str>,
 }
 
@@ -184,13 +186,13 @@ impl HandleParts {
             _ => Space::Other,
         };
         let special = match (space, local_name) {
-            (Space::Html, "input") => Some("input"),
             (Space::Html, "template") => Some("template"),
             _ => None,
         };
         Self {
             kind,
             space,
+            prototype: prototype_name(kind, space, local_name),
             special,
         }
     }
@@ -202,7 +204,7 @@ impl HandleParts {
 ///
 /// Returns the `TypeError` of [`required_prototype`] when no prototype is stored for it.
 pub(crate) fn prototype_of<'js>(ctx: &Ctx<'js>, parts: &HandleParts) -> JsResult<Object<'js>> {
-    required_prototype(ctx, prototype_name(parts.kind, parts.space))
+    required_prototype(ctx, parts.prototype)
 }
 
 /// A new handle of the node `id` on `proto`: `[handle, parented, special]`. Each entry is
@@ -239,7 +241,7 @@ pub(crate) fn install_handle(n: &Natives<'_, '_>) -> JsResult<()> {
 
 /// A new handle of the node `id`, on the stored prototype of the node's interface:
 /// `[handle, parented, special]`, where `parented` tells whether the node has a parent and
-/// `special` is `"input"`, `"template"` or `null`. An id the tree does not have gives `null`.
+/// `special` is `"template"` or `null`. An id the tree does not have gives `null`.
 fn node_handle<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id)| {
         let found = {
@@ -288,6 +290,8 @@ mod tests {
     #[rstest]
     #[case::html("n.createNode('div')[0]", "HTMLElement")]
     #[case::html_namespace(&format!("n.createElementNS('{HTML}', 'a')[0]"), "HTMLElement")]
+    #[case::input("n.createNode('input')[0]", "HTMLInputElement")]
+    #[case::svg_input(&format!("n.createElementNS('{SVG}', 'input')[0]"), "ForeignElement")]
     #[case::svg(&format!("n.createElementNS('{SVG}', 'g')[0]"), "ForeignElement")]
     #[case::mathml(&format!("n.createElementNS('{MATHML}', 'mi')[0]"), "ForeignElement")]
     #[case::other_namespace("n.createElementNS('urn:x', 'a')[0]", "Element")]
@@ -334,7 +338,7 @@ mod tests {
                 "n.nodeHandle(id)",
                 "id"
             ),
-            json!([0, "INPUT", true, "input"])
+            json!([0, "INPUT", true, null])
         );
     }
 
@@ -406,11 +410,11 @@ mod tests {
     }
 
     #[rstest]
-    #[case::input("n.createNode('input')", r#"[false,"input"]"#)]
+    #[case::input("n.createNode('input')", "[false,null]")]
     #[case::template("n.createNode('template')", r#"[false,"template"]"#)]
     #[case::html_namespace_input(
         &format!("n.createElementNS('{HTML}', 'input')"),
-        r#"[false,"input"]"#
+        "[false,null]"
     )]
     #[case::svg_template(&format!("n.createElementNS('{SVG}', 'template')"), "[false,null]")]
     #[case::div("n.createNode('div')", "[false,null]")]

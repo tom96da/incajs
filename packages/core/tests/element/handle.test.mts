@@ -10,7 +10,7 @@ import { adoptComment, adoptElement } from "../adopt.mts";
 import { installFakeHost } from "../fakeHost.mts";
 import { collectSentinel } from "../gc.mts";
 import { declareNode, nativeStub, standInNodeHandle } from "../setup.mts";
-import type { Element, HTMLInputElement } from "../../src/element/types.mts";
+import type { Element } from "../../src/element/types.mts";
 import type { ElementName, NodeHandleResult } from "../../src/ffi/index.mts";
 
 /** Installs a fake host whose reads give `stored`, `boxes` and `scroll`, and returns it. */
@@ -96,28 +96,20 @@ describe("createElement", () => {
   });
 });
 
-describe("createElement of a special element", () => {
-  it.each([
-    ["input", "value"],
-    ["template", "content"],
-  ] as const)("gives an HTML %s its %s with no nodeHandle call for it", (tag, member) => {
+describe("createElement of a template", () => {
+  it("gives an HTML template its content with no nodeHandle call for it", () => {
     const nodeHandle = vi.fn<(nodeId: number) => NodeHandleResult | null>((id) =>
       standInNodeHandle(id),
     );
     vi.stubGlobal(
       "__inca_native__",
-      nativeStub({
-        createNode: () => 85,
-        nodeHandle,
-        templateContent: () => 84,
-        inputValue: () => "",
-      } as never),
+      nativeStub({ createNode: () => 85, nodeHandle, templateContent: () => 84 } as never),
     );
     declareNode(84, { kind: "fragment" });
 
-    const el = createElementNode(tag);
+    const el = createElementNode("template");
 
-    expect([member in el, nodeHandle.mock.calls.filter(([id]) => id === 85).length]).toEqual([
+    expect(["content" in el, nodeHandle.mock.calls.filter(([id]) => id === 85).length]).toEqual([
       true,
       0,
     ]);
@@ -209,27 +201,23 @@ describe("handleOf", () => {
     expect(handleOf(82)).toBeUndefined();
   });
 
-  it.each([
-    ["input", "value"],
-    ["template", "content"],
-  ] as const)("builds an HTML %s with its %s through one call of the host", (tag, member) => {
+  it("builds an HTML template with its content through one call of the host", () => {
     const real = nativeStub();
     const nodeHandle = vi.fn<(nodeId: number) => ReturnType<typeof real.nodeHandle>>((id) =>
       real.nodeHandle(id),
     );
     vi.stubGlobal(
       "__inca_native__",
-      nativeStub({ nodeHandle, templateContent: () => 84, inputValue: () => "" } as never),
+      nativeStub({ nodeHandle, templateContent: () => 84 } as never),
     );
-    declareNode(83, { kind: "element", name: tag });
+    declareNode(83, { kind: "element", name: "template" });
     declareNode(84, { kind: "fragment" });
 
     const handle = handleOf(83) as Element;
 
-    expect([member in handle, nodeHandle.mock.calls.filter(([id]) => id === 83).length]).toEqual([
-      true,
-      1,
-    ]);
+    expect(["content" in handle, nodeHandle.mock.calls.filter(([id]) => id === 83).length]).toEqual(
+      [true, 1],
+    );
     markFreed([83, 84]);
   });
 });
@@ -238,12 +226,6 @@ describe("element name", () => {
   const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
   const svg = (localName: string): ElementName => [localName, SVG_NAMESPACE, null, localName];
 
-  it("gives an SVG input no value", () => {
-    installHost();
-
-    expect("value" in adoptElement(1, svg("input"))).toBe(false);
-  });
-
   it("gives an SVG template no content", () => {
     installHost();
 
@@ -251,85 +233,14 @@ describe("element name", () => {
   });
 });
 
-describe("element value", () => {
-  /** Installs a fake host whose `inputValue` gives `text`, and returns it. */
-  function installInput(text = "") {
-    const host = {
-      inputValue: vi.fn<(nodeId: number) => string>(() => text),
-      setInputValue: vi.fn<(nodeId: number, value: string) => void>(),
-    };
-    vi.stubGlobal("__inca_native__", nativeStub(host as never));
-    return host;
-  }
-
-  it("reads the text of an input", () => {
-    const host = installInput("abc");
-    expect((adoptElement(1, "input") as HTMLInputElement).value).toBe("abc");
-    expect(host.inputValue).toHaveBeenCalledWith(1);
-  });
-
-  it.each<[unknown, string]>([
-    [5, "5"],
-    [null, ""],
-  ])("assigns the value of an input as a string (%o)", (value, expected) => {
-    const host = installInput();
-    (adoptElement(1, "input") as HTMLInputElement).value = value as string;
-    expect(host.setInputValue).toHaveBeenCalledWith(1, expected);
-  });
-
-  it("reads an empty text after the node is removed", () => {
-    const host = installInput("abc");
-    const el = adoptElement(1, "input");
-    markFreed([el.__node_id]);
-    expect((el as HTMLInputElement).value).toBe("");
-    expect(host.inputValue).not.toHaveBeenCalled();
-  });
-
-  it("ignores an assignment after the node is removed", () => {
-    const host = installInput();
-    const el = adoptElement(1, "input");
-    markFreed([el.__node_id]);
-    (el as HTMLInputElement).value = "a";
-    expect(host.setInputValue).not.toHaveBeenCalled();
-  });
-
-  it("gives other elements no value property", () => {
-    installInput();
-    expect("value" in adoptElement(1, "div")).toBe(false);
-  });
-});
-
 describe("element after the node is removed", () => {
   /** A handle that left the tree, over a host whose attribute reads give `stored`. */
-  function removed(stored: string | number | boolean | null = null, tag: "div" | "input" = "div") {
+  function removed(stored: string | number | boolean | null = null) {
     const host = installHost(stored);
-    const el = adoptElement(1, tag);
+    const el = adoptElement(1, "div");
     markRemoved([el.__node_id]);
     return { host, el };
   }
-
-  it("reads the text of an input from the host", () => {
-    const host = {
-      inputValue: vi.fn<(nodeId: number) => string>(() => "abc"),
-      setInputValue: vi.fn<(nodeId: number, value: string) => void>(),
-    };
-    vi.stubGlobal("__inca_native__", nativeStub(host as never));
-    const el = adoptElement(1, "input");
-    markRemoved([el.__node_id]);
-
-    expect((el as HTMLInputElement).value).toBe("abc");
-  });
-
-  it("writes the text of an input through the host", () => {
-    const host = { setInputValue: vi.fn<(nodeId: number, value: string) => void>() };
-    vi.stubGlobal("__inca_native__", nativeStub(host as never));
-    const el = adoptElement(1, "input");
-    markRemoved([el.__node_id]);
-
-    (el as HTMLInputElement).value = "t";
-
-    expect(host.setInputValue).toHaveBeenCalledWith(1, "t");
-  });
 
   it.each(["addEventListener", "removeEventListener"] as const)("ignores %s", (method) => {
     const { host, el } = removed();

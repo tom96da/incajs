@@ -77,8 +77,8 @@ export function createElementNS(namespace: string | null, qualifiedName: string)
  * Makes the handle of a node: a new instance of the host class on the prototype of the node's
  * interface, with the own property `__node_id`. The call records nothing in the host.
  * @param nodeId - the node to build the handle of
- * @returns the handle, whether the node has a parent, and `"input"` or `"template"` for an HTML
- *   `input` or `template`, `null` for any other node; or `null` when `nodeId` names no node
+ * @returns the handle, whether the node has a parent, and `"template"` for an HTML `template`,
+ *   `null` for any other node; or `null` when `nodeId` names no node
  */
 export function nodeHandle(nodeId: NodeId): NodeHandleResult | null {
   return native().nodeHandle(nodeId);

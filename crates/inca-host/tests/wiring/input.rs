@@ -31,7 +31,7 @@ fn a_freed_input_drops_its_state() {
                 const n = __inca_native__;
                 const node = n.createNode('input')[0].__node_id;
                 n.appendChild(n.bodyElement(n.documentNodeId()), node);
-                n.setInputValue(node, 'a');
+                n.nodeHandle(node)[0].value = 'a';
                 globalThis.node = node;
                 ",
         )
@@ -195,7 +195,10 @@ fn a_listener_writes_the_value_during_a_focus_or_an_edit(
     if key.is_some() {
         s.focus(cx, s.input);
     }
-    let write = format!("() => __inca_native__.setInputValue({}, 's')", s.input);
+    let write = format!(
+        "() => __inca_native__.nodeHandle({})[0].value = 's'",
+        s.input
+    );
     listen(&s.dispatcher, s.input, event, &write);
     match (key, composed) {
         (Some(key), _) => _ = s.key(cx, key),
@@ -203,4 +206,109 @@ fn a_listener_writes_the_value_during_a_focus_or_an_edit(
         _ => s.focus(cx, s.input),
     }
     assert_eq!(s.state().value(), "s");
+}
+
+#[gpui::test]
+fn set_selection_range_fires_selectionchange_then_select_before_the_frame(cx: &mut TestAppContext) {
+    let s = js_input_scene(cx, "abc");
+    record(&s, s.input, &["selectionchange", "select"]);
+    eval_input(
+        &s,
+        "__inca_native__.nodeHandle(INPUT)[0].setSelectionRange(1, 2);",
+    );
+    s.draw(cx);
+    assert_eq!(types(&s), ["selectionchange", "select"]);
+}
+
+#[gpui::test]
+fn set_selection_range_to_the_same_range_fires_nothing(cx: &mut TestAppContext) {
+    let s = js_input_scene(cx, "abc");
+    eval_input(
+        &s,
+        "__inca_native__.nodeHandle(INPUT)[0].setSelectionRange(1, 2);",
+    );
+    s.draw(cx);
+    record(&s, s.input, &["selectionchange", "select"]);
+    eval_input(
+        &s,
+        "__inca_native__.nodeHandle(INPUT)[0].setSelectionRange(1, 2);",
+    );
+    s.draw(cx);
+    assert_eq!(types(&s), Vec::<String>::new());
+}
+
+#[gpui::test]
+fn set_selection_range_in_a_timer_fires_at_the_next_frame(cx: &mut TestAppContext) {
+    let s = js_timed_input_scene(cx, "abc");
+    record(&s, s.input, &["selectionchange", "select"]);
+    eval_input(
+        &s,
+        "setTimeout(() => __inca_native__.nodeHandle(INPUT)[0].setSelectionRange(1, 2), 10);",
+    );
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(10));
+    cx.run_until_parked();
+    s.draw(cx);
+    assert_eq!(types(&s), ["selectionchange", "select"]);
+}
+
+#[gpui::test]
+fn set_range_text_fires_no_beforeinput_and_no_input(cx: &mut TestAppContext) {
+    let s = js_input_scene(cx, "abc");
+    record(&s, s.input, &["beforeinput", "input"]);
+    eval_input(
+        &s,
+        "__inca_native__.nodeHandle(INPUT)[0].setRangeText('x');",
+    );
+    s.draw(cx);
+    assert_eq!(
+        (types(&s), s.state().value().to_owned()),
+        (Vec::<String>::new(), "abcx".to_owned())
+    );
+}
+
+#[gpui::test]
+fn an_undo_that_a_listener_voids_leaves_the_steps_of_other_inputs(cx: &mut TestAppContext) {
+    let s = js_input_scene(cx, "");
+    let other = {
+        let mut h = s.cells.document.borrow_mut();
+        let other = h.create_node("input").unwrap();
+        h.append_child(&*s.cells.window.borrow(), s.parent, other)
+            .unwrap();
+        h.set_style_prop(other, "width", 100.0).unwrap();
+        h.set_style_prop(other, "text_size", 10.0).unwrap();
+        other
+    };
+    s.focus(cx, other);
+    s.key(cx, "o");
+    s.focus(cx, s.input);
+    s.key(cx, "a");
+    record(&s, s.input, &["beforeinput", "input"]);
+    let rewrite = format!(
+        r"
+        (e) => {{
+            if (e.inputType === 'historyUndo') {{
+                const input = __inca_native__.nodeHandle({})[0];
+                input.setRangeText(input.value, 0, input.value.length);
+            }}
+        }}
+        ",
+        s.input
+    );
+    listen(&s.dispatcher, s.input, "beforeinput", &rewrite);
+    s.key(cx, "secondary-z");
+    assert_eq!(
+        (types(&s), s.state().value().to_owned()),
+        (vec!["beforeinput".to_owned()], "a".to_owned())
+    );
+    s.key(cx, "secondary-z");
+    let other_value = s
+        .cells
+        .document
+        .borrow()
+        .text_control(other)
+        .unwrap()
+        .value()
+        .to_owned();
+    assert_eq!(other_value, "");
 }

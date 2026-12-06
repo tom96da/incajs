@@ -52,12 +52,10 @@ export {
   datasetSet,
   datasetTarget,
   getAttribute,
-  inputValue,
   removeAttribute,
   removeStyle,
   setAriaElements,
   setAttribute,
-  setInputValue,
   setStyle,
   styleOf,
 } from "./attributes.mts";

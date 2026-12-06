@@ -7,11 +7,9 @@ import {
   ariaElements,
   attributeKey,
   getAttribute,
-  inputValue,
   removeAttribute,
   removeStyle,
   setAriaElements,
-  setInputValue,
 } from "./attributes.mts";
 
 type Native = typeof globalThis.__inca_native__;
@@ -24,8 +22,6 @@ const native: Pick<
   | "getAttribute"
   | "removeAttribute"
   | "removeStyle"
-  | "inputValue"
-  | "setInputValue"
 > = {
   ariaElements: vi.fn<(nodeId: number, attribute: string) => number[] | null>(() => null),
   setAriaElements: vi.fn<(nodeId: number, attribute: string, ids: number[] | null) => void>(),
@@ -35,8 +31,6 @@ const native: Pick<
   ),
   removeAttribute: vi.fn<(nodeId: number, key: string) => void>(),
   removeStyle: vi.fn<(nodeId: number, key: string) => void>(),
-  inputValue: vi.fn<(nodeId: number) => string>(),
-  setInputValue: vi.fn<(nodeId: number, value: string) => void>(),
 };
 
 beforeEach(() => {
@@ -76,16 +70,5 @@ describe("wrapper functions forward to __inca_native__", () => {
   it("removeStyle", () => {
     removeStyle(1, "display");
     expect(native.removeStyle).toHaveBeenCalledWith(1, "display");
-  });
-
-  it("inputValue", () => {
-    vi.mocked(native.inputValue).mockReturnValueOnce("abc");
-    expect(inputValue(1)).toBe("abc");
-    expect(native.inputValue).toHaveBeenCalledWith(1);
-  });
-
-  it("setInputValue", () => {
-    setInputValue(1, "abc");
-    expect(native.setInputValue).toHaveBeenCalledWith(1, "abc");
   });
 });

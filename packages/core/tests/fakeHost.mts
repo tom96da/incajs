@@ -346,8 +346,6 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
       return at !== -1;
     },
     attributeNames: (id) => (nodeOf(id), []),
-    inputValue: (id) => (nodeOf(id), ""),
-    setInputValue: (id) => void nodeOf(id),
     layoutOf: () => null,
     scrollOf: () => null,
     getAttribute: (id, key) => (nodeOf(id).attrs.get(key) ?? null) as never,

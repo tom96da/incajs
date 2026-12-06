@@ -34,6 +34,31 @@ pub struct InputScene {
 
 pub fn js_input_scene_of(cx: &mut TestAppContext, value: &str) -> InputScene {
     let rig = Rig::default();
+    let engine = wiring::engine_for(&rig);
+    scene_over(cx, &rig, &engine, value)
+}
+
+/// [`js_input_scene_of`] on the clock of the executor, with the timers of the script running in
+/// the window.
+pub fn js_timed_input_scene(cx: &mut TestAppContext, value: &str) -> InputScene {
+    let rig = host_on_executor_clock(cx);
+    let executor = cx.executor();
+    let engine = engine_on_clock(&rig, Rc::new(move || executor.now()));
+    let s = scene_over(cx, &rig, &engine, value);
+    s.in_window(cx, |s, window, cx| {
+        s.dispatcher
+            .dispatcher()
+            .start_timers(window.window_handle(), cx);
+    });
+    s
+}
+
+fn scene_over(
+    cx: &mut TestAppContext,
+    rig: &Rig,
+    engine: &Rc<inca_jsenv::Engine>,
+    value: &str,
+) -> InputScene {
     let [parent, input, button] = {
         let mut h = rig.cells.document.borrow_mut();
         let root = h.tree().body_element(h.document()).unwrap();
@@ -50,10 +75,9 @@ pub fn js_input_scene_of(cx: &mut TestAppContext, value: &str) -> InputScene {
         h.seed_text_control_value(input, value);
         [parent, input, button]
     };
-    let engine = wiring::engine_for(&rig);
     engine.eval::<()>("globalThis.out = [];").unwrap();
     let (report, _reported) = capture_reporter();
-    let dispatcher = rig.dispatcher(&engine, report);
+    let dispatcher = rig.dispatcher(engine, report);
     let window = inca_window::test_support::mount_active(cx, dispatcher.dispatcher(), parent);
     InputScene {
         window,
@@ -136,7 +160,7 @@ const LOG: &str = r"
             edit || composition ? e.data : null,
             edit || key ? e.isComposing : null,
             e.cancelable,
-            __inca_native__.inputValue(INPUT),
+            __inca_native__.nodeHandle(INPUT)[0].value,
         ]);
     };
     ";

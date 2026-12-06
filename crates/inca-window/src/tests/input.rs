@@ -199,7 +199,7 @@ impl InputScene {
         document.select_text_control_bytes(self.input, anchor..focus, false);
     }
 
-    /// Writes `value` into the input, which `setInputValue` does for a script.
+    /// Writes `value` into the input, which a write of `value` does for a script.
     pub(crate) fn write_value(&self, value: &str) {
         write_value(&self.cells, self.input, value);
     }
@@ -328,7 +328,7 @@ pub(crate) fn cancel(s: &InputScene, node: NodeId, event: &str) {
     });
 }
 
-/// Writes `value` into the text state of `input`, which `setInputValue` does for a script.
+/// Writes `value` into the text state of `input`, which a write of `value` does for a script.
 pub(crate) fn write_value(cells: &Cells, input: NodeId, value: &str) {
     cells
         .document

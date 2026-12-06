@@ -1,151 +1,108 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Reading and writing the text of an `input` node.
+//! The members of `HTMLInputElement`: `value` and the selection members.
 
 use std::rc::Rc;
 
-use rquickjs::{Ctx, Exception, Result as JsResult};
+use rquickjs::convert::Coerced;
+use rquickjs::{Ctx, Exception, FromJs, Result as JsResult};
 
+use inca_jsenv::required_prototype;
 use inca_node::NodeId;
+use inca_node::input_text::{select_applies, selection_applies};
 
+use super::selection::{SelectionTarget, install_selection_members};
 use crate::bindings::Host;
-use crate::bindings::Natives;
-use crate::bindings::convert::{JsNodeId, existing_node};
-use inca_document::DocumentState;
+use crate::bindings::members::accessor;
+use crate::node::handle::HTML_ELEMENT;
 
-pub(crate) fn install_input(n: &Natives<'_, '_>) -> JsResult<()> {
-    n.set("inputValue", input_value)?;
-    n.set("setInputValue", set_input_value)
+/// The input types that the selection members apply to.
+static INPUT_SELECTION: SelectionTarget = SelectionTarget {
+    tag: "input",
+    selection_applies,
+    select_applies,
+};
+
+/// Defines `value` and the selection members on the prototype of `HTMLInputElement`.
+pub(crate) fn install_input_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
+    let proto = required_prototype(ctx, "HTMLInputElement")?;
+    accessor(
+        ctx,
+        &proto,
+        host,
+        "value",
+        &HTML_ELEMENT,
+        |ctx, host, node, _| {
+            let document = host.document.borrow();
+            let Some(element) = document.tree().get(node) else {
+                return Ok(String::new());
+            };
+            input_only(ctx, element.is_html("input"), node)?;
+            Ok(document
+                .text_control(node)
+                .map_or_else(String::new, |state| state.value().to_owned()))
+        },
+        |ctx, host, node, _, value| {
+            let text = if value.is_null() {
+                String::new()
+            } else {
+                Coerced::<String>::from_js(ctx, value)?.0
+            };
+            let mut document = host.document.borrow_mut();
+            let Some(element) = document.tree().get(node) else {
+                return Ok(());
+            };
+            input_only(ctx, element.is_html("input"), node)?;
+            document.set_text_control_value(node, &text, cfg!(target_os = "macos"));
+            Ok(())
+        },
+    )?;
+    install_selection_members(ctx, host, &proto, &INPUT_SELECTION)
 }
 
-/// Throws a `TypeError` unless `id` is an `input` node of the tree of `host`.
-/// `verb` names what the caller does with the value.
-fn input_node(ctx: &Ctx<'_>, host: &DocumentState, id: NodeId, verb: &str) -> JsResult<()> {
-    let node = existing_node(ctx, host.tree(), id)?;
-    if node.is_html("input") {
+/// Throws a `TypeError` unless the receiver `node` is an `input`.
+fn input_only(ctx: &Ctx<'_>, is_input: bool, node: NodeId) -> JsResult<()> {
+    if is_input {
         return Ok(());
     }
-    let message = format!("node {id} is not an input. only an input element has a value to {verb}");
+    let message = format!("node {node} is not an input. call the member on an input element");
     Err(Exception::throw_type(ctx, &message))
-}
-
-fn input_value<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<String> {
-    move |ctx, JsNodeId(node_id)| {
-        let host = host.document.borrow();
-        input_node(&ctx, &host, node_id, "read")?;
-        Ok(host
-            .text_control(node_id)
-            .map_or_else(String::new, |input| input.value().to_owned()))
-    }
-}
-
-fn set_input_value<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId, String) -> JsResult<()> {
-    move |ctx, JsNodeId(node_id), value| {
-        let mut host = host.document.borrow_mut();
-        input_node(&ctx, &host, node_id, "write")?;
-        host.set_text_control_value(node_id, &value, cfg!(target_os = "macos"));
-        Ok(())
-    }
 }
 
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use rstest::rstest;
+    use serde_json::json;
 
-    use crate::test_support::{SVG, engine_with_bindings};
+    use crate::test_support::member_json;
 
     #[test]
-    fn input_value_reads_what_set_input_value_wrote() {
-        let (engine, _host) = engine_with_bindings();
+    fn value_reads_what_it_wrote_without_line_breaks() {
+        let (got, _host) = member_json(
+            r"
+            const input = mk('input');
+            const before = input.value;
+            input.value = 'a\nb';
+            return [before, input.value];
+            ",
+        );
 
-        let read: Vec<String> = engine
-            .eval(
-                r"
-                const node = __inca_native__.createNode('input')[0].__node_id;
-                const before = __inca_native__.inputValue(node);
-                __inca_native__.setInputValue(node, 'a\nb');
-                [before, __inca_native__.inputValue(node)];
-                ",
-            )
-            .unwrap();
-
-        assert_eq!(read, ["", "ab"]);
-    }
-
-    #[rstest]
-    #[case::read("__inca_native__.inputValue(node)")]
-    #[case::write("__inca_native__.setInputValue(node, 'x')")]
-    fn an_input_native_on_another_tag_throws(#[case] call: &str) {
-        let (engine, _host) = engine_with_bindings();
-
-        let caught: bool = engine
-            .eval(&format!(
-                r"
-                const node = __inca_native__.createNode('div')[0].__node_id;
-                let caught = false;
-                try {{
-                    {call};
-                }} catch (e) {{
-                    caught = e instanceof TypeError;
-                }}
-                caught;
-                "
-            ))
-            .unwrap();
-
-        assert!(caught, "{call}");
-    }
-
-    #[rstest]
-    #[case::read("__inca_native__.inputValue(node)")]
-    #[case::write("__inca_native__.setInputValue(node, 'x')")]
-    fn an_input_native_on_an_svg_input_throws(#[case] call: &str) {
-        let (engine, host) = engine_with_bindings();
-        let node = host
-            .document
-            .borrow_mut()
-            .create_element_ns(Some(SVG), None, "input")
-            .unwrap();
-
-        let caught: bool = engine
-            .eval(&format!(
-                r"
-                const node = {node};
-                let caught = false;
-                try {{
-                    {call};
-                }} catch (e) {{
-                    caught = e instanceof TypeError;
-                }}
-                caught;
-                "
-            ))
-            .unwrap();
-
-        assert!(caught, "{call}");
+        assert_eq!(got, json!(["", "ab"]));
     }
 
     #[test]
-    fn an_input_native_on_a_missing_node_throws() {
-        let (engine, _host) = engine_with_bindings();
+    fn value_of_a_freed_input_reads_empty() {
+        let (got, _host) = member_json(
+            r"
+            const input = mk('input');
+            input.value = 'abc';
+            free(input);
+            return input.value;
+            ",
+        );
 
-        let caught: bool = engine
-            .eval(
-                r"
-                let caught = false;
-                try {
-                    __inca_native__.inputValue(999);
-                } catch (e) {
-                    caught = e instanceof TypeError;
-                }
-                caught;
-                ",
-            )
-            .unwrap();
-
-        assert!(caught);
+        assert_eq!(got, json!(""));
     }
 }

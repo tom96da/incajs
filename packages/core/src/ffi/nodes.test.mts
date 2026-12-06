@@ -171,7 +171,7 @@ describe("wrapper functions forward to __inca_native__", () => {
   });
 
   it("nodeHandle", () => {
-    const result: ReturnType<typeof nodeHandle> = [{}, true, "input"];
+    const result: ReturnType<typeof nodeHandle> = [{}, true, "template"];
     vi.mocked(native.nodeHandle).mockReturnValueOnce(result);
     expect(nodeHandle(7)).toBe(result);
     expect(native.nodeHandle).toHaveBeenCalledWith(7);

@@ -4,9 +4,7 @@
 import {
   createNode,
   documentNodeId,
-  inputValue,
   nodeHandle,
-  setInputValue,
   windowHandle as hostWindowHandle,
 } from "../ffi/index.mts";
 import { installInterfaces } from "./interfaces.mts";
@@ -14,7 +12,6 @@ import {
   entered,
   existingContent,
   hold,
-  isDestroyed,
   nodeOf,
   registerNode,
   withState,
@@ -48,25 +45,9 @@ const CONTENT: PropertyDescriptor = {
   configurable: true,
 };
 
-/** The `value` of an HTML `input`, an own accessor of its handle. */
-const VALUE: PropertyDescriptor = {
-  get(this: unknown) {
-    const element = receiverNode(this, HTML_ELEMENT_RULE);
-    return isDestroyed(element) ? "" : inputValue(element.__node_id);
-  },
-  set(this: unknown, value: unknown) {
-    const element = receiverNode(this, HTML_ELEMENT_RULE);
-    if (isDestroyed(element)) return;
-    // oxlint-disable-next-line typescript/no-base-to-string
-    setInputValue(element.__node_id, value === null ? "" : String(value));
-  },
-  enumerable: true,
-  configurable: true,
-};
-
 /**
- * Completes the handle of a host node: the state, an HTML `input`'s `value`, an HTML
- * `template`'s `content`, and the weak record.
+ * Completes the handle of a host node: the state, an HTML `template`'s `content`, and the weak
+ * record.
  * @param built - what a native that makes a node or `nodeHandle` gave for the node
  * @returns the handle
  */
@@ -75,7 +56,6 @@ function finishHandle(built: NodeHandleResult): HandleNode {
   const special = built[2];
   withState(handle);
   if (special === "template") Object.defineProperty(handle, "content", CONTENT);
-  if (special === "input") Object.defineProperty(handle, "value", VALUE);
   registerNode(handle);
   if (special === "template")
     attachContent(handle as Element, (content) => adoptHandle(content) as DocumentFragment);

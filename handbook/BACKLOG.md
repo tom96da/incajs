@@ -974,16 +974,12 @@ A fixed entry is deleted and its ID is never reused.
   The macOS shortcuts Cmd+Left, Cmd+Right, Cmd+Backspace, Ctrl+A and Ctrl+E,
   double- and triple-click selection, text drag and drop and a blinking caret
   are missing. Every `type` renders as plain text, so a password shows its
-  characters. `select` and `selectionchange` are never dispatched.
-  `selectionStart`, `selectionEnd`, `selectionDirection`,
-  `setSelectionRange()`, `select()`, `defaultValue`, `maxLength`, `size` and
-  `textarea` are missing. The `value` attribute does not set the initial value,
-  so an `input` made with `setAttribute("value", ...)` reads `""` until `value`
-  is set or the user types, and an element that holds it leaves its value out
-  of its name.
-  Fix: the selection members over the host's selection, a masked display for
-  `type="password"`, and the `value` attribute as the initial value until the
-  first edit.
+  characters. `defaultValue`, `maxLength`, `size` and `textarea` are missing. The `value`
+  attribute does not set the initial value, so an `input` made with
+  `setAttribute("value", ...)` reads `""` until `value` is set or the user types, and an
+  element that holds it leaves its value out of its name.
+  Fix: a masked display for `type="password"`, and the `value` attribute as
+  the initial value until the first edit.
 
 - **B-229 `copy`, `cut` and `paste` are never dispatched**
   `Units: gpui,bridge,core,docs · Size: M · Impact: Low`
@@ -1420,16 +1416,15 @@ A fixed entry is deleted and its ID is never reused.
 - **B-297 Nodes have no interface of their tag, of SVG or MathML, and no constructor**
   `Units: bridge,core · Size: L · Impact: Low`
 
-  An element of the HTML namespace is an `HTMLElement` for every tag, so `input instanceof
-  HTMLInputElement` throws, an unknown tag such as `foo` reads `[object HTMLElement]` (browsers
-  read `[object HTMLUnknownElement]`), and no `HTMLTemplateElement` holds the `content` of a
-  template. An SVG or MathML element is an `Element` whose shared members sit on a prototype with
-  no global, and reads `[object Element]`. `new EventTarget()`, `new Text()`, `new Comment()` and
-  `new DocumentFragment()` throw. Fix: host class definitions for the interfaces of the tags, for
-  `SVGElement` and `MathMLElement` with their chains, and constructors that create the node in the
-  host. The types carry the standard names
-  (`HTMLInputElement` and the others) and the interface objects do not exist yet, so
-  `x instanceof HTMLInputElement` is a compile error and a `ReferenceError`.
+  An element of the HTML namespace is an `HTMLElement` for every tag except `input`, an unknown tag
+  such as `foo` reads `[object HTMLElement]` (browsers read `[object HTMLUnknownElement]`), and no
+  `HTMLTemplateElement` holds the `content` of a template. An SVG or MathML element is an `Element`
+  whose shared members sit on a prototype with no global, and reads `[object Element]`.
+  `new EventTarget()`, `new Text()`, `new Comment()` and `new DocumentFragment()` throw. Fix: host
+  class definitions for the interfaces of the tags, for `SVGElement` and `MathMLElement` with their
+  chains, and constructors that create the node in the host. The types carry the standard names
+  (`HTMLButtonElement` and the others) and the interface objects do not exist yet, so
+  `x instanceof HTMLButtonElement` is a compile error and a `ReferenceError`.
 
 - **B-298 `new Document()` throws**
   `Units: node,bridge · Size: M · Impact: Low`
