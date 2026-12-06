@@ -110,3 +110,16 @@ fn a_key_after_a_focus_chain_reaches_the_node_that_ended_focused(cx: &mut TestAp
 
     assert_eq!(appended(&before, &text_of(&mut h, "log")), "keydown:b");
 }
+
+#[gpui::test]
+fn tab_makes_the_focused_control_match_focus_visible(cx: &mut TestAppContext) {
+    let mut h = load(cx, "focus-ring");
+
+    h.keystrokes("tab");
+    h.key_up("tab");
+    assert_eq!(text_of(&mut h, "result"), "true false");
+
+    h.keystrokes("tab");
+    h.key_up("tab");
+    assert_eq!(text_of(&mut h, "result"), "false true");
+}

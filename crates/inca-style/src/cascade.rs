@@ -2,84 +2,34 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The computed style of a node: the rules of the `<style>` elements merged with the node's own
-//! style, the order of shorthand and longhand keys, the cache and the warnings.
+//! style, the cache and the warnings.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::selector::StateFlags;
+use crate::shorthand::{apply, shorthands_first};
 use crate::stylesheet::{Rule, StyleSheet};
-use inca_node::tree::{AttributeValue, NodeId, NodeKind, StyleMap, VirtualNode, VirtualTree};
+use inca_node::tree::{NodeId, NodeKind, StyleMap, VirtualNode, VirtualTree};
 
-/// The longhands that a shorthand key overrides when it is applied after them.
-const SHORTHANDS: &[(&str, &[&str])] = &[
-    (
-        "padding",
-        &[
-            "padding_x",
-            "padding_y",
-            "padding_top",
-            "padding_right",
-            "padding_bottom",
-            "padding_left",
-        ],
-    ),
-    ("padding_x", &["padding_left", "padding_right"]),
-    ("padding_y", &["padding_top", "padding_bottom"]),
-    (
-        "margin",
-        &[
-            "margin_x",
-            "margin_y",
-            "margin_top",
-            "margin_right",
-            "margin_bottom",
-            "margin_left",
-        ],
-    ),
-    ("margin_x", &["margin_left", "margin_right"]),
-    ("margin_y", &["margin_top", "margin_bottom"]),
-    ("overflow", &["overflow_x", "overflow_y"]),
-    (
-        "outline",
-        &["outline_width", "outline_style", "outline_color"],
-    ),
-];
-
-/// How many longhands `key` overrides: 0 for a key that is no shorthand.
-fn covers(key: &str) -> usize {
-    SHORTHANDS
-        .iter()
-        .find(|(shorthand, _)| *shorthand == key)
-        .map_or(0, |(_, longhands)| longhands.len())
+/// The user agent sheet and the sheets of the connected `<style>` elements, kept until the tree
+/// changes. It lives beside the tree and every read takes the tree it was built from.
+#[derive(Debug)]
+pub struct StyleCache {
+    user_agent: StyleSheet,
+    collected: RefCell<Collected>,
 }
 
-/// Sets `key`, after removing the keys it overrides.
-fn apply(map: &mut StyleMap, key: &str, value: &AttributeValue) {
-    if let Some((_, longhands)) = SHORTHANDS.iter().find(|(shorthand, _)| *shorthand == key) {
-        for longhand in *longhands {
-            map.shift_remove(*longhand);
+impl Default for StyleCache {
+    fn default() -> Self {
+        Self {
+            user_agent: StyleSheet::user_agent(),
+            collected: RefCell::default(),
         }
     }
-    map.insert(key.to_owned(), value.clone());
 }
-
-/// The entries of `props`, shorthands before the longhands they override.
-fn shorthands_first<'a>(
-    props: impl IntoIterator<Item = (&'a String, &'a AttributeValue)>,
-) -> Vec<(&'a String, &'a AttributeValue)> {
-    let mut entries: Vec<_> = props.into_iter().collect();
-    entries.sort_by_key(|(key, _)| (Reverse(covers(key)), key.as_str()));
-    entries
-}
-
-/// The sheets of the connected `<style>` elements, kept until the tree changes. It lives beside
-/// the tree and every read takes the tree it was built from.
-#[derive(Debug, Default)]
-pub struct StyleCache(RefCell<Collected>);
 
 #[derive(Debug, Default)]
 struct Collected {
@@ -131,7 +81,7 @@ impl StyleCache {
     /// Collects the sheets again when the tree changed. A sheet whose text is unchanged keeps its
     /// parse.
     fn refresh(&self, tree: &VirtualTree) {
-        let mut cache = self.0.borrow_mut();
+        let mut cache = self.collected.borrow_mut();
         if cache.generation == Some(tree.generation()) {
             return;
         }
@@ -151,8 +101,8 @@ impl StyleCache {
             sheets.push(Rc::clone(&entry.1));
             parsed.insert(id, entry);
         }
-        cache.flags = sheets
-            .iter()
+        cache.flags = std::iter::once(&self.user_agent)
+            .chain(sheets.iter().map(|sheet| &**sheet))
             .flat_map(|sheet| &sheet.rules)
             .fold(StateFlags::default(), |all, rule| {
                 all.merge(rule.selectors.flags())
@@ -161,62 +111,64 @@ impl StyleCache {
         cache.parsed = parsed;
     }
 
-    /// Whether a connected `<style>` rule names `:focus`, `:focus-visible` or `:focus-within`.
-    #[must_use]
-    pub fn uses_focus_state(&self, tree: &VirtualTree) -> bool {
-        self.sheet_flags(tree).focus
-    }
-
     /// Whether a connected `<style>` rule names `:hover` or `:active`.
     #[must_use]
     pub fn uses_pointer_state(&self, tree: &VirtualTree) -> bool {
         self.sheet_flags(tree).pointer
     }
 
-    /// The state flags of the connected sheets.
+    /// The state flags of the user agent sheet and the connected sheets.
     fn sheet_flags(&self, tree: &VirtualTree) -> StateFlags {
         self.refresh(tree);
-        self.0.borrow().flags
+        self.collected.borrow().flags
     }
 
     /// The warning lines of the sheet parses since the last call. A sheet with unchanged text
     /// adds none.
     pub fn take_style_warnings(&mut self, tree: &VirtualTree) -> Vec<String> {
         self.refresh(tree);
-        std::mem::take(&mut self.0.get_mut().warnings)
+        std::mem::take(&mut self.collected.get_mut().warnings)
     }
 
-    /// The style of `id` after the rules of the connected `<style>` elements apply: the matching
-    /// declarations by specificity, then sheet order, then rule order, and the node's own style
-    /// last. An empty own value is ignored. A declaration of a shorthand replaces the longhands set
-    /// before it. A node that no rule styles, an unknown id and a tree without a `<style>` element
-    /// give the node's own map.
+    /// The style of `id` after the rules apply: the matching declarations of the user agent sheet,
+    /// then those of the connected `<style>` elements by specificity, sheet order and rule order,
+    /// and the node's own style last. An empty own value is ignored. A declaration of a shorthand
+    /// replaces the longhands set before it. A node that no rule styles and an unknown id give the
+    /// node's own map, as does any node but the indicated focused one in a tree without a `<style>`
+    /// element.
     #[must_use]
     pub fn computed_style<'a>(&self, tree: &'a VirtualTree, id: NodeId) -> Cow<'a, StyleMap> {
         let Some(node) = tree.get(id) else {
             return Cow::Owned(StyleMap::new());
         };
         self.refresh(tree);
-        let sheets = self.0.borrow().sheets.clone();
-        if sheets.is_empty() {
+        let sheets = self.collected.borrow().sheets.clone();
+        let indicated = tree.is_focus_indicated(id);
+        if sheets.is_empty() && !indicated {
             return Cow::Borrowed(node.style_props());
         }
-        let mut matched: Vec<(u32, usize, usize, &Rule)> = Vec::new();
-        for (sheet_index, sheet) in sheets.iter().enumerate() {
+        let mut matched: Vec<(bool, u32, usize, usize, &Rule)> = Vec::new();
+        let user_agent = indicated.then_some(&self.user_agent).into_iter();
+        for (author, sheet_index, sheet) in user_agent.map(|sheet| (false, 0, sheet)).chain(
+            sheets
+                .iter()
+                .enumerate()
+                .map(|(i, sheet)| (true, i, &**sheet)),
+        ) {
             for (rule_index, rule) in sheet.rules.iter().enumerate() {
                 if let Some(specificity) = rule.selectors.specificity_of_match(tree, id) {
-                    matched.push((specificity, sheet_index, rule_index, rule));
+                    matched.push((author, specificity, sheet_index, rule_index, rule));
                 }
             }
         }
-        matched.sort_by_key(|&(specificity, sheet_index, rule_index, _)| {
-            (specificity, sheet_index, rule_index)
+        matched.sort_by_key(|&(author, specificity, sheet_index, rule_index, _)| {
+            (author, specificity, sheet_index, rule_index)
         });
         if matched.is_empty() {
             return Cow::Borrowed(node.style_props());
         }
         let mut computed = StyleMap::new();
-        for (_, _, _, rule) in matched {
+        for (_, _, _, _, rule) in matched {
             for (key, value) in &rule.declarations {
                 apply(&mut computed, key, value);
             }
@@ -241,57 +193,9 @@ mod tests {
     use super::*;
     use crate::build_spec;
     use crate::set_style;
+    use crate::spec::{ColorSpec, OutlineSpec, OutlineStyleSpec};
     use crate::tests::{Fixture, SVG, node, num, text};
     use inca_node::tree::{FRAGMENT_TAG, TEXT_TAG};
-
-    #[rstest]
-    #[case::focus(":focus")]
-    #[case::focus_visible(":focus-visible")]
-    #[case::focus_within(":focus-within")]
-    #[case::negated(":not(:focus)")]
-    #[case::inside_is(":is(.a:focus)")]
-    #[case::nested_in_has("div:has(:focus)")]
-    fn uses_focus_state_is_true_when_a_rule_names_the_state(#[case] selector: &str) {
-        let mut f = Fixture::new();
-        f.sheet(&format!("{selector} {{ width: 1px }}"));
-
-        assert!(f.cache.uses_focus_state(&f.tree));
-    }
-
-    #[rstest]
-    #[case::no_rule("")]
-    #[case::no_state(".a { width: 1px }")]
-    #[case::an_invalid_rule(":focus:bogus { width: 1px }")]
-    #[case::host_context(":host-context(a:focus) { width: 1px }")]
-    #[case::host_context_in_is(":is(:host-context(a:focus b), p) { width: 1px }")]
-    fn uses_focus_state_is_false_when_no_rule_names_the_state(#[case] css: &str) {
-        let mut f = Fixture::new();
-        f.sheet(css);
-
-        assert!(!f.cache.uses_focus_state(&f.tree));
-    }
-
-    #[test]
-    fn uses_focus_state_is_false_once_the_style_element_is_removed() {
-        let mut f = Fixture::new();
-        let (style, _) = f.sheet(":focus { width: 1px }");
-        let named = f.cache.uses_focus_state(&f.tree);
-        f.tree.remove_child(f.root, style).unwrap();
-
-        assert!(named);
-        assert!(!f.cache.uses_focus_state(&f.tree));
-    }
-
-    #[test]
-    fn uses_focus_state_follows_an_edit_of_the_sheet_text() {
-        let mut f = Fixture::new();
-        let (_, text_node) = f.sheet(".a { width: 1px }");
-        let before = f.cache.uses_focus_state(&f.tree);
-        f.tree.set_data(text_node, ":focus { width: 1px }").unwrap();
-
-        assert!(!before);
-        assert!(f.cache.uses_focus_state(&f.tree));
-    }
 
     #[rstest]
     #[case::hover(":hover")]
@@ -320,20 +224,11 @@ mod tests {
     #[rstest]
     #[case::two_rules(":focus { width: 1px } :hover { width: 2px }")]
     #[case::one_selector(":focus:hover { width: 1px }")]
-    fn sheet_flags_keep_both_kinds(#[case] css: &str) {
+    fn sheet_flags_keep_the_pointer_kind_of_a_mixed_rule(#[case] css: &str) {
         let mut f = Fixture::new();
         f.sheet(css);
 
-        assert!(f.cache.uses_focus_state(&f.tree));
         assert!(f.cache.uses_pointer_state(&f.tree));
-    }
-
-    fn padding_top(f: &Fixture, node: NodeId) -> Option<f64> {
-        build_spec(&f.tree, &f.cache, node)
-            .unwrap()
-            .style
-            .padding
-            .top
     }
 
     #[test]
@@ -386,128 +281,116 @@ mod tests {
         assert_eq!(f.computed(a, "display"), Some(text("flex")));
     }
 
-    #[test]
-    fn an_empty_inline_shorthand_keeps_the_rule_longhands() {
-        let mut f = Fixture::new();
-        f.sheet(".a { padding-top: 8px }");
-        let a = f.boxed("a");
-        set_style(&mut f.tree, a, "padding", "").unwrap();
+    /// Focuses `node` with its focus indicated.
+    fn focus_visibly(f: &mut Fixture, node: NodeId) {
+        f.tree.set_focus(Some(node));
+        f.tree.set_focus_indicated(true);
+    }
 
-        assert_eq!(padding_top(&f, a), Some(8.0));
+    fn outline_of(f: &Fixture, node: NodeId) -> Option<OutlineSpec> {
+        build_spec(&f.tree, &f.cache, node).unwrap().style.outline
+    }
+
+    fn ring(style: OutlineStyleSpec, width: f64, offset: f64) -> OutlineSpec {
+        OutlineSpec {
+            style,
+            width,
+            offset,
+            color: Some(ColorSpec::opaque(0x10_10_10)),
+        }
     }
 
     #[test]
-    fn an_empty_inline_shorthand_leaves_the_rule_sides_beside_an_inline_side() {
+    fn an_indicated_focused_node_gets_the_user_agent_ring_without_a_style_element() {
         let mut f = Fixture::new();
-        f.sheet(".a { padding: 4px }");
         let a = f.boxed("a");
-        set_style(&mut f.tree, a, "padding", "").unwrap();
-        set_style(&mut f.tree, a, "padding_top", 2.0).unwrap();
-        let spec = build_spec(&f.tree, &f.cache, a).unwrap();
-
-        assert_eq!(spec.style.padding.top, Some(2.0));
-        assert_eq!(spec.style.padding.left, Some(4.0));
-    }
-
-    #[test]
-    fn a_rule_shorthand_replaces_an_earlier_rule_longhand() {
-        let mut f = Fixture::new();
-        f.sheet(".a { padding-top: 8px } .a { padding: 4px }");
-        let a = f.boxed("a");
-
-        assert_eq!(padding_top(&f, a), Some(4.0));
-    }
-
-    #[test]
-    fn an_inline_shorthand_replaces_a_rule_longhand() {
-        let mut f = Fixture::new();
-        f.sheet(".a { padding-top: 8px }");
-        let a = f.boxed("a");
-        set_style(&mut f.tree, a, "padding", 4.0).unwrap();
-
-        assert_eq!(padding_top(&f, a), Some(4.0));
-    }
-
-    #[test]
-    fn an_inline_axis_replaces_a_rule_side() {
-        let mut f = Fixture::new();
-        f.sheet(".a { padding-left: 8px }");
-        let a = f.boxed("a");
-        set_style(&mut f.tree, a, "padding_x", 4.0).unwrap();
+        focus_visibly(&mut f, a);
 
         assert_eq!(
-            build_spec(&f.tree, &f.cache, a).unwrap().style.padding.left,
-            Some(4.0)
+            outline_of(&f, a),
+            Some(ring(OutlineStyleSpec::Auto, 1.0, 0.0))
+        );
+    }
+
+    #[test]
+    fn a_focused_node_without_indication_gets_no_ring() {
+        let mut f = Fixture::new();
+        let a = f.boxed("a");
+        f.tree.set_focus(Some(a));
+
+        assert_eq!(outline_of(&f, a), None);
+    }
+
+    #[test]
+    fn a_node_that_is_not_the_indicated_focus_borrows_its_inline_map() {
+        let mut f = Fixture::new();
+        let a = f.boxed("a");
+        let b = f.boxed("b");
+        focus_visibly(&mut f, a);
+
+        assert!(matches!(
+            f.cache.computed_style(&f.tree, b),
+            Cow::Borrowed(_)
+        ));
+    }
+
+    #[test]
+    fn an_author_focus_visible_rule_restyles_the_ring_on_the_user_agent_width_and_color() {
+        let mut f = Fixture::new();
+        f.sheet(":focus-visible { outline-style: solid }");
+        let a = f.boxed("a");
+        focus_visibly(&mut f, a);
+
+        assert_eq!(
+            outline_of(&f, a),
+            Some(ring(OutlineStyleSpec::Solid, 1.0, 0.0))
         );
     }
 
     #[rstest]
-    #[case::margin("margin-top: 1px; margin: 2px", "margin_top")]
-    #[case::margin_x("margin-left: 1px; margin-x: 2px", "margin_left")]
-    #[case::margin_y("margin-bottom: 1px; margin-y: 2px", "margin_bottom")]
-    #[case::padding_x("padding-left: 1px; padding-x: 2px", "padding_left")]
-    #[case::padding_y("padding-top: 1px; padding-y: 2px", "padding_top")]
-    #[case::overflow("overflow-x: hidden; overflow: scroll", "overflow_x")]
-    #[case::outline("outline-width: 1px; outline: dashed", "outline_width")]
-    fn a_later_shorthand_removes_its_longhand(#[case] declarations: &str, #[case] longhand: &str) {
+    #[case::link("a", true, 1.0)]
+    #[case::link_without_href("a", false, 0.0)]
+    #[case::button("button", false, 0.0)]
+    #[case::div("div", false, 0.0)]
+    #[case::div_with_href("div", true, 0.0)]
+    fn the_ring_of_a_link_with_an_href_sits_one_pixel_out(
+        #[case] tag: &str,
+        #[case] href: bool,
+        #[case] offset: f64,
+    ) {
         let mut f = Fixture::new();
-        f.sheet(&format!(".a {{ {declarations} }}"));
-        let a = f.boxed("a");
-
-        assert_eq!(f.computed(a, longhand), None);
-    }
-
-    #[test]
-    fn a_longhand_after_its_shorthand_wins_on_its_side() {
-        let mut f = Fixture::new();
-        f.sheet(".a { padding: 4px; padding-top: 8px }");
-        let a = f.boxed("a");
-        let spec = build_spec(&f.tree, &f.cache, a).unwrap();
-
-        assert_eq!(spec.style.padding.top, Some(8.0));
-        assert_eq!(spec.style.padding.left, Some(4.0));
-    }
-
-    #[test]
-    fn an_outline_longhand_after_the_shorthand_wins() {
-        let mut f = Fixture::new();
-        f.sheet(".a { outline: 2px solid; outline-width: 5px }");
-        let a = f.boxed("a");
-        let outline = build_spec(&f.tree, &f.cache, a).unwrap().style.outline;
-
-        assert_eq!(outline.map(|o| o.width), Some(5.0));
-    }
-
-    #[test]
-    fn shorthands_come_before_the_longhands_they_override() {
-        // The reverse of the expected order.
-        let props: Vec<(String, AttributeValue)> = [
-            "width",
-            "padding_top",
-            "padding_x",
-            "overflow",
-            "padding",
-            "margin",
-        ]
-        .map(|key| (key.to_owned(), num(1.0)))
-        .into();
-
-        let keys: Vec<&str> = shorthands_first(props.iter().map(|(key, value)| (key, value)))
-            .into_iter()
-            .map(|(key, _)| key.as_str())
-            .collect();
+        let a = f.add(f.root, tag, "a");
+        if href {
+            f.attr(a, "href", "#");
+        }
+        focus_visibly(&mut f, a);
 
         assert_eq!(
-            keys,
-            [
-                "margin",
-                "padding",
-                "overflow",
-                "padding_x",
-                "padding_top",
-                "width"
-            ]
+            outline_of(&f, a),
+            Some(ring(OutlineStyleSpec::Auto, 1.0, offset))
         );
+    }
+
+    #[rstest]
+    #[case::focus(":focus")]
+    #[case::lower_specificity("*")]
+    fn an_author_rule_removes_the_ring_whatever_its_specificity(#[case] selector: &str) {
+        let mut f = Fixture::new();
+        f.sheet(&format!("{selector} {{ outline: none }}"));
+        let a = f.boxed("a");
+        focus_visibly(&mut f, a);
+
+        assert_eq!(outline_of(&f, a), None);
+    }
+
+    #[test]
+    fn an_inline_outline_removes_the_ring() {
+        let mut f = Fixture::new();
+        let a = f.boxed("a");
+        set_style(&mut f.tree, a, "outline", "none").unwrap();
+        focus_visibly(&mut f, a);
+
+        assert_eq!(outline_of(&f, a), None);
     }
 
     #[test]

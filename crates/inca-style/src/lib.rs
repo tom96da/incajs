@@ -4,6 +4,7 @@
 mod cascade;
 mod inline_style;
 pub mod selector;
+mod shorthand;
 pub mod spec;
 mod stylesheet;
 

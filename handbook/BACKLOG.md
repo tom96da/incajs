@@ -617,9 +617,8 @@ A fixed entry is deleted and its ID is never reused.
 - **B-129 The host draws no default look for interactive states**
   `Units: gpui,core · Size: L · Impact: Low`
 
-  The host adds no look for `:hover`, `:active` and `:focus`. An app styles
-  them in a `<style>` rule. Fix: a preset stylesheet (focus ring, hover and
-  press looks) that an app switches on and off. Design undecided.
+  The host adds no look for `:hover` and `:active`. Fix: a preset stylesheet (hover and press
+  looks) that an app switches on and off.
 
 - **B-141 `hidden="until-found"` renders and focuses as an unhidden node**
   `Units: gpui,bridge · Size: M · Impact: Low`
@@ -2069,6 +2068,15 @@ A fixed entry is deleted and its ID is never reused.
   `ridge`, `inset` and `outset` warn, and `outline-width` takes no keyword. A `dashed` outline
   draws dashes 2 widths long with gaps of 1 width, where Chromium draws 3 widths and near 2. Fix:
   draw the outline dashes as quads of their own.
+
+- **B-404 The `auto` focus ring of a `button` and an `input` sits further out than in Chromium**
+  `Units: gpui · Size: S · Impact: Low`
+
+  The `auto` focus ring of a `button` and an `input` sits 1px further out than Chromium's, which
+  draws it 1px inside the border box for those controls, and its dark band has corners of radius
+  3.5 where Chromium draws a zero-radius `button` or `input` with square ones. Fix: draw the
+  `auto` ring of a `button` and an `input` 1px further in, with the corner radius of the border
+  box.
 
 - **B-405 A control in a disabled `fieldset` and a disabled `select` match `:enabled`**
   `Units: node,style,document,window,bridge · Size: M · Impact: Low`

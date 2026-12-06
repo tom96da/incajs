@@ -19,8 +19,6 @@ use inca_node::tree::{NodeId, VirtualTree};
 /// The interaction state classes a selector list names, nested positions included.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct StateFlags {
-    /// `:focus`, `:focus-visible` or `:focus-within`.
-    pub(crate) focus: bool,
     /// `:hover` or `:active`.
     pub(crate) pointer: bool,
 }
@@ -28,7 +26,6 @@ pub(crate) struct StateFlags {
 impl StateFlags {
     pub(crate) fn merge(self, other: Self) -> Self {
         Self {
-            focus: self.focus || other.focus,
             pointer: self.pointer || other.pointer,
         }
     }
@@ -42,9 +39,6 @@ impl Tracker {
     fn note(&self, class: &PseudoClass) {
         let mut flags = self.0.get();
         match class {
-            PseudoClass::Focus | PseudoClass::FocusVisible | PseudoClass::FocusWithin => {
-                flags.focus = true;
-            }
             PseudoClass::Hover | PseudoClass::Active => flags.pointer = true,
             _ => {}
         }
