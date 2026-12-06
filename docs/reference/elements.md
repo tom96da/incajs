@@ -226,7 +226,8 @@ with the differences below.
   - `new Comment()`
   - `new DocumentFragment()`
 - An element of the HTML namespace is an instance of `HTMLElement` whatever its tag, except an
-  `input`, which is an instance of `HTMLInputElement`. The interfaces of the other single tags are
+  `input`, which is an instance of `HTMLInputElement`, and a `textarea`, which is an instance of
+  `HTMLTextAreaElement`. The interfaces of the other single tags are
   missing, for example:
   - `HTMLButtonElement`
   - `HTMLUnknownElement`

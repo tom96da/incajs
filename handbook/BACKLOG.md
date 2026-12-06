@@ -973,7 +973,7 @@ A fixed entry is deleted and its ID is never reused.
   double- and triple-click selection, text drag and drop and a blinking caret
   are missing. Every `type` renders and edits as plain text: a password shows its characters, and
   no type-specific editor refuses a key, so text a Number or date type cannot parse can be typed.
-  It reads as an empty `value` and is bad input. `defaultValue`, `maxLength`, `size` and `textarea` are
+  It reads as an empty `value` and is bad input. `defaultValue`, `maxLength` and `size` are
   missing. The `value` attribute does not set the initial value, so an `input` made
   with `setAttribute("value", ...)` reads `""` until `value` is set or the user types, and an
   element that holds it leaves its value out of its name. A Range or Color `input` without a
@@ -1411,11 +1411,12 @@ A fixed entry is deleted and its ID is never reused.
 - **B-297 Nodes have no interface of their tag, of SVG or MathML, and no constructor**
   `Units: bridge,core · Size: L · Impact: Low`
 
-  An element of the HTML namespace is an `HTMLElement` for every tag except `input`, an unknown tag
-  such as `foo` reads `[object HTMLElement]` (browsers read `[object HTMLUnknownElement]`), and no
-  `HTMLTemplateElement` holds the `content` of a template. An SVG or MathML element is an `Element`
-  whose shared members sit on a prototype with no global, and reads `[object Element]`.
-  `new EventTarget()`, `new Text()`, `new Comment()` and `new DocumentFragment()` throw. Fix: host
+  An element of the HTML namespace is an `HTMLElement` for every tag except `input` and `textarea`,
+  an unknown tag such as `foo` reads `[object HTMLElement]` (browsers read
+  `[object HTMLUnknownElement]`), and no `HTMLTemplateElement` holds the `content` of a template. An
+  SVG or MathML element is an `Element` whose shared members sit on a prototype with no global, and
+  reads `[object Element]`. `new EventTarget()`, `new Text()`, `new Comment()` and
+  `new DocumentFragment()` throw. Fix: host
   class definitions for the interfaces of the tags, for `SVGElement` and `MathMLElement` with their
   chains, and constructors that create the node in the host. The types carry the standard names
   (`HTMLButtonElement` and the others) and the interface objects do not exist yet, so
@@ -2060,6 +2061,23 @@ A fixed entry is deleted and its ID is never reused.
   `setCustomValidity()`, `checked` or `selected` member exists, so a Vue binding of `checked` or
   `selected` writes the attribute and also changes `:default`. Fix: the form submission step and
   the members, with the bindings of `checked` and `selected` set as properties.
+
+- **B-399 `HTMLTextAreaElement` has no `form`, `labels` or validation members**
+  `Units: bridge,core · Size: M · Impact: Low`
+
+  `HTMLTextAreaElement` has no `form`, `labels`, `willValidate`, `validity`, `validationMessage`,
+  `checkValidity()`, `reportValidity()` or `setCustomValidity()`, as the `input` has none of them
+  (B-392). `form` needs `HTMLFormElement` and `validity` needs `ValidityState`, which do not exist
+  (B-297). Fix: add the members with those interfaces, beside the ones of the `input`.
+
+- **B-400 `HTMLInputElement` reflects none of its content attributes**
+  `Units: document,bridge,core · Size: M · Impact: Low`
+
+  `name`, `disabled`, `readOnly`, `required`, `placeholder`, `maxLength` and the other content
+  attributes of an `input` set an own property of the handle and leave the attribute as it was.
+  Fix: an `INPUT_REFLECTIONS` table over the `ReflectKind`s, with the kinds the `input` adds:
+  `ReflectURL` for `src`, the `formAction`, `height` and `width` setters, the `size` rule and
+  `defaultValue` over `value`.
 
 - **B-403 Outline styles other than `none`, `auto`, `solid` and `dashed` are not drawn, and dashes differ**
   `Units: style,gpui · Size: S · Impact: Low`
