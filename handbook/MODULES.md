@@ -94,6 +94,7 @@ The duty of each crate and package, the layers they form and the edges allowed b
 - parsing of style values, inline style text and its sync with the `style` attribute;
 - style sheets, selector parsing and matching;
 - the cascade and its cache;
+- the user agent style sheet;
 - selector matching against the drawn interaction state, or with the focus a caller passes;
 - the element spec that layout reads;
 - the scroll container and wheel axis rules;
@@ -112,8 +113,8 @@ tree and its style.
   only through its operations, each running the follow-up steps the change needs;
 - applying the list of removed nodes that `inca-node` returns in one step;
 - semantics: ARIA, `tabindex`, focusability and Tab order;
-- the focus model: the focused node, the focus plan, the queued requests, the reveals that wait for
-  a box and the drawn focus that selectors read;
+- the focus model: the focused node, whether its focus is indicated, the focus plan, the queued
+  requests, the reveals that wait for a box and the drawn focus that selectors read;
 - the pointer capture request that waits for the next pointer event;
 - the event model: the event vocabulary and payloads as plain data, event targets, the listener
   registry, the signals and the dispatch algorithm, and key codes;
@@ -167,6 +168,7 @@ document model.
 **Owns**:
 - the element builder;
 - styles applied to `gpui`;
+- outlines;
 - scrollbars;
 - text input drawing and its layout of stops and caret;
 - recording each drawn box as plain geometry;
