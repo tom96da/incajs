@@ -44,6 +44,12 @@ pub fn selection_applies(type_attr: Option<&str>) -> bool {
     )
 }
 
+/// Whether the `maxlength` attribute applies to an `input` of this `type`.
+#[must_use]
+pub fn length_limit_applies(type_attr: Option<&str>) -> bool {
+    selection_applies(type_attr) || state(type_attr) == "email"
+}
+
 /// Whether `select()` applies to an `input` of this `type`.
 #[must_use]
 pub fn select_applies(type_attr: Option<&str>) -> bool {
@@ -105,6 +111,19 @@ mod tests {
     #[case::uppercase_email(Some("EMAIL"), false)]
     fn selection_applies_to_the_text_like_types(#[case] ty: Option<&str>, #[case] want: bool) {
         assert_eq!(selection_applies(ty), want);
+    }
+
+    #[rstest]
+    #[case::text(Some("text"), true)]
+    #[case::missing(None, true)]
+    #[case::password(Some("password"), true)]
+    #[case::email(Some("email"), true)]
+    #[case::uppercase_email(Some("EMAIL"), true)]
+    #[case::number(Some("number"), false)]
+    #[case::date(Some("date"), false)]
+    #[case::checkbox(Some("checkbox"), false)]
+    fn length_limit_applies_to_the_six_text_states(#[case] ty: Option<&str>, #[case] want: bool) {
+        assert_eq!(length_limit_applies(ty), want);
     }
 
     #[rstest]

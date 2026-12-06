@@ -3,12 +3,12 @@
 
 //! The implicit role of an HTML element, by the element role mappings of HTML-AAM.
 
-use inca_node::tree::{NodeId, VirtualNode, VirtualTree};
+use inca_node::tree::{NodeId, VirtualNode, VirtualTree, parse_integer_saturating};
 
 use super::aria::elements_with_ids;
 use super::role::role_tokens;
 use super::roles::{HtmlRole, Role};
-use super::tab_index::{is_summary_of_details, parse_integer_saturating};
+use super::tab_index::is_summary_of_details;
 use super::table::{Header, header_kind};
 use crate::DocumentState;
 
