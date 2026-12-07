@@ -34,8 +34,9 @@ Functional. inca dev applies edits without a reload unless dev.hmr is false.
 ::::
 
 :::: in-progress Phase 4: Input & text editing
-Pointer and keyboard input, scrolling and a single-line text input with IME
-composition are done. Interactive visual state is not built yet.
+Pointer and keyboard input, scrolling, a single-line text input and a textarea
+with IME composition, word-wise editing, undo and redo, and the selection members
+are done. Interactive visual state is not built yet.
 
 [Elements & Styles](/reference/elements)
 ::::
