@@ -10,7 +10,7 @@ use inca_node::{NodeId, VirtualTree};
 use inca_style::StyleCache;
 
 use crate::warnings::StyleWarnings;
-use crate::{EventListeners, FocusModel, InputState, RevealQueue, Signals};
+use crate::{EventListeners, FocusModel, RevealQueue, Signals, TextControlState};
 
 /// The standard empty document: a declared `#document` with one `html` child, which holds `head`
 /// and `body` in that order.
@@ -69,9 +69,9 @@ pub struct DocumentState {
     /// The node a script asked to capture the mouse pointer. Its `gotpointercapture` fires before
     /// the next pointer event. Changed only through the capture requests of the document.
     pub(crate) capture_request: Option<NodeId>,
-    /// The text states of the `input` nodes, created on first use. Read through [`Self::input`]
-    /// and changed only through the operations of the document.
-    pub(crate) inputs: HashMap<NodeId, InputState>,
+    /// The text states of the `input` nodes, created on first use. Read through
+    /// [`Self::text_control`] and changed only through the operations of the document.
+    pub(crate) text_controls: HashMap<NodeId, TextControlState>,
 }
 
 impl Default for DocumentState {
@@ -96,7 +96,7 @@ impl DocumentState {
             reveals: RevealQueue::default(),
             last_event_id: 0,
             capture_request: None,
-            inputs: HashMap::new(),
+            text_controls: HashMap::new(),
         }
     }
 

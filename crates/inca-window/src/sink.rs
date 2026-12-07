@@ -4,9 +4,9 @@
 use std::rc::Rc;
 
 use gpui::{App, MouseUpEvent, ScrollHandle, Window};
-use inca_document::InputState;
+use inca_document::TextControlState;
 use inca_document::{EventPayload, KeyPayload};
-use inca_gpui::{EventSink, InputLayout, InputRequest, modifiers_of};
+use inca_gpui::{EventSink, InputRequest, TextControlLayout, modifiers_of};
 use inca_node::NodeId;
 
 use crate::dispatch::EventDispatcher;
@@ -252,17 +252,21 @@ impl EventSink for EventDispatcher {
         });
     }
 
-    fn input(&self, node_id: NodeId) -> Option<InputState> {
-        self.is_input(node_id).then(|| self.input_state(node_id))
+    fn text_control(&self, node_id: NodeId) -> Option<TextControlState> {
+        self.is_input(node_id)
+            .then(|| self.text_control_state(node_id))
     }
 
-    fn input_layout(&self, node_id: NodeId) -> InputLayout {
-        EventDispatcher::input_layout(self, node_id)
+    fn text_control_layout(&self, node_id: NodeId) -> TextControlLayout {
+        EventDispatcher::text_control_layout(self, node_id)
     }
 
-    fn record_input(&self, node_id: NodeId, layout: InputLayout) {
+    fn record_text_control(&self, node_id: NodeId, layout: TextControlLayout) {
         let window = self.cells.window.borrow();
-        window.input_layouts.borrow_mut().insert(node_id, layout);
+        window
+            .text_control_layouts
+            .borrow_mut()
+            .insert(node_id, layout);
     }
 
     fn input_request(

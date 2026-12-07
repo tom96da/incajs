@@ -34,9 +34,9 @@ pub enum InputRequest {
     Select(Range<usize>),
 }
 
-/// Where the last frame drew the text of an `input`.
+/// Where the last frame drew the text of a text control.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct InputLayout {
+pub struct TextControlLayout {
     /// The window x of the text start, with the scroll applied.
     pub x: f32,
     /// The window y of the text start.
@@ -56,7 +56,7 @@ pub struct Highlights {
     pub caret: Option<f32>,
 }
 
-impl InputLayout {
+impl TextControlLayout {
     /// The offset of the recorded stop nearest to the window x `x`. The
     /// earlier stop wins a tie, and 0 answers without stops.
     #[must_use]
@@ -158,8 +158,8 @@ mod tests {
     use rstest::rstest;
 
     /// A layout of a line starting at window x `x` with `stops`.
-    pub(crate) fn laid_out(x: f32, stops: &[(usize, f32)]) -> InputLayout {
-        InputLayout {
+    pub(crate) fn laid_out(x: f32, stops: &[(usize, f32)]) -> TextControlLayout {
+        TextControlLayout {
             x,
             y: 20.0,
             height: 16.0,
@@ -244,7 +244,7 @@ mod tests {
 
     #[test]
     fn offset_at_gives_0_without_a_layout() {
-        assert_eq!(InputLayout::default().offset_at(13.0), 0);
+        assert_eq!(TextControlLayout::default().offset_at(13.0), 0);
     }
 
     #[rstest]

@@ -696,7 +696,7 @@ mod tests {
             ))
             .unwrap();
 
-        assert_eq!(host.document.borrow().input(id).is_some(), typed);
+        assert_eq!(host.document.borrow().text_control(id).is_some(), typed);
     }
 
     #[rstest]

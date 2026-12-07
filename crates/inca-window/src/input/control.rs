@@ -5,8 +5,8 @@
 
 use gpui::{App, ClipboardItem, Keystroke, MouseButton, Window};
 use inca_document::{EventPayload, MousePayload};
-use inca_document::{InputPayload, InputState, InputType, Motion};
-use inca_gpui::{InputLayout, opens_context_menu};
+use inca_document::{InputPayload, InputType, Motion, TextControlState};
+use inca_gpui::{TextControlLayout, opens_context_menu};
 use inca_node::input_text::pasted;
 use inca_node::{NodeId, is_disabled_control};
 
@@ -52,21 +52,21 @@ impl EventDispatcher {
     pub(super) fn composing(&self, node: NodeId) -> bool {
         let document = self.cells.document.borrow();
         document
-            .input(node)
+            .text_control(node)
             .is_some_and(|state| state.composition().is_some())
     }
 
     /// A copy of the text state of `node`, the default state without one.
-    pub(crate) fn input_state(&self, node: NodeId) -> InputState {
+    pub(crate) fn text_control_state(&self, node: NodeId) -> TextControlState {
         let document = self.cells.document.borrow();
-        document.input(node).cloned().unwrap_or_default()
+        document.text_control(node).cloned().unwrap_or_default()
     }
 
     /// Where the last frame drew the text of `node`, empty without one.
-    pub(crate) fn input_layout(&self, node: NodeId) -> InputLayout {
+    pub(crate) fn text_control_layout(&self, node: NodeId) -> TextControlLayout {
         let window = self.cells.window.borrow();
         window
-            .input_layouts
+            .text_control_layouts
             .borrow()
             .get(&node)
             .cloned()
@@ -75,8 +75,12 @@ impl EventDispatcher {
 
     /// Runs `f` on the text state of `node`, created when missing. The borrow of the document
     /// ends when it returns.
-    pub(super) fn with_input<R>(&self, node: NodeId, f: impl FnOnce(&mut InputState) -> R) -> R {
-        self.cells.document.borrow_mut().edit_input(node, f)
+    pub(super) fn with_input<R>(
+        &self,
+        node: NodeId,
+        f: impl FnOnce(&mut TextControlState) -> R,
+    ) -> R {
+        self.cells.document.borrow_mut().edit_text_control(node, f)
     }
 
     /// Redraws after an edit or a selection change, and tells the platform to ask again where the
@@ -99,7 +103,7 @@ impl EventDispatcher {
 
     /// Fires `change` for an `input` the window leaves while it keeps its focus.
     pub(crate) fn input_window_blur(&self, node: NodeId, window: &mut Window, cx: &mut App) {
-        if self.is_input(node) && self.with_input(node, InputState::commit) {
+        if self.is_input(node) && self.with_input(node, TextControlState::commit) {
             self.fire_change(node, window, cx);
         }
     }
@@ -113,18 +117,18 @@ impl EventDispatcher {
         cx: &mut App,
     ) {
         if let Some(node) = transition.blurred().filter(|&node| self.is_input(node)) {
-            let state = self.input_state(node);
+            let state = self.text_control_state(node);
             if let Some(range) = state.composition() {
-                self.with_input(node, InputState::unmark);
+                self.with_input(node, TextControlState::unmark);
                 let composed = state.value()[range].to_owned();
                 self.fire_composition(node, "compositionend", &composed, window, cx);
             }
-            if self.with_input(node, InputState::end_focus) {
+            if self.with_input(node, TextControlState::end_focus) {
                 self.fire_change(node, window, cx);
             }
         }
         if let Some(node) = transition.focused().filter(|&node| self.is_input(node)) {
-            self.with_input(node, InputState::begin_focus);
+            self.with_input(node, TextControlState::begin_focus);
         }
     }
 
@@ -160,19 +164,19 @@ impl EventDispatcher {
             }
             key @ ("backspace" | "delete") if plain => {
                 if editable {
-                    let edit = self.input_state(node).delete(key == "delete");
+                    let edit = self.text_control_state(node).delete(key == "delete");
                     self.run_edit(node, &edit, window, cx);
                 }
             }
             "a" if secondary => {
-                self.with_input(node, InputState::select_all);
+                self.with_input(node, TextControlState::select_all);
                 Self::input_changed(window);
             }
             "c" if secondary => self.copy(node, cx),
             "x" if secondary => {
                 if editable {
                     self.copy(node, cx);
-                    if let Some(edit) = self.input_state(node).cut() {
+                    if let Some(edit) = self.text_control_state(node).cut() {
                         self.run_edit(node, &edit, window, cx);
                     }
                 }
@@ -189,7 +193,7 @@ impl EventDispatcher {
                     is_composing: false,
                 });
                 self.fire(node, "beforeinput", &payload, window, cx);
-                if self.is_input(node) && self.with_input(node, InputState::commit) {
+                if self.is_input(node) && self.with_input(node, TextControlState::commit) {
                     self.fire_change(node, window, cx);
                 }
                 return false;
@@ -201,7 +205,7 @@ impl EventDispatcher {
 
     /// Writes the selected text of `node` to the clipboard. An empty selection leaves it.
     fn copy(&self, node: NodeId, cx: &mut App) {
-        let text = self.input_state(node).selected_text().to_owned();
+        let text = self.text_control_state(node).selected_text().to_owned();
         if !text.is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
@@ -213,7 +217,7 @@ impl EventDispatcher {
             return;
         };
         let edit = self
-            .input_state(node)
+            .text_control_state(node)
             .insert(&pasted(&text), InputType::InsertFromPaste);
         if let Some(mut edit) = edit {
             edit.data = Some(text);
@@ -244,7 +248,7 @@ impl EventDispatcher {
             },
             macos,
         );
-        let offset = self.input_layout(target).offset_at(mouse.client_x);
+        let offset = self.text_control_layout(target).offset_at(mouse.client_x);
         self.with_input(target, |state| {
             if menu {
                 let selection = state.selection();
@@ -266,7 +270,7 @@ impl EventDispatcher {
         let Some(node) = self.state.input_drag.get() else {
             return;
         };
-        let offset = self.input_layout(node).offset_at(mouse.client_x);
+        let offset = self.text_control_layout(node).offset_at(mouse.client_x);
         self.with_input(node, |state| state.place(offset, true));
         Self::input_changed(window);
     }
@@ -274,7 +278,7 @@ impl EventDispatcher {
     /// Selects all the text of `node` when it is an `input`.
     pub(crate) fn select_input(&self, node: NodeId) {
         if self.is_input(node) {
-            self.with_input(node, InputState::select_all);
+            self.with_input(node, TextControlState::select_all);
         }
     }
 }
@@ -290,7 +294,7 @@ mod tests {
         set_attributes, walked,
     };
     use gpui::{MouseButton, TestAppContext, VisualTestContext};
-    use inca_gpui::{EventSink as _, InputLayout, InputRequest};
+    use inca_gpui::{EventSink as _, InputRequest, TextControlLayout};
     use inca_test_macros::gpui_cases;
 
     impl InputScene {
@@ -471,27 +475,27 @@ mod tests {
     #[gpui::test]
     fn the_sink_reports_input_state_for_an_input_node(cx: &mut TestAppContext) {
         let s = input_scene(cx, "ab");
-        assert!(s.dispatcher.input(s.input).is_some());
+        assert!(s.dispatcher.text_control(s.input).is_some());
     }
 
     #[gpui::test]
     fn the_sink_reports_no_input_state_for_a_div(cx: &mut TestAppContext) {
         let s = input_scene(cx, "ab");
-        assert!(s.dispatcher.input(s.parent).is_none());
+        assert!(s.dispatcher.text_control(s.parent).is_none());
     }
 
     #[gpui::test]
-    fn record_input_stores_the_layout(cx: &mut TestAppContext) {
+    fn record_text_control_stores_the_layout(cx: &mut TestAppContext) {
         let s = input_scene(cx, "ab");
-        let layout = InputLayout {
+        let layout = TextControlLayout {
             x: 1.0,
             y: 2.0,
             height: 3.0,
             scroll: 4.0,
             stops: vec![(0, 0.0)],
         };
-        s.dispatcher.record_input(s.input, layout.clone());
-        assert_eq!(s.dispatcher.input_layout(s.input), layout);
+        s.dispatcher.record_text_control(s.input, layout.clone());
+        assert_eq!(s.dispatcher.text_control_layout(s.input), layout);
     }
 
     #[gpui::test]
@@ -521,7 +525,10 @@ mod tests {
             .borrow_mut()
             .append_child(&*s.cells.window.borrow(), s.parent, svg_input)
             .unwrap();
-        s.cells.document.borrow_mut().set_input_value(svg_input, "");
+        s.cells
+            .document
+            .borrow_mut()
+            .set_text_control_value(svg_input, "");
         forget(&s);
         s.in_window(cx, |scene, window, cx| {
             scene

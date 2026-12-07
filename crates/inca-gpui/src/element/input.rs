@@ -14,9 +14,10 @@ use gpui::{
 
 use crate::event_sink::EventSink;
 use crate::input::{
-    CARET_WIDTH, Highlights, InputLayout, InputRequest, highlights, scroll_to_caret, stops_of, x_at,
+    CARET_WIDTH, Highlights, InputRequest, TextControlLayout, highlights, scroll_to_caret,
+    stops_of, x_at,
 };
-use inca_document::InputState;
+use inca_document::TextControlState;
 use inca_node::tree::NodeId;
 
 /// The selection fill.
@@ -43,12 +44,12 @@ impl<E> TextInputHandler<E> {
 }
 
 impl<E: EventSink> TextInputHandler<E> {
-    fn state(&self) -> Option<InputState> {
-        self.sink.input(self.node)
+    fn state(&self) -> Option<TextControlState> {
+        self.sink.text_control(self.node)
     }
 
-    fn layout(&self) -> InputLayout {
-        self.sink.input_layout(self.node)
+    fn layout(&self) -> TextControlLayout {
+        self.sink.text_control_layout(self.node)
     }
 
     fn request(&self, request: InputRequest, window: &mut Window, cx: &mut App) {
@@ -197,7 +198,7 @@ pub(super) struct Prepainted {
     origin: Point<Pixels>,
     color: Hsla,
     highlights: Highlights,
-    layout: InputLayout,
+    layout: TextControlLayout,
     focus: Option<FocusHandle>,
 }
 
@@ -238,7 +239,7 @@ impl<E: EventSink + Clone + 'static> Element for InputElement<E> {
         let state = self
             .sink
             .as_ref()
-            .and_then(|sink| sink.input(self.node))
+            .and_then(|sink| sink.text_control(self.node))
             .unwrap_or_default();
         let style = window.text_style();
         let font_size = style.font_size.to_pixels(window.rem_size());
@@ -270,14 +271,14 @@ impl<E: EventSink + Clone + 'static> Element for InputElement<E> {
         let scroll = scroll_to_caret(
             self.sink
                 .as_ref()
-                .map_or(0.0, |sink| sink.input_layout(self.node).scroll),
+                .map_or(0.0, |sink| sink.text_control_layout(self.node).scroll),
             x_at(&stops, state.caret()),
             f32::from(line.width()),
             f32::from(bounds.size.width),
         );
         let origin = point(bounds.left() - px(scroll), bounds.top());
         let highlights = highlights(&stops, &state.selection(), state.caret(), focused);
-        let layout = InputLayout {
+        let layout = TextControlLayout {
             x: f32::from(origin.x),
             y: f32::from(bounds.top()),
             height: f32::from(bounds.size.height),
@@ -337,7 +338,7 @@ impl<E: EventSink + Clone + 'static> Element for InputElement<E> {
             }
         });
         if let Some(sink) = &self.sink {
-            sink.record_input(self.node, std::mem::take(&mut prepaint.layout));
+            sink.record_text_control(self.node, std::mem::take(&mut prepaint.layout));
         }
     }
 }
@@ -405,9 +406,9 @@ mod tests {
     /// A probe holding `value` as the text state of node 0.
     fn probe_with(tree: VirtualTree, value: &str) -> Probe {
         let probe = probe_of(tree);
-        let mut state = InputState::default();
+        let mut state = TextControlState::default();
         state.set_value(value);
-        probe.inputs.borrow_mut().insert(0, state);
+        probe.text_controls.borrow_mut().insert(0, state);
         probe
     }
 
@@ -424,8 +425,8 @@ mod tests {
         });
     }
 
-    fn layout_of(probe: &Probe) -> InputLayout {
-        probe.layouts_of_inputs.borrow()[&0].clone()
+    fn layout_of(probe: &Probe) -> TextControlLayout {
+        probe.layouts_of_text_controls.borrow()[&0].clone()
     }
 
     struct PlainView(VirtualTree);
@@ -497,17 +498,20 @@ mod tests {
     }
 
     /// The handler of node 0 over a probe whose state is `state`.
-    fn handler_over(state: Option<InputState>, editable: bool) -> (Probe, TextInputHandler<Probe>) {
+    fn handler_over(
+        state: Option<TextControlState>,
+        editable: bool,
+    ) -> (Probe, TextInputHandler<Probe>) {
         let probe = probe();
         if let Some(state) = state {
-            probe.inputs.borrow_mut().insert(0, state);
+            probe.text_controls.borrow_mut().insert(0, state);
         }
         let handler = TextInputHandler::new(probe.clone(), 0, editable);
         (probe, handler)
     }
 
-    fn state_with(value: &str, selection: Range<usize>, reversed: bool) -> InputState {
-        let mut state = InputState::default();
+    fn state_with(value: &str, selection: Range<usize>, reversed: bool) -> TextControlState {
+        let mut state = TextControlState::default();
         state.set_value(value);
         if reversed {
             state.select(selection.end, selection.start);
@@ -537,7 +541,7 @@ mod tests {
         #[case] marks: &[&str],
         #[case] want: Option<Range<usize>>,
     ) {
-        let mut state = InputState::default();
+        let mut state = TextControlState::default();
         for text in marks {
             state.apply(&state.compose(None, text, None));
         }
@@ -584,9 +588,9 @@ mod tests {
 
     /// A state holding `value` whose line the probe recorded at window x 10, y 20, 6 px per
     /// char.
-    fn recorded(value: &str) -> (InputState, InputLayout) {
+    fn recorded(value: &str) -> (TextControlState, TextControlLayout) {
         let stops = crate::input::stops_of(value, |at| f32::from(u16::try_from(at).unwrap()) * 6.0);
-        let layout = InputLayout {
+        let layout = TextControlLayout {
             x: 10.0,
             y: 20.0,
             height: 16.0,
@@ -600,7 +604,10 @@ mod tests {
     fn the_handler_reports_the_box_of_a_range(cx: &mut TestAppContext) {
         let (state, layout) = recorded("abc");
         let (probe, mut handler) = handler_over(Some(state), true);
-        probe.layouts_of_inputs.borrow_mut().insert(0, layout);
+        probe
+            .layouts_of_text_controls
+            .borrow_mut()
+            .insert(0, layout);
         let got = cx
             .add_empty_window()
             .update(|window, cx| handler.bounds_for_range(1..2, window, cx));
@@ -612,7 +619,10 @@ mod tests {
     fn the_handler_maps_a_point_to_a_utf16_offset(cx: &mut TestAppContext) {
         let (state, layout) = recorded("a😀");
         let (probe, mut handler) = handler_over(Some(state), true);
-        probe.layouts_of_inputs.borrow_mut().insert(0, layout);
+        probe
+            .layouts_of_text_controls
+            .borrow_mut()
+            .insert(0, layout);
         let got = cx.add_empty_window().update(|window, cx| {
             handler.character_index_for_point(point(px(19.), px(99.)), window, cx)
         });

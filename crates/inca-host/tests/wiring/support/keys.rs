@@ -14,7 +14,7 @@ use gpui::{
 };
 use inca_document::{EVENTS, PointerSource, WheelPayload};
 use inca_document::{EventPayload, EventTargetId, KeyPayload, MousePayload};
-use inca_gpui::{EventSink, InputLayout, InputRequest};
+use inca_gpui::{EventSink, InputRequest, TextControlLayout};
 use inca_node::NodeId;
 use inca_style::set_style;
 use inca_window::{Cells, EventDispatcher};
@@ -64,7 +64,7 @@ fn key_tree(cells: &Cells, value: Option<&str>) -> [NodeId; 5] {
         Some(value) => {
             h.set_style_prop(field, "width", 100.0).unwrap();
             h.set_style_prop(field, "text_size", 10.0).unwrap();
-            h.set_input_value(field, value);
+            h.set_text_control_value(field, value);
         }
         None => h.set_attribute(field, "tabindex", "0").unwrap(),
     }
@@ -181,11 +181,11 @@ impl KeyScene {
         });
     }
 
-    pub fn state(&self) -> inca_document::InputState {
+    pub fn state(&self) -> inca_document::TextControlState {
         self.cells
             .document
             .borrow()
-            .input(self.field)
+            .text_control(self.field)
             .unwrap()
             .clone()
     }

@@ -195,7 +195,7 @@ fn finish(state: &mut DocumentState, parsed: &ParsedHtml) {
             .and_then(AttributeValue::as_str)
             .map(str::to_owned);
         if let Some(typed) = typed {
-            state.set_input_value(node.id, &typed);
+            state.set_text_control_value(node.id, &typed);
         }
     }
     state.tree.destroy_node(parsed.fragment);
@@ -374,6 +374,6 @@ mod tests {
         state.replace_children(&view, container, &parsed).unwrap();
 
         let id = state.tree().get(container).unwrap().children()[0];
-        assert!(state.input(id).is_some());
+        assert!(state.text_control(id).is_some());
     }
 }

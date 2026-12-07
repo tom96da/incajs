@@ -9,8 +9,8 @@ use gpui::Window;
 use inca_document::Edit;
 use inca_document::EventPayload;
 use inca_document::InputPayload;
-use inca_document::InputState;
 use inca_document::InputType;
+use inca_document::TextControlState;
 use inca_gpui::InputRequest;
 use inca_node::NodeId;
 use inca_node::input_text::sanitized;
@@ -19,7 +19,7 @@ impl EventDispatcher {
     /// Fires `beforeinput`, writes `edit` into the text state of `node` unless a listener
     /// canceled it or changed the value or the node, and fires `input`.
     pub(super) fn run_edit(&self, node: NodeId, edit: &Edit, window: &mut Window, cx: &mut App) {
-        let before = self.input_state(node).value().to_owned();
+        let before = self.text_control_state(node).value().to_owned();
         let payload = EventPayload::Input(edit.payload(true));
         if self.fire(node, "beforeinput", &payload, window, cx) {
             return;
@@ -28,7 +28,7 @@ impl EventDispatcher {
             return;
         }
         let connected = self.cells.document.borrow().tree().is_connected(node);
-        if !connected || self.input_state(node).value() != before {
+        if !connected || self.text_control_state(node).value() != before {
             return;
         }
         self.with_input(node, |state| state.apply(edit));
@@ -80,7 +80,7 @@ impl EventDispatcher {
                 } else if text.is_empty() {
                     return;
                 }
-                if let Some(edit) = self.input_state(node).replace(range, &text) {
+                if let Some(edit) = self.text_control_state(node).replace(range, &text) {
                     self.run_edit(node, &edit, window, cx);
                 }
                 if composing {
@@ -94,7 +94,7 @@ impl EventDispatcher {
             } => {
                 // `shape_line` takes one line.
                 let text = sanitized(&text);
-                let state = self.input_state(node);
+                let state = self.text_control_state(node);
                 let composing = state.composition().is_some();
                 if text.is_empty() && !composing {
                     return;
@@ -104,15 +104,17 @@ impl EventDispatcher {
                     self.fire_composition(node, "compositionstart", &selected_text, window, cx);
                 }
                 self.fire_composition(node, "compositionupdate", &text, window, cx);
-                let edit = self.input_state(node).compose(range, &text, selected);
+                let edit = self
+                    .text_control_state(node)
+                    .compose(range, &text, selected);
                 self.run_edit(node, &edit, window, cx);
                 if text.is_empty() {
                     self.fire_composition(node, "compositionend", "", window, cx);
                 }
             }
             InputRequest::Unmark => {
-                let state = self.input_state(node);
-                self.with_input(node, InputState::unmark);
+                let state = self.text_control_state(node);
+                self.with_input(node, TextControlState::unmark);
                 Self::input_changed(window);
                 if let Some(range) = state.composition() {
                     let composed = &state.value()[range];

@@ -137,7 +137,7 @@ fn node(
     let source = document.tree().get(spec.id)?;
     let (text, role, name) = match &spec.tag {
         ElementTag::Text(content) => (Some(content.clone()), None, None),
-        ElementTag::Container | ElementTag::Input { .. } => (
+        ElementTag::Container | ElementTag::TextControl { .. } => (
             None,
             document.role(spec.id).map(|role| role.as_str().to_owned()),
             Some(document.accessible_name(spec.id)),

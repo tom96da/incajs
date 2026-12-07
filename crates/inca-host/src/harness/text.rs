@@ -88,7 +88,7 @@ impl Harness {
             let document = cells.document.borrow();
             let node = cells.focused_node(window, cx)?;
             match build_spec(document.tree(), document.style(), node)?.tag {
-                ElementTag::Input { editable, .. } => Some((node, editable)),
+                ElementTag::TextControl { editable, .. } => Some((node, editable)),
                 _ => None,
             }
         })

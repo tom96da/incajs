@@ -49,8 +49,8 @@ impl Walk<'_> {
     /// The value of the `input` `id` as `value` reads it.
     fn input_value(&self, id: NodeId) -> String {
         self.state
-            .input(id)
-            .map_or_else(String::new, |input| input.value().to_owned())
+            .text_control(id)
+            .map_or_else(String::new, |state| state.value().to_owned())
     }
 
     fn text_of(&self, id: NodeId) -> String {

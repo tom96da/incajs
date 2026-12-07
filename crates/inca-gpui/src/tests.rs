@@ -7,7 +7,7 @@
 
 use crate::element::*;
 use crate::event_sink::{EventSink, noop_sink_methods};
-use crate::input::{InputLayout, InputRequest};
+use crate::input::{InputRequest, TextControlLayout};
 use crate::pointer::{mouse_target, pressed_target};
 use crate::scrollbar::Scrollbars;
 use gpui::point;
@@ -17,7 +17,7 @@ use gpui::{App, MouseUpEvent, ScrollHandle, Window, px};
 use gpui::{Context, Render, TestAppContext, VisualTestContext};
 use gpui::{Pixels, Point};
 use inca_document::EventPayload;
-use inca_document::InputState;
+use inca_document::TextControlState;
 use inca_node::tree::AttributeValue;
 use inca_node::tree::{NodeId, VirtualTree};
 use inca_style::StyleCache;
@@ -52,9 +52,9 @@ pub(crate) struct Probe {
     /// The tree the view renders, read for `wheel_axes`.
     pub(crate) tree: Rc<RefCell<VirtualTree>>,
     /// The text state of each `input` node.
-    pub(crate) inputs: Rc<RefCell<HashMap<NodeId, InputState>>>,
+    pub(crate) text_controls: Rc<RefCell<HashMap<NodeId, TextControlState>>>,
     /// Where the last frame drew the text of each `input` node.
-    pub(crate) layouts_of_inputs: Rc<RefCell<HashMap<NodeId, InputLayout>>>,
+    pub(crate) layouts_of_text_controls: Rc<RefCell<HashMap<NodeId, TextControlLayout>>>,
     /// The requests the platform's text input sent.
     pub(crate) requests: Rc<RefCell<Vec<(NodeId, InputRequest)>>>,
     /// The node whose focus handle `focus_handle` gives.
@@ -175,20 +175,22 @@ impl EventSink for Probe {
         }
     }
 
-    fn input(&self, id: NodeId) -> Option<InputState> {
-        self.inputs.borrow().get(&id).cloned()
+    fn text_control(&self, id: NodeId) -> Option<TextControlState> {
+        self.text_controls.borrow().get(&id).cloned()
     }
 
-    fn input_layout(&self, id: NodeId) -> InputLayout {
-        self.layouts_of_inputs
+    fn text_control_layout(&self, id: NodeId) -> TextControlLayout {
+        self.layouts_of_text_controls
             .borrow()
             .get(&id)
             .cloned()
             .unwrap_or_default()
     }
 
-    fn record_input(&self, id: NodeId, layout: InputLayout) {
-        self.layouts_of_inputs.borrow_mut().insert(id, layout);
+    fn record_text_control(&self, id: NodeId, layout: TextControlLayout) {
+        self.layouts_of_text_controls
+            .borrow_mut()
+            .insert(id, layout);
     }
 
     fn input_request(&self, id: NodeId, request: InputRequest, _: &mut Window, _: &mut App) {
@@ -232,8 +234,8 @@ pub(crate) fn probe() -> Probe {
         layouts: Rc::default(),
         handles: Rc::default(),
         tree: Rc::default(),
-        inputs: Rc::default(),
-        layouts_of_inputs: Rc::default(),
+        text_controls: Rc::default(),
+        layouts_of_text_controls: Rc::default(),
         requests: Rc::default(),
         focus: Rc::default(),
         mode: Scrollbars::Overlay,

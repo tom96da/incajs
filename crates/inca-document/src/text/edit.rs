@@ -5,7 +5,7 @@
 
 use std::ops::Range;
 
-use super::InputState;
+use super::TextControlState;
 use super::state::bytes_of_units;
 
 /// The `inputType` of an edit.
@@ -100,7 +100,7 @@ impl Edit {
     }
 }
 
-impl InputState {
+impl TextControlState {
     /// An edit that puts `text` over `range` and the caret after it, `None`
     /// when both are empty.
     fn replacement(range: Range<usize>, text: &str, input_type: InputType) -> Option<Edit> {

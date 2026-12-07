@@ -16,7 +16,7 @@ use gpui::{
     Keystroke, PlatformInput, TestAppContext, VisualTestContext, prelude::*,
 };
 use inca_document::{EVENTS, EventPayload, EventTargetId, MousePayload, PointerSource};
-use inca_gpui::{EventSink, InputLayout};
+use inca_gpui::{EventSink, TextControlLayout};
 use inca_jsenv::Engine;
 use inca_node::NodeId;
 use inca_test_macros::gpui_cases;
