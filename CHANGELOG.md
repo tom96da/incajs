@@ -10,6 +10,13 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Added
+
+- typing and pasting into an `input` stop at its `maxlength` ([71c86137](https://github.com/tom96da/incajs/commit/71c86137))
+- an `input` moves and deletes by word, and undoes and redoes its edits ([670eaf17](https://github.com/tom96da/incajs/commit/670eaf17))
+- an `input` fires `select` and `selectionchange` when its selection changes ([d4a341b1](https://github.com/tom96da/incajs/commit/d4a341b1))
+- `HTMLInputElement` is available, with `setSelectionRange()` and the other selection members ([c62825a6](https://github.com/tom96da/incajs/commit/c62825a6))
+
 ## [0.0.36] - 2026-11-30
 
 ### Added
