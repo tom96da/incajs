@@ -167,6 +167,12 @@ describe("the record of a handle built from the host", () => {
     expect(() => receiverOf(adoptHandle(70), rule)).toThrow(TypeError);
   });
 
+  it("accepts an HTML input for the rule of an HTML element", () => {
+    declareNode(71, { kind: "element", name: "input" });
+
+    expect(() => receiverOf(adoptHandle(71), HTML_ELEMENT_RULE)).not.toThrow();
+  });
+
   it("records the kind window for a handle of the Window prototype", () => {
     expect(withState(Object.create(prototypes().Window) as object).kind).toBe("window");
   });
