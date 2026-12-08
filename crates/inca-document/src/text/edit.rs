@@ -269,8 +269,10 @@ impl TextControlState {
         if start > end {
             return Err(RangeError::IndexSize);
         }
-        let length = u32::try_from(self.len_utf16()).unwrap_or(u32::MAX);
-        let (start, end) = (start.min(length), end.min(length));
+        let range = self.from_utf16(start as usize)..self.from_utf16(end as usize);
+        // The splice falls on char boundaries, so an offset inside a surrogate pair moves with it.
+        let units = |at| u32::try_from(self.to_utf16(at)).unwrap_or(u32::MAX);
+        let (start, end) = (units(range.start), units(range.end));
         let text = sanitized(replacement);
         let added = u32::try_from(text.encode_utf16().count()).unwrap_or(u32::MAX);
         let new_end = start.saturating_add(added);
@@ -292,7 +294,6 @@ impl TextControlState {
                 (moved(kept_start, start), moved(kept_end, new_end))
             }
         };
-        let range = self.from_utf16(start as usize)..self.from_utf16(end as usize);
         let caret = range.start + text.len();
         let edit = Edit {
             input_type: InputType::InsertText,
@@ -305,8 +306,8 @@ impl TextControlState {
         Ok((edit, selection))
     }
 
-    /// Puts the text of `edit` over its range for a script. It ends the composition and leaves the
-    /// edited flag unset, so no `change` event follows.
+    /// Puts the text of `edit` over its range for a script. It ends the composition and keeps the
+    /// edited flag, so a `change` event is due only after an earlier user edit.
     pub(crate) fn splice(&mut self, edit: &Edit) {
         self.value.replace_range(edit.range.clone(), &edit.text);
         self.selection = edit.selection.clone();
@@ -610,6 +611,20 @@ mod tests {
         let (edit, selected) = state.range_text("XYZ", Some((1, 3)), mode).unwrap();
 
         assert_eq!((edit.range, edit.text.as_str()), (1..3, "XYZ"));
+        assert_eq!(selected, want);
+    }
+
+    #[rstest]
+    #[case::select(SelectionMode::Select, (3, 4))]
+    #[case::start(SelectionMode::Start, (3, 3))]
+    #[case::end(SelectionMode::End, (4, 4))]
+    fn range_text_inside_a_pair_places_the_selection_at_the_inserted_text(
+        #[case] mode: SelectionMode,
+        #[case] want: (u32, u32),
+    ) {
+        let state = at("a😀b", 0..0, false);
+        let (_, selected) = state.range_text("X", Some((2, 2)), mode).unwrap();
+
         assert_eq!(selected, want);
     }
 
