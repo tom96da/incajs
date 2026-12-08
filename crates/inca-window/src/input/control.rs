@@ -112,10 +112,7 @@ impl EventDispatcher {
         cx: &mut App,
     ) {
         if let Some(node) = transition.blurred().filter(|&node| self.is_input(node)) {
-            let composed = self.cells.document.borrow_mut().unmark_text_control(node);
-            if let Some(composed) = composed {
-                self.fire_composition(node, "compositionend", &composed, window, cx);
-            }
+            self.apply_unmark(node, window, cx);
             if self
                 .cells
                 .document
