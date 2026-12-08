@@ -209,7 +209,7 @@ fn a_listener_writes_the_value_during_a_focus_or_an_edit(
 }
 
 #[gpui::test]
-fn set_selection_range_fires_selectionchange_then_select_before_the_frame(cx: &mut TestAppContext) {
+fn set_selection_range_fires_selectionchange_then_select(cx: &mut TestAppContext) {
     let s = js_input_scene(cx, "abc");
     record(&s, s.input, &["selectionchange", "select"]);
     eval_input(
@@ -217,6 +217,7 @@ fn set_selection_range_fires_selectionchange_then_select_before_the_frame(cx: &m
         "__inca_native__.nodeHandle(INPUT)[0].setSelectionRange(1, 2);",
     );
     s.draw(cx);
+    cx.run_until_parked();
     assert_eq!(types(&s), ["selectionchange", "select"]);
 }
 
@@ -228,17 +229,19 @@ fn set_selection_range_to_the_same_range_fires_nothing(cx: &mut TestAppContext) 
         "__inca_native__.nodeHandle(INPUT)[0].setSelectionRange(1, 2);",
     );
     s.draw(cx);
+    cx.run_until_parked();
     record(&s, s.input, &["selectionchange", "select"]);
     eval_input(
         &s,
         "__inca_native__.nodeHandle(INPUT)[0].setSelectionRange(1, 2);",
     );
     s.draw(cx);
+    cx.run_until_parked();
     assert_eq!(types(&s), Vec::<String>::new());
 }
 
 #[gpui::test]
-fn set_selection_range_in_a_timer_fires_at_the_next_frame(cx: &mut TestAppContext) {
+fn set_selection_range_in_a_timer_fires_with_no_other_input(cx: &mut TestAppContext) {
     let s = js_timed_input_scene(cx, "abc");
     record(&s, s.input, &["selectionchange", "select"]);
     eval_input(
@@ -248,7 +251,6 @@ fn set_selection_range_in_a_timer_fires_at_the_next_frame(cx: &mut TestAppContex
     cx.executor()
         .advance_clock(std::time::Duration::from_millis(10));
     cx.run_until_parked();
-    s.draw(cx);
     assert_eq!(types(&s), ["selectionchange", "select"]);
 }
 

@@ -44,7 +44,7 @@ impl SelectionEvent {
     }
 }
 
-/// The `select` and `selectionchange` events that wait for the next frame, in the order they were
+/// The `select` and `selectionchange` events that wait to be fired, in the order they were
 /// queued. A node has at most one `selectionchange` waiting.
 #[derive(Debug, Default)]
 pub(crate) struct SelectionEvents {
@@ -122,7 +122,7 @@ impl DocumentState {
         replaced
     }
 
-    /// Takes the events that wait for the next frame, in the order they were queued, and lets
+    /// Takes the events that wait to be fired, in the order they were queued, and lets
     /// each node schedule a `selectionchange` again.
     pub fn take_selection_events(&mut self) -> Vec<(NodeId, &'static str)> {
         self.selection_events.scheduled.clear();
@@ -188,7 +188,7 @@ impl DocumentState {
         selected
     }
 
-    /// Whether `select` or `selectionchange` events wait for the next frame.
+    /// Whether `select` or `selectionchange` events wait to be fired.
     #[must_use]
     pub fn has_selection_events(&self) -> bool {
         !self.selection_events.queue.is_empty()

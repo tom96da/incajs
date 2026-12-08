@@ -76,6 +76,8 @@ pub(crate) struct State {
     pub(crate) timer_pump: RefCell<Option<gpui::Task<()>>>,
     /// Whether the window holds a next-frame callback that runs the frame callbacks.
     pub(crate) frame_requested: Cell<bool>,
+    /// Whether a task that fires the selection events is waiting to run.
+    pub(crate) selection_scheduled: Cell<bool>,
 }
 
 impl EventDispatcher {
@@ -115,7 +117,7 @@ impl EventDispatcher {
     /// Runs `turn`, a turn of the JS side, after recording the node the window focuses, so the
     /// turn starts from the focus the window applied itself. Every turn the window starts runs
     /// through it: an event, the due timers, the frame callbacks, the released-node hook and the
-    /// job queue.
+    /// job queue. It ends by scheduling the selection events the turn queued.
     pub fn turn<R>(
         &self,
         window: &mut Window,
@@ -123,7 +125,9 @@ impl EventDispatcher {
         turn: impl FnOnce(&mut Window, &mut App) -> R,
     ) -> R {
         self.cells.observe_focus(window, cx);
-        turn(window, cx)
+        let result = turn(window, cx);
+        self.schedule_selection_events(window, cx);
+        result
     }
 
     /// Runs the queued jobs in a [`Self::turn`] and requests a redraw, then

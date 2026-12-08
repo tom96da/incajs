@@ -77,8 +77,8 @@ pub struct DocumentState {
     /// The undo and redo steps of all the text controls. Changed only through the operations of
     /// the document.
     pub(crate) history: History,
-    /// The `select` and `selectionchange` events that wait for the next frame. Changed only
-    /// through the operations of the document.
+    /// The `select` and `selectionchange` events that wait to be fired. Changed only through the
+    /// operations of the document.
     pub(crate) selection_events: SelectionEvents,
 }
 

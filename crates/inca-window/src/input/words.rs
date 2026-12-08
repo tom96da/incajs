@@ -41,7 +41,7 @@ impl EventDispatcher {
                     modifiers.shift,
                     cfg!(target_os = "macos"),
                 );
-                Self::input_changed(window);
+                self.input_changed(window, cx);
             }
             key @ ("backspace" | "delete") if !modifiers.shift => {
                 if self.editable(node) {
