@@ -1202,6 +1202,9 @@ A fixed entry is deleted and its ID is never reused.
   attribute value, throws a `TypeError`, because the host reads every string as UTF-8. Chromium
   153 and WebKit 26.6 keep it.
 
+  `setRangeText()` of an `input` moves an offset inside a pair to the end of the pair, so
+  `setRangeText("X", 2, 2)` on `"a😀b"` gives `"a😀Xb"`. Chromium splits the pair.
+
   Fix: store text data and attribute values as UTF-16 in the host tree, or as WTF-8, and read a JS
   string into them without the UTF-8 check.
 
