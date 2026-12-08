@@ -194,7 +194,7 @@ The host never exits because of a message it couldn't use.
 | A line that isn't valid JSON | `-32700` | `id` is `null`, as there was none to read |
 | Valid JSON that is no request object: not an object, no `jsonrpc: "2.0"`, no readable `method`, or an `id` that is not a string, a number, or null | `-32600` | `id` is `null` |
 | A `method` this host doesn't implement | `-32601` | echoes the request's `id` |
-| `click` or `type` with no `node` that is a node id, or naming a node not in the snapshot (the tree under the document element) | `-32602` | echoes the request's `id` |
+| `click` with no `node` that is a node id, or `click` or `type` naming a node not in the snapshot (the tree under the document element) | `-32602` | echoes the request's `id` |
 | `type` with params that do not match, a control character other than Enter and Tab, a node that does not take the focus, or an input-method step with no focused text control | `-32602` | echoes the request's `id` |
 | An automation request before the window opens or after it closed | `-32001` | echoes the request's `id` |
 | A panic in the host | `-32603` | `id` is `null`. The panic message also goes to stderr |
