@@ -32,6 +32,7 @@ pub enum Automation {
     Click,
     Snapshot,
     WaitIdle,
+    Type,
 }
 
 impl Method {
@@ -47,6 +48,8 @@ impl Method {
             "snapshot" => Some(Method::Automation(Automation::Snapshot)),
             #[cfg(any(test, feature = "automation"))]
             "waitIdle" => Some(Method::Automation(Automation::WaitIdle)),
+            #[cfg(any(test, feature = "automation"))]
+            "type" => Some(Method::Automation(Automation::Type)),
             _ => None,
         }
     }
@@ -413,6 +416,11 @@ mod tests {
         r#"{"jsonrpc":"2.0","id":1,"method":"waitIdle"}"#,
         Automation::WaitIdle,
         None
+    )]
+    #[case::type_text(
+        r#"{"jsonrpc":"2.0","id":1,"method":"type","params":{"steps":[{"kind":"unmark"}]}}"#,
+        Automation::Type,
+        Some(json!({"steps": [{"kind": "unmark"}]}))
     )]
     fn an_automation_method_decodes_to_a_call_with_its_params(
         #[case] line: &str,

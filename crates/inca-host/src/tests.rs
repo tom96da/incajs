@@ -385,3 +385,144 @@ pub(crate) fn log(h: &Harness) -> String {
 pub(crate) fn node(h: &Harness, name: &str) -> NodeId {
     eval_f64(h, &format!("globalThis.{name}")) as NodeId
 }
+
+/// The scenes and request helpers of the tests of the `type` request.
+pub(crate) mod typing {
+    #![allow(clippy::unwrap_used)]
+
+    use std::rc::Rc;
+
+    use gpui::{TestAppContext, WindowHandle};
+    use serde_json::{Value, json};
+
+    use super::{CapturingWriter, capture, eval_in_window, request_with, serve_idle};
+    use crate::app::HostedApp;
+
+    /// `make(tag)` appends a 100 x 20 element of that tag to the body and returns its id. The
+    /// handle of each element stays in `globalThis.handles`, keyed by id.
+    /// `watch(node, types, label, detail)` logs `label + type + ':' + detail(event)` of each event.
+    pub(crate) const BASE: &str = r"
+        const n = __inca_native__;
+        globalThis.log = [];
+        globalThis.handles = {};
+        globalThis.make = (tag) => {
+            const handle = n.createNode(tag)[0];
+            const node = handle.__node_id;
+            globalThis.handles[node] = handle;
+            n.setStyle(node, 'width', 100);
+            n.setStyle(node, 'height', 20);
+            n.appendChild(n.bodyElement(n.documentNodeId()), node);
+            return node;
+        };
+        globalThis.watch = (node, types, label, detail) => {
+            for (const type of types) {
+                n.addEventListener(node, type, (e) => {
+                    globalThis.log.push(label + e.type + (detail ? ':' + detail(e) : ''));
+                });
+            }
+        };
+    ";
+
+    /// A focused `input` held in `globalThis.field` that logs its key and input events.
+    pub(crate) const FIELD: &str = r"
+        const field = make('input');
+        globalThis.field = field;
+        watch(field, ['keydown', 'beforeinput', 'input', 'keyup'], '');
+        n.focusNode(field);
+    ";
+
+    /// A second `input`, held in `globalThis.other`, after the one of [`FIELD`].
+    pub(crate) const OTHER: &str = r"
+        const other = make('input');
+        globalThis.other = other;
+    ";
+
+    pub(crate) const NO_TEXT_CONTROL: &str =
+        "the focused node is not a text control that takes text";
+
+    pub(crate) fn scene(
+        cx: &mut TestAppContext,
+        parts: &[&str],
+    ) -> (
+        WindowHandle<HostedApp>,
+        async_channel::Sender<String>,
+        Rc<CapturingWriter>,
+    ) {
+        let (capturing, _) = capture();
+        let source = [BASE].iter().chain(parts).copied().collect::<String>();
+        let (window, sender) = serve_idle(cx, &source, "/test/entry.js", &capturing);
+        clear_log(cx, window);
+        (window, sender, capturing)
+    }
+
+    pub(crate) fn send(
+        cx: &mut TestAppContext,
+        sender: &async_channel::Sender<String>,
+        params: &Value,
+    ) {
+        request_with(sender, 1, "type", params);
+        cx.run_until_parked();
+    }
+
+    pub(crate) fn steps(
+        cx: &mut TestAppContext,
+        sender: &async_channel::Sender<String>,
+        steps: impl Into<Vec<Value>>,
+    ) {
+        send(cx, sender, &json!({ "steps": steps.into() }));
+    }
+
+    pub(crate) fn text(text: &str) -> Value {
+        json!({ "kind": "text", "text": text })
+    }
+
+    pub(crate) fn mark(text: &str) -> Value {
+        json!({ "kind": "mark", "text": text })
+    }
+
+    pub(crate) fn commit(text: &str) -> Value {
+        json!({ "kind": "commit", "text": text })
+    }
+
+    pub(crate) fn unmark() -> Value {
+        json!({ "kind": "unmark" })
+    }
+
+    pub(crate) fn clear_log(cx: &mut TestAppContext, window: WindowHandle<HostedApp>) {
+        let script = r"
+            globalThis.log.length = 0;
+            '';
+        ";
+        eval_in_window(cx, window, script);
+    }
+
+    pub(crate) fn log_of(cx: &mut TestAppContext, window: WindowHandle<HostedApp>) -> String {
+        eval_in_window(cx, window, "globalThis.log.join(',');")
+    }
+
+    pub(crate) fn value_of(
+        cx: &mut TestAppContext,
+        window: WindowHandle<HostedApp>,
+        name: &str,
+    ) -> String {
+        let script = format!("globalThis.handles[globalThis.{name}].value;");
+        eval_in_window(cx, window, &script)
+    }
+
+    pub(crate) fn id_of(
+        cx: &mut TestAppContext,
+        window: WindowHandle<HostedApp>,
+        name: &str,
+    ) -> Value {
+        let id = eval_in_window(cx, window, &format!("String(globalThis.{name});"));
+        json!(id.parse::<u64>().unwrap())
+    }
+
+    pub(crate) fn null_result(id: u32) -> Value {
+        json!({ "jsonrpc": "2.0", "id": id, "result": null })
+    }
+
+    pub(crate) fn failure(id: u32, message: &str) -> Value {
+        json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32602, "message": message } })
+    }
+}

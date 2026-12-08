@@ -6,8 +6,8 @@
 //! that swaps into the window when it settles. Any other notification goes
 //! to the loading app while a load is pending, and to the window's app
 //! otherwise, as `__inca_dev__.receive(method, paramsJson)`; see
-//! [`wire`] for the wire format this speaks. With the `automation` feature, `click`, `snapshot`
-//! and `waitIdle` run in the host and are not relayed.
+//! [`wire`] for the wire format this speaks. With the `automation` feature, `click`, `type`,
+//! `snapshot` and `waitIdle` run in the host and are not relayed.
 //!
 //! The first entry starts as a [`crate::app::Loading`] and the window opens once its
 //! top-level `await` settles. An entry still pending after [`serve::LOAD_TIMEOUT`]
@@ -16,11 +16,15 @@
 
 #[cfg(any(test, feature = "automation"))]
 mod automation;
+#[cfg(any(test, feature = "automation"))]
+mod composition;
 mod globals;
 mod reload;
 mod serve;
 mod startup;
 mod stdio;
+#[cfg(any(test, feature = "automation"))]
+mod typing;
 mod wire;
 
 pub(crate) use globals::{DevSend, LoadSignal, call_dev_receive, install_dev, install_load_signal};

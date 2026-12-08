@@ -313,8 +313,8 @@ A fixed entry is deleted and its ID is never reused.
 - **B-027 No Playwright-driven GUI tests of the app**
   `Units: host,cli · Size: L · Impact: Low`
 
-  The host answers `click`, `snapshot` and `waitIdle` on the dev protocol. A
-  Playwright-style test also needs typing and a Locator library, which B-107
+  The host answers `click`, `type`, `snapshot` and `waitIdle` on the dev
+  protocol. A Playwright-style test also needs a Locator library, which B-107
   holds.
 
 - **B-033 `[inca] reload`/`[inca] update`'s timing isn't the useful number**
@@ -570,12 +570,11 @@ A fixed entry is deleted and its ID is never reused.
   firing. `Session` stays private until that environment is designed, and
   `Harness` covers what the host's own tests need.
 
-- **B-107 Typing and a Locator library for the automation requests**
+- **B-107 A Locator library for the automation requests**
   `Units: host,cli · Size: L · Impact: Low`
 
-  The host answers `click`, `snapshot` and `waitIdle`. `type` needs keyboard
-  synthesis with IME and composed characters. A Node Locator library
-  (`getByRole`, `getByText`, `getByTestId`, auto-wait, scroll into view and
+  The host answers `click`, `type`, `snapshot` and `waitIdle`. A Node Locator
+  library (`getByRole`, `getByText`, `getByTestId`, auto-wait, scroll into view and
   the interactability checks of a click) under `@playwright/test` builds on
   them, with the client moved into its own package below it. `getByRole`
   reads the `role` and `name` of each snapshot node. Whether it skips hidden
@@ -2041,6 +2040,16 @@ A fixed entry is deleted and its ID is never reused.
   Chromium on some words. 私は東京に住んでいます ends in 住 | んで | いま | す in the host, with a
   stop at 10, and in 住 | んで | い | ます in Chromium, with a stop at 9. Fix: a segmenter whose
   dictionary gives Chromium's stops, or a correction table for the words that differ.
+
+- **B-390 `type` has no step for non-text keys and differs from Chromium during a composition**
+  `Units: host,cli · Size: M · Impact: Low`
+
+  `type` presses only the keys of text, Enter and Tab. A `key` step would press the others (arrows,
+  Backspace, Escape and modifier chords such as the word-wise keys). A `text` step during a
+  composition fires `compositionend` with the composed text before the text of the key, and the
+  `keyup` has `isComposing` false. Chromium fires no `compositionend` and keeps `isComposing` true.
+  A `\n` during a composition fires no `beforeinput`, where Chromium fires `insertLineBreak`. Fix:
+  the `key` step, and a composition that stays open after the text.
 
 - **B-391 `selectionchange` is not fired on a focus onto selected text and on a read-only undo**
   `Units: document · Size: S · Impact: Low`

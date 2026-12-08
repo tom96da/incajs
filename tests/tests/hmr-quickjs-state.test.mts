@@ -19,6 +19,7 @@ import { click, snapshot, waitIdle } from "../../packages/cli/src/dev-client/aut
 import { HostClient } from "../../packages/cli/src/dev-client/client.mts";
 import { resolveTestHostBin } from "../support/hostBin.mts";
 import { reloadHost, settleReloads } from "../support/reloads.mts";
+import { find } from "../support/snapshot.mts";
 import type { SnapshotNode } from "../../packages/cli/src/dev-client/automation.mts";
 import type { AppErrorParams } from "../../packages/cli/src/dev-client/protocol.mts";
 import type { BuildFailure, HmrChannel } from "../../packages/cli/src/types.mts";
@@ -76,19 +77,6 @@ const APP_VUE_TEMPLATE = readFileSync(
   path.join(import.meta.dirname, "fixtures/click-counter.vue"),
   "utf8",
 );
-
-/** The first node under `node` (itself included, depth first) that `predicate` accepts. */
-function find(
-  node: SnapshotNode,
-  predicate: (candidate: SnapshotNode) => boolean,
-): SnapshotNode | undefined {
-  if (predicate(node)) return node;
-  for (const child of node.children) {
-    const hit = find(child, predicate);
-    if (hit) return hit;
-  }
-  return undefined;
-}
 
 /** The node whose first child is the label text. */
 function counter(root: SnapshotNode | null): SnapshotNode {

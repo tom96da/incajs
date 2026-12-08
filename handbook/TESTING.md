@@ -131,8 +131,8 @@ here, never in a crate or a package.
   platform and exposes `inca_window::test_support` (`TestRoot`, the cells, `mount_root`, `Frame`)
   with the `test-support` features of `inca-document` and `inca-gpui`. The one of `inca-gpui` exposes
   the scrollbar setting that a dependent crate's tests read. A dev-dependency turns each on.
-- The `automation` feature of `inca-host` answers `click`, `snapshot` and `waitIdle` on the dev
-  protocol, in a debug build only. The e2e tests need a host built with it.
+- The `automation` feature of `inca-host` answers `click`, `type`, `snapshot` and `waitIdle` on the
+  dev protocol, in a debug build only. The e2e tests need a host built with it.
 
 ### Required checks
 
