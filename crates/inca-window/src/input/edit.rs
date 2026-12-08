@@ -49,7 +49,7 @@ impl EventDispatcher {
         let Some(applied) = applied else {
             return;
         };
-        Self::input_changed(window);
+        self.input_changed(window, cx);
         let payload = EventPayload::Input(applied.payload(false));
         self.fire(node, "input", &payload, window, cx);
     }
@@ -72,7 +72,7 @@ impl EventDispatcher {
                     .document
                     .borrow_mut()
                     .select_text_control_bytes(node, range, macos);
-                Self::input_changed(window);
+                self.input_changed(window, cx);
             }
             InputRequest::Replace { text, .. } if self.readonly_idle(node) => {
                 let text = typed(&text);

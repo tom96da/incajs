@@ -45,7 +45,7 @@ impl EventDispatcher {
             self.fire_inner(target, "mousemove", payload, window, cx);
         }
         if let EventPayload::Mouse(mouse) = payload {
-            self.input_drag_to(mouse, window);
+            self.input_drag_to(mouse, window, cx);
         }
     }
 
@@ -83,7 +83,7 @@ impl EventDispatcher {
         self.focus_on_press(target, prevented, window, cx);
         self.hold_button(target, window, cx);
         if let (false, EventPayload::Mouse(mouse)) = (prevented, payload) {
-            self.input_press(target, mouse, cfg!(target_os = "macos"), window);
+            self.input_press(target, mouse, cfg!(target_os = "macos"), window, cx);
         }
     }
 
@@ -115,7 +115,7 @@ impl EventDispatcher {
         {
             let selected = self.cells.document.borrow_mut().end_text_control_drag(node);
             if selected {
-                window.refresh();
+                self.input_changed(window, cx);
             }
         }
         if last {

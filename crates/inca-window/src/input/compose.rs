@@ -75,7 +75,7 @@ impl EventDispatcher {
         }
         // A commit ends the composition itself, and then this changes nothing.
         self.cells.document.borrow_mut().unmark_text_control(node);
-        Self::input_changed(window);
+        self.input_changed(window, cx);
         self.fire_composition(node, "compositionend", &composed, window, cx);
     }
 }

@@ -1,7 +1,9 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The `select` and `selectionchange` events of a text control, fired before a frame.
+//! The `select` and `selectionchange` events of a text control, fired in a task of their own.
+
+use std::rc::Rc;
 
 use gpui::{App, Window};
 use inca_document::EventPayload;
@@ -9,15 +11,49 @@ use inca_document::EventPayload;
 use crate::dispatch::EventDispatcher;
 
 impl EventDispatcher {
-    /// Fires the `select` and `selectionchange` events that selection changes queued, in the
-    /// order they were queued, and requests another frame when a listener queued an event again.
-    pub(crate) fn fire_selection_events(&self, window: &mut Window, cx: &mut App) {
+    /// Queues one task that fires the `select` and `selectionchange` events that selection
+    /// changes queued. It does nothing without an event or while a task waits.
+    pub(crate) fn schedule_selection_events(&self, window: &Window, cx: &mut App) {
+        if !self.cells.document.borrow().has_selection_events()
+            || self.state.selection_scheduled.replace(true)
+        {
+            return;
+        }
+        let handle = window.window_handle();
+        // Weak, so a dropped session leaves the task nothing to run.
+        let script = Rc::downgrade(&self.script);
+        let cells = Rc::downgrade(&self.cells);
+        let state = Rc::downgrade(&self.state);
+        cx.spawn(async move |cx| {
+            cx.update(|cx| {
+                // A closed window has no listener left to reach.
+                handle
+                    .update(cx, |_, window, cx| {
+                        let (Some(script), Some(cells), Some(state)) =
+                            (script.upgrade(), cells.upgrade(), state.upgrade())
+                        else {
+                            return;
+                        };
+                        EventDispatcher {
+                            script,
+                            cells,
+                            state,
+                        }
+                        .fire_selection_events(window, cx);
+                    })
+                    .ok();
+            });
+        })
+        .detach();
+    }
+
+    /// Fires the queued events in the order they were queued. An event that a listener queues
+    /// waits for the next task.
+    fn fire_selection_events(&self, window: &mut Window, cx: &mut App) {
+        self.state.selection_scheduled.set(false);
         let events = self.cells.document.borrow_mut().take_selection_events();
         for (node, event) in events {
             self.fire(node, event, &EventPayload::None, window, cx);
-        }
-        if self.cells.document.borrow().has_selection_events() {
-            window.request_animation_frame();
         }
     }
 }
@@ -25,19 +61,30 @@ impl EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
-    use crate::tests::input::{act_at, input_scene, mouse_of, record, types};
+    use crate::tests::input::{InputScene, act_at, input_scene, mouse_of, record, types};
     use gpui::TestAppContext;
     use inca_gpui::InputRequest;
     use inca_test_macros::gpui_cases;
 
     const EVENTS: [&str; 2] = ["select", "selectionchange"];
 
+    /// Draws a frame and runs the tasks that wait, so no event of the setup is left.
+    fn settle(s: &InputScene, cx: &mut TestAppContext) {
+        s.draw(cx);
+        cx.run_until_parked();
+    }
+
+    /// Puts the caret at `caret` and settles.
+    fn settle_selection(s: &InputScene, cx: &mut TestAppContext, caret: usize) {
+        s.select(caret, caret);
+        settle(s, cx);
+    }
+
     #[gpui::test]
-    fn shift_right_fires_select_then_selectionchange_before_the_frame(cx: &mut TestAppContext) {
+    fn shift_right_fires_select_then_selectionchange(cx: &mut TestAppContext) {
         let s = input_scene(cx, "abc");
         s.focus(cx, s.input);
-        s.select(0, 0);
-        s.draw(cx);
+        settle_selection(&s, cx, 0);
         record(&s, s.input, &EVENTS);
         s.key(cx, "shift-right");
         assert_eq!(types(&s), ["select", "selectionchange"]);
@@ -46,23 +93,22 @@ mod tests {
     #[gpui::test]
     fn a_press_fires_one_selectionchange(cx: &mut TestAppContext) {
         let s = input_scene(cx, "abc");
-        s.select(0, 0);
-        s.draw(cx);
+        settle_selection(&s, cx, 0);
         record(&s, s.input, &EVENTS);
         s.press(cx, 13.0, false);
-        s.draw(cx);
+        cx.run_until_parked();
         assert_eq!(types(&s), ["selectionchange"]);
     }
 
     #[gpui::test]
-    fn a_drag_fires_selectionchange_for_each_move(cx: &mut TestAppContext) {
+    fn a_drag_fires_selectionchange_for_each_move_without_a_frame(cx: &mut TestAppContext) {
         let s = input_scene(cx, "abc");
         s.press(cx, 1.0, false);
-        s.draw(cx);
+        settle(&s, cx);
         record(&s, s.input, &EVENTS);
         for x in [7.0, 13.0, 19.0] {
             s.pointer(cx, "mousemove", s.input, mouse_of(x, 0, false));
-            s.draw(cx);
+            cx.run_until_parked();
         }
         assert_eq!(types(&s), ["selectionchange"; 3]);
     }
@@ -80,12 +126,12 @@ mod tests {
         s.press(cx, 1.0, false);
         s.draw(cx);
         s.pointer(cx, "mousemove", s.input, mouse_of(drag_to, 0, false));
-        s.draw(cx);
+        settle(&s, cx);
         record(&s, s.input, &EVENTS);
-        s.draw(cx);
         s.fake.reach_nothing();
 
         s.release(cx, drag_to);
+        cx.run_until_parked();
 
         assert_eq!(types(&s), want);
     }
@@ -132,31 +178,26 @@ mod tests {
     #[gpui::test]
     fn a_select_request_fires_select_then_selectionchange(cx: &mut TestAppContext) {
         let s = input_scene(cx, "abc");
-        s.select(0, 0);
-        s.draw(cx);
+        settle_selection(&s, cx, 0);
         record(&s, s.input, &EVENTS);
         s.request(cx, InputRequest::Select(0..2));
-        s.draw(cx);
+        cx.run_until_parked();
         assert_eq!(types(&s), ["select", "selectionchange"]);
     }
 
     #[gpui::test]
-    fn a_listener_that_changes_the_selection_gets_one_more_event_next_frame(
-        cx: &mut TestAppContext,
-    ) {
+    fn a_listener_that_changes_the_selection_gets_one_more_event(cx: &mut TestAppContext) {
         let s = input_scene(cx, "abc");
         let input = s.input;
         act_at(&s, input, "selectionchange", move |cells| {
             let mut document = cells.document.borrow_mut();
             let end = document.text_control(input).unwrap().selection().end;
-            document.select_text_control_bytes(input, 0..(end + 1) % 3, false);
+            document.select_text_control_bytes(input, 0..(end + 1).min(2), false);
         });
-        s.select(0, 0);
-        s.draw(cx);
+        settle_selection(&s, cx, 0);
         record(&s, s.input, &["selectionchange"]);
-        s.draw(cx);
-        assert_eq!(types(&s), ["selectionchange"]);
-        s.draw(cx);
-        assert_eq!(types(&s), ["selectionchange"]);
+        settle_selection(&s, cx, 0);
+        // The write, then the listener's moves to 0..1 and to 0..2.
+        assert_eq!(types(&s), ["selectionchange"; 3]);
     }
 }

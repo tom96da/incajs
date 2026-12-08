@@ -80,9 +80,10 @@ impl EventDispatcher {
 
     /// Redraws after an edit or a selection change, and tells the platform to ask again where the
     /// text is.
-    pub(super) fn input_changed(window: &mut Window) {
+    pub(crate) fn input_changed(&self, window: &mut Window, cx: &mut App) {
         window.invalidate_character_coordinates();
         window.refresh();
+        self.schedule_selection_events(window, cx);
     }
 
     /// Fires `change` at `node`.
@@ -164,7 +165,7 @@ impl EventDispatcher {
                     modifiers.shift,
                     cfg!(target_os = "macos"),
                 );
-                Self::input_changed(window);
+                self.input_changed(window, cx);
             }
             key @ ("backspace" | "delete") if plain => {
                 if editable {
@@ -176,7 +177,7 @@ impl EventDispatcher {
             }
             "a" if secondary => {
                 self.select_input(node);
-                Self::input_changed(window);
+                self.input_changed(window, cx);
             }
             "c" if secondary => self.copy(node, cx),
             "x" if secondary => {
@@ -241,6 +242,7 @@ impl EventDispatcher {
         mouse: &MousePayload,
         macos: bool,
         window: &mut Window,
+        cx: &mut App,
     ) {
         let enabled_input = matches!(self.input_flags(target), Some((true, _, false)));
         if mouse.button != 0 || !enabled_input {
@@ -276,11 +278,11 @@ impl EventDispatcher {
         if !menu {
             self.state.input_drag.set(Some(target));
         }
-        Self::input_changed(window);
+        self.input_changed(window, cx);
     }
 
     /// Extends the selection of the `input` a held left press started in to the mouse at `mouse`.
-    pub(crate) fn input_drag_to(&self, mouse: &MousePayload, window: &mut Window) {
+    pub(crate) fn input_drag_to(&self, mouse: &MousePayload, window: &mut Window, cx: &mut App) {
         let Some(node) = self.state.input_drag.get() else {
             return;
         };
@@ -291,7 +293,7 @@ impl EventDispatcher {
             true,
             cfg!(target_os = "macos"),
         );
-        Self::input_changed(window);
+        self.input_changed(window, cx);
     }
 
     /// Selects all the text of `node` when it is an `input`.
@@ -366,10 +368,10 @@ mod tests {
         s.select(selection.0, selection.1);
         let mut mouse = mouse_of(13.0, 0, false);
         mouse.modifiers = mouse.modifiers.set(inca_document::Modifiers::CONTROL, true);
-        s.in_window(cx, |scene, window, _| {
+        s.in_window(cx, |scene, window, cx| {
             scene
                 .dispatcher
-                .input_press(scene.input, &mouse, macos, window);
+                .input_press(scene.input, &mouse, macos, window, cx);
         });
     }
 

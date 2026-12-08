@@ -98,6 +98,27 @@ fn a_script_offset_before_the_first_draw_fires_once_after_it(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+fn a_scroll_written_by_a_selectionchange_listener_fires_scroll(cx: &mut TestAppContext) {
+    let (host, [_, container]) = parented_container();
+    let setup = format!(
+        r"
+        globalThis.input = __inca_native__.createNode('input')[0];
+        __inca_native__.holdNode(input.__node_id);
+        input.value = 'abc';
+        input.setSelectionRange(0, 0);
+        __inca_test_listen__(input.__node_id, 'selectionchange', () => {{
+            __inca_native__.scrollNode({container}, null, 40);
+        }});
+        "
+    );
+    let mut scene = Scene::new(cx, host, &record_scroll(container));
+    scene.js(&setup);
+    scene.frame();
+    scene.cx.run_until_parked();
+    assert_eq!(scene.ran(), fired_once(container));
+}
+
+#[gpui::test]
 fn removing_the_listener_between_frames_fires_nothing(cx: &mut TestAppContext) {
     let (host, [_, container]) = parented_container();
     let mut scene = Scene::new(cx, host, &record_scroll(container));
