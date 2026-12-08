@@ -57,13 +57,26 @@ impl EventDispatcher {
         }
     }
 
-    /// Ends the composition of `node` and keeps its text.
+    /// Ends the composition of `node` and keeps its text. A text past the `maxlength` of an
+    /// editable `node` is first committed, which cuts it.
     pub(super) fn apply_unmark(&self, node: NodeId, window: &mut Window, cx: &mut App) {
-        let composed = self.cells.document.borrow_mut().unmark_text_control(node);
-        Self::input_changed(window);
-        if let Some(composed) = composed {
-            self.fire_composition(node, "compositionend", &composed, window, cx);
+        let state = self.text_control_state(node);
+        let Some(range) = state.composition() else {
+            return;
+        };
+        let composed = state.value()[range].to_owned();
+        let max = self.cells.document.borrow().max_length(node);
+        let over = max.is_some_and(|max| state.len_utf16() > max as usize);
+        if over && self.editable(node) {
+            self.fire_composition(node, "compositionupdate", &composed, window, cx);
+            if let Some(edit) = self.text_control_state(node).replace(None, &composed) {
+                self.run_edit(node, &edit, None, window, cx);
+            }
         }
+        // A commit ends the composition itself, and then this changes nothing.
+        self.cells.document.borrow_mut().unmark_text_control(node);
+        Self::input_changed(window);
+        self.fire_composition(node, "compositionend", &composed, window, cx);
     }
 }
 
@@ -397,6 +410,60 @@ mod tests {
         s.select(2, 2);
         s.request(cx, mark("cdef"));
         assert_eq!(s.state().value(), "abcdef");
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::unmark(false)]
+    #[case::blur(true)]
+    fn ending_a_composition_past_maxlength_commits_the_text_that_fits(
+        cx: &mut TestAppContext,
+        blur: bool,
+    ) {
+        let s = input_scene(cx, "ab");
+        set_maxlength(&s, "4");
+        s.focus(cx, s.input);
+        s.select(2, 2);
+        s.request(cx, mark("cde"));
+        record(
+            &s,
+            s.input,
+            &[
+                "compositionupdate",
+                "beforeinput",
+                "input",
+                "compositionend",
+            ],
+        );
+        if blur {
+            s.focus(cx, s.button);
+        } else {
+            s.request(cx, InputRequest::Unmark);
+        }
+        assert_eq!(
+            log(&s),
+            [
+                row("compositionupdate", None, Some("cde"), None, true, "abcde"),
+                row(
+                    "beforeinput",
+                    Some("insertCompositionText"),
+                    Some("cde"),
+                    Some(true),
+                    false,
+                    "abcde"
+                ),
+                row(
+                    "input",
+                    Some("insertCompositionText"),
+                    Some("cd"),
+                    Some(true),
+                    false,
+                    "abcd"
+                ),
+                row("compositionend", None, Some("cde"), None, true, "abcd"),
+            ]
+        );
+        assert_eq!(edited_text(&s), ("abcd".to_owned(), None));
     }
 
     #[gpui::test]
