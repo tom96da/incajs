@@ -76,8 +76,8 @@ pub fn selected_options(tree: &VirtualTree, id: NodeId, displayed_alone: bool) -
     }
 }
 
-/// The display size of a `select` without `multiple`: its `size` parsed as a non-negative
-/// integer, else 1.
+/// The display size of a `select`: its `size` parsed as a non-negative integer, else 4 with
+/// `multiple` and 1 without.
 #[must_use]
 pub fn display_size(select: &VirtualNode) -> i64 {
     select
@@ -85,7 +85,11 @@ pub fn display_size(select: &VirtualNode) -> i64 {
         .get("size")
         .and_then(|size| parse_wide_integer(&size.text()))
         .filter(|&size| size >= 0)
-        .unwrap_or(1)
+        .unwrap_or(if select.attributes().contains_key("multiple") {
+            4
+        } else {
+            1
+        })
 }
 
 /// Whether `select` shows one option: it has no `multiple` and its display size is 1.
@@ -132,9 +136,27 @@ pub fn is_checked(tree: &VirtualTree, id: NodeId) -> bool {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use super::{is_checked, is_selected, options, selected_options};
+    use super::{display_size, is_checked, is_selected, options, selected_options};
     use crate::tests::{Fixture, children, page, parsed};
     use rstest::rstest;
+
+    #[rstest]
+    #[case::default("<select></select>", 1)]
+    #[case::size("<select size=3></select>", 3)]
+    #[case::size_zero("<select size=0></select>", 0)]
+    #[case::invalid_size("<select size=x></select>", 1)]
+    #[case::multiple("<select multiple></select>", 4)]
+    #[case::multiple_with_an_invalid_size("<select multiple size=x></select>", 4)]
+    #[case::multiple_with_a_size("<select multiple size=1></select>", 1)]
+    fn the_display_size_of_a_select_is_its_size_else_its_default(
+        #[case] markup: &str,
+        #[case] want: i64,
+    ) {
+        let (tree, html) = parsed(Some("div"), markup);
+        let select = children(&tree, html.fragment)[0];
+
+        assert_eq!(display_size(tree.get(select).unwrap()), want);
+    }
 
     /// The `value` of each id, joined by spaces.
     fn values(

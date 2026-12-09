@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use super::grammar::{PatternCache, is_absolute_url, is_email, is_email_list, pattern_matches};
 use super::kind::{InputKind, input_kind};
-use super::options::{displayed_alone, options, selected_options};
+use super::options::{display_size, displayed_alone, options, selected_options};
 use super::owner::{form_owner, is_submit_button, radio_group};
 use super::value_parse::{Limits, parse_number, step_mismatch};
 use crate::tree::{
@@ -165,16 +165,25 @@ fn is_candidate(tree: &VirtualTree, id: NodeId, control: &Control) -> bool {
         })
 }
 
-/// Whether the `required` control `id` lacks a value.
+/// Whether the control `id` has no value. A Radio has none when its group has a `required` member
+/// and no checked one.
 fn value_missing(tree: &VirtualTree, id: NodeId, control: &Control) -> bool {
+    if control.kind == Some(InputKind::Radio) {
+        let group = radio_group(tree, id);
+        let required = |member: &NodeId| {
+            tree.get(*member)
+                .is_some_and(|node| node.attributes().contains_key("required"))
+        };
+        return group.iter().any(required)
+            && !group
+                .iter()
+                .any(|&member| super::options::is_checked(tree, member));
+    }
     if !control.has("required") {
         return false;
     }
     match control.kind {
         Some(InputKind::Checkbox) => !super::options::is_checked(tree, id),
-        Some(InputKind::Radio) => !radio_group(tree, id)
-            .into_iter()
-            .any(|member| super::options::is_checked(tree, member)),
         Some(kind) => kind.required_applies() && control.value.is_empty(),
         None if control.node.is_html("select") => select_value_missing(tree, id, control.node),
         None => control.is_textarea() && control.value.is_empty(),
@@ -184,15 +193,22 @@ fn value_missing(tree: &VirtualTree, id: NodeId, control: &Control) -> bool {
 /// Whether the `required` `select` `id` has no selected option, or only its placeholder label
 /// option.
 fn select_value_missing(tree: &VirtualTree, id: NodeId, select: &VirtualNode) -> bool {
-    let alone = displayed_alone(select);
-    let selected = selected_options(tree, id, alone);
+    let selected = selected_options(tree, id, displayed_alone(select));
     let placeholder = options(tree, id).first().copied().filter(|&first| {
-        alone
+        display_size(select) == 1
             && tree.get(first).is_some_and(|option| {
-                option.parent() == Some(id) && option_value(tree, first, option).is_empty()
+                option_value(tree, first, option).is_empty()
+                    && !tree
+                        .ancestors(first)
+                        .skip(1)
+                        .take_while(|&ancestor| ancestor != id)
+                        .any(|ancestor| {
+                            tree.get(ancestor)
+                                .is_some_and(|node| node.is_html("optgroup"))
+                        })
             })
     });
-    selected.is_empty() || selected.iter().any(|&option| Some(option) == placeholder)
+    selected.is_empty() || (selected.len() == 1 && selected.first().copied() == placeholder)
 }
 
 /// The value of an `option`: its `value` attribute, else its text with the white space stripped and
@@ -566,6 +582,21 @@ mod tests {
         assert_eq!(typed(markup, value), Some(want));
     }
 
+    #[test]
+    fn a_wrapper_around_the_first_option_keeps_it_the_placeholder_label() {
+        let mut page = page("<select id=x required><option value=a></select>");
+        let select = page.id("x");
+        let [wrapper, option] = ["div", "option"].map(|name| page.tree.create_node(name).unwrap());
+        page.tree.set_attribute(option, "value", "").unwrap();
+        page.tree.append_child(wrapper, option).unwrap();
+        let first = page.tree.get(select).unwrap().children()[0];
+        page.tree
+            .insert_before(select, wrapper, Some(first))
+            .unwrap();
+
+        assert_eq!(page.valid("x"), Some(false));
+    }
+
     #[rstest]
     #[case::required_checkbox_unchecked("<input id=x type=checkbox required>", Some(false))]
     #[case::required_checkbox_checked("<input id=x type=checkbox required checked>", Some(true))]
@@ -575,6 +606,26 @@ mod tests {
     )]
     #[case::required_radio_with_a_checked_member(
         "<input id=x type=radio name=g required><input type=radio name=g checked>",
+        Some(true)
+    )]
+    #[case::radio_beside_a_required_member(
+        "<input type=radio name=g required><input id=x type=radio name=g>",
+        Some(false)
+    )]
+    #[case::radio_group_without_a_required_member(
+        "<input id=x type=radio name=g><input type=radio name=g>",
+        Some(true)
+    )]
+    #[case::required_select_on_a_placeholder_label_in_an_optgroup(
+        "<select id=x required><optgroup><option value=''></optgroup><option value=a></select>",
+        Some(true)
+    )]
+    #[case::required_one_row_multiple_select_on_the_placeholder_label(
+        "<select id=x required multiple size=1><option value='' selected><option value=a></select>",
+        Some(false)
+    )]
+    #[case::required_one_row_multiple_select_with_a_chosen_option(
+        "<select id=x required multiple size=1><option value='' selected><option value=a selected></select>",
         Some(true)
     )]
     #[case::required_select_without_an_option("<select id=x required></select>", Some(false))]
