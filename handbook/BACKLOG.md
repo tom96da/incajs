@@ -972,8 +972,8 @@ A fixed entry is deleted and its ID is never reused.
   The macOS shortcuts Cmd+Left, Cmd+Right, Cmd+Backspace, Ctrl+A and Ctrl+E,
   double- and triple-click selection, text drag and drop and a blinking caret
   are missing. Every `type` renders and edits as plain text: a password shows its characters, and
-  no type-specific editor refuses a key, so text a Number or date type cannot parse can be typed
-  and counts as empty for validity. `defaultValue`, `maxLength`, `size` and `textarea` are
+  no type-specific editor refuses a key, so text a Number or date type cannot parse can be typed.
+  It reads as an empty `value` and is bad input. `defaultValue`, `maxLength`, `size` and `textarea` are
   missing. The `value` attribute does not set the initial value, so an `input` made
   with `setAttribute("value", ...)` reads `""` until `value` is set or the user types, and an
   element that holds it leaves its value out of its name. A Range or Color `input` without a

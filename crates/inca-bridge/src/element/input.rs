@@ -39,9 +39,7 @@ pub(crate) fn install_input_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<
                 return Ok(String::new());
             };
             input_only(ctx, element.is_html("input"), node)?;
-            Ok(document
-                .text_control(node)
-                .map_or_else(String::new, |state| state.value().to_owned()))
+            Ok(document.text_control_value(node))
         },
         |ctx, host, node, _, value| {
             let text = if value.is_null() {

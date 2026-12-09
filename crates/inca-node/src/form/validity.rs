@@ -15,10 +15,11 @@ use crate::tree::{
     AttributeValue, ControlState, NodeId, VirtualNode, VirtualTree, parse_non_negative_saturating,
 };
 
-/// A constraint that a control can suffer from. Bad input and a custom error are left out, since
-/// no editor refuses a value and no custom message exists.
+/// A constraint that a control can suffer from. A custom error is left out, since no custom
+/// message exists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Constraint {
+    BadInput,
     ValueMissing,
     TooLong,
     TooShort,
@@ -31,18 +32,18 @@ pub enum Constraint {
 
 /// The constraints a control suffers from.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Validity(u8);
+pub struct Validity(u16);
 
 impl Validity {
     /// Whether the control suffers from `constraint`.
     #[must_use]
     pub fn has(self, constraint: Constraint) -> bool {
-        self.0 & (1 << constraint as u8) != 0
+        self.0 & (1 << constraint as u16) != 0
     }
 
     fn set(&mut self, constraint: Constraint, suffers: bool) {
         if suffers {
-            self.0 |= 1 << constraint as u8;
+            self.0 |= 1 << constraint as u16;
         }
     }
 
@@ -243,6 +244,15 @@ fn compute(tree: &VirtualTree, id: NodeId) -> Option<Validity> {
     let mut validity = Validity::default();
     validity.set(Constraint::ValueMissing, value_missing(tree, id, &control));
     let value = control.value;
+    validity.set(
+        Constraint::BadInput,
+        control.kind.is_some_and(|kind| {
+            kind.has_range_limits()
+                && kind != InputKind::Range
+                && !value.is_empty()
+                && parse_number(kind, value).is_none()
+        }),
+    );
     if control.kind.is_some_and(InputKind::length_limits_apply) || control.is_textarea() {
         let length = i64::try_from(value.encode_utf16().count()).unwrap_or(i64::MAX);
         let limit = |name| {
@@ -517,7 +527,7 @@ mod tests {
     #[case::under_the_minimum_after_an_edit("<input id=x minlength=3>", true, "ab", Some(false))]
     #[case::under_the_minimum_by_script("<input id=x minlength=3>", false, "ab", Some(true))]
     #[case::empty_is_not_too_short("<input id=x minlength=3>", true, "", Some(true))]
-    #[case::not_applied_to_a_number("<input id=x type=number minlength=5>", true, "ab", Some(true))]
+    #[case::not_applied_to_a_number("<input id=x type=number minlength=5>", true, "12", Some(true))]
     #[case::textarea("<textarea id=x minlength=3></textarea>", true, "ab", Some(false))]
     fn the_length_limits_count_only_what_the_user_edited(
         #[case] markup: &str,
@@ -571,7 +581,10 @@ mod tests {
     #[case::number_above("<input id=x type=number max=5>", "6", false)]
     #[case::number_inside("<input id=x type=number min=1 max=5>", "3", true)]
     #[case::number_off_step("<input id=x type=number step=2>", "3", false)]
-    #[case::number_that_cannot_be_parsed("<input id=x type=number min=5>", "abc", true)]
+    #[case::number_that_cannot_be_parsed("<input id=x type=number min=5>", "abc", false)]
+    #[case::date_that_cannot_be_parsed("<input id=x type=date>", "2020-13-01", false)]
+    #[case::range_is_never_bad_input("<input id=x type=range>", "abc", true)]
+    #[case::text_is_never_bad_input("<input id=x>", "abc", true)]
     #[case::empty_number("<input id=x type=number min=5>", "", true)]
     #[case::range_below("<input id=x type=range min=5>", "4", false)]
     #[case::date_below("<input id=x type=date min=2020-01-02>", "2020-01-01", false)]
@@ -591,6 +604,17 @@ mod tests {
         #[case] want: bool,
     ) {
         assert_eq!(typed(markup, value), Some(want));
+    }
+
+    #[test]
+    fn a_required_number_with_text_that_is_no_number_has_bad_input_and_a_value() {
+        let mut page = page("<input id=x type=number required>");
+        page.set("x", "1e", true);
+
+        let validity = validity(&page.tree, page.id("x")).unwrap();
+
+        assert!(validity.has(Constraint::BadInput));
+        assert!(!validity.has(Constraint::ValueMissing));
     }
 
     #[test]

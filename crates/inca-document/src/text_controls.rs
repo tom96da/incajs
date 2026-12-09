@@ -26,6 +26,16 @@ impl DocumentState {
         self.text_controls.get(&node)
     }
 
+    /// The value of the text control `node` as a script reads it: its text after the value
+    /// sanitization of its type, so a Number or date `input` that holds text that is no number
+    /// reads empty. Empty before its first use.
+    #[must_use]
+    pub fn text_control_value(&self, node: NodeId) -> String {
+        self.text_control(node).map_or_else(String::new, |state| {
+            self.sanitized_value(node, state.value())
+        })
+    }
+
     /// Sets the typed text of the text control `node` to what the sanitization of its type makes of
     /// `value`, for a script write, creating its text state on first use. The undo history of
     /// `node` follows the new text. `macos` tells whether the platform keeps a selection with no

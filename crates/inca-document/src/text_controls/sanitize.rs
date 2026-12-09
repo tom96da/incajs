@@ -104,6 +104,21 @@ mod tests {
         assert_eq!(published(&document).0, "abc");
     }
 
+    #[rstest]
+    #[case::text_that_is_no_number("abc", "")]
+    #[case::number("12", "12")]
+    fn a_script_reads_a_number_with_the_text_that_is_a_number_only(
+        #[case] typed: &str,
+        #[case] want: &str,
+    ) {
+        let mut document = typed_input("number", &[]);
+        document.seed_text_control_value(NODE_IN_TREE, "");
+        type_into(&mut document, NODE_IN_TREE, typed);
+
+        assert_eq!(document.text_control_value(NODE_IN_TREE), want);
+        assert_eq!(published(&document).0, typed);
+    }
+
     #[test]
     fn cloning_a_number_keeps_the_text_that_was_typed() {
         let mut document = typed_input("number", &[]);
