@@ -28,12 +28,11 @@ impl DocumentState {
 
     /// The value of the text control `node` as a script reads it: its text after the value
     /// sanitization of its type, so a Number or date `input` that holds text that is no number
-    /// reads empty. Empty before its first use.
+    /// reads empty, and a Range `input` that has no text reads its default.
     #[must_use]
     pub fn text_control_value(&self, node: NodeId) -> String {
-        self.text_control(node).map_or_else(String::new, |state| {
-            self.sanitized_value(node, state.value())
-        })
+        let text = self.text_control(node).map_or("", TextControlState::value);
+        self.sanitized_value(node, text)
     }
 
     /// Sets the typed text of the text control `node` to what the sanitization of its type makes of

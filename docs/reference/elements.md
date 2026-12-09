@@ -76,8 +76,8 @@ drawn. You can also render one with `h("style", css)` or `<component is="style">
 - The host draws no look for `:hover` or `:active`.
 - `:hover` and `:active` change only while the app has an event listener, a
   focusable element or a rule that names them.
-- `:invalid` never comes from a `setCustomValidity()` message or from input the control could
-  not convert. Submitting a form does not set `:user-invalid`.
+- `:invalid` never comes from a `setCustomValidity()` message. Submitting a form does not set
+  `:user-invalid`.
 
 ### Accessibility
 

@@ -132,7 +132,7 @@ impl DocumentState {
     }
 
     /// Sanitizes the value again when the write of `key` changed the `type` state, `multiple` on
-    /// an Email `input`, or `min`, `max` or `step` on a Range `input`.
+    /// an Email `input`, or `min`, `max`, `step` or `value` on a Range `input`.
     fn resanitize_if_changed(
         &mut self,
         node_id: NodeId,
@@ -148,7 +148,8 @@ impl DocumentState {
         let kind_changed = key == "type" && now != kind;
         let multiple_changed =
             key == "multiple" && now == InputKind::Email && now_multiple != multiple;
-        let range_changed = ["min", "max", "step"].contains(&key) && now == InputKind::Range;
+        let range_changed =
+            ["min", "max", "step", "value"].contains(&key) && now == InputKind::Range;
         if kind_changed || multiple_changed || range_changed {
             self.resanitize_text_control(node_id);
         }

@@ -12,14 +12,12 @@ use crate::DocumentState;
 
 impl DocumentState {
     /// Writes the value that the sanitization of the type of `node` makes of its text, after a
-    /// change of that type. An unchanged text changes nothing.
+    /// change of that type. A node with no text state has an empty text. An unchanged text changes
+    /// nothing.
     pub(crate) fn resanitize_text_control(&mut self, node: NodeId) {
-        let Some(old) = self
+        let old = self
             .text_control(node)
-            .map(|state| state.value().to_owned())
-        else {
-            return;
-        };
+            .map_or_else(String::new, |state| state.value().to_owned());
         let value = self.sanitized_value(node, &old);
         if value != old {
             self.changed_text(node, Source::Write, cfg!(target_os = "macos"), |state| {
@@ -27,6 +25,12 @@ impl DocumentState {
             });
             self.history.rewritten(node, &old, &value);
         }
+        // The published value depends on the type, also when its text stays.
+        let user_edit = self
+            .tree
+            .control_state(node)
+            .is_some_and(inca_node::ControlState::is_user_edit);
+        self.publish_control_state(node, user_edit);
     }
 
     /// The value of `node` that the sanitization algorithm of its type makes of `value`.
@@ -81,6 +85,7 @@ mod tests {
     #[case::email_list("email", &[("multiple", "")], " a@b , c@d ", "a@b,c@d")]
     #[case::text_strips("text", &[], "a\nb", "ab")]
     #[case::range_default("range", &[], "x", "50")]
+    #[case::file_has_no_text("file", &[], "x", "")]
     #[case::color_name("color", &[], "red", "#ff0000")]
     fn a_script_write_is_sanitized_by_the_type(
         #[case] kind: &str,
@@ -164,6 +169,35 @@ mod tests {
 
         assert_eq!(state_of_node(&document, NODE_IN_TREE).0, want);
         assert_eq!(published(&document).0, want);
+    }
+
+    #[test]
+    fn a_value_attribute_change_of_a_range_sanitizes_its_value_on_the_new_step_base() {
+        let mut document = typed_input("range", &[("step", "2"), ("value", "0")]);
+        document.set_text_control_value(NODE_IN_TREE, "4", false);
+        document.set_attribute(NODE_IN_TREE, "value", "1").unwrap();
+
+        assert_eq!(state_of_node(&document, NODE_IN_TREE).0, "5");
+    }
+
+    #[test]
+    fn a_range_with_no_text_state_reads_its_default_before_and_after_a_focus() {
+        let mut document = typed_input("range", &[]);
+        assert_eq!(document.text_control_value(NODE_IN_TREE), "50");
+
+        document.begin_text_control_focus(NODE_IN_TREE);
+
+        assert_eq!(document.text_control_value(NODE_IN_TREE), "50");
+    }
+
+    #[test]
+    fn a_type_change_of_an_input_with_no_text_state_gives_the_default_of_the_new_type() {
+        let mut document = typed_input("text", &[]);
+        document
+            .set_attribute(NODE_IN_TREE, "type", "range")
+            .unwrap();
+
+        assert_eq!(published(&document).0, "50");
     }
 
     #[test]

@@ -4,6 +4,7 @@
 //! The operations of the document that give a text control its user validity and publish its value.
 
 use inca_node::NodeId;
+use inca_node::form::{InputKind, input_kind};
 
 use crate::{DocumentState, TextControlState};
 
@@ -40,9 +41,28 @@ impl DocumentState {
     /// Copies the value of the text state of `node` into the tree, for the rules of form controls,
     /// with whether the last change of it was a user edit. The user validity stays as it is.
     pub(super) fn publish_control_state(&mut self, node: NodeId, user_edit: bool) {
-        if let Some(state) = self.text_controls.get(&node) {
-            self.tree.set_control_value(node, state.value(), user_edit);
-        }
+        let Some(state) = self.text_controls.get(&node) else {
+            return;
+        };
+        let text = state.value().to_owned();
+        let value = if self.keeps_unparsed_text(node) {
+            text
+        } else {
+            self.sanitized_value(node, &text)
+        };
+        self.tree.set_control_value(node, &value, user_edit);
+    }
+
+    /// Whether the rules of form controls read the text of `node` as it was typed: a Number or
+    /// date `input` keeps text that is no number, which is bad input.
+    fn keeps_unparsed_text(&self, node: NodeId) -> bool {
+        self.tree
+            .get(node)
+            .filter(|node| node.is_html("input"))
+            .is_some_and(|node| {
+                let kind = input_kind(node);
+                kind.has_range_limits() && kind != InputKind::Range
+            })
     }
 }
 
@@ -93,6 +113,24 @@ mod tests {
         assert!(!published(&document, NODE_IN_TREE).2);
         assert!(!document.end_text_control_focus(NODE_IN_TREE));
         assert!(published(&document, NODE_IN_TREE).2);
+    }
+
+    #[rstest]
+    #[case::typed(true)]
+    #[case::written_by_a_script(false)]
+    fn an_email_with_white_space_around_it_is_valid_whatever_wrote_it(#[case] typed: bool) {
+        let mut document = input_document("");
+        document
+            .set_attribute(NODE_IN_TREE, "type", "email")
+            .unwrap();
+        if typed {
+            type_into(&mut document, NODE_IN_TREE, " a@b ");
+        } else {
+            document.set_text_control_value(NODE_IN_TREE, " a@b ", false);
+        }
+
+        assert!(inca_node::form::is_valid(document.tree(), NODE_IN_TREE));
+        assert_eq!(published(&document, NODE_IN_TREE).0, "a@b");
     }
 
     #[test]

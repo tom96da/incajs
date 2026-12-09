@@ -49,9 +49,7 @@ impl Walk<'_> {
 
     /// The value of the `input` `id` as `value` reads it.
     fn input_value(&self, id: NodeId) -> String {
-        self.state
-            .text_control(id)
-            .map_or_else(String::new, |state| state.value().to_owned())
+        self.state.text_control_value(id)
     }
 
     fn text_of(&self, id: NodeId) -> String {
@@ -106,8 +104,19 @@ impl Walk<'_> {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use crate::tests::{RecordingView, name_of, page};
+    use crate::tests::{RecordingView, name_of, page, type_into};
     use rstest::rstest;
+
+    #[rstest]
+    #[case::text_that_is_no_number("abc", "a b")]
+    #[case::number("12", "a 12 b")]
+    fn an_embedded_number_gives_the_value_a_script_reads(#[case] typed: &str, #[case] want: &str) {
+        let (mut document, ids) = page(r#"<label id="t">a <input id="n" type="number"> b</label>"#);
+        document.seed_text_control_value(ids["n"], "");
+        type_into(&mut document, ids["n"], typed);
+
+        assert_eq!(document.accessible_name(ids["t"]), want);
+    }
 
     #[rstest]
     #[case::input(r#"<input value="5">"#)]
