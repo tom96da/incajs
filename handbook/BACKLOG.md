@@ -2087,3 +2087,12 @@ A fixed entry is deleted and its ID is never reused.
   neither `:disabled` nor `:enabled`. Fix: one check of a disabled control that takes the tree and
   covers the `fieldset`, the `select` and the `textarea`, used by the selectors, the focus, the
   edit and the clicks.
+
+- **B-406 A `pattern` that backtracks without end stalls the validity of a control**
+  `Units: node · Size: L · Impact: Low`
+
+  The `pattern` of an `input` runs on `regress`, which has no step limit, and its second engine
+  is as slow. `pattern="(a+)+"` on 24 `a` and a `!` takes about 8 seconds, and `:valid`,
+  `:invalid` and `:user-invalid` wait for it. Chromium answers the same value in milliseconds.
+  Fix: run a pattern without a back reference or a look-around on a linear engine, or run
+  `regress` from a copy that counts steps and gives up.
