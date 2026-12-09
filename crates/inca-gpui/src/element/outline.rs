@@ -18,6 +18,8 @@ pub(super) fn outlined(spec: &ElementSpec, element: AnyElement) -> AnyElement {
                 outline,
                 radius: spec.style.corner_radius.unwrap_or(0.0),
                 text_color: spec.style.text_color.map(color_from_spec),
+                #[allow(clippy::cast_possible_truncation)]
+                opacity: spec.style.opacity.map_or(1.0, |opacity| opacity as f32),
             }
             .into_any_element()
         }
@@ -34,26 +36,32 @@ struct Outlined {
     radius: f64,
     /// The text color of the child, the color of an outline that sets none.
     text_color: Option<Hsla>,
+    /// The opacity of the child, which its own paint scope applies and this wrapper has to repeat.
+    opacity: f32,
 }
 
-/// One band of an outline, `width` wide inside the outer edge `bounds`.
-#[allow(clippy::cast_possible_truncation)]
-fn paint_band(
-    window: &mut Window,
-    bounds: Bounds<Pixels>,
-    radius: f64,
-    width: f64,
-    color: Hsla,
-    style: BorderStyle,
-) {
-    window.paint_quad(quad(
-        bounds,
-        Corners::all(px(radius.max(0.0) as f32)),
-        transparent_black(),
-        px(width as f32),
-        color,
-        style,
-    ));
+impl Outlined {
+    /// One band of the outline, `width` wide inside the outer edge `bounds`, as opaque as the
+    /// child.
+    #[allow(clippy::cast_possible_truncation)]
+    fn paint_band(
+        &self,
+        window: &mut Window,
+        bounds: Bounds<Pixels>,
+        radius: f64,
+        width: f64,
+        color: Hsla,
+        style: BorderStyle,
+    ) {
+        window.paint_quad(quad(
+            bounds,
+            Corners::all(px(radius.max(0.0) as f32)),
+            transparent_black(),
+            px(width as f32),
+            color.opacity(self.opacity),
+            style,
+        ));
+    }
 }
 
 impl Element for Outlined {
@@ -116,7 +124,7 @@ impl Element for Outlined {
             OutlineStyleSpec::Auto => {
                 let radius = 3.5_f64.max(self.radius + offset + 0.5);
                 let outer = bounds.dilate(px((offset + 2.0) as f32));
-                paint_band(
+                self.paint_band(
                     window,
                     outer,
                     radius + 1.0,
@@ -124,7 +132,7 @@ impl Element for Outlined {
                     white(),
                     BorderStyle::Solid,
                 );
-                paint_band(
+                self.paint_band(
                     window,
                     outer.dilate(px(-1.0)),
                     radius,
@@ -139,7 +147,7 @@ impl Element for Outlined {
                 } else {
                     BorderStyle::Solid
                 };
-                paint_band(
+                self.paint_band(
                     window,
                     bounds.dilate(px((offset + width) as f32)),
                     self.radius + offset + width,
@@ -309,6 +317,25 @@ mod tests {
         let mut scene = scene_of(cx, tree);
 
         assert_eq!(bands(&mut scene)[0].color, color(0x008000));
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::solid("solid")]
+    #[case::auto("auto")]
+    fn an_outline_takes_the_opacity_of_its_element(cx: &mut TestAppContext, style: &str) {
+        let props = [
+            ("outline_style", style),
+            ("outline_width", "2px"),
+            ("outline_color", "#ff0000"),
+            ("opacity", "0.5"),
+        ];
+
+        let mut scene = scene_of(cx, tree_of(&props));
+
+        let opacities: Vec<f32> = bands(&mut scene).iter().map(|band| band.color.a).collect();
+        assert!(!opacities.is_empty());
+        assert!(opacities.iter().all(|&opacity| opacity == 0.5));
     }
 
     #[gpui_cases]
