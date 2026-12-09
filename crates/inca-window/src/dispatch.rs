@@ -117,7 +117,8 @@ impl EventDispatcher {
     /// Runs `turn`, a turn of the JS side, after recording the node the window focuses, so the
     /// turn starts from the focus the window applied itself. Every turn the window starts runs
     /// through it: an event, the due timers, the frame callbacks, the released-node hook and the
-    /// job queue. It ends by scheduling the selection events the turn queued.
+    /// job queue. It ends by requesting a redraw when the turn changed the tree, and by scheduling
+    /// the selection events the turn queued.
     pub fn turn<R>(
         &self,
         window: &mut Window,
@@ -125,7 +126,11 @@ impl EventDispatcher {
         turn: impl FnOnce(&mut Window, &mut App) -> R,
     ) -> R {
         self.cells.observe_focus(window, cx);
+        let generation = self.cells.document.borrow().tree().generation();
         let result = turn(window, cx);
+        if self.cells.document.borrow().tree().generation() != generation {
+            window.refresh();
+        }
         self.schedule_selection_events(window, cx);
         result
     }
@@ -148,4 +153,39 @@ impl EventDispatcher {
 pub(crate) fn drain_jobs_and_refresh(script: &dyn Script, window: &mut Window) {
     script.drain_jobs();
     window.refresh();
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use crate::tests::fake_focus_scene;
+    use gpui::{AppContext as _, TestAppContext};
+
+    /// Whether a frame was drawn after a turn that changed the tree when `change`. A frame is
+    /// seen by the `focus` event it fires for a request that was queued before the turn.
+    fn frame_after_a_turn(cx: &mut TestAppContext, change: bool) -> bool {
+        let (dispatcher, cells, fake, window, node) = fake_focus_scene(cx);
+        cells.document.borrow_mut().request_focus(node, false);
+        cx.update_window(window.into(), |_, window, cx| {
+            dispatcher.turn(window, cx, |_, _| {
+                if change {
+                    let mut document = cells.document.borrow_mut();
+                    document.set_attribute(node, "class", "c").unwrap();
+                }
+            });
+        })
+        .unwrap();
+        cx.run_until_parked();
+        fake.take().iter().any(|walked| walked.name == "focus")
+    }
+
+    #[gpui::test]
+    fn a_turn_that_changed_the_tree_requests_a_redraw(cx: &mut TestAppContext) {
+        assert!(frame_after_a_turn(cx, true));
+    }
+
+    #[gpui::test]
+    fn a_turn_that_changed_nothing_requests_no_redraw(cx: &mut TestAppContext) {
+        assert!(!frame_after_a_turn(cx, false));
+    }
 }
