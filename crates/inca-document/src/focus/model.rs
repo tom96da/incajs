@@ -70,7 +70,7 @@ pub(super) enum LastInput {
 pub(super) struct Replay {
     pub(super) node: Option<NodeId>,
     pub(super) indicated: bool,
-    last: Option<bool>,
+    pub(super) last: Option<bool>,
 }
 
 /// Whether the node takes keyboard input: a text-entry `input`, a `textarea` or a `select`.

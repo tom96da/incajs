@@ -7,6 +7,7 @@
 use std::iter::once;
 
 use super::attribute::{style_declarations, sync_style_entry};
+use crate::shorthand::apply;
 use crate::spec::{css_declaration, style_warning, unknown_key_warning};
 use inca_node::tree::{
     AttributeValue, NodeId, STYLE_KEYS, TreeError, VirtualNode, VirtualTree, css_name, style_key,
@@ -82,7 +83,7 @@ pub fn set_style_property(
         return Ok(vec![line]);
     }
     let declared = css_declaration(key, &value).is_some();
-    node.style_props.insert(key.to_owned(), value);
+    apply(&mut node.style_props, key, &value);
     sync_style_entry(node, declared);
     Ok(Vec::new())
 }

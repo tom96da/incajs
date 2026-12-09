@@ -50,7 +50,7 @@ impl DocumentState {
     }
 
     /// Like [`Self::request_focus`], with the `focusVisible` option: `visible` true indicates the
-    /// focus and false does not.
+    /// focus and false does not, except that a node that is already indicated stays indicated.
     pub fn request_focus_visible(&mut self, node_id: NodeId, scroll: bool, visible: bool) {
         self.focus.request_focus_visible(node_id, scroll, visible);
     }

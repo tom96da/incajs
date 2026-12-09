@@ -130,6 +130,10 @@ impl FocusModel {
             }
             self.sync(tree, &mut draft);
         }
+        // A frame that ends blurred keeps the indication of the last node the replay focused.
+        if replay.node.is_none() {
+            self.last_indicated = replay.last.or(self.last_indicated);
+        }
         draft.plan
     }
 
@@ -303,6 +307,25 @@ mod tests {
             [(Some(first), None)]
         );
         assert_eq!(surface.focus, None);
+    }
+
+    #[test]
+    fn a_blur_only_frame_keeps_the_indication_of_the_node_it_released() {
+        let (tree, [first, second], mut model, mut surface) = tracked_pair();
+        model.request_focus_visible(first, false, false);
+        let _ = applied(&mut model, &tree, &mut surface);
+        model.request_focus_visible(second, false, false);
+        let _ = applied(&mut model, &tree, &mut surface);
+        // The window focused `first` by a press that indicates it, then a listener blurs it.
+        surface.focus = Some(first);
+        model.indicate(first, true);
+        model.request_blur(first);
+        let _ = applied(&mut model, &tree, &mut surface);
+
+        model.request_focus(second, false);
+        let _ = applied(&mut model, &tree, &mut surface);
+
+        assert!(model.indicated);
     }
 
     #[test]

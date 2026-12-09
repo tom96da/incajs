@@ -53,9 +53,11 @@ impl Outlined {
         color: Hsla,
         style: BorderStyle,
     ) {
+        // `paint_quad` does not clamp the radius the way the style of the child does.
+        let half_side = f64::from(f32::from(bounds.size.width.min(bounds.size.height))) / 2.0;
         window.paint_quad(quad(
             bounds,
-            Corners::all(px(radius.max(0.0) as f32)),
+            Corners::all(px(radius.clamp(0.0, half_side.max(0.0)) as f32)),
             transparent_black(),
             px(width as f32),
             color.opacity(self.opacity),
@@ -294,6 +296,27 @@ mod tests {
         let mut scene = scene_of(cx, tree_of(&props));
 
         assert_eq!(bands(&mut scene)[0].radius, 0.);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::solid("solid", 27.)]
+    #[case::dashed("dashed", 27.)]
+    #[case::auto("auto", 27.)]
+    fn a_radius_beyond_the_box_is_clamped_to_the_band(
+        cx: &mut TestAppContext,
+        style: &str,
+        want: f32,
+    ) {
+        let props = [
+            ("outline_style", style),
+            ("outline_width", "2px"),
+            ("corner_radius", "100px"),
+        ];
+
+        let mut scene = scene_of(cx, tree_of(&props));
+
+        assert_eq!(bands(&mut scene)[0].radius, want);
     }
 
     #[gpui::test]
