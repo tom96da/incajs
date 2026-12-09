@@ -337,7 +337,7 @@ pub fn step_mismatch(node: &VirtualNode, kind: InputKind, value: f64) -> bool {
     };
     let steps = (value - base) / width;
     // The error follows the operands, since the step count would pass a second off a minute.
-    let error = 8.0 * f64::EPSILON * (value.abs().max(base.abs()) / width).max(1.0);
+    let error = f64::EPSILON * (value.abs().max(base.abs()) / width).max(1.0);
     (steps - steps.round()).abs() > error
 }
 
@@ -466,6 +466,7 @@ mod tests {
     #[case::week_base(InputKind::Week, &[], WEEK_STEP_BASE + WEEK_MS, false)]
     #[case::time_in_seconds(InputKind::Time, &[("step", "1")], 1000.0, false)]
     #[case::time_off_the_minute(InputKind::Time, &[], 1000.0, true)]
+    #[case::half_a_step_off_a_large_value(InputKind::Number, &[], 1e15 + 0.5, true)]
     fn step_mismatch_measures_from_the_step_base(
         #[case] kind: InputKind,
         #[case] attributes: &[(&str, &str)],

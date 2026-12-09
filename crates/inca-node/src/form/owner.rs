@@ -141,10 +141,20 @@ pub fn is_indeterminate(tree: &VirtualTree, id: NodeId) -> bool {
     if node.is_html("progress") {
         return !node.attributes().contains_key("value");
     }
-    is_radio(node)
-        && !radio_group_shared(tree, id)
-            .iter()
-            .any(|&member| is_checked(tree, member))
+    if !is_radio(node) {
+        return false;
+    }
+    let group = radio_group_shared(tree, id);
+    let first = group[0];
+    if let Some(&known) = tree.validity.borrow().indeterminate_groups.get(&first) {
+        return known;
+    }
+    let none_checked = !group.iter().any(|&member| is_checked(tree, member));
+    tree.validity
+        .borrow_mut()
+        .indeterminate_groups
+        .insert(first, none_checked);
+    none_checked
 }
 
 /// Whether `id` is a default: the default button of its form owner, a Checkbox or Radio `input`
@@ -303,6 +313,7 @@ mod tests {
         }
 
         assert_eq!(page.tree.validity.borrow().radio_groups.len(), 1);
+        assert_eq!(page.tree.validity.borrow().indeterminate_groups.len(), 1);
     }
 
     #[test]
@@ -314,6 +325,17 @@ mod tests {
         page.tree.set_attribute(b, "name", "h").unwrap();
 
         assert_eq!(radio_group(&page.tree, a), [a]);
+    }
+
+    #[test]
+    fn a_radio_checked_after_a_read_ends_the_indeterminate_state_of_its_group() {
+        let mut page = page("<input id=a type=radio name=g><input id=b type=radio name=g>");
+        let [a, b] = ["a", "b"].map(|id| page.id(id));
+        assert!(is_indeterminate(&page.tree, a));
+
+        page.tree.set_attribute(b, "checked", "").unwrap();
+
+        assert!(!is_indeterminate(&page.tree, a));
     }
 
     #[test]

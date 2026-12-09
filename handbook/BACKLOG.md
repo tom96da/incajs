@@ -2096,3 +2096,11 @@ A fixed entry is deleted and its ID is never reused.
   `:invalid` and `:user-invalid` wait for it. Chromium answers the same value in milliseconds.
   Fix: run a pattern without a back reference or a look-around on a linear engine, or run
   `regress` from a copy that counts steps and gives up.
+
+- **B-407 The step of a number or date input is judged in `f64`, so a small offset from a large value passes**
+  `Units: node · Size: M · Impact: Low`
+
+  `step_mismatch` allows an error of one `f64` epsilon of the operands, so
+  `1000000000000000.25` on a Number input with the default step counts as on the grid. Chromium
+  judges the step with decimal arithmetic and reports a mismatch. Fix: judge the step on the
+  decimal text of the value, the base and the step.
