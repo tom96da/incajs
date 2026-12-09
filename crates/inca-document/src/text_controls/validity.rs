@@ -84,6 +84,18 @@ mod tests {
     }
 
     #[test]
+    fn a_blur_after_a_commit_of_a_value_edited_back_sets_the_user_validity() {
+        let mut document = focused_input("");
+        type_into(&mut document, NODE_IN_TREE, "x");
+        erase(&mut document);
+
+        assert!(!document.commit_text_control(NODE_IN_TREE, false));
+        assert!(!published(&document, NODE_IN_TREE).2);
+        assert!(!document.end_text_control_focus(NODE_IN_TREE));
+        assert!(published(&document, NODE_IN_TREE).2);
+    }
+
+    #[test]
     fn seeding_a_value_publishes_it_as_no_user_edit() {
         let document = input_document("ab");
 

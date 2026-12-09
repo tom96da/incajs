@@ -324,6 +324,7 @@ impl TextControlState {
         self.range_units = None;
         self.composition.clone_from(&edit.composition);
         self.edited = true;
+        self.touched = true;
     }
 
     /// Writes `edit` as [`apply`](Self::apply) does and gives the selection `direction`.
