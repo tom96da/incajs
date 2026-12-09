@@ -3,6 +3,8 @@
 
 //! The form owner of a control, its radio button group and the default button of a form.
 
+use std::rc::Rc;
+
 use super::kind::{InputKind, input_kind};
 use super::options::is_checked;
 use crate::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree};
@@ -11,6 +13,20 @@ use crate::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree};
 /// names when that is a `form`, else none, and without the attribute the nearest `form` ancestor.
 #[must_use]
 pub fn form_owner(tree: &VirtualTree, id: NodeId) -> Option<NodeId> {
+    {
+        let mut memo = tree.validity.borrow_mut();
+        memo.sync(tree.generation());
+        if let Some(&owner) = memo.owners.get(&id) {
+            return owner;
+        }
+    }
+    let owner = owner_of(tree, id);
+    tree.validity.borrow_mut().owners.insert(id, owner);
+    owner
+}
+
+/// The form owner of `id`, looked up in the tree.
+fn owner_of(tree: &VirtualTree, id: NodeId) -> Option<NodeId> {
     let node = tree.get(id)?;
     if let Some(name) = node.attributes().get("form") {
         let name = name.text();
@@ -38,27 +54,48 @@ fn is_radio(node: &VirtualNode) -> bool {
 /// form owner with the same non-empty `name`. A Radio without a name is alone.
 #[must_use]
 pub fn radio_group(tree: &VirtualTree, id: NodeId) -> Vec<NodeId> {
+    radio_group_shared(tree, id).to_vec()
+}
+
+/// The radio button group of `id` as [`radio_group`] lists it, shared by every member until the
+/// tree changes.
+pub(super) fn radio_group_shared(tree: &VirtualTree, id: NodeId) -> Rc<Vec<NodeId>> {
     let name = tree
         .get(id)
         .and_then(|node| node.attributes().get("name"))
         .map(AttributeValue::text)
         .filter(|name| !name.is_empty());
     let (Some(name), Ok(root)) = (name, tree.root_of(id)) else {
-        return vec![id];
+        return Rc::new(vec![id]);
     };
     let owner = form_owner(tree, id);
-    tree.subtree(root)
-        .into_iter()
-        .filter(|&member| {
-            tree.get(member).is_some_and(|node| {
-                is_radio(node)
-                    && node
-                        .attributes()
-                        .get("name")
-                        .is_some_and(|value| value.text() == name)
-            }) && form_owner(tree, member) == owner
-        })
-        .collect()
+    let key = (root, owner, name);
+    {
+        let mut memo = tree.validity.borrow_mut();
+        memo.sync(tree.generation());
+        if let Some(group) = memo.radio_groups.get(&key) {
+            return Rc::clone(group);
+        }
+    }
+    let group: Rc<Vec<NodeId>> = Rc::new(
+        tree.subtree(root)
+            .into_iter()
+            .filter(|&member| {
+                tree.get(member).is_some_and(|node| {
+                    is_radio(node)
+                        && node
+                            .attributes()
+                            .get("name")
+                            .is_some_and(|value| value.text() == key.2)
+                }) && form_owner(tree, member) == owner
+            })
+            .collect(),
+    );
+    tree.validity
+        .borrow_mut()
+        .radio_groups
+        .insert(key, Rc::clone(&group));
+    group
 }
 
 /// Whether `node` is a submit button: a `button` of the submit type, or an `input` in the Submit
@@ -92,9 +129,9 @@ pub fn is_indeterminate(tree: &VirtualTree, id: NodeId) -> bool {
         return !node.attributes().contains_key("value");
     }
     is_radio(node)
-        && !radio_group(tree, id)
-            .into_iter()
-            .any(|member| is_checked(tree, member))
+        && !radio_group_shared(tree, id)
+            .iter()
+            .any(|&member| is_checked(tree, member))
 }
 
 /// Whether `id` is a default: the default button of its form owner, a Checkbox or Radio `input`
@@ -239,6 +276,42 @@ mod tests {
         let page = page("<div id=f name=div></div><form id=f name=live></form><input id=a form=f>");
 
         assert_eq!(owner_name(&page, "a"), None);
+    }
+
+    /// The memo is the only trace of the shared read, so the test counts it.
+    #[test]
+    fn the_radios_of_a_group_read_one_group() {
+        let page = page(
+            "<input id=a type=radio name=g><input id=b type=radio name=g><input id=c type=radio name=g>",
+        );
+
+        for id in ["a", "b", "c"] {
+            assert!(is_indeterminate(&page.tree, page.id(id)));
+        }
+
+        assert_eq!(page.tree.validity.borrow().radio_groups.len(), 1);
+    }
+
+    #[test]
+    fn a_name_written_after_a_read_gives_the_new_group() {
+        let mut page = page("<input id=a type=radio name=g><input id=b type=radio name=g>");
+        let [a, b] = ["a", "b"].map(|id| page.id(id));
+        assert_eq!(radio_group(&page.tree, a), [a, b]);
+
+        page.tree.set_attribute(b, "name", "h").unwrap();
+
+        assert_eq!(radio_group(&page.tree, a), [a]);
+    }
+
+    #[test]
+    fn a_form_attribute_written_after_a_read_gives_the_new_owner() {
+        let mut page = page("<form id=f name=live></form><input id=a>");
+        let a = page.id("a");
+        assert_eq!(owner_name(&page, "a"), None);
+
+        page.tree.set_attribute(a, "form", "f").unwrap();
+
+        assert_eq!(owner_name(&page, "a").as_deref(), Some("live"));
     }
 
     #[test]

@@ -3,6 +3,9 @@
 
 //! The options of a `select` and the ones it has selected.
 
+use std::collections::HashSet;
+use std::rc::Rc;
+
 use super::kind::input_kind;
 use crate::tree::{NodeId, VirtualNode, VirtualTree, parse_wide_integer};
 
@@ -15,6 +18,14 @@ pub fn options(tree: &VirtualTree, id: NodeId) -> Vec<NodeId> {
     list
 }
 
+/// Whether an option below `node` is not an option of the `select` above it: `node` is a
+/// `select`, `hr`, `option` or `datalist`.
+fn hides_options(node: &VirtualNode) -> bool {
+    ["select", "hr", "option", "datalist"]
+        .into_iter()
+        .any(|name| node.is_html(name))
+}
+
 fn collect(tree: &VirtualTree, id: NodeId, in_optgroup: bool, list: &mut Vec<NodeId>) {
     for &child in tree.get(id).map_or(&[][..], VirtualNode::children) {
         let Some(node) = tree.get(child) else {
@@ -24,10 +35,7 @@ fn collect(tree: &VirtualTree, id: NodeId, in_optgroup: bool, list: &mut Vec<Nod
             list.push(child);
         }
         let optgroup = node.is_html("optgroup");
-        let skipped = ["select", "hr", "option", "datalist"]
-            .into_iter()
-            .any(|name| node.is_html(name))
-            || (optgroup && in_optgroup);
+        let skipped = hides_options(node) || (optgroup && in_optgroup);
         if !skipped {
             collect(tree, child, in_optgroup || optgroup, list);
         }
@@ -106,15 +114,48 @@ pub fn is_selected(tree: &VirtualTree, id: NodeId) -> bool {
             node.is_html("option") && node.attributes().contains_key("selected")
         })
     };
-    let owner = tree.ancestors(id).skip(1).find(|&ancestor| {
-        tree.get(ancestor)
-            .is_some_and(|node| node.is_html("select"))
-            && options(tree, ancestor).contains(&id)
-    });
-    owner.map_or_else(has_selected, |select| {
-        let alone = tree.get(select).is_some_and(displayed_alone);
-        selected_options(tree, select, alone).contains(&id)
+    owning_select(tree, id).map_or_else(has_selected, |select| {
+        selected_set(tree, select).contains(&id)
     })
+}
+
+/// The `select` whose options include the `option` `id`: the nearest `select` above it, when no
+/// `hr`, `option`, `datalist` or second `optgroup` lies between them.
+fn owning_select(tree: &VirtualTree, id: NodeId) -> Option<NodeId> {
+    if !tree.get(id).is_some_and(|node| node.is_html("option")) {
+        return None;
+    }
+    let mut in_optgroup = false;
+    for ancestor in tree.ancestors(id).skip(1) {
+        let node = tree.get(ancestor)?;
+        if node.is_html("select") {
+            return Some(ancestor);
+        }
+        if hides_options(node)
+            || (node.is_html("optgroup") && std::mem::replace(&mut in_optgroup, true))
+        {
+            return None;
+        }
+    }
+    None
+}
+
+/// The selected options of the `select` `id`, shared by its options until the tree changes.
+fn selected_set(tree: &VirtualTree, id: NodeId) -> Rc<HashSet<NodeId>> {
+    {
+        let mut memo = tree.validity.borrow_mut();
+        memo.sync(tree.generation());
+        if let Some(set) = memo.selected.get(&id) {
+            return Rc::clone(set);
+        }
+    }
+    let alone = tree.get(id).is_some_and(displayed_alone);
+    let set: Rc<HashSet<NodeId>> = Rc::new(selected_options(tree, id, alone).into_iter().collect());
+    tree.validity
+        .borrow_mut()
+        .selected
+        .insert(id, Rc::clone(&set));
+    set
 }
 
 /// Whether `id` is checked: an `input` in the Checkbox or Radio state with `checked`, or a selected
@@ -279,5 +320,50 @@ mod tests {
         let (tree, html) = parsed(Some("div"), "<span selected>");
 
         assert!(!is_selected(&tree, children(&tree, html.fragment)[0]));
+    }
+
+    /// The memo is the only trace of the shared read, so the test counts it.
+    #[test]
+    fn the_options_of_a_select_read_one_selection() {
+        let list = "<option>".repeat(50);
+        let (tree, html) = parsed(Some("div"), &format!("<select multiple>{list}</select>"));
+        let select = children(&tree, html.fragment)[0];
+
+        for option in options(&tree, select) {
+            assert!(!is_selected(&tree, option));
+        }
+
+        assert_eq!(tree.validity.borrow().selected.len(), 1);
+    }
+
+    #[test]
+    fn a_selection_written_after_a_read_is_seen() {
+        let (mut tree, html) = parsed(Some("div"), "<select multiple><option><option></select>");
+        let select = children(&tree, html.fragment)[0];
+        let [first, second] = options(&tree, select)[..] else {
+            panic!("two options");
+        };
+        assert!(!is_selected(&tree, first));
+
+        tree.set_attribute(second, "selected", "").unwrap();
+
+        assert_eq!(
+            (is_selected(&tree, first), is_selected(&tree, second)),
+            (false, true)
+        );
+    }
+
+    #[test]
+    fn an_option_in_a_datalist_of_a_select_follows_its_own_attribute() {
+        let (tree, html) = parsed(
+            Some("div"),
+            "<select><datalist><option id=x selected></datalist><option></select>",
+        );
+        let select = children(&tree, html.fragment)[0];
+        let datalist = children(&tree, select)[0];
+        let option = children(&tree, datalist)[0];
+
+        assert!(is_selected(&tree, option));
+        assert!(!selected_options(&tree, select, true).contains(&option));
     }
 }

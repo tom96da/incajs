@@ -3,12 +3,13 @@
 
 //! The constraints of a form control and the pseudo-class states that read them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use super::grammar::{PatternCache, is_absolute_url, is_email, is_email_list, pattern_matches};
 use super::kind::{InputKind, input_kind};
 use super::options::{display_size, displayed_alone, options, selected_options};
-use super::owner::{form_owner, is_submit_button, radio_group};
+use super::owner::{form_owner, is_submit_button, radio_group_shared};
 use super::value_parse::{Limits, parse_number, step_mismatch};
 use crate::tree::{
     AttributeValue, ControlState, NodeId, VirtualNode, VirtualTree, parse_non_negative_saturating,
@@ -57,24 +58,34 @@ impl Validity {
     }
 }
 
-/// What the tree remembers of the validity of its nodes. The nodes are valid for one generation of
-/// the tree. The compiled patterns depend on their text alone, so they outlive a generation.
+/// The key of a radio button group: the top of its tree, its form owner and its name.
+pub(super) type GroupKey = (NodeId, Option<NodeId>, String);
+
+/// What the tree remembers of the validity of its nodes, and of the form owners, radio button
+/// groups and selected options they read. All of it is valid for one generation of the tree. The
+/// compiled patterns depend on their text alone, so they outlive a generation.
 #[derive(Debug, Default)]
 pub(crate) struct ValidityMemo {
     generation: u64,
     nodes: HashMap<NodeId, Option<Validity>>,
     groups: HashMap<NodeId, bool>,
+    pub(super) owners: HashMap<NodeId, Option<NodeId>>,
+    pub(super) radio_groups: HashMap<GroupKey, Rc<Vec<NodeId>>>,
+    pub(super) selected: HashMap<NodeId, Rc<HashSet<NodeId>>>,
     pub(crate) patterns: PatternCache,
 }
 
 impl ValidityMemo {
-    /// Forgets the nodes when the tree moved on from the generation they were computed in, and
-    /// drops the patterns that no node used since the last time.
-    fn sync(&mut self, generation: u64) {
+    /// Forgets what the tree moved on from the generation it was computed in, and drops the
+    /// patterns that no node used since the last time.
+    pub(super) fn sync(&mut self, generation: u64) {
         if self.generation != generation {
             self.generation = generation;
             self.nodes.clear();
             self.groups.clear();
+            self.owners.clear();
+            self.radio_groups.clear();
+            self.selected.clear();
             self.patterns.retire();
         }
     }
@@ -169,7 +180,7 @@ fn is_candidate(tree: &VirtualTree, id: NodeId, control: &Control) -> bool {
 /// and no checked one.
 fn value_missing(tree: &VirtualTree, id: NodeId, control: &Control) -> bool {
     if control.kind == Some(InputKind::Radio) {
-        let group = radio_group(tree, id);
+        let group = radio_group_shared(tree, id);
         let required = |member: &NodeId| {
             tree.get(*member)
                 .is_some_and(|node| node.attributes().contains_key("required"))
