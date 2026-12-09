@@ -53,11 +53,9 @@ impl Outlined {
         color: Hsla,
         style: BorderStyle,
     ) {
-        // `paint_quad` does not clamp the radius the way the style of the child does.
-        let half_side = f64::from(f32::from(bounds.size.width.min(bounds.size.height))) / 2.0;
         window.paint_quad(quad(
             bounds,
-            Corners::all(px(radius.clamp(0.0, half_side.max(0.0)) as f32)),
+            Corners::all(px(radius.max(0.0) as f32)),
             transparent_black(),
             px(width as f32),
             color.opacity(self.opacity),
@@ -122,9 +120,12 @@ impl Element for Outlined {
             .map(color_from_spec)
             .or(self.text_color)
             .unwrap_or_else(|| window.text_style().color);
+        // The style of the child clamps its radius to the box, so the outline follows that.
+        let half_side = f64::from(f32::from(bounds.size.width.min(bounds.size.height))) / 2.0;
+        let base = self.radius.min(half_side);
         match style {
             OutlineStyleSpec::Auto => {
-                let radius = 3.5_f64.max(self.radius + offset + 0.5);
+                let radius = 3.5_f64.max(base + offset + 0.5);
                 let outer = bounds.dilate(px((offset + 2.0) as f32));
                 self.paint_band(
                     window,
@@ -152,7 +153,7 @@ impl Element for Outlined {
                 self.paint_band(
                     window,
                     bounds.dilate(px((offset + width) as f32)),
-                    self.radius + offset + width,
+                    base + offset + width,
                     width,
                     color,
                     border,
@@ -302,8 +303,8 @@ mod tests {
     #[gpui::test]
     #[case::solid("solid", 27.)]
     #[case::dashed("dashed", 27.)]
-    #[case::auto("auto", 27.)]
-    fn a_radius_beyond_the_box_is_clamped_to_the_band(
+    #[case::auto("auto", 26.5)]
+    fn a_radius_beyond_the_box_is_clamped_to_the_box(
         cx: &mut TestAppContext,
         style: &str,
         want: f32,
