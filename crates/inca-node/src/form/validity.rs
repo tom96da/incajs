@@ -61,7 +61,7 @@ impl Validity {
 pub(super) type GroupKey = (NodeId, Option<NodeId>, String);
 
 /// What the tree remembers of the validity of its nodes, and of the form owners, radio button
-/// groups and selected options they read. All of it is valid for one generation of the tree. The
+/// groups, selected options and default buttons they read. All of it is valid for one generation of the tree. The
 /// compiled patterns depend on their text alone, so they outlive a generation.
 #[derive(Debug, Default)]
 pub(crate) struct ValidityMemo {
@@ -71,6 +71,7 @@ pub(crate) struct ValidityMemo {
     pub(super) owners: HashMap<NodeId, Option<NodeId>>,
     pub(super) radio_groups: HashMap<GroupKey, Rc<Vec<NodeId>>>,
     pub(super) selected: HashMap<NodeId, Rc<HashSet<NodeId>>>,
+    pub(super) default_buttons: HashMap<NodeId, Option<NodeId>>,
     pub(crate) patterns: PatternCache,
 }
 
@@ -85,6 +86,7 @@ impl ValidityMemo {
             self.owners.clear();
             self.radio_groups.clear();
             self.selected.clear();
+            self.default_buttons.clear();
             self.patterns.retire();
         }
     }

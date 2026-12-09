@@ -6,7 +6,7 @@
 use super::kind::{InputKind, input_kind};
 use super::options::{display_size, displayed_alone, is_checked, options, selected_options};
 use super::owner::{is_submit_button, radio_group_shared};
-use crate::tree::{AttributeValue, ControlState, NodeId, VirtualNode, VirtualTree};
+use crate::tree::{AttributeValue, ControlState, NodeId, NodeKind, VirtualNode, VirtualTree};
 
 /// The value of the control `id`, the state it is in and the node itself.
 pub(super) struct Control<'a> {
@@ -141,11 +141,30 @@ fn select_value_missing(tree: &VirtualTree, id: NodeId, select: &VirtualNode) ->
 fn option_value(tree: &VirtualTree, id: NodeId, option: &VirtualNode) -> String {
     option.attributes().get("value").map_or_else(
         || {
-            let text = tree.text_content(id).unwrap_or_default();
+            let text = option_text(tree, id);
             text.split_ascii_whitespace().collect::<Vec<_>>().join(" ")
         },
         AttributeValue::text,
     )
+}
+
+/// The text below the `option` `id`, without the text of a `script`.
+fn option_text(tree: &VirtualTree, id: NodeId) -> String {
+    let mut text = String::new();
+    let mut pending: Vec<NodeId> = tree.get(id).map_or_else(Vec::new, |node| {
+        node.children().iter().rev().copied().collect()
+    });
+    while let Some(next) = pending.pop() {
+        let Some(node) = tree.get(next) else {
+            continue;
+        };
+        if node.kind() == NodeKind::Text {
+            text.push_str(node.data());
+        } else if !(node.is_element() && node.local_name() == "script") {
+            pending.extend(node.children().iter().rev());
+        }
+    }
+    text
 }
 
 #[cfg(test)]
@@ -195,6 +214,13 @@ mod tests {
         #[case] want: Option<bool>,
     ) {
         assert_eq!(typed(markup, value), want);
+    }
+
+    #[test]
+    fn the_text_of_a_script_in_the_first_option_is_no_part_of_its_value() {
+        let markup = r#"<select id=x required><option><script type="application/json">{}</script></option><option value=a>a</select>"#;
+
+        assert_eq!(page(markup).valid("x"), Some(false));
     }
 
     #[test]

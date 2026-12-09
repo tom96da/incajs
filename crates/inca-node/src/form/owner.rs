@@ -112,10 +112,23 @@ pub(super) fn is_submit_button(node: &VirtualNode) -> bool {
 /// The default button of the `form`: the first submit button in tree order whose form owner it is.
 #[must_use]
 pub fn default_button(tree: &VirtualTree, form: NodeId) -> Option<NodeId> {
-    let root = tree.root_of(form).ok()?;
-    tree.subtree(root).into_iter().find(|&button| {
-        tree.get(button).is_some_and(is_submit_button) && form_owner(tree, button) == Some(form)
-    })
+    {
+        let mut memo = tree.validity.borrow_mut();
+        memo.sync(tree.generation());
+        if let Some(&button) = memo.default_buttons.get(&form) {
+            return button;
+        }
+    }
+    let button = tree.root_of(form).ok().and_then(|root| {
+        tree.subtree(root).into_iter().find(|&button| {
+            tree.get(button).is_some_and(is_submit_button) && form_owner(tree, button) == Some(form)
+        })
+    });
+    tree.validity
+        .borrow_mut()
+        .default_buttons
+        .insert(form, button);
+    button
 }
 
 /// Whether `id` is indeterminate: a Radio `input` whose group has no checked member, or a
@@ -312,6 +325,19 @@ mod tests {
         page.tree.set_attribute(a, "form", "f").unwrap();
 
         assert_eq!(owner_name(&page, "a").as_deref(), Some("live"));
+    }
+
+    #[test]
+    fn the_default_button_of_a_form_is_read_once_per_generation() {
+        let mut page = page("<form id=f><button id=a></button><button id=b></button></form>");
+        let [f, a, b] = ["f", "a", "b"].map(|id| page.id(id));
+        assert_eq!(default_button(&page.tree, f), Some(a));
+        assert_eq!(default_button(&page.tree, f), Some(a));
+        assert_eq!(page.tree.validity.borrow().default_buttons.len(), 1);
+
+        page.tree.set_attribute(a, "type", "button").unwrap();
+
+        assert_eq!(default_button(&page.tree, f), Some(b));
     }
 
     #[test]

@@ -38,6 +38,7 @@ pub fn sanitize_value(node: &VirtualNode, value: &str, color: &dyn Fn(&str) -> S
         }
         InputKind::LocalDateTime => normalize_local_date_time(value).unwrap_or_default(),
         InputKind::Range => range_value(node, value),
+        InputKind::File => String::new(),
         InputKind::Color => color(value),
         _ => value.to_owned(),
     }
@@ -206,6 +207,11 @@ mod tests {
         let attributes = [&[("type", "range")][..], attributes].concat();
 
         assert_eq!(run("input", &attributes, value), want);
+    }
+
+    #[test]
+    fn a_file_input_has_no_text_value() {
+        assert_eq!(run("input", &[("type", "file")], "x"), "");
     }
 
     #[test]
