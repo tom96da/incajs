@@ -151,7 +151,7 @@ impl Page {
     /// The first node in tree order whose `id` attribute is `id`.
     pub(crate) fn id(&self, id: &str) -> NodeId {
         self.tree
-            .subtree(self.root)
+            .subtree_with_content(self.root)
             .into_iter()
             .find(|&node| {
                 self.tree

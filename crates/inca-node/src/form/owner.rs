@@ -7,23 +7,22 @@ use super::kind::{InputKind, input_kind};
 use super::options::is_checked;
 use crate::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree};
 
-/// The form owner of `id`: the `form` whose id the `form` attribute names in the same tree, else
-/// the nearest `form` ancestor.
+/// The form owner of `id`: the first element of the same tree with the id the `form` attribute
+/// names when that is a `form`, else none, and without the attribute the nearest `form` ancestor.
 #[must_use]
 pub fn form_owner(tree: &VirtualTree, id: NodeId) -> Option<NodeId> {
     let node = tree.get(id)?;
     if let Some(name) = node.attributes().get("form") {
         let name = name.text();
         let root = tree.root_of(id).ok()?;
-        return tree.subtree(root).into_iter().find(|&candidate| {
-            tree.get(candidate).is_some_and(|form| {
-                form.is_html("form")
-                    && form
-                        .attributes()
-                        .get("id")
-                        .is_some_and(|value| value.text() == name)
-            })
-        });
+        return tree
+            .elements_with_ids(root, &[name.as_str()])
+            .first()
+            .copied()
+            .filter(|&first| {
+                tree.get(first)
+                    .is_some_and(|element| element.is_html("form"))
+            });
     }
     tree.ancestors(id)
         .skip(1)
@@ -156,6 +155,11 @@ mod tests {
         "a",
         true
     )]
+    #[case::checked_in_a_template(
+        "<input id=a type=radio name=g><template><input type=radio name=g checked></template>",
+        "a",
+        true
+    )]
     #[case::progress_without_a_value("<progress id=a>", "a", true)]
     #[case::progress_with_a_value("<progress id=a value=0>", "a", false)]
     #[case::checkbox("<input id=a type=checkbox>", "a", false)]
@@ -212,6 +216,29 @@ mod tests {
         let page = page("<form><button id=a form=none></button></form>");
 
         assert_eq!(form_owner(&page.tree, page.id("a")), None);
+    }
+
+    /// The `name` of the form that owns the control `id`.
+    fn owner_name(page: &crate::tests::Page, id: &str) -> Option<String> {
+        let owner = form_owner(&page.tree, page.id(id))?;
+        let name = page.tree.get(owner)?.attributes().get("name")?;
+        Some(name.text())
+    }
+
+    #[test]
+    fn a_form_in_a_template_is_not_the_owner_named_by_the_form_attribute() {
+        let page = page(
+            "<template><form id=f name=inner></form></template><form id=f name=live></form><input id=a form=f>",
+        );
+
+        assert_eq!(owner_name(&page, "a").as_deref(), Some("live"));
+    }
+
+    #[test]
+    fn the_first_element_with_the_id_must_be_the_form_that_the_form_attribute_names() {
+        let page = page("<div id=f name=div></div><form id=f name=live></form><input id=a form=f>");
+
+        assert_eq!(owner_name(&page, "a"), None);
     }
 
     #[test]

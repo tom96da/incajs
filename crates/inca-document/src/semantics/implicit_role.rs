@@ -6,7 +6,6 @@
 use inca_node::form::{InputKind, display_size, input_kind};
 use inca_node::tree::{NodeId, VirtualNode, VirtualTree};
 
-use super::aria::elements_with_ids;
 use super::role::role_tokens;
 use super::roles::{HtmlRole, Role};
 use super::tab_index::is_summary_of_details;
@@ -167,7 +166,7 @@ fn has_suggestions(tree: &VirtualTree, id: NodeId, input: &VirtualNode) -> bool 
         return false;
     };
     let root = tree.ancestors(id).last().unwrap_or(id);
-    elements_with_ids(tree, root, &[list.text().as_str()])
+    tree.elements_with_ids(root, &[list.text().as_str()])
         .first()
         .and_then(|&found| tree.get(found))
         .is_some_and(|found| found.is_html("datalist"))

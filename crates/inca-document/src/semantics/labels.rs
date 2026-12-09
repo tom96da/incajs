@@ -6,8 +6,6 @@
 use inca_node::form::{InputKind, input_kind};
 use inca_node::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree};
 
-use super::aria::elements_with_ids;
-
 /// Whether `element` is a labelable element of HTML.
 pub(crate) fn is_labelable(element: &VirtualNode) -> bool {
     [
@@ -30,7 +28,7 @@ pub(crate) fn labels(tree: &VirtualTree, control: NodeId) -> Vec<NodeId> {
         .attributes()
         .get("id")
         .map(AttributeValue::text)
-        .filter(|id| elements_with_ids(tree, root, &[id.as_str()]).first() == Some(&control));
+        .filter(|id| tree.elements_with_ids(root, &[id.as_str()]).first() == Some(&control));
     tree.subtree(root)
         .into_iter()
         .filter(|&id| {
@@ -62,6 +60,14 @@ mod tests {
     #[case::hidden_input(r#"<label id="l" for="x">L</label><input id="x" type="hidden">"#)]
     fn a_label_for_an_element_that_is_not_labelable_labels_nothing(#[case] markup: &str) {
         let (document, ids) = page(markup);
+
+        assert_eq!(labels(document.tree(), ids["x"]), []);
+    }
+
+    #[test]
+    fn a_label_in_a_template_labels_nothing_outside_it() {
+        let (document, ids) =
+            page(r#"<template><label id="l" for="x">L</label></template><input id="x">"#);
 
         assert_eq!(labels(document.tree(), ids["x"]), []);
     }

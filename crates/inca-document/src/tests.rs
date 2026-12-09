@@ -287,7 +287,7 @@ pub(crate) fn page(markup: &str) -> (DocumentState, HashMap<String, NodeId>) {
         .unwrap();
     let tree = document.tree();
     let ids = tree
-        .subtree(BODY)
+        .subtree_with_content(BODY)
         .into_iter()
         .filter_map(|id| Some((tree.get(id)?.attributes().get("id")?.text(), id)))
         .collect();

@@ -610,6 +610,10 @@ mod tests {
     #[case::form_ignores_an_outside_control("<form id=x></form><input required>", true)]
     #[case::fieldset("<fieldset id=x><input required></fieldset>", false)]
     #[case::fieldset_without_an_invalid_candidate("<fieldset id=x><input></fieldset>", true)]
+    #[case::fieldset_with_a_required_input_in_a_template(
+        "<fieldset id=x><input value=a><template><input required></template></fieldset>",
+        true
+    )]
     fn a_form_and_a_fieldset_are_valid_when_their_candidates_are(
         #[case] markup: &str,
         #[case] want: bool,

@@ -4,6 +4,8 @@
 //! Relations between nodes: the links to the neighbours, the nodes of a subtree, the top of a
 //! tree, tree positions and equality.
 
+use std::collections::{HashMap, HashSet};
+
 use super::{NodeId, TreeError, VirtualNode, VirtualTree};
 
 /// A neighbour of a node that [`VirtualTree::linked`] reads.
@@ -85,10 +87,27 @@ impl VirtualTree {
             .collect()
     }
 
-    /// `id` and every node below it in pre-order. The content of a template and its nodes follow
-    /// the template, before its children. Empty for an unknown id.
+    /// `id` and every node below it in pre-order. The content of a template is a tree of its own
+    /// and is left out. Empty for an unknown id.
     #[must_use]
     pub fn subtree(&self, id: NodeId) -> Vec<NodeId> {
+        let mut ids = Vec::new();
+        let mut pending = vec![id];
+        while let Some(current) = pending.pop() {
+            let Some(node) = self.get(current) else {
+                continue;
+            };
+            ids.push(current);
+            pending.extend(node.children().iter().rev());
+        }
+        ids
+    }
+
+    /// `id` and every node below it in pre-order, as [`subtree`](Self::subtree) lists them. The
+    /// content of a template and its nodes follow the template, before its children. Empty for an
+    /// unknown id.
+    #[must_use]
+    pub fn subtree_with_content(&self, id: NodeId) -> Vec<NodeId> {
         let mut ids = Vec::new();
         let mut pending = vec![id];
         while let Some(current) = pending.pop() {
@@ -100,6 +119,32 @@ impl VirtualTree {
             pending.extend(node.content);
         }
         ids
+    }
+
+    /// For each of `ids` that names an element of the tree under `root`, `root` included, the first
+    /// such element in tree order, in the order of `ids`. The empty text matches nothing. One walk
+    /// serves all of `ids`.
+    #[must_use]
+    pub fn elements_with_ids(&self, root: NodeId, ids: &[&str]) -> Vec<NodeId> {
+        let mut found: HashMap<&str, NodeId> = HashMap::new();
+        let wanted: HashSet<&str> = ids.iter().copied().filter(|id| !id.is_empty()).collect();
+        let mut pending = vec![root];
+        while let Some(current) = pending.pop() {
+            if found.len() == wanted.len() {
+                break;
+            }
+            let Some(node) = self.get(current) else {
+                break;
+            };
+            if node.is_element()
+                && let Some(value) = node.attributes().get("id")
+                && let Some(&id) = wanted.get(value.text().as_str())
+            {
+                found.entry(id).or_insert(current);
+            }
+            pending.extend(node.children().iter().rev());
+        }
+        ids.iter().filter_map(|id| found.get(id).copied()).collect()
     }
 
     /// The top of the parent chain of `id`. A connected node gives the document.
@@ -371,7 +416,7 @@ mod tests {
     }
 
     #[test]
-    fn subtree_lists_a_template_content_before_its_children_in_pre_order() {
+    fn subtree_with_content_lists_a_template_content_before_its_children_in_pre_order() {
         let mut tree = VirtualTree::new();
         let template = node(&mut tree, "template");
         let content = tree.template_content(template).unwrap();
@@ -382,16 +427,67 @@ mod tests {
         tree.append_child(template, second).unwrap();
 
         assert_eq!(
-            tree.subtree(template),
+            tree.subtree_with_content(template),
             [template, content, in_content, first, nested, second]
         );
     }
 
     #[test]
-    fn subtree_of_an_unknown_id_is_empty() {
+    fn subtree_leaves_out_the_content_of_a_template() {
+        let mut tree = VirtualTree::new();
+        let template = node(&mut tree, "template");
+        let content = tree.template_content(template).unwrap();
+        let [in_content, first, nested] = [(); 3].map(|()| node(&mut tree, "div"));
+        tree.append_child(content, in_content).unwrap();
+        tree.append_child(template, first).unwrap();
+        tree.append_child(first, nested).unwrap();
+
+        assert_eq!(tree.subtree(template), [template, first, nested]);
+    }
+
+    #[rstest]
+    #[case::with_content(true)]
+    #[case::without_content(false)]
+    fn a_subtree_of_an_unknown_id_is_empty(#[case] with_content: bool) {
         let (tree, _) = links();
 
-        assert_eq!(tree.subtree(UNKNOWN_ID), Vec::<NodeId>::new());
+        let ids = if with_content {
+            tree.subtree_with_content(UNKNOWN_ID)
+        } else {
+            tree.subtree(UNKNOWN_ID)
+        };
+        assert_eq!(ids, Vec::<NodeId>::new());
+    }
+
+    #[test]
+    fn elements_with_ids_gives_the_first_element_of_each_id_in_the_order_asked() {
+        let mut tree = VirtualTree::new();
+        let root = node(&mut tree, "div");
+        let [a, b, again] = [(); 3].map(|()| node(&mut tree, "span"));
+        for (element, id) in [(a, "a"), (b, "b"), (again, "a")] {
+            tree.set_attribute(element, "id", id).unwrap();
+            tree.append_child(root, element).unwrap();
+        }
+
+        assert_eq!(
+            tree.elements_with_ids(root, &["b", "a", "none", ""]),
+            [b, a]
+        );
+    }
+
+    #[test]
+    fn elements_with_ids_leaves_out_the_content_of_a_template() {
+        let mut tree = VirtualTree::new();
+        let template = node(&mut tree, "template");
+        let content = tree.template_content(template).unwrap();
+        let inside = node(&mut tree, "span");
+        tree.set_attribute(inside, "id", "a").unwrap();
+        tree.append_child(content, inside).unwrap();
+
+        assert_eq!(
+            tree.elements_with_ids(template, &["a"]),
+            Vec::<NodeId>::new()
+        );
     }
 
     #[test]
