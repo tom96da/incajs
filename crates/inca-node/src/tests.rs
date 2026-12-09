@@ -161,4 +161,25 @@ impl Page {
             })
             .unwrap()
     }
+
+    /// Sets the control value of `id`, as a user edit when `user_edit`.
+    pub(crate) fn set(&mut self, id: &str, value: &str, user_edit: bool) {
+        let node = self.id(id);
+        self.tree.set_control_value(node, value, user_edit);
+    }
+
+    /// Whether `id` matches `:valid`, `None` when it is neither valid nor invalid.
+    pub(crate) fn valid(&self, id: &str) -> Option<bool> {
+        let node = self.id(id);
+        (crate::form::is_valid(&self.tree, node) || crate::form::is_invalid(&self.tree, node))
+            .then(|| crate::form::is_valid(&self.tree, node))
+    }
+}
+
+/// Whether the control `x` of `markup` with `value` typed in it is `:valid`, `None` when it is
+/// neither valid nor invalid.
+pub(crate) fn typed(markup: &str, value: &str) -> Option<bool> {
+    let mut page = page(markup);
+    page.set("x", value, true);
+    page.valid("x")
 }

@@ -3,6 +3,7 @@
 
 //! The rules of form controls over the tree.
 
+mod candidate;
 mod grammar;
 mod kind;
 mod options;

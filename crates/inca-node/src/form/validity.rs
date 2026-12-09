@@ -6,14 +6,12 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use super::candidate::{Control, is_candidate, value_missing};
 use super::grammar::{PatternCache, is_absolute_url, is_email, is_email_list, pattern_matches};
 use super::kind::{InputKind, input_kind};
-use super::options::{display_size, displayed_alone, options, selected_options};
-use super::owner::{form_owner, is_submit_button, radio_group_shared};
+use super::owner::form_owner;
 use super::value_parse::{Limits, parse_number, step_mismatch};
-use crate::tree::{
-    AttributeValue, ControlState, NodeId, VirtualNode, VirtualTree, parse_non_negative_saturating,
-};
+use crate::tree::{ControlState, NodeId, VirtualTree, parse_non_negative_saturating};
 
 /// A constraint that a control can suffer from. A custom error is left out, since no custom
 /// message exists.
@@ -90,149 +88,6 @@ impl ValidityMemo {
             self.patterns.retire();
         }
     }
-}
-
-/// The value of the control `id`, the state it is in and the node itself.
-struct Control<'a> {
-    node: &'a VirtualNode,
-    kind: Option<InputKind>,
-    value: &'a str,
-    user_edit: bool,
-}
-
-impl<'a> Control<'a> {
-    fn new(tree: &'a VirtualTree, id: NodeId) -> Option<Self> {
-        let node = tree.get(id)?;
-        let state = tree.control_state(id);
-        Some(Self {
-            node,
-            kind: node.is_html("input").then(|| input_kind(node)),
-            value: state.map_or("", ControlState::value),
-            user_edit: state.is_some_and(ControlState::is_user_edit),
-        })
-    }
-
-    fn has(&self, name: &str) -> bool {
-        self.node.attributes().contains_key(name)
-    }
-
-    fn attribute(&self, name: &str) -> Option<String> {
-        self.node.attributes().get(name).map(AttributeValue::text)
-    }
-
-    fn is_textarea(&self) -> bool {
-        self.node.is_html("textarea")
-    }
-}
-
-/// Whether the control is disabled by its own `disabled`, or by a `fieldset` with `disabled` that
-/// holds it outside its first `legend` child.
-fn is_disabled(tree: &VirtualTree, id: NodeId, node: &VirtualNode) -> bool {
-    if node.attributes().contains_key("disabled") {
-        return true;
-    }
-    let mut child = id;
-    for ancestor in tree.ancestors(id).skip(1) {
-        let Some(parent) = tree.get(ancestor) else {
-            break;
-        };
-        if parent.is_html("fieldset") && parent.attributes().contains_key("disabled") {
-            let first_legend = parent
-                .children()
-                .iter()
-                .copied()
-                .find(|&sibling| tree.get(sibling).is_some_and(|node| node.is_html("legend")));
-            if first_legend != Some(child) {
-                return true;
-            }
-        }
-        child = ancestor;
-    }
-    false
-}
-
-/// Whether the control `id` is a candidate for constraint validation: of a kind that has
-/// constraints, and not barred.
-fn is_candidate(tree: &VirtualTree, id: NodeId, control: &Control) -> bool {
-    let node = control.node;
-    let is_kind = match control.kind {
-        Some(kind) => !matches!(
-            kind,
-            InputKind::Hidden | InputKind::Reset | InputKind::Button
-        ),
-        None => {
-            node.is_html("select")
-                || control.is_textarea()
-                || (node.is_html("button") && is_submit_button(node))
-        }
-    };
-    let read_only = control.has("readonly")
-        && (control.is_textarea() || control.kind.is_some_and(InputKind::readonly_applies));
-    is_kind
-        && !read_only
-        && !is_disabled(tree, id, node)
-        && !tree.ancestors(id).skip(1).any(|ancestor| {
-            tree.get(ancestor)
-                .is_some_and(|node| node.is_html("datalist"))
-        })
-}
-
-/// Whether the control `id` has no value. A Radio has none when its group has a `required` member
-/// and no checked one.
-fn value_missing(tree: &VirtualTree, id: NodeId, control: &Control) -> bool {
-    if control.kind == Some(InputKind::Radio) {
-        let group = radio_group_shared(tree, id);
-        let required = |member: &NodeId| {
-            tree.get(*member)
-                .is_some_and(|node| node.attributes().contains_key("required"))
-        };
-        return group.iter().any(required)
-            && !group
-                .iter()
-                .any(|&member| super::options::is_checked(tree, member));
-    }
-    if !control.has("required") {
-        return false;
-    }
-    match control.kind {
-        Some(InputKind::Checkbox) => !super::options::is_checked(tree, id),
-        Some(kind) => kind.required_applies() && control.value.is_empty(),
-        None if control.node.is_html("select") => select_value_missing(tree, id, control.node),
-        None => control.is_textarea() && control.value.is_empty(),
-    }
-}
-
-/// Whether the `required` `select` `id` has no selected option, or only its placeholder label
-/// option.
-fn select_value_missing(tree: &VirtualTree, id: NodeId, select: &VirtualNode) -> bool {
-    let selected = selected_options(tree, id, displayed_alone(select));
-    let placeholder = options(tree, id).first().copied().filter(|&first| {
-        display_size(select) == 1
-            && tree.get(first).is_some_and(|option| {
-                option_value(tree, first, option).is_empty()
-                    && !tree
-                        .ancestors(first)
-                        .skip(1)
-                        .take_while(|&ancestor| ancestor != id)
-                        .any(|ancestor| {
-                            tree.get(ancestor)
-                                .is_some_and(|node| node.is_html("optgroup"))
-                        })
-            })
-    });
-    selected.is_empty() || (selected.len() == 1 && selected.first().copied() == placeholder)
-}
-
-/// The value of an `option`: its `value` attribute, else its text with the white space stripped and
-/// collapsed.
-fn option_value(tree: &VirtualTree, id: NodeId, option: &VirtualNode) -> String {
-    option.attributes().get("value").map_or_else(
-        || {
-            let text = tree.text_content(id).unwrap_or_default();
-            text.split_ascii_whitespace().collect::<Vec<_>>().join(" ")
-        },
-        AttributeValue::text,
-    )
 }
 
 /// The constraints of the control `id` that is a candidate, with the pattern cache of the tree.
@@ -453,72 +308,8 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use crate::tests::{Page, page};
+    use crate::tests::{page, typed};
     use rstest::rstest;
-
-    impl Page {
-        /// Sets the control value of `id`, as a user edit when `user_edit`.
-        fn set(&mut self, id: &str, value: &str, user_edit: bool) {
-            let node = self.id(id);
-            self.tree.set_control_value(node, value, user_edit);
-        }
-
-        fn valid(&self, id: &str) -> Option<bool> {
-            let node = self.id(id);
-            (is_valid(&self.tree, node) || is_invalid(&self.tree, node))
-                .then(|| is_valid(&self.tree, node))
-        }
-    }
-
-    /// Whether the control `x` of `markup` with `value` typed in it is `:valid`, `None` when it
-    /// is neither valid nor invalid.
-    fn typed(markup: &str, value: &str) -> Option<bool> {
-        let mut page = page(markup);
-        page.set("x", value, true);
-        page.valid("x")
-    }
-
-    #[rstest]
-    #[case::unconstrained("<input id=x>", "a", Some(true))]
-    #[case::required_and_empty("<input id=x required>", "", Some(false))]
-    #[case::required_and_filled("<input id=x required>", "a", Some(true))]
-    #[case::disabled("<input id=x disabled required>", "", None)]
-    #[case::inside_a_disabled_fieldset(
-        "<fieldset disabled><input id=x required></fieldset>",
-        "",
-        None
-    )]
-    #[case::inside_the_first_legend_of_a_disabled_fieldset(
-        "<fieldset disabled><legend><input id=x required></legend></fieldset>",
-        "",
-        Some(false)
-    )]
-    #[case::inside_the_second_legend_of_a_disabled_fieldset(
-        "<fieldset disabled><legend></legend><legend><input id=x required></legend></fieldset>",
-        "",
-        None
-    )]
-    #[case::readonly("<input id=x readonly required>", "", None)]
-    #[case::readonly_does_not_apply(
-        "<input id=x type=checkbox readonly required>",
-        "",
-        Some(false)
-    )]
-    #[case::hidden("<input id=x type=hidden required>", "", None)]
-    #[case::reset("<input id=x type=reset>", "", None)]
-    #[case::under_a_datalist("<datalist><input id=x required></datalist>", "", None)]
-    #[case::readonly_textarea("<textarea id=x readonly required></textarea>", "", None)]
-    #[case::textarea_required("<textarea id=x required></textarea>", "", Some(false))]
-    #[case::submit_button("<button id=x></button>", "", Some(true))]
-    #[case::plain_button("<button id=x type=button></button>", "", None)]
-    #[case::a_div("<div id=x></div>", "", None)]
-    fn a_control_is_valid_invalid_or_no_candidate(
-        #[case] markup: &str,
-        #[case] value: &str,
-        #[case] want: Option<bool>,
-    ) {
-        assert_eq!(typed(markup, value), want);
-    }
 
     #[rstest]
     #[case::over_the_limit_after_an_edit("<input id=x maxlength=2>", true, "abc", Some(false))]
@@ -615,77 +406,6 @@ mod tests {
 
         assert!(validity.has(Constraint::BadInput));
         assert!(!validity.has(Constraint::ValueMissing));
-    }
-
-    #[test]
-    fn a_wrapper_around_the_first_option_keeps_it_the_placeholder_label() {
-        let mut page = page("<select id=x required><option value=a></select>");
-        let select = page.id("x");
-        let [wrapper, option] = ["div", "option"].map(|name| page.tree.create_node(name).unwrap());
-        page.tree.set_attribute(option, "value", "").unwrap();
-        page.tree.append_child(wrapper, option).unwrap();
-        let first = page.tree.get(select).unwrap().children()[0];
-        page.tree
-            .insert_before(select, wrapper, Some(first))
-            .unwrap();
-
-        assert_eq!(page.valid("x"), Some(false));
-    }
-
-    #[rstest]
-    #[case::required_checkbox_unchecked("<input id=x type=checkbox required>", Some(false))]
-    #[case::required_checkbox_checked("<input id=x type=checkbox required checked>", Some(true))]
-    #[case::required_radio_without_a_checked_member(
-        "<input id=x type=radio name=g required><input type=radio name=g>",
-        Some(false)
-    )]
-    #[case::required_radio_with_a_checked_member(
-        "<input id=x type=radio name=g required><input type=radio name=g checked>",
-        Some(true)
-    )]
-    #[case::radio_beside_a_required_member(
-        "<input type=radio name=g required><input id=x type=radio name=g>",
-        Some(false)
-    )]
-    #[case::radio_group_without_a_required_member(
-        "<input id=x type=radio name=g><input type=radio name=g>",
-        Some(true)
-    )]
-    #[case::required_select_on_a_placeholder_label_in_an_optgroup(
-        "<select id=x required><optgroup><option value=''></optgroup><option value=a></select>",
-        Some(true)
-    )]
-    #[case::required_one_row_multiple_select_on_the_placeholder_label(
-        "<select id=x required multiple size=1><option value='' selected><option value=a></select>",
-        Some(false)
-    )]
-    #[case::required_one_row_multiple_select_with_a_chosen_option(
-        "<select id=x required multiple size=1><option value='' selected><option value=a selected></select>",
-        Some(true)
-    )]
-    #[case::required_select_without_an_option("<select id=x required></select>", Some(false))]
-    #[case::required_select_on_the_placeholder_label(
-        "<select id=x required><option value=''><option value=a></select>",
-        Some(false)
-    )]
-    #[case::required_select_with_a_chosen_option(
-        "<select id=x required><option value=''><option value=a selected></select>",
-        Some(true)
-    )]
-    #[case::required_select_on_a_first_option_with_text(
-        "<select id=x required><option>a</select>",
-        Some(true)
-    )]
-    #[case::required_multiple_select_with_the_empty_first_option(
-        "<select id=x multiple required><option value='' selected></select>",
-        Some(true)
-    )]
-    #[case::select_not_required("<select id=x></select>", Some(true))]
-    fn a_missing_choice_makes_a_required_control_invalid(
-        #[case] markup: &str,
-        #[case] want: Option<bool>,
-    ) {
-        assert_eq!(page(markup).valid("x"), want);
     }
 
     #[rstest]
