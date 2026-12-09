@@ -56,7 +56,7 @@ impl FocusModel {
         match target {
             Some(node) => {
                 self.last_input = LastInput::Keyboard;
-                self.next_indicated = Some((node, true));
+                self.indicate(node, true);
             }
             None => self.start = None,
         }

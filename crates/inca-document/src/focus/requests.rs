@@ -111,16 +111,17 @@ impl FocusModel {
             self.sync(tree, &mut draft);
             return draft.plan;
         }
+        // One replay serves every request, since a node focused this frame has no indication yet.
+        let mut replay = self.replay_from(tree, draft.platform);
         for request in pending {
+            // Only a node that takes focus gets it.
+            let focused = self.replay_request(tree, &mut replay, request, |node| {
+                self.tracked.contains(&node)
+            });
             match request {
-                PendingFocus::Focus {
-                    node,
-                    scroll,
-                    visible,
-                } => {
-                    // Only a node that takes focus gets it.
-                    if self.tracked.contains(&node) {
-                        self.plan_indication(tree, draft.platform, node, visible);
+                PendingFocus::Focus { scroll, .. } => {
+                    if let Some(node) = focused {
+                        self.indicate(node, replay.indicated);
                         draft.focus(node);
                         draft.plan.reveal = FocusReveal::Replace(scroll.then_some(node));
                     }
@@ -130,24 +131,6 @@ impl FocusModel {
             self.sync(tree, &mut draft);
         }
         draft.plan
-    }
-
-    /// Sets the indication that the focus of `node` gets when a request focuses it, with the
-    /// platform focus on `platform`. A node that already holds focus takes it at once.
-    fn plan_indication(
-        &mut self,
-        tree: &VirtualTree,
-        platform: Option<NodeId>,
-        node: NodeId,
-        visible: Option<bool>,
-    ) {
-        let mut replay = self.replay_from(tree, platform);
-        self.replay_focus(tree, &mut replay, node, visible);
-        if self.focused == Some(node) {
-            self.set_indicated(replay.indicated);
-        } else {
-            self.next_indicated = Some((node, replay.indicated));
-        }
     }
 
     /// Reports a transition if which node is focused changed since the

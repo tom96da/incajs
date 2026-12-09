@@ -182,17 +182,35 @@ impl FocusModel {
             .held()
             .filter(|&id| self.focusable_after_frame(tree, cache, id));
         let mut replay = self.replay_from(tree, held);
-        for request in &self.pending {
-            match *request {
-                PendingFocus::Focus { node, visible, .. } => {
-                    if self.focusable_after_frame(tree, cache, node) {
-                        self.replay_focus(tree, &mut replay, node, visible);
-                    }
-                }
-                PendingFocus::Blur(id) => replay.blur(id),
-            }
+        for &request in &self.pending {
+            self.replay_request(tree, &mut replay, request, |node| {
+                self.focusable_after_frame(tree, cache, node)
+            });
         }
         replay
+    }
+
+    /// Replays `request` on `replay`, a focus only when `takes_focus` holds for its node. Gives
+    /// the node a focus request focused. The query before the frame and the plan of the frame both
+    /// replay the queue with it, so they agree.
+    pub(super) fn replay_request(
+        &self,
+        tree: &VirtualTree,
+        replay: &mut Replay,
+        request: PendingFocus,
+        takes_focus: impl Fn(NodeId) -> bool,
+    ) -> Option<NodeId> {
+        match request {
+            PendingFocus::Focus { node, visible, .. } if takes_focus(node) => {
+                self.replay_focus(tree, replay, node, visible);
+                Some(node)
+            }
+            PendingFocus::Focus { .. } => None,
+            PendingFocus::Blur(id) => {
+                replay.blur(id);
+                None
+            }
+        }
     }
 
     /// The replay that starts with `node` holding focus.
@@ -249,19 +267,36 @@ impl FocusModel {
         self.last_indicated = Some(indicated);
     }
 
+    /// Records the indication of the focus of `node`: at once when it holds the focus, else for
+    /// the focus it takes next.
+    pub(super) fn indicate(&mut self, node: NodeId, indicated: bool) {
+        if self.focused == Some(node) {
+            self.set_indicated(indicated);
+        } else {
+            self.next_indicated = Some((node, indicated));
+        }
+    }
+
     /// A key press, `counts` when it shows the focus (not a lone Control, Meta or Alt, and not with
-    /// one held). It makes the last input keyboard and indicates the focused node. Returns whether
-    /// the indication changed.
+    /// one held). It makes the last input keyboard and indicates the focused node and the node a
+    /// press focused before the frame. Returns whether an indication changed.
     pub fn key_pressed(&mut self, counts: bool) -> bool {
         if !counts {
             return false;
         }
         self.last_input = LastInput::Keyboard;
-        let changed = self.focused.is_some() && !self.indicated;
-        if changed {
-            self.set_indicated(true);
+        let before = (self.indicated, self.next_indicated);
+        if let Some(node) = self.focused {
+            self.indicate(node, true);
         }
-        changed
+        if let Some((node, _)) = self.next_indicated {
+            self.indicate(node, true);
+        }
+        let focused_changed = self.focused.is_some() && !before.0;
+        let pending_changed = before
+            .1
+            .is_some_and(|(node, indicated)| !indicated && Some(node) != self.focused);
+        focused_changed || pending_changed
     }
 
     /// Records that the window lost (`blurred`) or regained focus after the focused node's `blur`
@@ -603,6 +638,42 @@ mod tests {
         assert!(model.key_pressed(true));
         assert_eq!(drawn(&model, &tree), (Some(first), true));
         assert!(!model.key_pressed(true));
+    }
+
+    #[rstest]
+    #[case::a_counting_key(true, true)]
+    #[case::a_key_that_does_not_count(false, false)]
+    fn a_key_before_the_frame_decides_the_indication_of_the_node_a_press_focused(
+        #[case] counts: bool,
+        #[case] expected: bool,
+    ) {
+        let (tree, [_, second], mut model, _) = after_focus(false, "button", None);
+        model.press_input(&tree, second, Some(second));
+
+        assert_eq!(model.key_pressed(counts), counts);
+
+        assert_eq!(model.indication_of(&tree, second), expected);
+    }
+
+    #[test]
+    fn a_blur_and_a_focus_after_a_press_keep_the_indication_the_query_gave() {
+        let (mut tree, _) = crate::tests::rooted_tree(0);
+        let first = focusable(&mut tree, "button", None);
+        let field = focusable(&mut tree, "input", Some("text"));
+        let last = focusable(&mut tree, "button", None);
+        let (mut model, mut window) = tracked(&tree, &[first, field, last]);
+        press(&mut model, &tree, &mut window, first);
+        model.press_input(&tree, field, Some(field));
+        window.focus = Some(field);
+        model.request_blur(field);
+        model.request_focus(last, false);
+        model.observe_node(window.focus);
+        let asked = drawn(&model, &tree);
+
+        let _ = apply_frame(&mut model, &tree, &mut window);
+
+        assert_eq!(asked, (Some(last), true));
+        assert_eq!(drawn(&model, &tree), asked);
     }
 
     #[test]

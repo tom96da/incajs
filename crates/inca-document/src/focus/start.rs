@@ -62,7 +62,7 @@ impl FocusModel {
         }
         self.last_input = LastInput::Pointer;
         if let Some(node) = focusing {
-            self.next_indicated = Some((node, takes_keyboard_input(tree, node)));
+            self.indicate(node, takes_keyboard_input(tree, node));
         }
     }
 
