@@ -43,12 +43,15 @@ pub fn parse_wide_integer(value: &str) -> Option<i64> {
     if digits == 0 {
         return None;
     }
-    let magnitude = rest[..digits].bytes().fold(0_i64, |number, digit| {
-        number
-            .saturating_mul(10)
-            .saturating_add(i64::from(digit - b'0'))
-    });
-    Some(if negative { -magnitude } else { magnitude })
+    Some(rest[..digits].bytes().fold(0_i64, |number, digit| {
+        let digit = i64::from(digit - b'0');
+        let shifted = number.saturating_mul(10);
+        if negative {
+            shifted.saturating_sub(digit)
+        } else {
+            shifted.saturating_add(digit)
+        }
+    }))
 }
 
 #[cfg(test)]
@@ -111,7 +114,9 @@ mod tests {
     #[rstest]
     #[case::in_range("-3x", Some(-3))]
     #[case::above("99999999999999999999", Some(i64::MAX))]
-    #[case::below("-99999999999999999999", Some(i64::MIN + 1))]
+    #[case::below("-99999999999999999999", Some(i64::MIN))]
+    #[case::exactly_the_minimum("-9223372036854775808", Some(i64::MIN))]
+    #[case::exactly_the_maximum("9223372036854775807", Some(i64::MAX))]
     #[case::no_digits("x", None)]
     fn a_wide_integer_parse_saturates_past_i64(#[case] text: &str, #[case] want: Option<i64>) {
         assert_eq!(parse_wide_integer(text), want);

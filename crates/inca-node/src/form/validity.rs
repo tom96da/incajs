@@ -266,13 +266,12 @@ fn compute(tree: &VirtualTree, id: NodeId) -> Option<Validity> {
         && kind.has_range_limits()
         && let Some(number) = parse_number(kind, value)
     {
-        let limits = Limits::of(control.node, kind);
-        let (underflow, overflow) = limits.violations(kind, number);
+        let (underflow, overflow) = Limits::of(control.node, kind).violations(kind, number);
         validity.set(Constraint::RangeUnderflow, underflow);
         validity.set(Constraint::RangeOverflow, overflow);
         validity.set(
             Constraint::StepMismatch,
-            step_mismatch(control.node, kind, limits, number),
+            step_mismatch(control.node, kind, number),
         );
     }
     Some(validity)
@@ -730,6 +729,9 @@ mod tests {
     #[case::empty_is_in_range("<input id=x type=number min=5>", "", true, false)]
     #[case::no_limit("<input id=x type=number>", "5", false, false)]
     #[case::range_with_a_maximum("<input id=x type=range max=5>", "6", false, true)]
+    #[case::range_with_no_attribute("<input id=x type=range>", "50", true, false)]
+    #[case::range_past_the_default_maximum("<input id=x type=range>", "101", false, true)]
+    #[case::range_with_an_invalid_maximum("<input id=x type=range max=x>", "50", true, false)]
     #[case::a_text_input("<input id=x min=5>", "4", false, false)]
     #[case::disabled("<input id=x type=number min=5 disabled>", "4", false, false)]
     fn the_range_states_need_a_limit_and_a_candidate(

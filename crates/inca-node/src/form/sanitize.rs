@@ -4,7 +4,9 @@
 //! The value sanitization algorithm of each state of an `input`.
 
 use super::kind::{InputKind, input_kind};
-use super::value_parse::{Limits, normalize_local_date_time, parse_float, parse_number};
+use super::value_parse::{
+    Limits, normalize_local_date_time, parse_float, parse_number, step_grid, step_mismatch,
+};
 use crate::input_text::sanitized;
 use crate::tree::{VirtualNode, shortest_number_text};
 
@@ -35,7 +37,7 @@ pub fn sanitize_value(node: &VirtualNode, value: &str, color: &dyn Fn(&str) -> S
             parse_number(kind, value).map_or_else(String::new, |_| value.to_owned())
         }
         InputKind::LocalDateTime => normalize_local_date_time(value).unwrap_or_default(),
-        InputKind::Range if parse_float(value).is_none() => range_default(node),
+        InputKind::Range => range_value(node, value),
         InputKind::Color => color(value),
         _ => value.to_owned(),
     }
@@ -46,16 +48,37 @@ fn trimmed(text: &str) -> String {
         .to_owned()
 }
 
-/// The default value of a Range `input`: halfway between the minimum and the maximum, the
-/// minimum when the maximum is below it.
-fn range_default(node: &VirtualNode) -> String {
+/// The value of a Range `input` for `value`: the default halfway between the minimum and the
+/// maximum for a text that is no number, held between them and on the step grid.
+fn range_value(node: &VirtualNode, value: &str) -> String {
     let limits = Limits::of(node, InputKind::Range);
     let (min, max) = (limits.min.unwrap_or(0.0), limits.max.unwrap_or(100.0));
-    shortest_number_text(if max < min {
-        min
+    let parsed = parse_float(value);
+    let held = parsed.unwrap_or(min + (max - min) / 2.0).clamp(min, max);
+    let mut number = held;
+    if let Some((base, width)) = step_grid(node, InputKind::Range)
+        && step_mismatch(node, InputKind::Range, held)
+    {
+        // `round` sends a halfway value away from zero, and it has to go toward positive infinity.
+        let near = base + (((held - base) / width) + 0.5).floor() * width;
+        let on_grid = if near < min {
+            near + width
+        } else if near > max {
+            near - width
+        } else {
+            near
+        };
+        number = if (min..=max).contains(&on_grid) {
+            on_grid
+        } else {
+            held
+        };
+    }
+    if parsed == Some(number) {
+        value.to_owned()
     } else {
-        min + (max - min) / 2.0
-    })
+        shortest_number_text(number)
+    }
 }
 
 #[cfg(test)]
@@ -157,6 +180,30 @@ mod tests {
         #[case] want: &str,
     ) {
         let attributes = [&[("type", "range")][..], limits].concat();
+
+        assert_eq!(run("input", &attributes, value), want);
+    }
+
+    #[rstest]
+    #[case::below_the_minimum("5", &[("min", "10")], "10")]
+    #[case::above_the_maximum("150", &[], "100")]
+    #[case::above_a_given_maximum("12", &[("max", "9")], "9")]
+    #[case::off_the_step_down("12", &[("step", "5")], "10")]
+    #[case::off_the_step_up("13", &[("step", "5")], "15")]
+    #[case::step_counts_from_the_minimum("12", &[("min", "1"), ("step", "5")], "11")]
+    #[case::halfway_goes_up("3", &[("step", "2")], "4")]
+    #[case::halfway_below_the_base_goes_up("4", &[("value", "5"), ("step", "2")], "5")]
+    #[case::step_held_by_the_maximum("99", &[("step", "5")], "100")]
+    #[case::step_held_by_the_minimum("1", &[("min", "3"), ("step", "5")], "3")]
+    #[case::default_off_the_step("x", &[("step", "30")], "60")]
+    #[case::any_step_keeps_the_fraction("2.5", &[("step", "any")], "2.5")]
+    #[case::on_the_step_keeps_its_text("2.50", &[("step", "0.5")], "2.50")]
+    fn a_range_value_is_held_between_its_limits_and_on_its_step(
+        #[case] value: &str,
+        #[case] attributes: &[(&str, &str)],
+        #[case] want: &str,
+    ) {
+        let attributes = [&[("type", "range")][..], attributes].concat();
 
         assert_eq!(run("input", &attributes, value), want);
     }

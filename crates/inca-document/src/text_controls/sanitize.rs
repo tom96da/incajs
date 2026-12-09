@@ -134,6 +134,32 @@ mod tests {
         assert_eq!(published(&document).0, want);
     }
 
+    #[rstest]
+    #[case::minimum_above_the_value("min", "60", "60")]
+    #[case::maximum_below_the_value("max", "20", "20")]
+    #[case::step_off_the_value("step", "30", "60")]
+    fn a_limit_change_of_a_range_sanitizes_its_value(
+        #[case] name: &str,
+        #[case] limit: &str,
+        #[case] want: &str,
+    ) {
+        let mut document = typed_input("range", &[]);
+        document.set_text_control_value(NODE_IN_TREE, "50", false);
+        document.set_attribute(NODE_IN_TREE, name, limit).unwrap();
+
+        assert_eq!(state_of_node(&document, NODE_IN_TREE).0, want);
+        assert_eq!(published(&document).0, want);
+    }
+
+    #[test]
+    fn a_limit_change_of_a_number_leaves_its_value() {
+        let mut document = typed_input("number", &[]);
+        document.set_text_control_value(NODE_IN_TREE, "50", false);
+        document.set_attribute(NODE_IN_TREE, "min", "60").unwrap();
+
+        assert_eq!(state_of_node(&document, NODE_IN_TREE).0, "50");
+    }
+
     #[test]
     fn removing_the_type_sanitizes_the_value_as_text() {
         let mut document = typed_input("number", &[]);

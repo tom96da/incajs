@@ -242,7 +242,7 @@ pub fn parse_number(kind: InputKind, text: &str) -> Option<f64> {
 }
 
 /// The `min` and `max` of an `input`, each parsed by its state. A missing or invalid attribute is
-/// no limit.
+/// no limit, except for a Range, which has a minimum of 0 and a maximum of 100 then.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Limits {
     /// The minimum, `None` without a valid `min`.
@@ -252,7 +252,8 @@ pub struct Limits {
 }
 
 impl Limits {
-    /// The limits of `node` in the state `kind`.
+    /// The limits of `node` in the state `kind`. A Range with a maximum below its minimum has the
+    /// minimum as its maximum.
     #[must_use]
     pub fn of(node: &VirtualNode, kind: InputKind) -> Self {
         let read = |name| {
@@ -260,9 +261,14 @@ impl Limits {
                 .get(name)
                 .and_then(|value| parse_number(kind, &value.text()))
         };
+        let (min, max) = (read("min"), read("max"));
+        if kind != InputKind::Range {
+            return Self { min, max };
+        }
+        let min = min.unwrap_or(0.0);
         Self {
-            min: read("min"),
-            max: read("max"),
+            min: Some(min),
+            max: Some(max.unwrap_or(100.0).max(min)),
         }
     }
 
@@ -294,33 +300,45 @@ fn step_unit(kind: InputKind) -> (f64, f64) {
     }
 }
 
-/// Whether `value` is off the step of `node` in the state `kind`. The step base is the `min`
-/// attribute, else the `value` attribute, else the base of the state.
+/// The values `node` accepts in the state `kind`, as their base and the width between two of
+/// them. `None` for `step="any"`. The base is the `min` attribute, else the `value` attribute,
+/// else the base of the state.
 #[must_use]
-pub fn step_mismatch(node: &VirtualNode, kind: InputKind, limits: Limits, value: f64) -> bool {
+pub fn step_grid(node: &VirtualNode, kind: InputKind) -> Option<(f64, f64)> {
     let attributes = node.attributes();
     let (default, unit) = step_unit(kind);
     let step = match attributes.get("step").map(AttributeValue::text) {
-        Some(text) if text.eq_ignore_ascii_case("any") => return false,
+        Some(text) if text.eq_ignore_ascii_case("any") => return None,
         Some(text) => parse_float(&text)
             .filter(|&step| step > 0.0)
             .unwrap_or(default),
         None => default,
     };
-    let base = limits
-        .min
-        .or_else(|| {
-            attributes
-                .get("value")
-                .and_then(|text| parse_number(kind, &text.text()))
-        })
+    let number = |name| {
+        attributes
+            .get(name)
+            .and_then(|text| parse_number(kind, &text.text()))
+    };
+    let base = number("min")
+        .or_else(|| number("value"))
         .unwrap_or(if kind == InputKind::Week {
             WEEK_STEP_BASE
         } else {
             0.0
         });
-    let steps = (value - base) / (step * unit);
-    (steps - steps.round()).abs() > 1e-9 * steps.abs().max(1.0)
+    Some((base, step * unit))
+}
+
+/// Whether `value` is off the step grid of `node` in the state `kind`.
+#[must_use]
+pub fn step_mismatch(node: &VirtualNode, kind: InputKind, value: f64) -> bool {
+    let Some((base, width)) = step_grid(node, kind) else {
+        return false;
+    };
+    let steps = (value - base) / width;
+    // The error follows the operands, since the step count would pass a second off a minute.
+    let error = 8.0 * f64::EPSILON * (value.abs().max(base.abs()) / width).max(1.0);
+    (steps - steps.round()).abs() > error
 }
 
 #[cfg(test)]
@@ -455,11 +473,55 @@ mod tests {
         #[case] want: bool,
     ) {
         let (tree, id) = input(attributes);
-        let node = tree.get(id).unwrap();
 
-        assert_eq!(
-            step_mismatch(node, kind, Limits::of(node, kind), value),
-            want
-        );
+        assert_eq!(step_mismatch(tree.get(id).unwrap(), kind, value), want);
+    }
+
+    #[rstest]
+    #[case::a_second_off_the_minute("2026-01-01T00:00:01", true)]
+    #[case::on_the_minute("2026-01-01T00:01", false)]
+    fn step_mismatch_of_a_current_date_and_time_counts_a_second_off_the_minute(
+        #[case] text: &str,
+        #[case] want: bool,
+    ) {
+        let kind = InputKind::LocalDateTime;
+        let (tree, id) = input(&[]);
+        let value = parse_number(kind, text).unwrap();
+
+        assert_eq!(step_mismatch(tree.get(id).unwrap(), kind, value), want);
+    }
+
+    #[rstest]
+    #[case::range_without_attributes(InputKind::Range, &[], (Some(0.0), Some(100.0)))]
+    #[case::range_with_invalid_attributes(
+        InputKind::Range, &[("min", "x"), ("max", "y")], (Some(0.0), Some(100.0))
+    )]
+    #[case::range_with_a_maximum_below_the_minimum(
+        InputKind::Range, &[("min", "5"), ("max", "3")], (Some(5.0), Some(5.0))
+    )]
+    #[case::number_keeps_its_limits(InputKind::Number, &[("min", "5")], (Some(5.0), None))]
+    fn limits_give_a_range_its_default_minimum_and_maximum(
+        #[case] kind: InputKind,
+        #[case] attributes: &[(&str, &str)],
+        #[case] want: (Option<f64>, Option<f64>),
+    ) {
+        let (tree, id) = input(attributes);
+        let limits = Limits::of(tree.get(id).unwrap(), kind);
+
+        assert_eq!((limits.min, limits.max), want);
+    }
+
+    #[rstest]
+    #[case::minimum_and_default_step(&[("min", "3")], Some((3.0, 1.0)))]
+    #[case::value_without_minimum(&[("value", "2"), ("step", "5")], Some((2.0, 5.0)))]
+    #[case::default_base(&[], Some((0.0, 1.0)))]
+    #[case::any(&[("step", "any")], None)]
+    fn the_step_grid_of_a_range_starts_at_its_minimum_attribute(
+        #[case] attributes: &[(&str, &str)],
+        #[case] want: Option<(f64, f64)>,
+    ) {
+        let (tree, id) = input(attributes);
+
+        assert_eq!(step_grid(tree.get(id).unwrap(), InputKind::Range), want);
     }
 }
