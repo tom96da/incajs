@@ -3,7 +3,7 @@
 
 //! The methods of `Blob` that return its bytes: `text()`, `arrayBuffer()` and `bytes()`.
 
-use rquickjs::{ArrayBuffer, Ctx, Object, Result as JsResult, TypedArray};
+use rquickjs::{ArrayBuffer, Ctx, Object, Result as JsResult, String as JsString, TypedArray};
 
 use super::data::BlobInstance;
 use crate::class::{define_this_method, receiver};
@@ -20,7 +20,7 @@ pub(super) fn define<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResult<()> {
     define_this_method(ctx, proto, "text", 0, |ctx, this, _| {
         settle(ctx, || {
             let blob = receiver::<BlobInstance>(ctx, &this)?;
-            Ok(decode_utf8(blob.borrow().0.bytes()))
+            JsString::from_str(ctx.clone(), &decode_utf8(blob.borrow().0.bytes()))
         })
     })?;
     define_this_method(ctx, proto, "arrayBuffer", 0, |ctx, this, _| {

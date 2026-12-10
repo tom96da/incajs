@@ -9,7 +9,7 @@
 use rquickjs::Value;
 
 use super::object::{constructor_name, write_key};
-use super::value::{Mode, put, quote, write_value};
+use super::value::{Mode, plain, put, quote, write_value};
 use crate::blob::printed;
 use crate::paint::Style;
 
@@ -27,7 +27,7 @@ pub(super) fn write(out: &mut String, value: &Value<'_>, depth: usize, mode: Mod
         put(out, mode, Style::Cyan, &format!("[{label}]"));
         return true;
     }
-    out.push_str(&label);
+    plain(out, mode, &label);
     out.push_str(" { ");
     write_key(out, "size", false, mode);
     #[allow(clippy::cast_precision_loss)]
@@ -108,6 +108,20 @@ mod tests {
                 "
             ),
             "Blob { size: 3, type: '' }"
+        );
+    }
+
+    #[test]
+    fn a_label_with_a_line_break_stays_in_its_table_cell() {
+        let source = r"
+            class Sub extends Blob {}
+            Object.defineProperty(Sub, 'name', { value: 'a\nb' });
+            console.table([{ value: new Sub() }]);
+        ";
+        let table = first(source);
+        assert!(
+            table.contains(r"a\nb") && !table.contains("a\nb"),
+            "{table}"
         );
     }
 

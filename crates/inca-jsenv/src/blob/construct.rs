@@ -51,9 +51,7 @@ pub(super) fn define_blob(ctx: &Ctx<'_>) -> JsResult<()> {
         let data = receiver::<BlobInstance>(ctx, &this)?.borrow().0.clone();
         let start = given(args, 0).map_or(Ok(0), clamp_long_long)?;
         let end = given(args, 1).map_or(Ok(i64::MAX), clamp_long_long)?;
-        let kind = given(args, 2).map_or(Ok(String::new()), |kind| {
-            text(ctx, kind).map(|kind| normalized_type(&kind))
-        })?;
+        let kind = given(args, 2).map_or(Ok(String::new()), kind_of)?;
         Ok(Class::instance_proto(
             BlobInstance(data.slice(start, end, &kind)),
             required_prototype(ctx, "Blob")?,
@@ -90,7 +88,7 @@ impl<'js> IntoJsFunc<'js, ()> for Construct {
         let parts = parts_of(ctx, &store, params.arg(0))?;
         let options = options_of(ctx, params.arg(1))?;
         let native = native_endings(ctx, options.as_ref())?;
-        let kind = type_of(ctx, options.as_ref())?;
+        let kind = type_of(options.as_ref())?;
         let mut bytes = Vec::new();
         for part in &parts {
             match part {
@@ -164,10 +162,15 @@ fn native_endings<'js>(ctx: &Ctx<'js>, options: Option<&Object<'js>>) -> JsResul
 }
 
 /// The member `type` of `options` as a `Blob` stores it.
-fn type_of<'js>(ctx: &Ctx<'js>, options: Option<&Object<'js>>) -> JsResult<String> {
-    member(options, "type")?.map_or(Ok(String::new()), |kind| {
-        text(ctx, &kind).map(|kind| normalized_type(&kind))
-    })
+fn type_of(options: Option<&Object<'_>>) -> JsResult<String> {
+    member(options, "type")?.map_or(Ok(String::new()), |kind| kind_of(&kind))
+}
+
+/// `kind` converted with `ToString` and stored as a `Blob` type. A lone surrogate is a character
+/// outside U+0020..U+007E, so it empties the type.
+fn kind_of(kind: &Value<'_>) -> JsResult<String> {
+    let bytes = string_wtf8(kind)?;
+    Ok(normalized_type(&String::from_utf8_lossy(&bytes)))
 }
 
 /// The member `key` of `options`, `None` when it is absent or `undefined`.
@@ -443,6 +446,7 @@ mod tests {
     #[case::lowered("'Text/HTML'", "text/html")]
     #[case::outside_the_range("'text/\\u00e9'", "")]
     #[case::control("'a\\u0001'", "")]
+    #[case::lone_surrogate("'\\ud800'", "")]
     #[case::missing("undefined", "")]
     fn type_is_lowercased_or_empty(#[case] kind: &str, #[case] expected: &str) {
         assert_eq!(
@@ -560,6 +564,7 @@ mod tests {
     #[case::null("null", "null")]
     #[case::number("1", "1")]
     #[case::outside_the_range("'\\u00e9'", "")]
+    #[case::lone_surrogate("'\\ud800'", "")]
     fn slice_normalizes_its_content_type(#[case] kind: &str, #[case] expected: &str) {
         assert_eq!(
             run(&format!("new Blob(['a']).slice(0, 1, {kind}).type")),
