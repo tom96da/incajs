@@ -231,7 +231,7 @@ mod tests {
 
     #[rstest]
     #[case::enter(TextControlState::line_break)]
-    #[case::typed(TextControlState::typed_line_break)]
+    #[case::typed(|state: &TextControlState| state.typed_line_break(None))]
     fn a_line_break_with_no_room_is_refused(
         #[case] line_break: fn(&TextControlState) -> Option<Edit>,
     ) {

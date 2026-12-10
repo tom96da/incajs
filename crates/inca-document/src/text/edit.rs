@@ -8,7 +8,7 @@ use std::ops::Range;
 use super::TextControlState;
 use super::payload::{Edit, InputType};
 use super::selection::Direction;
-use super::state::bytes_of_units;
+use super::selection::bytes_of_units;
 use super::word::Words;
 
 /// What a delete removes when the selection is empty.
@@ -80,10 +80,12 @@ impl TextControlState {
     }
 
     /// The edit of a typed text that is only a line break: its `beforeinput` is an `insertText`
-    /// of `"\n"` and its `input` an `insertLineBreak`.
+    /// of `"\n"` and its `input` an `insertLineBreak`. It replaces `range` (UTF-16 units), else the
+    /// composition or selection.
     #[must_use]
-    pub fn typed_line_break(&self) -> Option<Edit> {
-        Self::replacement(self.target(), "\n", InputType::InsertLineBreak).map(|edit| Edit {
+    pub fn typed_line_break(&self, range: Option<Range<usize>>) -> Option<Edit> {
+        let range = range.map_or_else(|| self.target(), |range| self.range_from_utf16(&range));
+        Self::replacement(range, "\n", InputType::InsertLineBreak).map(|edit| Edit {
             before_input_type: InputType::InsertText,
             ..edit
         })
@@ -338,7 +340,7 @@ mod tests {
 
     #[test]
     fn typed_line_break_is_an_insert_text_before_and_a_line_break_after() {
-        let edit = at("abcd", 1..3, false).typed_line_break().unwrap();
+        let edit = at("abcd", 1..3, false).typed_line_break(None).unwrap();
         let (before, after) = (edit.payload(true), edit.payload(false));
         assert_eq!((edit.range.clone(), edit.text.as_str()), (1..3, "\n"));
         assert_eq!(
@@ -349,6 +351,14 @@ mod tests {
             (after.input_type, after.data),
             (InputType::InsertLineBreak, None)
         );
+    }
+
+    #[test]
+    fn typed_line_break_replaces_the_given_utf16_range() {
+        let edit = at("aébc", 3..3, false)
+            .typed_line_break(Some(1..3))
+            .unwrap();
+        assert_eq!((edit.range, edit.text.as_str()), (1..4, "\n"));
     }
 
     #[test]

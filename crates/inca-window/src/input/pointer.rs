@@ -35,9 +35,8 @@ impl EventDispatcher {
             },
             macos,
         );
-        let (offset, upstream) = self
-            .text_control_layout(target)
-            .offset_at(mouse.client_x, mouse.client_y);
+        let (offset, upstream) =
+            self.text_control_offset_at(target, mouse.client_x, mouse.client_y);
         let (extend, places) = if menu {
             let selection = self
                 .cells
@@ -68,9 +67,11 @@ impl EventDispatcher {
         let Some(node) = self.state.input_drag.get() else {
             return;
         };
-        let (offset, upstream) = self
-            .text_control_layout(node)
-            .offset_at(mouse.client_x, mouse.client_y);
+        if !matches!(self.input_flags(node), Some((Some(_), _, false))) {
+            self.state.input_drag.set(None);
+            return;
+        }
+        let (offset, upstream) = self.text_control_offset_at(node, mouse.client_x, mouse.client_y);
         self.cells.document.borrow_mut().place_text_control_caret(
             node,
             offset,
@@ -178,6 +179,25 @@ mod tests {
         s.release(cx, 13.0);
         s.move_to(cx, 25.0);
         assert_eq!(s.state().selection(), 2..2);
+    }
+
+    #[gpui::test]
+    fn a_drag_stops_when_the_control_becomes_disabled(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "abcd");
+        s.press(cx, 13.0, false);
+        s.set_attribute("disabled");
+        s.move_to(cx, 25.0);
+        assert_eq!(s.state().selection(), 2..2);
+        assert_eq!(s.dispatcher.state.input_drag.get(), None);
+    }
+
+    #[gpui::test]
+    fn a_drag_extends_the_selection_of_a_readonly_control(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "abcd");
+        s.press(cx, 13.0, false);
+        s.set_attribute("readonly");
+        s.move_to(cx, 25.0);
+        assert_eq!(s.state().selection(), 2..4);
     }
 
     #[gpui::test]

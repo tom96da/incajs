@@ -104,6 +104,16 @@ impl EventDispatcher {
             .unwrap_or_default()
     }
 
+    /// The offset and the soft-row end of the stop of `node` nearest to the window point `(x, y)`,
+    /// read from the layout in place.
+    pub(crate) fn text_control_offset_at(&self, node: NodeId, x: f32, y: f32) -> (usize, bool) {
+        let window = self.cells.window.borrow();
+        let layouts = window.text_control_layouts.borrow();
+        layouts
+            .get(&node)
+            .map_or((0, false), |layout| layout.offset_at(x, y))
+    }
+
     /// Redraws after an edit or a selection change of `node`, scrolls it to its caret in the next
     /// frame, and tells the platform to ask again where the text is.
     pub(super) fn text_changed(&self, node: NodeId, window: &mut Window, cx: &mut App) {

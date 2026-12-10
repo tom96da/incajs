@@ -14,8 +14,10 @@ use inca_node::NodeId;
 impl EventDispatcher {
     /// Fires `beforeinput`, writes `edit` into the text state of `node` unless a listener
     /// canceled it or changed the value or the node, and fires `input` with the edit that was
-    /// applied. A refused insertion fires no `input`. `step` is the id of the history step that an
-    /// undo or a redo applies, and an undo or a redo with an empty edit still fires `input`.
+    /// applied. An edit that is no history step is also dropped when a listener made the node
+    /// `readonly` or disabled. A refused insertion fires no `input`. `step` is the id of the
+    /// history step that an undo or a redo applies, and an undo or a redo with an empty edit still
+    /// fires `input`.
     pub(super) fn run_edit(
         &self,
         node: NodeId,
@@ -33,7 +35,10 @@ impl EventDispatcher {
             return;
         }
         let connected = self.cells.document.borrow().tree().is_connected(node);
-        if !connected || self.text_control_state(node).value() != before {
+        if !connected
+            || self.text_control_state(node).value() != before
+            || (step.is_none() && !self.editable(node))
+        {
             return;
         }
         let macos = cfg!(target_os = "macos");
@@ -309,6 +314,28 @@ mod tests {
         s.focus(cx, s.input);
         s.key(cx, "x");
         assert_eq!(s.state().value(), "z");
+        assert_eq!(types(&s), Vec::<String>::new());
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::readonly("readonly")]
+    #[case::disabled("disabled")]
+    fn a_beforeinput_listener_that_makes_the_input_readonly_drops_the_edit(
+        cx: &mut TestAppContext,
+        attribute: &str,
+    ) {
+        let s = input_scene(cx, "ab");
+        record(&s, s.input, &["input"]);
+        let input = s.input;
+        let attribute = attribute.to_owned();
+        act_at(&s, input, "beforeinput", move |cells| {
+            let mut document = cells.document.borrow_mut();
+            document.set_attribute(input, &attribute, true).unwrap();
+        });
+        s.focus(cx, s.input);
+        s.key(cx, "x");
+        assert_eq!(s.state().value(), "ab");
         assert_eq!(types(&s), Vec::<String>::new());
     }
 

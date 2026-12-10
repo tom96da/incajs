@@ -3,6 +3,8 @@
 
 //! The text rules of a text control: the filters of typed, pasted and composed text.
 
+use std::ops::Range;
+
 /// `text` without the chars for which [`char::is_control`] holds.
 #[must_use]
 pub fn typed(text: &str) -> String {
@@ -63,6 +65,26 @@ impl LineBreaks {
             Self::Strip => sanitized(text),
             Self::Keep => normalized(text),
         }
+    }
+
+    /// `selected`, a range of UTF-16 units of `text`, as a range of UTF-16 units of
+    /// [`composed`](Self::composed) text. A unit inside a surrogate pair rounds up, and a unit
+    /// past the end gives the end.
+    #[must_use]
+    pub fn composed_selection(self, text: &str, selected: Range<usize>) -> Range<usize> {
+        let units_in = |units: usize| {
+            let mut count = 0;
+            let mut end = text.len();
+            for (at, c) in text.char_indices() {
+                if count >= units {
+                    end = at;
+                    break;
+                }
+                count += c.len_utf16();
+            }
+            self.composed(&text[..end]).encode_utf16().count()
+        };
+        units_in(selected.start)..units_in(selected.end)
     }
 
     /// `text` as typed text. A multi-line control keeps control characters other than line breaks.
@@ -140,6 +162,21 @@ mod tests {
         #[case] want: &str,
     ) {
         assert_eq!(rule.composed(text), want);
+    }
+
+    #[rstest]
+    #[case::keep_crlf(LineBreaks::Keep, "a\r\nb", 3..3, 2..2)]
+    #[case::keep_after_the_pair(LineBreaks::Keep, "\u{1F600}\r\nb", 4..5, 3..4)]
+    #[case::inside_a_surrogate_pair_rounds_up(LineBreaks::Keep, "\u{1F600}a", 1..2, 2..2)]
+    #[case::strip_drops_the_breaks(LineBreaks::Strip, "a\r\nb", 3..4, 1..2)]
+    #[case::past_the_end(LineBreaks::Keep, "a\r\n", 1..9, 1..2)]
+    fn a_composition_selection_follows_the_line_breaks_rule(
+        #[case] rule: LineBreaks,
+        #[case] text: &str,
+        #[case] selected: Range<usize>,
+        #[case] want: Range<usize>,
+    ) {
+        assert_eq!(rule.composed_selection(text, selected), want);
     }
 
     #[rstest]

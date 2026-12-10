@@ -35,7 +35,9 @@ impl EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let text = self.lines_of(node).composed(text);
+        let lines = self.lines_of(node);
+        let selected = selected.map(|selected| lines.composed_selection(text, selected));
+        let text = lines.composed(text);
         let state = self.text_control_state(node);
         let composing = state.composition().is_some();
         if text.is_empty() && !composing {
@@ -529,5 +531,20 @@ mod tests {
         s.request(cx, mark("a\r\nb"));
         assert_eq!(s.state().value(), "a\nb");
         assert_eq!(s.state().composition(), Some(0..3));
+    }
+
+    #[gpui::test]
+    fn a_composition_selection_follows_the_normalized_line_breaks(cx: &mut TestAppContext) {
+        let s = crate::tests::input::textarea_scene(cx, "");
+        s.request(
+            cx,
+            InputRequest::Mark {
+                range: None,
+                text: "a\r\nb".to_owned(),
+                selected: Some(3..3),
+            },
+        );
+        assert_eq!(s.state().value(), "a\nb");
+        assert_eq!(s.state().selection(), 2..2);
     }
 }

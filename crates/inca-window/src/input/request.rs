@@ -63,7 +63,7 @@ impl EventDispatcher {
                 }
                 let state = self.text_control_state(node);
                 let edit = if !composing && self.is_multiline(node) && text == "\n" {
-                    state.typed_line_break()
+                    state.typed_line_break(range)
                 } else {
                     state.replace(range, &text)
                 };
@@ -90,6 +90,7 @@ mod tests {
     use crate::tests::input::{edited, input_scene, keydown, log, record, replace, row};
     use crate::tests::input::{set_maxlength, textarea_scene, types};
     use gpui::TestAppContext;
+    use inca_gpui::InputRequest;
     use inca_test_macros::gpui_cases;
 
     #[gpui::test]
@@ -265,6 +266,22 @@ mod tests {
         s.select(1, 1);
         s.request(cx, replace(text));
         assert_eq!(s.state().value(), value);
+    }
+
+    #[gpui::test]
+    fn a_typed_line_break_replaces_the_range_of_the_platform(cx: &mut TestAppContext) {
+        let s = textarea_scene(cx, "abc");
+        s.select(3, 3);
+        record(&s, s.input, &["beforeinput", "input"]);
+        s.request(
+            cx,
+            InputRequest::Replace {
+                range: Some(1..2),
+                text: "\r\n".to_owned(),
+            },
+        );
+        assert_eq!(s.state().value(), "a\nc");
+        assert_eq!(types(&s), ["beforeinput", "input"]);
     }
 
     #[gpui::test]
