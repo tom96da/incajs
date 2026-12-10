@@ -3,11 +3,10 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { document } from "../src/document.mts";
 import "../src/targets.mts";
+import { documentHandle, windowHandle } from "../src/element/handle.mts";
 import { elementOf, registerNode, markFreed } from "../src/element/lifecycle.mts";
 import { windowTargetId } from "../src/ffi/index.mts";
-import { window } from "../src/window.mts";
 import { adoptComment, adoptFragment, adoptText } from "./adopt.mts";
 import { nativeStub } from "./setup.mts";
 import type { Element } from "../src/element/types.mts";
@@ -38,13 +37,13 @@ describe("__inca_targets__", () => {
   it("resolves the id of the document node to the document", () => {
     const [doc] = globalThis.__inca_targets__([DOCUMENT]);
 
-    expect(doc).toBe(document);
+    expect(doc).toBe(documentHandle());
   });
 
   it("resolves the window target to window", () => {
     const [win] = globalThis.__inca_targets__([windowTargetId()]);
 
-    expect(win).toBe(window);
+    expect(win).toBe(windowHandle());
   });
 
   it.each([

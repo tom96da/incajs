@@ -43,6 +43,12 @@ export type InsertionPlace =
  */
 export type RemovedSubtrees = NodeId[][];
 
+/** The context {@link NativeBindings.insertMarkup} parses markup in, besides HTML. */
+export type MarkupNamespace = "svg" | "mathml";
+
+/** The first and the last node that {@link NativeBindings.insertMarkup} or `insertCopies` inserted. */
+export type NodeRange = [first: NodeId, last: NodeId];
+
 /** The namespace of the elements `createElement()` makes. */
 export const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
 
@@ -144,6 +150,18 @@ interface NativeBindings {
   setInnerHtml(nodeId: NodeId, html: string): RemovedSubtrees;
   setOuterHtml(nodeId: NodeId, html: string): RemovedSubtrees;
   insertAdjacentHtml(nodeId: NodeId, position: string, html: string): void;
+  insertMarkup(
+    parentId: NodeId,
+    refId: NodeId | null,
+    markup: string,
+    namespace: MarkupNamespace | null,
+  ): NodeRange | null;
+  insertCopies(
+    parentId: NodeId,
+    refId: NodeId | null,
+    firstId: NodeId,
+    lastId: NodeId,
+  ): NodeRange | null;
   rootOf(nodeId: NodeId): NodeId;
   compareNodePosition(nodeId: NodeId, otherId: NodeId): number;
   isEqualNode(nodeId: NodeId, otherId: NodeId): boolean;

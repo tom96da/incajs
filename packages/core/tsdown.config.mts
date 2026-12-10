@@ -28,7 +28,7 @@ export default defineConfig({
       groups: [
         {
           name: "hooks",
-          test: /packages\/core\/src\/(callbacks|targets|abortSignal)\.mts$/,
+          test: /packages\/core\/src\/(callbacks|targets|abortSignal|element\/handle)\.mts$/,
         },
       ],
     },

@@ -1,11 +1,12 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { Teleport, createRenderer, h, reactive, ref } from "@vue/runtime-core";
+import { Teleport, createRenderer, createStaticVNode, h, reactive, ref } from "@vue/runtime-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as core from "../../src/rendererCore.mts";
 import { createNodeOps } from "../../src/vue/nodeOps.mts";
+import { installFakeHost } from "../fakeHost.mts";
 import { nativeStub } from "../setup.mts";
 
 let nextId = 1;
@@ -90,5 +91,37 @@ describe("createNodeOps querySelector", () => {
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('Failed to locate Teleport target with selector ".missing"'),
     );
+  });
+});
+
+describe("createNodeOps insertStaticContent", () => {
+  it("mounts, unmounts and shows again static content that parses to no node", () => {
+    const insertCopies = vi.fn<(...args: unknown[]) => [number, number] | null>(() => null);
+    const fake = installFakeHost({ insertMarkup: () => null, insertCopies } as never);
+    const { render } = createRenderer<core.Node, core.Element>({ ...nodeOps, patchProp: () => {} });
+    const container = core.createElementNode("div");
+    const content = '<body lang="en"></body>'.repeat(5);
+    const vnode = createStaticVNode(content, 5);
+
+    render(vnode, container);
+
+    expect(container.childNodes).toHaveLength(1);
+    expect(container.firstChild?.nodeType).toBe(3);
+
+    render(null, container);
+
+    expect(container.childNodes).toHaveLength(0);
+    expect(fake.nodes.get(container.__node_id)?.children).toEqual([]);
+
+    render(vnode, container);
+
+    expect(insertCopies).toHaveBeenCalledTimes(1);
+    expect(container.childNodes).toHaveLength(1);
+    expect(container.firstChild?.nodeType).toBe(3);
+
+    render(null, container);
+
+    expect(container.childNodes).toHaveLength(0);
+    expect(fake.nodes.get(container.__node_id)?.children).toEqual([]);
   });
 });

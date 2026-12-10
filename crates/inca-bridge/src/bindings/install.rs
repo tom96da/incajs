@@ -35,6 +35,7 @@ pub fn install(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
     crate::element::install_tree(&natives)?;
     crate::node::install_mutation(&natives)?;
     crate::node::install_insert_nodes(&natives)?;
+    crate::node::install_insert_markup(&natives)?;
     crate::element::install_html(&natives)?;
     crate::node::install_node(&natives)?;
     crate::token_list::install_token_list(&natives)?;

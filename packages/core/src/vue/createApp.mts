@@ -31,9 +31,10 @@ export type IncaApp = App<Element> & {
  * @returns the container, or `null` when the document has no `body`
  */
 function ensureContainer(core: RendererCore): Element | null {
-  const found = core.document.querySelector("body > div#app");
+  const document = core.documentHandle();
+  const found = document.querySelector("body > div#app");
   if (found !== null) return found;
-  const body = core.document.body;
+  const body = document.body;
   if (body === null) return null;
   const div = core.createElementNode("div");
   core.setAttribute(div.__node_id, "id", "app");
@@ -75,7 +76,7 @@ export function createIncaApp(
     mount: (rootContainer?: Element | string) => {
       const [selector, target]: [string, Element | null] =
         typeof rootContainer === "string"
-          ? [rootContainer, core.document.querySelector(rootContainer)]
+          ? [rootContainer, core.documentHandle().querySelector(rootContainer)]
           : ["#app", rootContainer ?? container];
       if (target === null) {
         warn(`Failed to mount app: mount target selector "${selector}" returned null.`);

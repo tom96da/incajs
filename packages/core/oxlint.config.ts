@@ -119,7 +119,13 @@ const overrides: OxlintOverride[] = [
         {
           patterns: [
             {
-              group: ["../**", "!../rendererCore.mts", "incajs", "incajs/**"],
+              group: [
+                "../**",
+                "!../rendererCore.mts",
+                "!../../package.json",
+                "incajs",
+                "incajs/**",
+              ],
               message: "The renderer uses core features only through the injected core.",
             },
           ],

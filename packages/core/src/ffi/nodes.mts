@@ -6,8 +6,10 @@ import type { CallbackId, NodeId, TagName } from "../types.mts";
 import type {
   InsertionPlace,
   InterfacePrototypes,
+  MarkupNamespace,
   NodeHandleResult,
   NodeLink,
+  NodeRange,
   RemovedSubtrees,
 } from "./native.mts";
 
@@ -258,6 +260,49 @@ export function setOuterHtml(nodeId: NodeId, html: string): RemovedSubtrees {
  */
 export function insertAdjacentHtml(nodeId: NodeId, position: string, html: string): void {
   native().insertAdjacentHtml(nodeId, position, html);
+}
+
+/**
+ * Parses `markup` in the context of `namespace` and inserts the nodes into `parentId` before
+ * `refId`, or at the end for `null`. Nothing is parsed when the reference is not a child.
+ * @param parentId - the node the nodes enter
+ * @param refId - the child to insert before, or `null` to append
+ * @param markup - the markup
+ * @param namespace - `svg` or `mathml` to parse as the content of that element, `null` for HTML
+ * @returns the first and the last inserted node, or `null` when the markup holds no node
+ * @throws {DOMException} `NotFoundError` when `refId` is no child of `parentId`;
+ *   `HierarchyRequestError` when `parentId` cannot have children
+ * @throws {TypeError} when `parentId` names no node or `namespace` is another string
+ */
+export function insertMarkup(
+  parentId: NodeId,
+  refId: NodeId | null,
+  markup: string,
+  namespace: MarkupNamespace | null,
+): NodeRange | null {
+  return native().insertMarkup(parentId, refId, markup, namespace);
+}
+
+/**
+ * Inserts deep copies of the siblings from `firstId` to `lastId` into `parentId` before `refId`,
+ * or at the end for `null`. The originals stay.
+ * @param parentId - the node the copies enter
+ * @param refId - the child to insert before, or `null` to append
+ * @param firstId - the first sibling to copy
+ * @param lastId - the last sibling to copy. The walk stops at the last sibling when it does not
+ *   reach `lastId`
+ * @returns the first and the last copy, or `null` when `firstId` is gone or the run is not intact
+ * @throws {DOMException} `NotFoundError` when `refId` is no child of `parentId`;
+ *   `HierarchyRequestError` when `parentId` cannot have children
+ * @throws {TypeError} when `parentId` names no node
+ */
+export function insertCopies(
+  parentId: NodeId,
+  refId: NodeId | null,
+  firstId: NodeId,
+  lastId: NodeId,
+): NodeRange | null {
+  return native().insertCopies(parentId, refId, firstId, lastId);
 }
 
 /**

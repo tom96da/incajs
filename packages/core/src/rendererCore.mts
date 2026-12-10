@@ -4,8 +4,6 @@
 import "./abortSignal.mts";
 import "./targets.mts";
 
-export { document } from "./document.mts";
-export { window } from "./window.mts";
 export { addEventListener, removeEventListener, latestEventId } from "./events.mts";
 export {
   dispatchEvent,
@@ -27,12 +25,20 @@ export {
   createCommentNode,
   createElementNode,
   createTextNode,
+  documentHandle,
   setElementText,
+  windowHandle,
 } from "./element/handle.mts";
 export { isRemoved } from "./element/lifecycle.mts";
 /** @internal */
 export { releaseWhenCollected } from "./element/lifecycle.mts";
-export { insert, nextSibling, parentNode, remove } from "./element/treeOps.mts";
+export {
+  insert,
+  insertStaticContent,
+  nextSibling,
+  parentNode,
+  remove,
+} from "./element/treeOps.mts";
 export { setText } from "./element/text.mts";
 export type * from "./types.mts";
 export type { HandleNode } from "./element/handleNode.mts";

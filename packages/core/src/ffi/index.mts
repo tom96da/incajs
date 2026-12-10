@@ -19,6 +19,8 @@ export {
   holdNode,
   insertAdjacentHtml,
   insertBefore,
+  insertCopies,
+  insertMarkup,
   insertNodes,
   interfacePrototypes,
   isEqualNode,

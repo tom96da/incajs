@@ -34,7 +34,9 @@ const builders: HandleBuilders = {
   place: placeBuilt,
 };
 
-installInterfaces(builders);
+if (globalThis.__inca_native__ !== undefined) {
+  installInterfaces(builders);
+}
 
 /** The `content` of an HTML `template`, an own accessor of its handle. */
 const CONTENT: PropertyDescriptor = {

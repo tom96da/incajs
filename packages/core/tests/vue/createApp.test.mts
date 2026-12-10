@@ -4,7 +4,12 @@
 import { h, reactive } from "@vue/runtime-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createElementNode, document, insert, window } from "../../src/rendererCore.mts";
+import {
+  createElementNode,
+  documentHandle,
+  insert,
+  windowHandle,
+} from "../../src/rendererCore.mts";
 import { createIncaApp } from "../../src/vue/createApp.mts";
 import { installFakeHost } from "../fakeHost.mts";
 import { collectGarbage } from "../gc.mts";
@@ -142,7 +147,7 @@ describe("createIncaApp", () => {
 
 describe("window under reactive()", () => {
   it("stays itself inside reactive()", () => {
-    expect(reactive({ w: window }).w).toBe(window);
+    expect(reactive({ w: windowHandle() }).w).toBe(windowHandle());
   });
 });
 
@@ -150,7 +155,7 @@ describe("the container after an unmount", () => {
   it("is the same object, while the unmounted app is collected", async () => {
     const app = (() => {
       const created = createIncaApp({ render: () => h("div") });
-      (document.querySelector("#app") as unknown as { marker?: number }).marker = 1;
+      (documentHandle().querySelector("#app") as unknown as { marker?: number }).marker = 1;
       created.mount();
       created.unmount();
       return new WeakRef(created);
@@ -158,7 +163,7 @@ describe("the container after an unmount", () => {
 
     await collectGarbage(() => app.deref() === undefined);
 
-    const container = document.querySelector("#app") as unknown as { marker?: number };
+    const container = documentHandle().querySelector("#app") as unknown as { marker?: number };
     expect([app.deref(), container.marker]).toEqual([undefined, 1]);
   });
 });

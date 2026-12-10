@@ -1,9 +1,8 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { handleOf } from "./element/handle.mts";
+import { handleOf, windowHandle } from "./element/handle.mts";
 import { windowTargetId } from "./ffi/index.mts";
-import { window } from "./window.mts";
 
 /**
  * Gives the objects that events carry for target ids: `window` for its target, the handle of a
@@ -14,7 +13,13 @@ import { window } from "./window.mts";
  */
 const targets: typeof globalThis.__inca_targets__ = (ids) =>
   ids.map((id) =>
-    typeof id === "number" ? (handleOf(id) ?? null) : id === windowTargetId() ? window : null,
+    typeof id === "number"
+      ? (handleOf(id) ?? null)
+      : id === windowTargetId()
+        ? windowHandle()
+        : null,
   );
 
-Object.defineProperty(globalThis, "__inca_targets__", { value: targets, configurable: true });
+if (globalThis.__inca_native__ !== undefined) {
+  Object.defineProperty(globalThis, "__inca_targets__", { value: targets, configurable: true });
+}

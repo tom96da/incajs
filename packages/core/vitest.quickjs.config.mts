@@ -15,6 +15,7 @@ export default defineConfig({
         "@vue/runtime-core/dist/runtime-core.cjs.js",
         "@vue/runtime-core/dist/runtime-core.cjs.prod.js",
         "@vue/runtime-dom/dist/runtime-dom.cjs.js",
+        "ts-dedent",
       ],
     }),
     // the context has no file system to read the cache of Vitest from
