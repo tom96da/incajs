@@ -8,8 +8,8 @@ use std::ops::Range;
 use super::TextControlState;
 use super::payload::{Edit, InputType};
 use super::selection::Direction;
-use super::selection::bytes_of_units;
 use super::word::Words;
+use inca_node::input_text::bytes_of_units;
 
 /// What a delete removes when the selection is empty.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

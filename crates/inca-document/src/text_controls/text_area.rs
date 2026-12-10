@@ -163,7 +163,8 @@ mod tests {
 
     use super::*;
     use crate::tests::{
-        NODE_IN_TREE as AREA, RecordingView, append_text, lines_at, textarea_document, type_into,
+        NODE_IN_TREE as AREA, RecordingView, append_text, lines_at, stateless_textarea_document,
+        textarea_document, type_into,
     };
     use crate::{Direction, InputType};
 
@@ -186,8 +187,8 @@ mod tests {
     }
 
     #[test]
-    fn appending_a_text_to_a_fresh_textarea_sets_its_value() {
-        let mut document = textarea_document();
+    fn a_first_child_text_gives_a_textarea_its_state_and_value() {
+        let mut document = stateless_textarea_document();
         append_text(&mut document, AREA, "a\r\nb");
 
         assert_eq!(value(&document), "a\nb");
@@ -197,8 +198,8 @@ mod tests {
     #[rstest]
     #[case::macos(true)]
     #[case::other(false)]
-    fn appending_a_text_sets_the_value_on_each_platform(#[case] macos: bool) {
-        let mut document = textarea_document();
+    fn a_first_child_text_sets_the_value_on_each_platform(#[case] macos: bool) {
+        let mut document = stateless_textarea_document();
         document.set_macos(macos);
         append_text(&mut document, AREA, "a");
 
@@ -225,7 +226,6 @@ mod tests {
     fn appending_a_text_to_an_empty_textarea_ends_placeholder_shown() {
         let mut document = textarea_document();
         document.set_attribute(AREA, "placeholder", "p").unwrap();
-        document.sync_text_areas(&[AREA]);
         assert!(is_placeholder_shown(document.tree(), AREA));
 
         append_text(&mut document, AREA, "ab");

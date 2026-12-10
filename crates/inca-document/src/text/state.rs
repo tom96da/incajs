@@ -217,10 +217,9 @@ impl TextControlState {
         true
     }
 
-    /// Replaces the text with `value` for a change of the children, as
-    /// [`set_value`](Self::set_value) does. The selection keeps its UTF-16 offsets, clamped to the
-    /// new text, and a changed text keeps the direction and the dirty flag. Returns whether the
-    /// text changed.
+    /// Replaces the text with `value` for a change of the children and ends the composition. The
+    /// selection keeps its UTF-16 offsets, clamped to the new text, and has no direction. A changed
+    /// text keeps the dirty flag. Returns whether the text changed.
     pub(crate) fn reset_value(&mut self, value: &str) -> bool {
         let value = self.lines.value(value);
         if value == self.value {
@@ -228,10 +227,8 @@ impl TextControlState {
         }
         let (start, end) = self.selection_utf16();
         self.value = value;
-        self.selection = self.from_utf16(start as usize)..self.from_utf16(end as usize);
-        self.range_units = None;
+        self.set_selection_range(start, end, Direction::None);
         self.composition = None;
-        self.upstream = false;
         true
     }
 
@@ -630,8 +627,8 @@ mod tests {
     }
 
     #[test]
-    fn reset_value_keeps_the_direction() {
-        assert!(reset_to_xy().reversed());
+    fn reset_value_drops_the_direction() {
+        assert_eq!(reset_to_xy().direction(true), Direction::None);
     }
 
     #[test]
@@ -644,12 +641,18 @@ mod tests {
         assert_eq!(reset_to_xy().composition(), None);
     }
 
-    #[test]
-    fn reset_value_keeps_a_stored_unit_inside_a_surrogate_pair() {
-        let mut state = caret_at("a😀", 0);
-        state.set_selection_range(2, 2, Direction::None);
-        assert!(state.reset_value("ab😀"));
-        assert_eq!(state.selection(), 2..2);
+    #[rstest]
+    #[case::after_a_two_byte_char("éx", 1, "abc")]
+    #[case::inside_the_new_pair("ab", 1, "😀x")]
+    fn reset_value_keeps_a_stored_unit_inside_a_surrogate_pair(
+        #[case] old: &str,
+        #[case] unit: u32,
+        #[case] new: &str,
+    ) {
+        let mut state = caret_at(old, 0);
+        state.set_selection_range(unit, unit, Direction::None);
+        assert!(state.reset_value(new));
+        assert_eq!(state.selection_utf16(), (unit, unit));
     }
 
     #[test]

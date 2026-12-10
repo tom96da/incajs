@@ -396,7 +396,15 @@ pub(crate) fn input_document(text: &str) -> DocumentState {
 /// The id the first created node of a standard document gets.
 pub(crate) const NODE_IN_TREE: NodeId = 4;
 
-/// A document with a `textarea` `NODE_IN_TREE` with no children.
+/// A document with a `textarea` `NODE_IN_TREE` that has no text state yet.
+pub(crate) fn stateless_textarea_document() -> DocumentState {
+    let mut document = DocumentState::default();
+    assert_eq!(document.create_node("textarea").unwrap(), NODE_IN_TREE);
+    assert!(document.text_control(NODE_IN_TREE).is_none());
+    document
+}
+
+/// A document with a `textarea` `NODE_IN_TREE` with no children, and the text state it gets.
 pub(crate) fn textarea_document() -> DocumentState {
     let mut tree = new_document_tree();
     let id = tree.create_node("textarea").unwrap();

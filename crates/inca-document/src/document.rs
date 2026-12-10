@@ -4,7 +4,7 @@
 //! The tree a document starts from, and the state that joins it to its style, its listeners and
 //! its focus.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use inca_node::{NodeId, VirtualTree};
 use inca_style::StyleCache;
@@ -93,11 +93,23 @@ impl Default for DocumentState {
 
 impl DocumentState {
     /// A document over `tree`, with no listener, signal, focus or reveal yet, and the text state of
-    /// each `textarea` that `tree` holds. `tree` declares its document, as [`new_document_tree`] builds it. The hover path,
-    /// the pressed path and the drawn focus that `tree` holds are taken as they are.
+    /// each `textarea` that `tree` holds. A `textarea` with text queues a `selectionchange` event,
+    /// in tree order for the attached ones and then in creation order for the detached ones. `tree`
+    /// declares its document, as [`new_document_tree`] builds it. The hover path, the pressed path
+    /// and the drawn focus that `tree` holds are taken as they are.
     #[must_use]
     pub fn from_tree(tree: VirtualTree) -> Self {
-        let ids: Vec<NodeId> = tree.node_ids().collect();
+        let mut ids = tree
+            .document()
+            .map(|document| tree.subtree_with_content(document))
+            .unwrap_or_default();
+        let attached: HashSet<NodeId> = ids.iter().copied().collect();
+        let mut detached: Vec<NodeId> = tree
+            .node_ids()
+            .filter(|id| !attached.contains(id))
+            .collect();
+        detached.sort_unstable();
+        ids.extend(detached);
         let mut state = Self {
             tree,
             style: StyleCache::new(),
@@ -205,6 +217,34 @@ mod tests {
         let document = DocumentState::from_tree(tree);
 
         assert_eq!(document.text_control_value(area), "5\n6");
+    }
+
+    #[test]
+    fn from_tree_queues_the_selectionchange_events_in_tree_order_then_creation_order() {
+        let mut tree = new_document_tree();
+        let text_area = |tree: &mut VirtualTree| {
+            let area = tree.create_node("textarea").unwrap();
+            let text = tree.create_node(inca_node::tree::TEXT_TAG).unwrap();
+            tree.set_data(text, "x").unwrap();
+            tree.append_child(area, text).unwrap();
+            area
+        };
+        let detached = text_area(&mut tree);
+        let first_created = text_area(&mut tree);
+        let second_created = text_area(&mut tree);
+        let body = tree
+            .get(tree.document_element().unwrap())
+            .unwrap()
+            .children()[1];
+        tree.append_child(body, second_created).unwrap();
+        tree.append_child(body, first_created).unwrap();
+
+        let mut document = DocumentState::from_tree(tree);
+
+        assert_eq!(
+            document.take_selection_events(),
+            [second_created, first_created, detached].map(|id| (id, "selectionchange"))
+        );
     }
 
     #[test]

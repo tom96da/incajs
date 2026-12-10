@@ -6,6 +6,8 @@
 use std::cmp::Ordering;
 use std::ops::Range;
 
+use inca_node::input_text::bytes_of_units;
+
 use super::state::TextControlState;
 
 /// Which end of the selection the caret sits at.
@@ -23,20 +25,6 @@ pub enum Direction {
 /// `count` as a `u32`, at most `u32::MAX`.
 fn units(count: usize) -> u32 {
     u32::try_from(count).unwrap_or(u32::MAX)
-}
-
-/// The first char boundary of `text` whose UTF-16 count reaches `units`. A
-/// unit inside a surrogate pair rounds up, and a count past the end gives
-/// the length.
-pub(super) fn bytes_of_units(text: &str, units: usize) -> usize {
-    let mut count = 0;
-    for (at, c) in text.char_indices() {
-        if count >= units {
-            return at;
-        }
-        count += c.len_utf16();
-    }
-    text.len()
 }
 
 impl Direction {
