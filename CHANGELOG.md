@@ -16,6 +16,14 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - an `input` moves and deletes by word, and undoes and redoes its edits ([670eaf17](https://github.com/tom96da/incajs/commit/670eaf17))
 - an `input` fires `select` and `selectionchange` when its selection changes ([d4a341b1](https://github.com/tom96da/incajs/commit/d4a341b1))
 - `HTMLInputElement` is available, with `setSelectionRange()` and the other selection members ([c62825a6](https://github.com/tom96da/incajs/commit/c62825a6))
+- `:focus-visible` matches an indicated focus and draws its ring, and `focus()` takes `focusVisible` ([b11f6fdf](https://github.com/tom96da/incajs/commit/b11f6fdf))
+- an element draws an `outline`, with `outlineStyle`, `outlineWidth`, `outlineColor` and its offset ([b11f6fdf](https://github.com/tom96da/incajs/commit/b11f6fdf))
+- the pseudo-classes of the state and the validity of form controls match ([b11f6fdf](https://github.com/tom96da/incajs/commit/b11f6fdf))
+- an `input` sanitizes its value by its type, and a number input flags text that is no number ([b11f6fdf](https://github.com/tom96da/incajs/commit/b11f6fdf))
+
+### Fixed
+
+- a state attribute of a form control that is bound to `false` is removed from the element ([b11f6fdf](https://github.com/tom96da/incajs/commit/b11f6fdf))
 
 ## [0.0.36] - 2026-11-30
 
