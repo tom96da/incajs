@@ -4,8 +4,8 @@
 //! The intrinsic size of a `textarea` node from its `rows` and `cols`.
 
 use gpui::{
-    App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, Pixels, Size,
-    Style, Window, px,
+    App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, Length, Pixels,
+    Size, Style, Window, px,
 };
 
 use crate::scrollbar::GUTTER_PX;
@@ -18,17 +18,19 @@ pub(super) struct TextAreaSizer {
     width_set: bool,
     height_set: bool,
     reserved_width: Pixels,
+    max: Size<Option<Pixels>>,
 }
 
 impl TextAreaSizer {
     /// A sizer for `(cols, rows)`. An axis that `:style` sets (`width_set`, `height_set`) takes
     /// no size from it. `reserved_width` is the strip of a classic vertical bar that the
-    /// container already reserves.
+    /// container already reserves. `max` is the largest content box the container allows.
     pub(super) fn new(
         (cols, rows): (u32, u32),
         width_set: bool,
         height_set: bool,
         reserved_width: Pixels,
+        max: Size<Option<Pixels>>,
     ) -> Self {
         Self {
             cols,
@@ -36,6 +38,7 @@ impl TextAreaSizer {
             width_set,
             height_set,
             reserved_width,
+            max,
         }
     }
 }
@@ -95,6 +98,12 @@ impl Element for TextAreaSizer {
             size: Size {
                 width: px(width).into(),
                 height: height.into(),
+            },
+            // The container's own maximum cuts the box, so the sizer must not outgrow it. A
+            // percentage of the container does not resolve under a block parent.
+            max_size: Size {
+                width: self.max.width.map_or(Length::Auto, Into::into),
+                height: self.max.height.map_or(Length::Auto, Into::into),
             },
             ..Style::default()
         };
@@ -197,6 +206,34 @@ mod tests {
         assert_eq!(
             (range.x, range.y, size.width, size.height),
             (px(0.), px(0.), px(100.), px(50.))
+        );
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::max_height_in_flex("max_height", 16.0, true, (135., 16.))]
+    #[case::max_width_in_flex("max_width", 50.0, true, (50., 32.))]
+    #[case::max_height_in_block("max_height", 16.0, false, (800., 16.))]
+    #[case::max_width_in_block("max_width", 50.0, false, (50., 32.))]
+    fn a_maximum_that_shrinks_the_box_adds_no_scroll_range(
+        cx: &mut TestAppContext,
+        key: &str,
+        max: f64,
+        flex: bool,
+        want: (f32, f32),
+    ) {
+        let tree = textarea_tree_under(flex, &[(key, num(max))]);
+        let scene = BarScene::new(cx, Scrollbars::Overlay, tree);
+        let range = scene.handle(TEXTAREA).max_offset();
+        let size = scene.probe.layouts.borrow()[&TEXTAREA].bounds.size;
+        assert_eq!(
+            (
+                f32::from(size.width),
+                f32::from(size.height),
+                range.x,
+                range.y
+            ),
+            (want.0, want.1, px(0.), px(0.))
         );
     }
 

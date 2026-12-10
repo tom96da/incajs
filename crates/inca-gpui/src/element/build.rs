@@ -7,7 +7,7 @@ use gpui::{AnyElement, App, Bounds, ElementId, Pixels, Point, ScrollHandle, Size
 use super::children::{has_bar, record_children, rendered_children};
 use super::input::InputElement;
 use super::outline::outlined;
-use super::style::{apply_style, clip_scroll_axes, padding_of, reserve_gutter};
+use super::style::{apply_style, clip_scroll_axes, content_max_of, padding_of, reserve_gutter};
 use super::textarea::TextAreaElement;
 use super::textarea_size::TextAreaSizer;
 use super::wheel::{scroll_anchor, wire_scroll};
@@ -145,18 +145,20 @@ where
             Some(size) => {
                 let width_set = matches!(spec.style.width, Some(LengthSpec::Px(_)));
                 let height_set = matches!(spec.style.height, Some(LengthSpec::Px(_)));
+                let padding = padding_of(&spec.style, gutter);
                 element
                     .child(TextAreaSizer::new(
                         *size,
                         width_set,
                         height_set,
                         gutter.width,
+                        content_max_of(&spec.style, &padding),
                     ))
                     .child(TextAreaElement::new(
                         spec.id,
                         placeholder.clone().into(),
                         *editable,
-                        padding_of(&spec.style, gutter),
+                        padding,
                         gutter.height,
                         dispatch.cloned(),
                     ))

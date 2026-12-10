@@ -6,7 +6,7 @@
 
 use std::ops::Range;
 
-use gpui::{Bounds, Pixels, point, px};
+use gpui::{Bounds, LineLayout, Pixels, point, px};
 
 /// The width of the caret bar in pixels.
 pub const CARET_WIDTH: f32 = 1.0;
@@ -230,6 +230,22 @@ pub fn x_at(stops: &[(usize, f32)], offset: usize) -> f32 {
         .take_while(|(at, _)| *at <= offset)
         .last()
         .map_or(0.0, |&(_, x)| x)
+}
+
+/// The x of every byte offset of a text of `len` bytes shaped as `layout`, the end included. An
+/// offset takes the x of the first glyph in stream order at or after it, as `x_for_index` gives,
+/// in one pass over the glyphs.
+#[must_use]
+pub fn glyph_xs(layout: &LineLayout, len: usize) -> Vec<f32> {
+    let mut xs = vec![f32::from(layout.width); len + 1];
+    let mut next = 0;
+    for glyph in layout.runs.iter().flat_map(|run| &run.glyphs) {
+        if glyph.index >= next {
+            xs[next..=glyph.index.min(len)].fill(f32::from(glyph.position.x));
+            next = glyph.index + 1;
+        }
+    }
+    xs
 }
 
 /// The stop of every char boundary of `text`, the end included, with the x

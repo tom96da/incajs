@@ -95,6 +95,21 @@ pub(super) fn padding_of(spec: &StyleSpec, gutter: Size<Pixels>) -> Edges<Pixels
     }
 }
 
+/// The largest content box that the maximum size of `spec` leaves inside `padding` and the
+/// border, `None` on an axis without a maximum.
+#[allow(clippy::cast_possible_truncation)]
+pub(super) fn content_max_of(spec: &StyleSpec, padding: &Edges<Pixels>) -> Size<Option<Pixels>> {
+    let border = px(spec.border_width.unwrap_or(0.0) as f32 * 2.0);
+    let fit = |max: Option<LengthSpec>, inset: Pixels| match max {
+        Some(LengthSpec::Px(n)) => Some((px(n as f32) - inset - border).max(Pixels::ZERO)),
+        _ => None,
+    };
+    Size {
+        width: fit(spec.max_width, padding.left + padding.right),
+        height: fit(spec.max_height, padding.top + padding.bottom),
+    }
+}
+
 fn overflow_from_spec(spec: OverflowSpec) -> Overflow {
     match spec {
         OverflowSpec::Visible => Overflow::Visible,

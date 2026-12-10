@@ -5,13 +5,15 @@
 
 use gpui::{
     App, AvailableSpace, Bounds, Edges, Element, ElementId, FocusHandle, GlobalElementId, Hsla,
-    InspectorElementId, LayoutId, Length, Pixels, Point, Position, SharedString, Style, TextAlign,
-    Window, WrappedLine, fill, point, px, rgba, size,
+    InspectorElementId, LayoutId, Length, LineLayout, Pixels, Point, Position, SharedString, Style,
+    TextAlign, Window, WrappedLine, fill, point, px, rgba, size,
 };
 
 use super::input::{SELECTION, TextInputHandler, text_runs};
 use crate::event_sink::{EventSink, Reveal};
-use crate::input::{CARET_WIDTH, Highlights, Row, TextControlLayout, count, highlights, stops_of};
+use crate::input::{
+    CARET_WIDTH, Highlights, Row, TextControlLayout, count, glyph_xs, highlights, stops_of,
+};
 use inca_document::TextControlState;
 use inca_node::tree::NodeId;
 
@@ -335,35 +337,60 @@ fn rows_of(lines: &[WrappedLine]) -> Vec<Row> {
     let mut base = 0;
     for (index, line) in lines.iter().enumerate() {
         let layout = &line.unwrapped_layout;
-        let wraps: Vec<usize> = line
+        let wraps = line
             .wrap_boundaries
             .iter()
             .map(|wrap| layout.runs[wrap.run_ix].glyphs[wrap.glyph_ix].index)
             .collect();
-        let starts: Vec<usize> = std::iter::once(0).chain(wraps.iter().copied()).collect();
-        for (n, &from) in starts.iter().enumerate() {
-            let (stops_to, end, soft) = match wraps.get(n) {
+        rows.extend(line_rows(
+            &line.text,
+            layout,
+            wraps,
+            base,
+            index + 1 < lines.len(),
+        ));
+        base += line.text.len() + 1;
+    }
+    rows
+}
+
+/// The rows of one hard line `text` shaped as `layout`, which starts at byte `base` of the value
+/// and wraps before the glyph indices `wraps`. A line break follows it when `broken`.
+fn line_rows(
+    text: &str,
+    layout: &LineLayout,
+    mut wraps: Vec<usize>,
+    base: usize,
+    broken: bool,
+) -> Vec<Row> {
+    // The wraps follow the glyph stream, which runs against the byte order in right-to-left text,
+    // so a row never starts before the row above it.
+    let mut last = 0;
+    for wrap in &mut wraps {
+        *wrap = (*wrap).clamp(last, text.len());
+        last = *wrap;
+    }
+    let xs = glyph_xs(layout, text.len());
+    let starts = std::iter::once(0).chain(wraps.iter().copied());
+    starts
+        .enumerate()
+        .map(|(n, from)| {
+            let (to, end, soft) = match wraps.get(n) {
                 Some(&to) => (to, to, true),
-                None if index + 1 == lines.len() => (line.text.len(), line.text.len(), false),
-                None => (line.text.len(), line.text.len() + 1, false),
+                None => (text.len(), text.len() + usize::from(broken), false),
             };
-            let left = layout.x_for_index(from);
-            let stops = stops_of(&line.text[from..stops_to], |at| {
-                f32::from(layout.x_for_index(from + at) - left)
-            })
-            .into_iter()
-            .map(|(offset, x)| (base + from + offset, x))
-            .collect();
-            rows.push(Row {
+            let stops = stops_of(&text[from..to], |at| xs[from + at] - xs[from])
+                .into_iter()
+                .map(|(offset, x)| (base + from + offset, x))
+                .collect();
+            Row {
                 start: base + from,
                 end: base + end,
                 soft,
                 stops,
-            });
-        }
-        base += line.text.len() + 1;
-    }
-    rows
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -414,6 +441,45 @@ mod tests {
             soft,
             stops: stops.to_vec(),
         }
+    }
+
+    /// A line shaped with one 6 px glyph for each of `indices`, in stream order.
+    fn shaped(indices: &[usize], len: usize) -> LineLayout {
+        let glyphs = indices
+            .iter()
+            .enumerate()
+            .map(|(n, &index)| gpui::ShapedGlyph {
+                id: gpui::GlyphId(0),
+                position: point(px(6. * count(n)), px(0.)),
+                index,
+                is_emoji: false,
+            })
+            .collect();
+        LineLayout {
+            width: px(6. * count(indices.len())),
+            runs: vec![gpui::ShapedRun {
+                font_id: gpui::FontId(0),
+                glyphs,
+            }],
+            len,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn wraps_that_run_against_the_byte_order_slice_no_row_backwards() {
+        let layout = shaped(&[7, 6, 5, 4, 3, 2, 1, 0], 8);
+        let rows = line_rows("abcdefgh", &layout, vec![4, 1], 0, false);
+        assert_eq!(rows.len(), 3);
+    }
+
+    #[test]
+    fn a_stop_takes_the_x_of_the_first_glyph_at_or_after_its_byte() {
+        // The glyph of byte 1 is missing, as in a ligature.
+        let layout = shaped(&[0, 2, 3], 4);
+        let rows = line_rows("abcd", &layout, Vec::new(), 0, false);
+        let want = [(0, 0.), (1, 6.), (2, 6.), (3, 12.), (4, 18.)];
+        assert_eq!(rows[0].stops, want);
     }
 
     #[gpui::test]

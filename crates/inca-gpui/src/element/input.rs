@@ -14,8 +14,8 @@ use gpui::{
 
 use crate::event_sink::EventSink;
 use crate::input::{
-    CARET_WIDTH, Highlights, InputRequest, Row, TextControlLayout, highlights, scroll_to_caret,
-    stops_of, x_at,
+    CARET_WIDTH, Highlights, InputRequest, Row, TextControlLayout, glyph_xs, highlights,
+    scroll_to_caret, stops_of, x_at,
 };
 use inca_document::TextControlState;
 use inca_node::tree::NodeId;
@@ -261,7 +261,8 @@ impl<E: EventSink + Clone + 'static> Element for InputElement<E> {
         let stops = if placeholder {
             vec![(0, 0.0)]
         } else {
-            stops_of(state.value(), |at| f32::from(line.x_for_index(at)))
+            let xs = glyph_xs(&line, state.value().len());
+            stops_of(state.value(), |at| xs[at])
         };
         let focus = self
             .sink

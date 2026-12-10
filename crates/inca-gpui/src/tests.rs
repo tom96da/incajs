@@ -550,14 +550,22 @@ pub(crate) const TEXTAREA: NodeId = 1;
 /// A tree of an 800x600 root (node 0) that holds one `textarea` (node 1) at text size 10, with 6 px
 /// per char and 16 px rows, styled `props`. The root lets the `textarea` take its own size.
 pub(crate) fn textarea_tree(props: &[(&str, AttributeValue)]) -> VirtualTree {
+    textarea_tree_under(true, props)
+}
+
+/// [`textarea_tree`] with a root that lays its child out as a flex column when `flex`, and as a
+/// block otherwise.
+pub(crate) fn textarea_tree_under(flex: bool, props: &[(&str, AttributeValue)]) -> VirtualTree {
     let mut tree = VirtualTree::new();
     let root = boxed(&mut tree, None, 800., 600.);
-    for (key, value) in [
-        ("display", "flex"),
-        ("flex_direction", "column"),
-        ("align_items", "flex-start"),
-    ] {
-        set_style(&mut tree, root, key, value).unwrap();
+    if flex {
+        for (key, value) in [
+            ("display", "flex"),
+            ("flex_direction", "column"),
+            ("align_items", "flex-start"),
+        ] {
+            set_style(&mut tree, root, key, value).unwrap();
+        }
     }
     let id = tree.create_node("textarea").unwrap();
     tree.append_child(root, id).unwrap();
