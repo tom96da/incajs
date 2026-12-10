@@ -537,11 +537,32 @@ declare global {
     toString(): string;
     toJSON(): string;
   }
+  type BlobPart = BufferSource | Blob | string;
+  type EndingType = "transparent" | "native";
+  interface BlobPropertyBag {
+    type?: string;
+    endings?: EndingType;
+  }
+  interface Blob {
+    readonly size: number;
+    readonly type: string;
+    slice(start?: number, end?: number, contentType?: string): Blob;
+    text(): Promise<string>;
+    arrayBuffer(): Promise<ArrayBuffer>;
+    bytes(): Promise<Uint8Array<ArrayBuffer>>;
+  }
+  var Blob: {
+    new (blobParts?: Iterable<BlobPart>, options?: BlobPropertyBag): Blob;
+    prototype: Blob;
+  };
+
   var URL: {
     new (url: string | URL, base?: string | URL): URL;
     prototype: URL;
     canParse(url: string | URL, base?: string | URL): boolean;
     parse(url: string | URL, base?: string | URL): URL | null;
+    createObjectURL(obj: Blob): string;
+    revokeObjectURL(url: string): void;
   };
 
   interface URLSearchParamsIterator<T> extends IteratorObject<T, BuiltinIteratorReturn, unknown> {

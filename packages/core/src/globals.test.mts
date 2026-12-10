@@ -70,6 +70,33 @@ describe("the global types", () => {
   });
 });
 
+describe("the Blob and object URL types", () => {
+  it("type the members of a Blob", () => {
+    expectTypeOf<Blob>().toHaveProperty("size").toEqualTypeOf<number>();
+    expectTypeOf<Blob>().toHaveProperty("type").toEqualTypeOf<string>();
+    expectTypeOf<Blob["slice"]>().toEqualTypeOf<
+      (start?: number, end?: number, contentType?: string) => Blob
+    >();
+    expectTypeOf<Blob["text"]>().returns.toEqualTypeOf<Promise<string>>();
+    expectTypeOf<Blob["arrayBuffer"]>().returns.toEqualTypeOf<Promise<ArrayBuffer>>();
+    expectTypeOf<Blob["bytes"]>().returns.toEqualTypeOf<Promise<Uint8Array<ArrayBuffer>>>();
+  });
+
+  it("construct a Blob from parts and options", () => {
+    expectTypeOf<typeof Blob>().constructorParameters.toEqualTypeOf<
+      [blobParts?: Iterable<BlobPart>, options?: BlobPropertyBag]
+    >();
+    expectTypeOf<BlobPart>().toEqualTypeOf<BufferSource | Blob | string>();
+    expectTypeOf<BlobPropertyBag>().toEqualTypeOf<{ type?: string; endings?: EndingType }>();
+    expectTypeOf<EndingType>().toEqualTypeOf<"transparent" | "native">();
+  });
+
+  it("type the two statics of URL", () => {
+    expectTypeOf<typeof URL.createObjectURL>().toEqualTypeOf<(obj: Blob) => string>();
+    expectTypeOf<typeof URL.revokeObjectURL>().toEqualTypeOf<(url: string) => void>();
+  });
+});
+
 describe("the exported names", () => {
   it("export no IncaElement type", () => {
     // @ts-expect-error the old name is gone

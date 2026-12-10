@@ -11,3 +11,4 @@ mod digest;
 mod random;
 
 pub(crate) use classes::install;
+pub(crate) use random::random_uuid;

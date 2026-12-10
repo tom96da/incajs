@@ -185,6 +185,7 @@ impl Engine {
                 crate::callbacks::install(&ctx)?;
                 crate::buffer_source::install(&ctx)?;
                 crate::encoding::install(&ctx)?;
+                crate::blob::install(&ctx)?;
                 crate::url::install(&ctx)?;
                 crate::crypto::install(&ctx)?;
                 crate::geometry::install(&ctx)?;

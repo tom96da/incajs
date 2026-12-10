@@ -9,7 +9,7 @@ use rquickjs::promise::PromiseState;
 use rquickjs::{Object, Promise, Value, object::Filter};
 
 use super::value::{Mode, plain, put, quote, settled, unproxied, write_value};
-use super::{builtins, rect, url};
+use super::{blob, builtins, rect, url};
 use crate::paint::Style;
 use crate::quickjs::ObjectExt;
 
@@ -77,6 +77,7 @@ pub(super) fn write_object(out: &mut String, value: &Value<'_>, depth: usize, mo
     if builtins::write(out, object, depth, mode)
         || url::write(out, value, depth, mode)
         || rect::write(out, value, depth, mode)
+        || blob::write(out, value, depth, mode)
     {
         return;
     }
@@ -93,10 +94,12 @@ pub(super) fn write_object(out: &mut String, value: &Value<'_>, depth: usize, mo
         put(out, mode, Style::Cyan, &format!("[{label}]"));
         return;
     }
+    let mut shown = String::new();
+    plain(&mut shown, mode, &label);
     let prefix = match (tag, label.as_str()) {
-        (true, _) => format!("[{label}] "),
+        (true, _) => format!("[{shown}] "),
         (false, "Object") => String::new(),
-        _ => format!("{label} "),
+        _ => format!("{shown} "),
     };
 
     let mut entries = 0;
@@ -266,7 +269,7 @@ mod tests {
 
     use super::*;
     use crate::inspect::{line, pin};
-    use crate::tests::{colored, counted, cyan, rendered, with_realm, yellow};
+    use crate::tests::{colored, counted, cyan, rendered, with_realm, written_by, yellow};
     use crate::{Engine, compile_async_function};
 
     #[test]
@@ -285,6 +288,22 @@ mod tests {
 
             assert!(!ctx.has_exception(), "a read left an exception pending");
         });
+    }
+
+    #[test]
+    fn a_label_with_a_line_break_stays_in_its_table_cell() {
+        let source = r"
+            class Sub {}
+            Object.defineProperty(Sub, 'name', { value: 'a\nb' });
+            console.table([{ value: new Sub() }]);
+        ";
+        let table = written_by(false, |ctx| ctx.eval::<(), _>(source).unwrap())
+            .remove(0)
+            .1;
+        assert!(
+            table.contains(r"a\nb") && !table.contains("a\nb"),
+            "{table}"
+        );
     }
 
     #[rstest]

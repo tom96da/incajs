@@ -12,9 +12,10 @@ use url::{Url, quirks};
 use super::instance::ParamsInstance;
 use super::instance::UrlInstance;
 use super::state::{State, url_state, usv};
+use crate::blob;
 use crate::class::{
     NEEDS_NEW, define_accessor, define_class, define_getter, define_global, define_method,
-    define_sized_method, given, new_target_prototype, receiver, require,
+    define_sized_method, given, new_target_prototype, receiver, require, text,
 };
 use crate::vault::required_prototype;
 
@@ -203,6 +204,26 @@ pub(super) fn define_url<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResult<(
             Ok::<_, rquickjs::Error>(
                 instance(&ctx, url, required_prototype(&ctx, "URL")?)?.into_value(),
             )
+        },
+    )?;
+    define_sized_method(
+        ctx,
+        &class,
+        "createObjectURL",
+        1,
+        |ctx: Ctx<'js>, Rest(args): Rest<Value<'js>>| {
+            require(&ctx, "URL.createObjectURL", &args, 1)?;
+            blob::urls::create(&ctx, &args[0])
+        },
+    )?;
+    define_sized_method(
+        ctx,
+        &class,
+        "revokeObjectURL",
+        1,
+        |ctx: Ctx<'js>, Rest(args): Rest<Value<'js>>| {
+            require(&ctx, "URL.revokeObjectURL", &args, 1)?;
+            blob::urls::revoke(&ctx, &text(&ctx, &args[0])?)
         },
     )?;
     for (name, read, write) in COMPONENTS {

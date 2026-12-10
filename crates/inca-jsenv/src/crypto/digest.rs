@@ -121,22 +121,9 @@ mod tests {
         "pass an ArrayBuffer or a view of one that is not resizable"
     );
 
-    /// The result of the async function body `body`, as a string.
+    /// The result of the async function body `body`, as a string, with `hex` and `abc` defined.
     fn run_async(body: &str) -> String {
-        let engine = Engine::new().unwrap();
-        engine
-            .eval::<String>(&format!(
-                r"
-                (async () => {{
-                    {HEX_JS}
-                    {body}
-                }})().then((v) => (globalThis.out = String(v)));
-                'started';
-                "
-            ))
-            .unwrap();
-        assert!(engine.run_jobs().is_empty());
-        engine.eval("out").unwrap()
+        crate::tests::run_async(&format!("{HEX_JS}\n{body}"))
     }
 
     /// What `call` gives: `<byte length>:<first 8 bytes in hex>`, `<name>: <message>` for a

@@ -47,8 +47,6 @@ Both follow the
 Both follow the
 [URL Standard](https://url.spec.whatwg.org/).
 
-- `URL.createObjectURL()` and `URL.revokeObjectURL()` are missing, because the
-  host has no `Blob`.
 - `new URLSearchParams(record)` reads a `Proxy` record in this order: every
   `getOwnPropertyDescriptor` trap, then every `get` trap.
 - A URL of 4 GiB or more aborts the host.
@@ -70,6 +68,15 @@ These results for `file:` URLs differ from the ones of browsers:
 - `file://C:/x` parses.
 - The host `localhost` is dropped, also by the `hostname` setter.
 - `file:///c:/../x` and `/x` against `file:///C:/a/b` keep the drive letter.
+
+## `Blob`
+
+`Blob` follows the [File API](https://www.w3.org/TR/FileAPI/).
+
+- `stream()` and `textStream()` are missing, because the host has no `ReadableStream`.
+- `File` is missing.
+- `URL.createObjectURL()` gives `blob:null/` followed by a UUID, because the host has no origin.
+- The URL of a `Blob` resolves for the host only. Nothing in the host reads it yet.
 
 ## `structuredClone()`
 

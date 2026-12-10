@@ -9,7 +9,7 @@
 use rquickjs::Value;
 
 use super::object::{constructor_name, write_key};
-use super::value::{Mode, put, write_value};
+use super::value::{Mode, plain, put, write_value};
 use crate::geometry::printed;
 use crate::paint::Style;
 
@@ -27,7 +27,7 @@ pub(super) fn write(out: &mut String, value: &Value<'_>, depth: usize, mode: Mod
         put(out, mode, Style::Cyan, &format!("[{label}]"));
         return true;
     }
-    out.push_str(&label);
+    plain(out, mode, &label);
     out.push_str(" { ");
     for (index, (key, number)) in values.iter().enumerate() {
         if index > 0 {
@@ -100,6 +100,20 @@ mod tests {
     )]
     fn a_rect_prints_its_eight_values(#[case] source: &str, #[case] expected: &str) {
         assert_eq!(first(&format!("console.log({source})")), expected);
+    }
+
+    #[test]
+    fn a_label_with_a_line_break_stays_in_its_table_cell() {
+        let source = r"
+            class Sub extends DOMRect {}
+            Object.defineProperty(Sub, 'name', { value: 'a\nb' });
+            console.table([{ value: new Sub() }]);
+        ";
+        let table = first(source);
+        assert!(
+            table.contains(r"a\nb") && !table.contains("a\nb"),
+            "{table}"
+        );
     }
 
     #[test]

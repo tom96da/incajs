@@ -1331,12 +1331,6 @@ A fixed entry is deleted and its ID is never reused.
   after a move of a node in the hover or press path and clear a press path that
   no longer reaches the root through its recorded parents.
 
-- **B-283 `URL.createObjectURL` and `URL.revokeObjectURL` don't exist**
-  `Units: jsenv · Size: S · Impact: Low`
-
-  The host has no `Blob`, so a script that calls `URL.createObjectURL` throws a
-  `TypeError`. Fix: add `Blob`, then both functions.
-
 - **B-285 A freed reference throws `NotFoundError` before the node checks run**
   `Units: core · Size: S · Impact: Low`
 
@@ -2120,6 +2114,19 @@ A fixed entry is deleted and its ID is never reused.
   Fix: an `INPUT_REFLECTIONS` table over the `ReflectKind`s, with the kinds the `input` adds:
   `ReflectURL` for `src`, the `formAction`, `height` and `width` setters, the `size` rule and
   `defaultValue` over `value`.
+
+- **B-401 `Blob` has no `stream()` and `textStream()`, and there is no `File`**
+  `Units: jsenv · Size: L · Impact: Low`
+
+  The host has no `ReadableStream` and `TextDecoderStream`, and no `File` or `FileReader`. Fix: add
+  them with the streams, then `File` as a `Blob` with a `name` and a `lastModified`.
+
+- **B-402 The bytes of a `Blob` are not counted by the memory limit**
+  `Units: jsenv · Size: M · Impact: Low`
+
+  The bytes sit in Rust memory, and `Limits::memory` bounds only the `QuickJS` heap, so a script can
+  hold more than the limit in `Blob`s and object URLs. Fix: count the bytes against the limit when a
+  `Blob` is made, or keep them in a `QuickJS` buffer.
 
 - **B-403 Outline styles other than `none`, `auto`, `solid` and `dashed` are not drawn, and dashes differ**
   `Units: style,gpui · Size: S · Impact: Low`

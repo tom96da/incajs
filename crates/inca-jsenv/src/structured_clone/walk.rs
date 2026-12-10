@@ -123,6 +123,11 @@ impl<'js> Walk<'js> {
                 self.remember(&value, &copy)?;
                 Ok(copy)
             }
+            Kind::Blob => {
+                let copy = self.clone_blob(&value)?;
+                self.remember(&value, &copy)?;
+                Ok(copy)
+            }
             Kind::Error => self.clone_error(&object),
             Kind::Buffer => {
                 let copy = self.clone_buffer(&value)?;

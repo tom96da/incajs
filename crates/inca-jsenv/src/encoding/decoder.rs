@@ -107,6 +107,12 @@ fn decode<'js>(
     result.map_err(|_| Exception::throw_type(ctx, NOT_VALID))
 }
 
+/// The text of the UTF-8 bytes `bytes`: a BOM at the start is dropped and each invalid sequence
+/// becomes U+FFFD.
+pub(crate) fn decode_utf8(bytes: &[u8]) -> String {
+    UTF_8.decode_with_bom_removal(bytes).0.into_owned()
+}
+
 /// The U+FEFF a decoder drops from the start of its output.
 const BOM: char = '\u{FEFF}';
 

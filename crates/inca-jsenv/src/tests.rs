@@ -30,6 +30,26 @@ pub(crate) fn run(source: &str) -> String {
     Engine::new().unwrap().eval(source).unwrap()
 }
 
+/// The result of the async function body `body`, as a string, in a new engine.
+pub(crate) fn run_async(body: &str) -> String {
+    let engine = Engine::new().unwrap();
+    engine
+        .eval::<String>(&format!(
+            r"
+            (async () => {{
+                {body}
+            }})().then(
+                (v) => (globalThis.out = String(v)),
+                (e) => (globalThis.out = `rejected ${{e.name}}: ${{e.message}}`),
+            );
+            'started';
+            "
+        ))
+        .unwrap();
+    assert!(engine.run_jobs().is_empty());
+    engine.eval("out").unwrap()
+}
+
 /// What the statements `body` throw, as `Name: message`, or `no throw`.
 pub(crate) fn thrown(body: &str) -> String {
     run(&format!(

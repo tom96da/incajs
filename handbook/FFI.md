@@ -57,6 +57,8 @@ its lifetime marker. These types derive it:
 | `SubtleInstance` | `inca-jsenv` | The `crypto.subtle` object | None |
 | `Encoder` | `inca-jsenv` | A `TextEncoder` object | None |
 | `Decoder` | `inca-jsenv` | A `TextDecoder` object | None |
+| `BlobInstance` | `inca-jsenv` | A `Blob` object | None |
+| `BlobUrls` | `inca-jsenv` | The object URL store of a runtime | None |
 | `SourceMaps` | `inca-jsenv` | The source maps of a runtime | None |
 
 ## Retained virtual tree
