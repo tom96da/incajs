@@ -68,6 +68,11 @@ impl EventDispatcher {
         })
     }
 
+    /// Whether `node` is a text control that is not disabled, `readonly` or not.
+    pub(super) fn selectable(&self, node: NodeId) -> bool {
+        matches!(self.input_flags(node), Some((Some(_), _, false)))
+    }
+
     /// Whether `node` is a `readonly` text control, not disabled and with no composition.
     pub(super) fn readonly_idle(&self, node: NodeId) -> bool {
         let readonly = matches!(self.input_flags(node), Some((Some(_), true, false)));
@@ -105,8 +110,8 @@ impl EventDispatcher {
     }
 
     /// The offset and the soft-row end of the stop of `node` nearest to the window point `(x, y)`,
-    /// read from the layout in place.
-    pub(crate) fn text_control_offset_at(&self, node: NodeId, x: f32, y: f32) -> (usize, bool) {
+    /// `(0, false)` without a layout.
+    pub(super) fn text_control_offset_at(&self, node: NodeId, x: f32, y: f32) -> (usize, bool) {
         let window = self.cells.window.borrow();
         let layouts = window.text_control_layouts.borrow();
         layouts

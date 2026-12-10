@@ -23,8 +23,7 @@ impl EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let enabled_input = matches!(self.input_flags(target), Some((Some(_), _, false)));
-        if mouse.button != 0 || !enabled_input {
+        if mouse.button != 0 || !self.selectable(target) {
             return;
         }
         let menu = opens_context_menu(
@@ -67,7 +66,7 @@ impl EventDispatcher {
         let Some(node) = self.state.input_drag.get() else {
             return;
         };
-        if !matches!(self.input_flags(node), Some((Some(_), _, false))) {
+        if !self.selectable(node) {
             self.state.input_drag.set(None);
             return;
         }

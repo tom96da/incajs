@@ -280,8 +280,16 @@ mod tests {
                 text: "\r\n".to_owned(),
             },
         );
-        assert_eq!(s.state().value(), "a\nc");
-        assert_eq!(types(&s), ["beforeinput", "input"]);
+        let line = |kind, input_type, data, cancelable, value| {
+            row(kind, Some(input_type), data, Some(false), cancelable, value)
+        };
+        assert_eq!(
+            log(&s),
+            [
+                line("beforeinput", "insertText", Some("\n"), true, "abc"),
+                line("input", "insertLineBreak", None, false, "a\nc"),
+            ]
+        );
     }
 
     #[gpui::test]

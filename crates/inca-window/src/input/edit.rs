@@ -14,7 +14,7 @@ use inca_node::NodeId;
 impl EventDispatcher {
     /// Fires `beforeinput`, writes `edit` into the text state of `node` unless a listener
     /// canceled it or changed the value or the node, and fires `input` with the edit that was
-    /// applied. An edit that is no history step is also dropped when a listener made the node
+    /// applied. An edit other than an undo or a redo is also dropped when a listener made the node
     /// `readonly` or disabled. A refused insertion fires no `input`. `step` is the id of the
     /// history step that an undo or a redo applies, and an undo or a redo with an empty edit still
     /// fires `input`.
@@ -321,7 +321,7 @@ mod tests {
     #[gpui::test]
     #[case::readonly("readonly")]
     #[case::disabled("disabled")]
-    fn a_beforeinput_listener_that_makes_the_input_readonly_drops_the_edit(
+    fn a_beforeinput_listener_that_makes_the_input_uneditable_drops_the_edit(
         cx: &mut TestAppContext,
         attribute: &str,
     ) {
