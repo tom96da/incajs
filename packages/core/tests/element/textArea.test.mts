@@ -36,6 +36,7 @@ describe("the defaultValue setter", () => {
     area.defaultValue = "abc";
 
     expect(childData(area)).toEqual(["abc"]);
+    expect(area.defaultValue).toBe("abc");
   });
 
   it("leaves no child for an empty string", () => {

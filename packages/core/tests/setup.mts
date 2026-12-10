@@ -279,7 +279,12 @@ function defineHostMembers(chain: InterfaceChain): void {
     },
   );
   defineGetter(chain.HTMLTextAreaElement, "defaultValue", function () {
-    return data(this.__node_id);
+    const children =
+      (natives().childNodeIds?.(this.__node_id as never) as number[] | undefined) ?? [];
+    return children
+      .filter((child) => declaredOf(child).kind === "text")
+      .map(data)
+      .join("");
   });
   defineMethod(chain.HTMLElement, "click", (id) => natives().click?.(id as never));
   for (const proto of [chain.HTMLElement, chain.ForeignElement]) {

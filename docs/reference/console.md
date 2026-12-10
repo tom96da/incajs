@@ -118,7 +118,7 @@ type as in Node. These environment variables override the terminal check:
 
 - Output is not wrapped across lines.
 - A node or `window` prints as its interface and its own properties, such as `HTMLElement {}`,
-  `Text {}` or `Window {}`. A `template` shows its `content`.
+  `Text {}` or `Window {}`. A `template` prints its `content` as `[Getter]`.
 - An SVG or MathML element prints as `Element`.
 - An event prints as its class with only `isTrusted`, such as
   `PointerEvent { isTrusted: [Getter] }` for a click. Its other fields are

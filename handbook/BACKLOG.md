@@ -2164,3 +2164,23 @@ A fixed entry is deleted and its ID is never reused.
   `1000000000000000.125` on a Number input with the default step counts as on the grid. Chromium
   judges the step with decimal arithmetic and reports a mismatch. Fix: judge the step on the
   decimal text of the value, the base and the step.
+
+- **B-408 Home, End and the vertical moves of a textarea read the rows of the last drawn frame**
+  `Units: gpui,window · Size: M · Impact: Low`
+
+  The window reads the rows of the last drawn frame for `Home`, `End`, `ArrowUp`, `ArrowDown` and
+  the page moves. A `keydown` listener that changes the value in the same frame leaves them stale.
+  When a `Home` keydown listener sets `abc\ndef` to `ab\ncdef` and puts the caret at byte 4, the
+  `Home` goes to byte 4, the start of the old second row, and not to byte 3. Fix: lay the rows out
+  again for the current value through a function of `inca-gpui` that is given the window, and
+  have the window call it for these keys.
+
+- **B-409 A `textarea` of right-to-left text that wraps onto three rows or more cuts its rows at the wrong bytes**
+  `Units: gpui · Size: M · Impact: Low`
+
+  `gpui` lists the wrap boundaries of a line in glyph-stream order, which runs against the byte
+  order in right-to-left text. `rows_of` takes each boundary as the start of the next row, so a
+  stream of bytes 7 to 0 wrapped at bytes 4 and 1 draws bytes 5..8, 2..5 and 0..2 while the host
+  records rows from the wrong offsets. A guard keeps the slices valid but the caret, the selection
+  and the vertical motion land on the wrong row. Fix: map each wrap and each caret stop of a
+  right-to-left run to its own byte range, as the segments of the glyph stream give them.
