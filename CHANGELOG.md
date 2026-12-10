@@ -22,6 +22,8 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - an `input` sanitizes its value by its type, and a number input flags text that is no number ([b11f6fdf](https://github.com/tom96da/incajs/commit/b11f6fdf))
 - `HTMLTextAreaElement` is available, with `value`, `defaultValue` and the reflected members ([2c5aee84](https://github.com/tom96da/incajs/commit/2c5aee84))
 - a `textarea` wraps its rows, takes line breaks, moves across rows and binds with `v-model` ([2c5aee84](https://github.com/tom96da/incajs/commit/2c5aee84))
+- `Blob` is available, with `slice()`, `text()`, `arrayBuffer()` and `bytes()`, and it clones ([16bbcd95](https://github.com/tom96da/incajs/commit/16bbcd95))
+- `URL.createObjectURL()` and `URL.revokeObjectURL()` create and revoke the object URL of a `Blob` ([16bbcd95](https://github.com/tom96da/incajs/commit/16bbcd95))
 
 ### Fixed
 
