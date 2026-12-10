@@ -2816,7 +2816,7 @@ checksum = "6e44b0a4eaa4c82f441d50a963f2d5f05a787240aeee097597033e72accfd22f"
 
 [[package]]
 name = "inca-bridge"
-version = "0.0.36"
+version = "0.0.37"
 dependencies = [
  "env_logger",
  "inca-bridge",
@@ -2831,7 +2831,7 @@ dependencies = [
 
 [[package]]
 name = "inca-document"
-version = "0.0.36"
+version = "0.0.37"
 dependencies = [
  "icu_segmenter",
  "inca-node",
@@ -2842,7 +2842,7 @@ dependencies = [
 
 [[package]]
 name = "inca-gpui"
-version = "0.0.36"
+version = "0.0.37"
 dependencies = [
  "env_logger",
  "gpui",
@@ -2856,7 +2856,7 @@ dependencies = [
 
 [[package]]
 name = "inca-host"
-version = "0.0.36"
+version = "0.0.37"
 dependencies = [
  "async-channel",
  "env_logger",
@@ -2881,7 +2881,7 @@ dependencies = [
 
 [[package]]
 name = "inca-jsenv"
-version = "0.0.36"
+version = "0.0.37"
 dependencies = [
  "base64 0.23.1",
  "encoding_rs",
@@ -2899,7 +2899,7 @@ dependencies = [
 
 [[package]]
 name = "inca-node"
-version = "0.0.36"
+version = "0.0.37"
 dependencies = [
  "html5ever",
  "indexmap",
@@ -2910,7 +2910,7 @@ dependencies = [
 
 [[package]]
 name = "inca-style"
-version = "0.0.36"
+version = "0.0.37"
 dependencies = [
  "cssparser",
  "inca-node",
@@ -2921,7 +2921,7 @@ dependencies = [
 
 [[package]]
 name = "inca-test-macros"
-version = "0.0.36"
+version = "0.0.37"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2930,7 +2930,7 @@ dependencies = [
 
 [[package]]
 name = "inca-tests"
-version = "0.0.36"
+version = "0.0.37"
 dependencies = [
  "gpui",
  "inca-bridge",
@@ -2946,7 +2946,7 @@ dependencies = [
 
 [[package]]
 name = "inca-window"
-version = "0.0.36"
+version = "0.0.37"
 dependencies = [
  "async-channel",
  "env_logger",
