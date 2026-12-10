@@ -552,7 +552,7 @@ declare global {
     bytes(): Promise<Uint8Array<ArrayBuffer>>;
   }
   var Blob: {
-    new (blobParts?: BlobPart[], options?: BlobPropertyBag): Blob;
+    new (blobParts?: Iterable<BlobPart>, options?: BlobPropertyBag): Blob;
     prototype: Blob;
   };
 

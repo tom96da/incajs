@@ -84,7 +84,7 @@ describe("the Blob and object URL types", () => {
 
   it("construct a Blob from parts and options", () => {
     expectTypeOf<typeof Blob>().constructorParameters.toEqualTypeOf<
-      [blobParts?: BlobPart[], options?: BlobPropertyBag]
+      [blobParts?: Iterable<BlobPart>, options?: BlobPropertyBag]
     >();
     expectTypeOf<BlobPart>().toEqualTypeOf<BufferSource | Blob | string>();
     expectTypeOf<BlobPropertyBag>().toEqualTypeOf<{ type?: string; endings?: EndingType }>();
