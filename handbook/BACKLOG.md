@@ -2101,6 +2101,6 @@ A fixed entry is deleted and its ID is never reused.
   `Units: node · Size: M · Impact: Low`
 
   `step_mismatch` allows an error of one `f64` epsilon of the operands, so
-  `1000000000000000.25` on a Number input with the default step counts as on the grid. Chromium
+  `1000000000000000.125` on a Number input with the default step counts as on the grid. Chromium
   judges the step with decimal arithmetic and reports a mismatch. Fix: judge the step on the
   decimal text of the value, the base and the step.

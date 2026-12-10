@@ -53,9 +53,11 @@ impl Outlined {
         color: Hsla,
         style: BorderStyle,
     ) {
+        // The least radius of an automatic outline can exceed half of a small box.
+        let half_side = f64::from(f32::from(bounds.size.width.min(bounds.size.height))) / 2.0;
         window.paint_quad(quad(
             bounds,
-            Corners::all(px(radius.max(0.0) as f32)),
+            Corners::all(px(radius.clamp(0.0, half_side.max(0.0)) as f32)),
             transparent_black(),
             px(width as f32),
             color.opacity(self.opacity),
@@ -318,6 +320,22 @@ mod tests {
         let mut scene = scene_of(cx, tree_of(&props));
 
         assert_eq!(bands(&mut scene)[0].radius, want);
+    }
+
+    #[gpui::test]
+    fn the_bands_of_an_auto_outline_around_a_tiny_box_keep_their_radius_within_their_box(
+        cx: &mut TestAppContext,
+    ) {
+        let props = [
+            ("outline_style", "auto"),
+            ("width", "4px"),
+            ("height", "4px"),
+        ];
+
+        let mut scene = scene_of(cx, tree_of(&props));
+
+        let radii: Vec<f32> = bands(&mut scene).iter().map(|band| band.radius).collect();
+        assert_eq!(radii, [4., 3.]);
     }
 
     #[gpui::test]

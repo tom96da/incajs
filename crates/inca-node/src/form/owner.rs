@@ -146,8 +146,12 @@ pub fn is_indeterminate(tree: &VirtualTree, id: NodeId) -> bool {
     }
     let group = radio_group_shared(tree, id);
     let first = group[0];
-    if let Some(&known) = tree.validity.borrow().indeterminate_groups.get(&first) {
-        return known;
+    {
+        let mut memo = tree.validity.borrow_mut();
+        memo.sync(tree.generation());
+        if let Some(&known) = memo.indeterminate_groups.get(&first) {
+            return known;
+        }
     }
     let none_checked = !group.iter().any(|&member| is_checked(tree, member));
     tree.validity
@@ -327,13 +331,17 @@ mod tests {
         assert_eq!(radio_group(&page.tree, a), [a]);
     }
 
-    #[test]
-    fn a_radio_checked_after_a_read_ends_the_indeterminate_state_of_its_group() {
-        let mut page = page("<input id=a type=radio name=g><input id=b type=radio name=g>");
-        let [a, b] = ["a", "b"].map(|id| page.id(id));
+    #[rstest]
+    #[case::named("<input id=a type=radio name=g><input id=b type=radio name=g>")]
+    #[case::unnamed("<input id=a type=radio><input id=b type=radio>")]
+    fn a_radio_checked_after_a_read_ends_the_indeterminate_state_of_its_group(
+        #[case] markup: &str,
+    ) {
+        let mut page = page(markup);
+        let a = page.id("a");
         assert!(is_indeterminate(&page.tree, a));
 
-        page.tree.set_attribute(b, "checked", "").unwrap();
+        page.tree.set_attribute(a, "checked", "").unwrap();
 
         assert!(!is_indeterminate(&page.tree, a));
     }
