@@ -581,6 +581,29 @@ pub(crate) fn lines_state(value: &str, anchor: usize, focus: usize) -> TextContr
     TextControlState::with_text_in(LineBreaks::Keep, false, value, anchor, focus, &[])
 }
 
+/// A line of `len` bytes shaped with one 6 px glyph for each of `indices`, in stream order.
+pub(crate) fn shaped(indices: &[usize], len: usize) -> gpui::LineLayout {
+    let glyphs = indices
+        .iter()
+        .enumerate()
+        .map(|(n, &index)| gpui::ShapedGlyph {
+            id: gpui::GlyphId(0),
+            position: point(px(6. * crate::input::count(n)), px(0.)),
+            index,
+            is_emoji: false,
+        })
+        .collect();
+    gpui::LineLayout {
+        width: px(6. * crate::input::count(indices.len())),
+        runs: vec![gpui::ShapedRun {
+            font_id: gpui::FontId(0),
+            glyphs,
+        }],
+        len,
+        ..Default::default()
+    }
+}
+
 /// A probe over `tree` whose `TEXTAREA` holds `state`.
 pub(crate) fn probe_holding(tree: VirtualTree, state: TextControlState) -> Probe {
     let probe = probe_of(tree);

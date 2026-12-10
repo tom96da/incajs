@@ -241,8 +241,10 @@ pub fn glyph_xs(layout: &LineLayout, len: usize) -> Vec<f32> {
     let mut next = 0;
     for glyph in layout.runs.iter().flat_map(|run| &run.glyphs) {
         if glyph.index >= next {
-            xs[next..=glyph.index.min(len)].fill(f32::from(glyph.position.x));
-            next = glyph.index + 1;
+            if let Some(span) = xs.get_mut(next..=glyph.index.min(len)) {
+                span.fill(f32::from(glyph.position.x));
+            }
+            next = glyph.index.saturating_add(1);
         }
     }
     xs
@@ -388,6 +390,32 @@ mod tests {
         #[case] want: f32,
     ) {
         assert_eq!(x_at(stops, offset), want);
+    }
+
+    #[rstest]
+    #[case::a_missing_glyph_takes_the_next(&[0, 2, 3], 4, &[0., 6., 6., 12., 18.])]
+    #[case::right_to_left_runs_against_the_byte_order(
+        &[7, 6, 5, 4, 3, 2, 1, 0], 8, &[0., 0., 0., 0., 0., 0., 0., 0., 48.]
+    )]
+    fn glyph_xs_gives_the_x_that_x_for_index_gives(
+        #[case] indices: &[usize],
+        #[case] len: usize,
+        #[case] want: &[f32],
+    ) {
+        let layout = crate::tests::shaped(indices, len);
+        let by_index: Vec<f32> = (0..=len)
+            .map(|at| f32::from(layout.x_for_index(at)))
+            .collect();
+        assert_eq!(
+            (glyph_xs(&layout, len), by_index),
+            (want.to_vec(), want.to_vec())
+        );
+    }
+
+    #[test]
+    fn glyph_xs_survives_a_glyph_index_past_the_end() {
+        let layout = crate::tests::shaped(&[0, 9, 12], 4);
+        assert_eq!(glyph_xs(&layout, 4), [0., 6., 6., 6., 6.]);
     }
 
     #[rstest]

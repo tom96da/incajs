@@ -355,7 +355,7 @@ fn rows_of(lines: &[WrappedLine]) -> Vec<Row> {
 }
 
 /// The rows of one hard line `text` shaped as `layout`, which starts at byte `base` of the value
-/// and wraps before the glyph indices `wraps`. A line break follows it when `broken`.
+/// and wraps before the byte offsets `wraps`. A line break follows it when `broken`.
 fn line_rows(
     text: &str,
     layout: &LineLayout,
@@ -363,8 +363,7 @@ fn line_rows(
     base: usize,
     broken: bool,
 ) -> Vec<Row> {
-    // The wraps follow the glyph stream, which runs against the byte order in right-to-left text,
-    // so a row never starts before the row above it.
+    // Right-to-left wraps fall back in byte order, and a row never starts before the one above.
     let mut last = 0;
     for wrap in &mut wraps {
         *wrap = (*wrap).clamp(last, text.len());
@@ -443,43 +442,11 @@ mod tests {
         }
     }
 
-    /// A line shaped with one 6 px glyph for each of `indices`, in stream order.
-    fn shaped(indices: &[usize], len: usize) -> LineLayout {
-        let glyphs = indices
-            .iter()
-            .enumerate()
-            .map(|(n, &index)| gpui::ShapedGlyph {
-                id: gpui::GlyphId(0),
-                position: point(px(6. * count(n)), px(0.)),
-                index,
-                is_emoji: false,
-            })
-            .collect();
-        LineLayout {
-            width: px(6. * count(indices.len())),
-            runs: vec![gpui::ShapedRun {
-                font_id: gpui::FontId(0),
-                glyphs,
-            }],
-            len,
-            ..Default::default()
-        }
-    }
-
     #[test]
     fn wraps_that_run_against_the_byte_order_slice_no_row_backwards() {
         let layout = shaped(&[7, 6, 5, 4, 3, 2, 1, 0], 8);
         let rows = line_rows("abcdefgh", &layout, vec![4, 1], 0, false);
         assert_eq!(rows.len(), 3);
-    }
-
-    #[test]
-    fn a_stop_takes_the_x_of_the_first_glyph_at_or_after_its_byte() {
-        // The glyph of byte 1 is missing, as in a ligature.
-        let layout = shaped(&[0, 2, 3], 4);
-        let rows = line_rows("abcd", &layout, Vec::new(), 0, false);
-        let want = [(0, 0.), (1, 6.), (2, 6.), (3, 12.), (4, 18.)];
-        assert_eq!(rows[0].stops, want);
     }
 
     #[gpui::test]

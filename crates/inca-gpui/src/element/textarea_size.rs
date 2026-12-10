@@ -99,8 +99,7 @@ impl Element for TextAreaSizer {
                 width: px(width).into(),
                 height: height.into(),
             },
-            // The container's own maximum cuts the box, so the sizer must not outgrow it. A
-            // percentage of the container does not resolve under a block parent.
+            // A percentage of the container does not resolve under a block parent.
             max_size: Size {
                 width: self.max.width.map_or(Length::Auto, Into::into),
                 height: self.max.height.map_or(Length::Auto, Into::into),
@@ -211,19 +210,36 @@ mod tests {
 
     #[gpui_cases]
     #[gpui::test]
-    #[case::max_height_in_flex("max_height", 16.0, true, (135., 16.))]
-    #[case::max_width_in_flex("max_width", 50.0, true, (50., 32.))]
-    #[case::max_height_in_block("max_height", 16.0, false, (800., 16.))]
-    #[case::max_width_in_block("max_width", 50.0, false, (50., 32.))]
+    #[case::max_height_in_flex(&[("max_height", num(16.0))], true, Scrollbars::Overlay, (135., 16.))]
+    #[case::max_width_in_flex(&[("max_width", num(50.0))], true, Scrollbars::Overlay, (50., 32.))]
+    #[case::max_height_in_block(&[("max_height", num(16.0))], false, Scrollbars::Overlay, (800., 16.))]
+    #[case::max_width_in_block(&[("max_width", num(50.0))], false, Scrollbars::Overlay, (50., 32.))]
+    #[case::padding_inside_the_height(
+        &[("max_height", num(24.0)), ("padding", num(4.0))], true, Scrollbars::Overlay, (143., 24.)
+    )]
+    #[case::padding_inside_the_width(
+        &[("max_width", num(50.0)), ("padding", num(4.0))], true, Scrollbars::Overlay, (50., 40.)
+    )]
+    #[case::border_inside_the_height(
+        &[("max_height", num(20.0)), ("border_width", num(2.0))], true, Scrollbars::Overlay,
+        (139., 20.)
+    )]
+    #[case::bar_gutter_inside_the_width(
+        &[("max_width", num(60.0)), ("overflow_y", text("scroll"))], true, Scrollbars::Classic,
+        (60., 32.)
+    )]
+    #[case::padding_beyond_the_maximum_leaves_no_content(
+        &[("max_width", num(10.0)), ("padding", num(8.0))], true, Scrollbars::Overlay, (16., 48.)
+    )]
     fn a_maximum_that_shrinks_the_box_adds_no_scroll_range(
         cx: &mut TestAppContext,
-        key: &str,
-        max: f64,
+        props: &[(&str, AttributeValue)],
         flex: bool,
+        mode: Scrollbars,
         want: (f32, f32),
     ) {
-        let tree = textarea_tree_under(flex, &[(key, num(max))]);
-        let scene = BarScene::new(cx, Scrollbars::Overlay, tree);
+        let tree = textarea_tree_under(flex, props);
+        let scene = BarScene::new(cx, mode, tree);
         let range = scene.handle(TEXTAREA).max_offset();
         let size = scene.probe.layouts.borrow()[&TEXTAREA].bounds.size;
         assert_eq!(
