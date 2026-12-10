@@ -218,8 +218,8 @@ impl EventDispatcher {
 
     /// The default action of a `mousedown` that reached `target`: the nearest
     /// node on its path that can take focus takes it, else the window blurs.
-    /// A prevented `mousedown` leaves the focus alone. Every press records
-    /// `target` as where Tab starts while no node is focused.
+    /// A prevented `mousedown` leaves the focus, the last input and the indication alone. Every
+    /// press records `target` as where Tab starts while no node is focused.
     pub(super) fn focus_on_press(
         &self,
         target: NodeId,
@@ -239,7 +239,12 @@ impl EventDispatcher {
             };
             let focused = document.focus().held_node(handles.focused_node(window, cx));
             let top = document.top();
-            document.press_start(target, top, focusing.filter(|&node| Some(node) != focused));
+            document.press_start(
+                target,
+                top,
+                focusing.filter(|&node| Some(node) != focused),
+                prevented,
+            );
             // The handles index the nodes that take focus, so the press target has one.
             debug_assert!(
                 focusing.is_none_or(|node| handles.handle(node).is_some()),

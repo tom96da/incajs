@@ -3,9 +3,9 @@
 
 //! The implicit role of an HTML element, by the element role mappings of HTML-AAM.
 
-use inca_node::tree::{NodeId, VirtualNode, VirtualTree, parse_integer_saturating};
+use inca_node::form::{InputKind, display_size, input_kind};
+use inca_node::tree::{NodeId, VirtualNode, VirtualTree};
 
-use super::aria::elements_with_ids;
 use super::role::role_tokens;
 use super::roles::{HtmlRole, Role};
 use super::tab_index::is_summary_of_details;
@@ -19,66 +19,6 @@ pub(crate) enum Named {
     Compute,
     /// The element is taken to have no name, as inside the name computation.
     Without,
-}
-
-/// The state of the `type` attribute of an `input`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum InputKind {
-    Hidden,
-    Text,
-    Search,
-    Telephone,
-    Url,
-    Email,
-    Password,
-    Date,
-    Month,
-    Week,
-    Time,
-    LocalDateTime,
-    Number,
-    Range,
-    Color,
-    Checkbox,
-    Radio,
-    File,
-    Submit,
-    Image,
-    Reset,
-    Button,
-}
-
-/// The state of the `type` attribute of `input`, read ASCII case-insensitively. A missing or
-/// unknown value is the Text state.
-pub(crate) fn input_kind(input: &VirtualNode) -> InputKind {
-    let kind = input
-        .attributes()
-        .get("type")
-        .map(|value| value.text().to_ascii_lowercase());
-    match kind.as_deref() {
-        Some("hidden") => InputKind::Hidden,
-        Some("search") => InputKind::Search,
-        Some("tel") => InputKind::Telephone,
-        Some("url") => InputKind::Url,
-        Some("email") => InputKind::Email,
-        Some("password") => InputKind::Password,
-        Some("date") => InputKind::Date,
-        Some("month") => InputKind::Month,
-        Some("week") => InputKind::Week,
-        Some("time") => InputKind::Time,
-        Some("datetime-local") => InputKind::LocalDateTime,
-        Some("number") => InputKind::Number,
-        Some("range") => InputKind::Range,
-        Some("color") => InputKind::Color,
-        Some("checkbox") => InputKind::Checkbox,
-        Some("radio") => InputKind::Radio,
-        Some("file") => InputKind::File,
-        Some("submit") => InputKind::Submit,
-        Some("image") => InputKind::Image,
-        Some("reset") => InputKind::Reset,
-        Some("button") => InputKind::Button,
-        _ => InputKind::Text,
-    }
 }
 
 /// The implicit role of the HTML element `id`. `None` for a node that is no element of the HTML
@@ -226,7 +166,7 @@ fn has_suggestions(tree: &VirtualTree, id: NodeId, input: &VirtualNode) -> bool 
         return false;
     };
     let root = tree.ancestors(id).last().unwrap_or(id);
-    elements_with_ids(tree, root, &[list.text().as_str()])
+    tree.elements_with_ids(root, &[list.text().as_str()])
         .first()
         .and_then(|&found| tree.get(found))
         .is_some_and(|found| found.is_html("datalist"))
@@ -239,17 +179,6 @@ fn select_role(select: &VirtualNode) -> Role {
     } else {
         Role::Combobox
     }
-}
-
-/// The display size of a `select` without `multiple`: its `size` parsed as a non-negative
-/// integer, else 1.
-pub(super) fn display_size(select: &VirtualNode) -> i32 {
-    select
-        .attributes()
-        .get("size")
-        .and_then(|size| parse_integer_saturating(&size.text()))
-        .filter(|&size| size >= 0)
-        .unwrap_or(1)
 }
 
 /// Whether the nearest `table` ancestor of `id` has the role `grid` or `treegrid`.

@@ -44,8 +44,10 @@ A `button` is a box that also takes keyboard focus.
 
 An `input` is a one-line text field.
 
-- Every `type` renders as a text field, so `type="password"` shows the
-  characters.
+- Every `type` renders and is edited as a text field, so `type="password"` shows the
+  characters. A Checkbox or Radio is `:checked` while it has the `checked` attribute, and nothing
+  toggles it. Binding `checked` sets the attribute, so a bound Checkbox also matches `:default`;
+  the same holds for `selected` on an `option`.
 - It has no default size. Without a height in `:style` it is one line of its
   `fontSize` tall, and its width comes from `:style`. The text line sits at
   the top of the box.
@@ -71,10 +73,11 @@ drawn. You can also render one with `h("style", css)` or `<component is="style">
   effect.
 - `v-bind()` in a `<style>` block fails the build.
 - The `media`, `type` and `disabled` attributes are ignored.
-- The host draws no focus indicator and no look for `:hover` or `:active`.
+- The host draws no look for `:hover` or `:active`.
 - `:hover` and `:active` change only while the app has an event listener, a
   focusable element or a rule that names them.
-- `:focus-visible` and the other interactive pseudo-classes never match.
+- `:invalid` never comes from a `setCustomValidity()` message. Submitting a form does not set
+  `:user-invalid`.
 
 ### Accessibility
 
@@ -134,6 +137,11 @@ takes a percentage such as `"50%"`. A key that starts with `-` is unknown.
 | `flexGrow` / `flexShrink` | number or decimal string (`>= 0`) | |
 | `opacity` | number, decimal string or percentage (`0` to `1`, `0%` to `100%`) | clamped; `NaN` and infinity are ignored; applies to descendants too |
 | `minWidth` / `minHeight` / `maxWidth` / `maxHeight` | px size (`>= 0`) \| `"auto"` | `"auto"` is the default limit: none for the `max` keys, the content size for a flex item's `min` keys |
+| `outlineStyle` | `"none"` \| `"auto"` \| `"solid"` \| `"dashed"` | |
+| `outlineWidth` | px size (`>= 0`) | |
+| `outlineColor` | `"auto"` or a color (below) | `auto` is the text color |
+| `outlineOffset` | px size (negative allowed) | |
+| `outline` | a px size, a style and a color, each optional, in any order | the three longhands win when set after it |
 
 A length above `33554428px` and a flex factor above `1e18` apply at that value and read back as it,
 as a text (`1e999px`, `99999999px`, `1e19`) or as a number: `33554428px` for a length,
@@ -249,9 +257,21 @@ with the differences below.
   - `querySelector()`
   - `querySelectorAll()`
 
-  They accept `:focus-visible` and the other interactive and form-state
-  pseudo-classes and never match them, so `:not(:focus-visible)` matches
-  every element. `:lang()` and `:state()` never match. `:dir(ltr)` matches every
+  They accept the pseudo-classes below and never match them, so `:not(:link)` matches
+  every element.
+  - `:target`
+  - `:visited`
+  - `:link`
+  - `:any-link`
+  - `:autofill` and `:-webkit-autofill`
+  - `:-webkit-any-link`
+  - `:fullscreen` and `:-webkit-full-screen`
+  - `:modal`
+  - `:popover-open`
+  - `:open`
+  - `:picture-in-picture`
+
+  `:lang()` and `:state()` never match. `:dir(ltr)` matches every
   element and any other `:dir()` value never matches. `:disabled` and
   `:enabled` apply to HTML `button` and `input` only.
 - These members of `attributes` are missing:

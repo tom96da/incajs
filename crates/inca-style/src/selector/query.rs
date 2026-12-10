@@ -48,11 +48,11 @@ fn search(
 }
 
 /// The first descendant of `node` that matches `selector` in document order, with `focus` for
-/// `:focus` and `:focus-within`. `:scope` and a
-/// top-level `&` are `node` when it is an element. From the document they select its element, and
-/// from a fragment they select no element, so a selector that starts with `:scope` finds nothing
-/// there. A node that is no element, fragment or document, such as a text leaf or a comment,
-/// and an unknown id find nothing.
+/// `:focus`, `:focus-visible` and `:focus-within`. `:scope` and a top-level `&` are `node` when
+/// it is an element. From the document they select its element, and from a fragment they select
+/// no element, so a selector that starts with `:scope` finds nothing there. A node that is no
+/// element, fragment or document, such as a text leaf or a comment, and an unknown id find
+/// nothing.
 ///
 /// # Errors
 ///

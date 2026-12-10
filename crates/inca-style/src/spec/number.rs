@@ -87,6 +87,11 @@ pub(super) fn non_negative_px(value: &AttributeValue) -> Option<f64> {
     style_px(value).filter(|n| n.is_finite() && *n >= 0.0)
 }
 
+/// A finite px value; negatives are kept.
+pub(super) fn px(value: &AttributeValue) -> Option<f64> {
+    style_px(value).filter(|n| n.is_finite())
+}
+
 /// A px value `>= 0`, limited to `MAX_FONT_SIZE_PX`; negatives, `NaN` and infinities are unset.
 pub(super) fn font_size_px(value: &AttributeValue) -> Option<f64> {
     non_negative_px(value).map(|n| n.min(MAX_FONT_SIZE_PX))

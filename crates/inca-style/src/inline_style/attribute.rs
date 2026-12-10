@@ -4,6 +4,7 @@
 //! The `style` attribute of a node: the text of its declarations, written as a whole or derived
 //! again after each write.
 
+use crate::shorthand::apply;
 use crate::spec::css_declaration;
 use inca_node::tree::{NodeId, TreeError, VirtualNode, VirtualTree, css_name, style_key};
 
@@ -55,7 +56,7 @@ pub fn set_style_text(
     for (key, value) in declarations {
         let key = style_key(&key).into_owned();
         node.style_props.shift_remove(&key);
-        node.style_props.insert(key, value);
+        apply(&mut node.style_props, &key, &value);
     }
     sync_style_entry(node, true);
     Ok(warnings)
@@ -361,6 +362,26 @@ mod tests {
         assert_eq!(
             tree.get(node).unwrap().style_props().get("gap"),
             Some(&text("2px"))
+        );
+    }
+
+    #[rstest]
+    #[case::longhand_then_shorthand("padding-left:9px;padding:3px", "padding_left", false)]
+    #[case::shorthand_then_longhand("padding:3px;padding-left:9px", "padding_left", true)]
+    #[case::outline("outline-width:7px;outline:2px solid", "outline_width", false)]
+    fn a_later_shorthand_removes_an_earlier_longhand_of_the_text(
+        #[case] css: &str,
+        #[case] longhand: &str,
+        #[case] kept: bool,
+    ) {
+        let mut tree = VirtualTree::new();
+        let node = tree.create_node("div").unwrap();
+
+        set_style_text(&mut tree, node, css).unwrap();
+
+        assert_eq!(
+            tree.get(node).unwrap().style_props().contains_key(longhand),
+            kept
         );
     }
 

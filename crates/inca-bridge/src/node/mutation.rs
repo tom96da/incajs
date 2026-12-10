@@ -42,7 +42,7 @@ pub(crate) fn removed_subtrees<'js>(
         .iter()
         .filter(|&&id| tree.get(id).is_some_and(|node| node.parent().is_none()));
     for (index, &id) in tops.enumerate() {
-        array.set(index, tree.subtree(id))?;
+        array.set(index, tree.subtree_with_content(id))?;
     }
     Ok(array)
 }
@@ -137,7 +137,7 @@ fn remove_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<A
         document
             .hold(node_id)
             .map_err(|err| throw_tree_error(&ctx, err))?;
-        let node_ids = document.tree().subtree(node_id);
+        let node_ids = document.tree().subtree_with_content(node_id);
         let released = document.release_listeners(&node_ids);
         crate::abort::unpin(&ctx, &released.unpin)?;
         callbacks::release(&ctx, &released.callbacks)?;

@@ -19,8 +19,6 @@ use inca_node::tree::{NodeId, VirtualTree};
 /// The interaction state classes a selector list names, nested positions included.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct StateFlags {
-    /// `:focus` or `:focus-within`.
-    pub(crate) focus: bool,
     /// `:hover` or `:active`.
     pub(crate) pointer: bool,
 }
@@ -28,7 +26,6 @@ pub(crate) struct StateFlags {
 impl StateFlags {
     pub(crate) fn merge(self, other: Self) -> Self {
         Self {
-            focus: self.focus || other.focus,
             pointer: self.pointer || other.pointer,
         }
     }
@@ -42,7 +39,6 @@ impl Tracker {
     fn note(&self, class: &PseudoClass) {
         let mut flags = self.0.get();
         match class {
-            PseudoClass::Focus | PseudoClass::FocusWithin => flags.focus = true,
             PseudoClass::Hover | PseudoClass::Active => flags.pointer = true,
             _ => {}
         }
@@ -115,28 +111,15 @@ impl PrecomputedHash for Atom {
 
 /// The names a selector accepts without a way to evaluate them.
 const NEVER_MATCHING_PSEUDO_CLASSES: &[&str] = &[
-    "focus-visible",
     "target",
     "visited",
     "link",
     "any-link",
-    "checked",
-    "indeterminate",
-    "required",
-    "optional",
-    "valid",
-    "invalid",
-    "in-range",
-    "out-of-range",
-    "placeholder-shown",
-    "default",
     "fullscreen",
     "modal",
     "popover-open",
     "open",
     "autofill",
-    "user-valid",
-    "user-invalid",
     "-webkit-autofill",
     "-webkit-any-link",
     "-webkit-full-screen",
@@ -168,6 +151,7 @@ pub(super) enum PseudoClass {
     Hover,
     Active,
     Focus,
+    FocusVisible,
     FocusWithin,
     /// `:dir(ltr)`: every element has the directionality `ltr`.
     DirLtr,
@@ -175,6 +159,18 @@ pub(super) enum PseudoClass {
     ReadWrite,
     Disabled,
     Enabled,
+    Checked,
+    Indeterminate,
+    Default,
+    Required,
+    Optional,
+    PlaceholderShown,
+    Valid,
+    Invalid,
+    UserValid,
+    UserInvalid,
+    InRange,
+    OutOfRange,
 }
 
 impl ToCss for PseudoClass {
@@ -185,12 +181,25 @@ impl ToCss for PseudoClass {
             PseudoClass::Hover => "hover",
             PseudoClass::Active => "active",
             PseudoClass::Focus => "focus",
+            PseudoClass::FocusVisible => "focus-visible",
             PseudoClass::FocusWithin => "focus-within",
             PseudoClass::DirLtr => "dir(ltr)",
             PseudoClass::ReadOnly => "read-only",
             PseudoClass::ReadWrite => "read-write",
             PseudoClass::Disabled => "disabled",
             PseudoClass::Enabled => "enabled",
+            PseudoClass::Checked => "checked",
+            PseudoClass::Indeterminate => "indeterminate",
+            PseudoClass::Default => "default",
+            PseudoClass::Required => "required",
+            PseudoClass::Optional => "optional",
+            PseudoClass::PlaceholderShown => "placeholder-shown",
+            PseudoClass::Valid => "valid",
+            PseudoClass::Invalid => "invalid",
+            PseudoClass::UserValid => "user-valid",
+            PseudoClass::UserInvalid => "user-invalid",
+            PseudoClass::InRange => "in-range",
+            PseudoClass::OutOfRange => "out-of-range",
         };
         write!(dest, ":{name}")
     }
@@ -345,11 +354,24 @@ impl<'i> Parser<'i> for SelectorParser {
             "hover" => PseudoClass::Hover,
             "active" => PseudoClass::Active,
             "focus" => PseudoClass::Focus,
+            "focus-visible" => PseudoClass::FocusVisible,
             "focus-within" => PseudoClass::FocusWithin,
             "read-only" => PseudoClass::ReadOnly,
             "read-write" => PseudoClass::ReadWrite,
             "disabled" => PseudoClass::Disabled,
             "enabled" => PseudoClass::Enabled,
+            "checked" => PseudoClass::Checked,
+            "indeterminate" => PseudoClass::Indeterminate,
+            "default" => PseudoClass::Default,
+            "required" => PseudoClass::Required,
+            "optional" => PseudoClass::Optional,
+            "placeholder-shown" => PseudoClass::PlaceholderShown,
+            "valid" => PseudoClass::Valid,
+            "invalid" => PseudoClass::Invalid,
+            "user-valid" => PseudoClass::UserValid,
+            "user-invalid" => PseudoClass::UserInvalid,
+            "in-range" => PseudoClass::InRange,
+            "out-of-range" => PseudoClass::OutOfRange,
             _ if NEVER_MATCHING_PSEUDO_CLASSES.contains(&name.as_str()) => PseudoClass::Never(name),
             _ => return Err(unsupported()),
         };
@@ -508,8 +530,6 @@ mod tests {
     #[case::target_text("::target-text")]
     #[case::cue("::cue")]
     #[case::view_transition("::view-transition")]
-    #[case::focus_visible(":focus-visible")]
-    #[case::checked(":checked")]
     #[case::open(":open")]
     #[case::before("::before")]
     #[case::slotted("::slotted(x)")]

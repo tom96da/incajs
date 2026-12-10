@@ -3,6 +3,7 @@
 
 use super::ColorSpec;
 use super::number::decimal;
+use cssparser::color::parse_named_color;
 use inca_node::tree::AttributeValue;
 
 /// A number from `0` to `0xffffff` (opaque), or a string holding `#rgb`,
@@ -18,6 +19,22 @@ pub(super) fn as_color(value: &AttributeValue) -> Option<ColorSpec> {
         AttributeValue::String(s) => parse_color(s.trim_ascii()),
         _ => None,
     }
+}
+
+/// The value of a Color `input` that `text` stands for: lowercase `#rrggbb` of a hex, `rgb()`,
+/// `rgba()`, `transparent` or named color with its alpha dropped, and `#000000` for any other text.
+#[must_use]
+pub fn color_input_value(text: &str) -> String {
+    let text = text.trim_ascii();
+    let named = || {
+        let (r, g, b) = parse_named_color(&text.to_ascii_lowercase()).ok()?;
+        Some(u32::from_be_bytes([0, r, g, b]))
+    };
+    let rgb = parse_color(text)
+        .map(|color| color.rgb)
+        .or_else(named)
+        .unwrap_or(0);
+    format!("#{rgb:06x}")
 }
 
 /// The CSS text of `color`: `rgb(r, g, b)`, and `rgba(r, g, b, a)` when the alpha is below 255.
@@ -182,6 +199,22 @@ mod tests {
     #[case::alpha_zero(ColorSpec { rgb: 0xffffff, alpha: 0 }, "rgba(255, 255, 255, 0)")]
     fn rgb_text_writes_the_color(#[case] color: ColorSpec, #[case] expected: &str) {
         assert_eq!(rgb_text(color), expected);
+    }
+
+    #[rstest]
+    #[case::hex("#FF8000", "#ff8000")]
+    #[case::short_hex("#0f0", "#00ff00")]
+    #[case::function(" rgb(1, 2, 3) ", "#010203")]
+    #[case::alpha_dropped("rgba(255, 0, 0, 0.5)", "#ff0000")]
+    #[case::transparent("transparent", "#000000")]
+    #[case::named("red", "#ff0000")]
+    #[case::named_in_any_case("RebeccaPurple", "#663399")]
+    #[case::not_a_color("x", "#000000")]
+    fn color_input_value_is_lowercase_hex_without_alpha(
+        #[case] text: &str,
+        #[case] expected: &str,
+    ) {
+        assert_eq!(color_input_value(text), expected, "{text}");
     }
 
     const INVALID: &str = "ignoring invalid color for style key `background`";

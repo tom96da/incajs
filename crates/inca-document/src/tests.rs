@@ -107,6 +107,59 @@ impl FakeWindow {
     }
 }
 
+/// An element `tag` with `tabindex="0"` and the `type` `kind` under `body`.
+pub(crate) fn focusable(tree: &mut VirtualTree, tag: &str, kind: Option<&str>) -> NodeId {
+    let id = tree.create_node(tag).unwrap();
+    tree.set_attribute(id, "tabindex", "0").unwrap();
+    if let Some(kind) = kind {
+        tree.set_attribute(id, "type", kind).unwrap();
+    }
+    tree.append_child(BODY, id).unwrap();
+    id
+}
+
+/// A model and a window after the frame that tracks `nodes`.
+pub(crate) fn tracked(tree: &VirtualTree, nodes: &[NodeId]) -> (FocusModel, FakeWindow) {
+    let mut model = FocusModel::default();
+    let mut window = FakeWindow::default();
+    for &node in nodes {
+        model.mark_tab_dirty(node);
+    }
+    let _ = apply_frame(&mut model, tree, &mut window);
+    (model, window)
+}
+
+/// A press that focuses `node`, as the window runs it, and the frame after it.
+pub(crate) fn press(
+    model: &mut FocusModel,
+    tree: &VirtualTree,
+    window: &mut FakeWindow,
+    node: NodeId,
+) {
+    model.press_start(node, DOCUMENT_ELEMENT, Some(node));
+    model.press_input(tree, node, Some(node));
+    window.focus = Some(node);
+    let _ = apply_frame(model, tree, window);
+}
+
+/// A forward Tab move from no focus, and the frame after it. Returns the node it focuses.
+pub(crate) fn tab_first(
+    model: &mut FocusModel,
+    tree: &VirtualTree,
+    window: &mut FakeWindow,
+) -> Option<NodeId> {
+    model.observe_node(window.focus);
+    let (target, plan) = model.plan_tab(tree, &StyleCache::new(), BODY, false);
+    window.apply(&plan);
+    let _ = apply_frame(model, tree, window);
+    target
+}
+
+/// The node style rules treat as focused and whether its focus is indicated.
+pub(crate) fn drawn(model: &FocusModel, tree: &VirtualTree) -> (Option<NodeId>, bool) {
+    model.visual_indication(tree, &StyleCache::new())
+}
+
 /// Runs a frame of `model` on `window` as the window does: it observes the window's focus, plans
 /// the frame and applies the plan. Returns the transitions.
 pub(crate) fn apply_frame(
@@ -234,7 +287,7 @@ pub(crate) fn page(markup: &str) -> (DocumentState, HashMap<String, NodeId>) {
         .unwrap();
     let tree = document.tree();
     let ids = tree
-        .subtree(BODY)
+        .subtree_with_content(BODY)
         .into_iter()
         .filter_map(|id| Some((tree.get(id)?.attributes().get("id")?.text(), id)))
         .collect();
@@ -304,3 +357,16 @@ pub(crate) mod history {
         history.took_undo(id).unwrap()
     }
 }
+
+/// A document with an `input` node `NODE_IN_TREE` that holds `text`.
+pub(crate) fn input_document(text: &str) -> DocumentState {
+    let mut tree = new_document_tree();
+    let id = tree.create_node("input").unwrap();
+    assert_eq!(id, NODE_IN_TREE);
+    let mut document = DocumentState::from_tree(tree);
+    document.seed_text_control_value(id, text);
+    document
+}
+
+/// The id the first created node of a standard document gets.
+pub(crate) const NODE_IN_TREE: NodeId = 4;

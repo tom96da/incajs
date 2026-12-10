@@ -4,6 +4,7 @@
 mod cascade;
 mod inline_style;
 pub mod selector;
+mod shorthand;
 pub mod spec;
 mod stylesheet;
 
@@ -18,8 +19,8 @@ pub use selector::{
 };
 pub use spec::{
     ColorSpec, EdgesSpec, ElementSpec, ElementTag, LengthSpec, StyleSpec, WheelAxes, build_spec,
-    computed_display, declared_window_size, is_display_none, is_drawn_kind, is_scroll_container,
-    style_warning, wheel_axes,
+    color_input_value, computed_display, declared_window_size, is_display_none, is_drawn_kind,
+    is_scroll_container, style_warning, wheel_axes,
 };
 
 #[cfg(test)]

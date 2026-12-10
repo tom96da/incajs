@@ -129,9 +129,9 @@ A fixed entry is deleted and its ID is never reused.
   colors, `none` and `calc()` inside `rgb()`, and `rgb(10%20%30%)` without
   spaces. `var(--x)` waits for CSS variables. A parsing crate such as
   `csscolorparser` covers part of the list, and its range needs a check before
-  use. Only `background`, `border_color` and `text_color` take a color.
-  `outline-color`, per-side border colors, `box-shadow` and
-  `text-decoration-color` come with the properties they belong to.
+  use. Only `background`, `border_color`, `outline_color` and `text_color` take a
+  color. Per-side border colors, `box-shadow` and `text-decoration-color` come with the properties
+  they belong to.
 
 - **B-126 No test resolves `incajs/vue` and `incajs/style` through the published `exports`**
   `Units: cli,core · Size: S · Impact: Low`
@@ -617,9 +617,8 @@ A fixed entry is deleted and its ID is never reused.
 - **B-129 The host draws no default look for interactive states**
   `Units: gpui,core · Size: L · Impact: Low`
 
-  The host adds no look for `:hover`, `:active` and `:focus`. An app styles
-  them in a `<style>` rule. Fix: a preset stylesheet (focus ring, hover and
-  press looks) that an app switches on and off. Design undecided.
+  The host adds no look for `:hover` and `:active`. Fix: a preset stylesheet (hover and press
+  looks) that an app switches on and off.
 
 - **B-141 `hidden="until-found"` renders and focuses as an unhidden node**
   `Units: gpui,bridge · Size: M · Impact: Low`
@@ -972,13 +971,15 @@ A fixed entry is deleted and its ID is never reused.
 
   The macOS shortcuts Cmd+Left, Cmd+Right, Cmd+Backspace, Ctrl+A and Ctrl+E,
   double- and triple-click selection, text drag and drop and a blinking caret
-  are missing. Every `type` renders as plain text, so a password shows its
-  characters. `defaultValue`, `maxLength`, `size` and `textarea` are missing. The `value`
-  attribute does not set the initial value, so an `input` made with
-  `setAttribute("value", ...)` reads `""` until `value` is set or the user types, and an
-  element that holds it leaves its value out of its name.
-  Fix: a masked display for `type="password"`, and the `value` attribute as
-  the initial value until the first edit.
+  are missing. Every `type` renders and edits as plain text: a password shows its characters, and
+  no type-specific editor refuses a key, so text a Number or date type cannot parse can be typed.
+  It reads as an empty `value` and is bad input. `defaultValue`, `maxLength`, `size` and `textarea` are
+  missing. The `value` attribute does not set the initial value, so an `input` made
+  with `setAttribute("value", ...)` reads `""` until `value` is set or the user types, and an
+  element that holds it leaves its value out of its name. A Range or Color `input` without a
+  `value` attribute in markup reads `""` until its first write, not its default value.
+  Fix: a masked display for `type="password"`, the `value` attribute as the initial value until
+  the first edit, and a type-specific editor for the Number, Range, Color, date and time types.
 
 - **B-229 `copy`, `cut` and `paste` are never dispatched**
   `Units: gpui,bridge,core,docs · Size: M · Impact: Low`
@@ -1093,14 +1094,6 @@ A fixed entry is deleted and its ID is never reused.
   Fix: `:lang()` inherits the `lang` attribute up the ancestors, `:dir()`
   reads the `dir` attribute (`:dir(ltr)` matches every element today), and
   `dir="auto"` needs text direction. `:state()` waits for custom elements.
-
-- **B-250 Form-state and focus-visible pseudo-classes never match**
-  `Units: gpui,bridge · Size: M · Impact: Low`
-
-  `:checked` and the other form-state names and `:focus-visible` match nothing
-  in `closest()`, `matches()`, `querySelector()`, `querySelectorAll()` and in
-  rules. Fix: evaluate them in the selector adapter. `:focus-visible` needs
-  the input modality of the last focus change.
 
 - **B-251 The QuickJS run of the core tests is not part of CI**
   `Units: core,ci · Size: M · Impact: Medium`
@@ -2059,3 +2052,55 @@ A fixed entry is deleted and its ID is never reused.
   and changes no selection, so no `selectionchange` fires, and Chromium fires one at both inputs.
   Fix: queue the event for the focus onto selected text and for the history step of a read-only
   input.
+
+- **B-392 A form submission does not set user validity, and no form members exist**
+  `Units: bridge,core · Size: M · Impact: Low`
+
+  A form submission does not set user validity, and no `checkValidity()`, `validity`,
+  `setCustomValidity()`, `checked` or `selected` member exists, so a Vue binding of `checked` or
+  `selected` writes the attribute and also changes `:default`. Fix: the form submission step and
+  the members, with the bindings of `checked` and `selected` set as properties.
+
+- **B-403 Outline styles other than `none`, `auto`, `solid` and `dashed` are not drawn, and dashes differ**
+  `Units: style,gpui · Size: S · Impact: Low`
+
+  `outline-style` takes `none`, `auto`, `solid` and `dashed` only. `dotted`, `double`, `groove`,
+  `ridge`, `inset` and `outset` warn, and `outline-width` takes no keyword. A `dashed` outline
+  draws dashes 2 widths long with gaps of 1 width, where Chromium draws 3 widths and near 2. Fix:
+  draw the outline dashes as quads of their own.
+
+- **B-404 The `auto` focus ring of a `button` and an `input` sits further out than in Chromium**
+  `Units: gpui · Size: S · Impact: Low`
+
+  The `auto` focus ring of a `button` and an `input` sits 1px further out than Chromium's, which
+  draws it 1px inside the border box for those controls, and its dark band has corners of radius
+  3.5 where Chromium draws a zero-radius `button` or `input` with square ones. Fix: draw the
+  `auto` ring of a `button` and an `input` 1px further in, with the corner radius of the border
+  box.
+
+- **B-405 A control in a disabled `fieldset` and a disabled `select` match `:enabled`**
+  `Units: node,style,document,window,bridge · Size: M · Impact: Low`
+
+  `:disabled`, `:enabled`, focus, editing and clicks read the own `disabled` attribute of a
+  `button` or an `input` only. An `input` in a `fieldset` with `disabled` matches `:enabled`, takes
+  focus and edits, while it is neither `:valid` nor `:invalid`. A `select` with `disabled` matches
+  neither `:disabled` nor `:enabled`. Fix: one check of a disabled control that takes the tree and
+  covers the `fieldset`, the `select` and the `textarea`, used by the selectors, the focus, the
+  edit and the clicks.
+
+- **B-406 A `pattern` that backtracks without end stalls the validity of a control**
+  `Units: node · Size: L · Impact: Low`
+
+  The `pattern` of an `input` runs on `regress`, which has no step limit, and its second engine
+  is as slow. `pattern="(a+)+"` on 24 `a` and a `!` takes about 8 seconds, and `:valid`,
+  `:invalid` and `:user-invalid` wait for it. Chromium answers the same value in milliseconds.
+  Fix: run a pattern without a back reference or a look-around on a linear engine, or run
+  `regress` from a copy that counts steps and gives up.
+
+- **B-407 The step of a number or date input is judged in `f64`, so a small offset from a large value passes**
+  `Units: node · Size: M · Impact: Low`
+
+  `step_mismatch` allows an error of one `f64` epsilon of the operands, so
+  `1000000000000000.125` on a Number input with the default step counts as on the grid. Chromium
+  judges the step with decimal arithmetic and reports a mismatch. Fix: judge the step on the
+  decimal text of the value, the base and the step.

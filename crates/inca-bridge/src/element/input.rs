@@ -10,7 +10,7 @@ use rquickjs::{Ctx, Exception, FromJs, Result as JsResult};
 
 use inca_jsenv::required_prototype;
 use inca_node::NodeId;
-use inca_node::input_text::{select_applies, selection_applies};
+use inca_node::form::InputKind;
 
 use super::selection::{SelectionTarget, install_selection_members};
 use crate::bindings::Host;
@@ -20,8 +20,8 @@ use crate::node::handle::HTML_ELEMENT;
 /// The input types that the selection members apply to.
 static INPUT_SELECTION: SelectionTarget = SelectionTarget {
     tag: "input",
-    selection_applies,
-    select_applies,
+    selection_applies: InputKind::selection_applies,
+    select_applies: InputKind::select_applies,
 };
 
 /// Defines `value` and the selection members on the prototype of `HTMLInputElement`.
@@ -39,9 +39,7 @@ pub(crate) fn install_input_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<
                 return Ok(String::new());
             };
             input_only(ctx, element.is_html("input"), node)?;
-            Ok(document
-                .text_control(node)
-                .map_or_else(String::new, |state| state.value().to_owned()))
+            Ok(document.text_control_value(node))
         },
         |ctx, host, node, _, value| {
             let text = if value.is_null() {

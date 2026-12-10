@@ -158,6 +158,11 @@ value:
 | `flex_grow` / `flex_shrink` | decimal value `>= 0` | |
 | `opacity` | decimal value or percentage, clamped to `0..=1` (`NaN` ignored) | |
 | `min_width` / `min_height` / `max_width` / `max_height` | px value (`>= 0`) or `"auto"` | |
+| `outline_style` | `"none"`\|`"auto"`\|`"solid"`\|`"dashed"` | |
+| `outline_width` | px value (`>= 0`) | |
+| `outline_color` | `"auto"` or a color as `background` takes it | `auto` is the text color. |
+| `outline_offset` | px value (negatives allowed) | |
+| `outline` | one to three parts in any order, at most one of each: a px width, a style and a color | The three longhands win when set after it. |
 
 A color string ignores surrounding ASCII whitespace. `rgb()` and `rgba()` take
 three channels and an optional alpha, in the comma syntax (all numbers or all

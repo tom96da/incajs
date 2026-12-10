@@ -4,10 +4,12 @@
 //! The store of the nodes: the document, the lookups and the walk between neighbours,
 //! and the errors of the tree operations.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use super::{NodeId, VirtualNode, state};
+use crate::form::ValidityMemo;
 
 /// How a [`VirtualTree`] operation fails. Returned as a `Result`, so a caller can turn it into whatever
 /// handling it needs.
@@ -101,6 +103,9 @@ pub struct VirtualTree {
     /// can tell that it is stale.
     pub(super) generation: u64,
     pub(super) interaction: state::InteractionState,
+    /// The validity of the nodes of one generation, behind a cell since the matcher reads the
+    /// tree by shared reference.
+    pub(crate) validity: RefCell<ValidityMemo>,
 }
 
 impl VirtualTree {

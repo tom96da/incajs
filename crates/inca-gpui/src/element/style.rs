@@ -91,7 +91,7 @@ fn overflow_from_spec(spec: OverflowSpec) -> Overflow {
     }
 }
 
-fn color_from_spec(color: ColorSpec) -> Hsla {
+pub(super) fn color_from_spec(color: ColorSpec) -> Hsla {
     Hsla::from(rgba((color.rgb << 8) | u32::from(color.alpha)))
 }
 

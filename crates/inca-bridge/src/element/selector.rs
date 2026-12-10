@@ -3,7 +3,7 @@
 
 //! Selectors: the natives `closest`, `querySelector` and `querySelectorAll`, and the member
 //! `matches`, which gives `false` for a freed element and still checks the selector. Each matches
-//! `:focus` and `:focus-within` against the focus once the queued requests apply.
+//! `:focus`, `:focus-visible` and `:focus-within` against the focus once the queued requests apply.
 
 use std::rc::Rc;
 
@@ -396,6 +396,25 @@ mod tests {
         );
 
         assert_eq!(got, "SyntaxError");
+    }
+
+    #[rstest]
+    #[case::shown("true", true)]
+    #[case::hidden("false", false)]
+    fn focus_visible_shows_in_matches_in_the_same_tick(
+        #[case] value: &str,
+        #[case] expected: bool,
+    ) {
+        let (got, _host) = member_json(&format!(
+            r"
+            const e = mk('button');
+            e.setAttribute('tabindex', '0');
+            e.focus({{ focusVisible: {value} }});
+            return e.matches(':focus-visible');
+            "
+        ));
+
+        assert_eq!(got, json!(expected));
     }
 
     #[test]

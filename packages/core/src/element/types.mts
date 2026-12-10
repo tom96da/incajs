@@ -279,6 +279,15 @@ export interface CSSStyleDeclaration {
   "flex-shrink": string;
   flexShrink: string;
   opacity: string;
+  outline: string;
+  "outline-color": string;
+  outlineColor: string;
+  "outline-offset": string;
+  outlineOffset: string;
+  "outline-style": string;
+  outlineStyle: string;
+  "outline-width": string;
+  outlineWidth: string;
   "min-width": string;
   minWidth: string;
   "min-height": string;
@@ -467,7 +476,8 @@ export interface Element
   getAttribute(name: string): string | null;
   /**
    * Sets the attribute `name` to `String(value)`. Names are ASCII-case-insensitive.
-   * `disabled`, `hidden`, `inert` and `readonly` take effect by presence.
+   * `checked`, `disabled`, `hidden`, `inert`, `multiple`, `readonly`, `required` and `selected`
+   * take effect by presence.
    * @throws DOMException named `InvalidCharacterError` for an empty name, or one that holds ASCII
    * whitespace, NUL, `/`, `=` or `>`
    * @param name - The attribute name.
@@ -493,8 +503,8 @@ export interface Element
    */
   readonly attributes: NamedNodeMap;
   /**
-   * Whether this element matches the selector list. `:focus-visible` and the other interactive and
-   * form-state pseudo-classes never match.
+   * Whether this element matches the selector list. Pseudo-classes that name a state the host does
+   * not track never match.
    * @throws DOMException named `SyntaxError` for an invalid selector, also after this element is
    * removed
    * @param selectors - A selector list.
@@ -594,9 +604,11 @@ export interface HTMLElement extends Element, EventHandlers<HTMLElement> {
   /**
    * Focuses this node next frame. The node needs a `tabindex` attribute. A
    * `true` `preventScroll` keeps every scroll container where it is. After
-   * the node is removed, the call does nothing.
+   * the node is removed, the call does nothing. A `true` `focusVisible` shows the focus ring and
+   * `false` hides it, except on a node whose focus ring already shows. Without it the ring shows when the last input was the keyboard or the node
+   * takes keyboard input.
    */
-  focus(options?: { preventScroll?: boolean }): void;
+  focus(options?: { preventScroll?: boolean; focusVisible?: boolean }): void;
   /** Unfocuses this node next frame, if it is the focused one. */
   blur(): void;
   /**
@@ -645,7 +657,9 @@ export interface HTMLElement extends Element, EventHandlers<HTMLElement> {
 export interface HTMLInputElement extends HTMLElement {
   /**
    * The text of the input. Assigning sets the value as a string, and `null` as `""`; line breaks
-   * are dropped and a changed text puts the caret at its end.
+   * are dropped and a changed text puts the caret at its end. The `type` sanitizes the value: a
+   * Number or date value that does not parse reads `""`, an Email or URL value is trimmed, and a
+   * Color value becomes `#rrggbb`.
    */
   value: string;
   /**

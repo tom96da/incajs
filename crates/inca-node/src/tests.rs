@@ -132,3 +132,54 @@ pub(crate) fn children_shape(tree: &VirtualTree, id: NodeId) -> String {
     let shapes: Vec<String> = children.iter().map(|&c| shape(tree, c)).collect();
     shapes.join(" ")
 }
+
+/// A tree parsed from markup, whose nodes `id` finds by their `id` attribute.
+pub(crate) struct Page {
+    pub(crate) tree: VirtualTree,
+    root: NodeId,
+}
+
+pub(crate) fn page(markup: &str) -> Page {
+    let (tree, html) = parsed(Some("div"), markup);
+    Page {
+        tree,
+        root: html.fragment,
+    }
+}
+
+impl Page {
+    /// The first node in tree order whose `id` attribute is `id`.
+    pub(crate) fn id(&self, id: &str) -> NodeId {
+        self.tree
+            .subtree_with_content(self.root)
+            .into_iter()
+            .find(|&node| {
+                self.tree
+                    .get(node)
+                    .and_then(|node| node.attributes().get("id"))
+                    .is_some_and(|value| value.text() == id)
+            })
+            .unwrap()
+    }
+
+    /// Sets the control value of `id`, as a user edit when `user_edit`.
+    pub(crate) fn set(&mut self, id: &str, value: &str, user_edit: bool) {
+        let node = self.id(id);
+        self.tree.set_control_value(node, value, user_edit);
+    }
+
+    /// Whether `id` matches `:valid`, `None` when it is neither valid nor invalid.
+    pub(crate) fn valid(&self, id: &str) -> Option<bool> {
+        let node = self.id(id);
+        (crate::form::is_valid(&self.tree, node) || crate::form::is_invalid(&self.tree, node))
+            .then(|| crate::form::is_valid(&self.tree, node))
+    }
+}
+
+/// Whether the control `x` of `markup` with `value` typed in it is `:valid`, `None` when it is
+/// neither valid nor invalid.
+pub(crate) fn typed(markup: &str, value: &str) -> Option<bool> {
+    let mut page = page(markup);
+    page.set("x", value, true);
+    page.valid("x")
+}

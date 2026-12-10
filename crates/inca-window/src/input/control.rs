@@ -10,8 +10,6 @@ use inca_gpui::{TextControlLayout, TextInputHandler, opens_context_menu};
 use inca_node::input_text::pasted;
 use inca_node::{NodeId, is_disabled_control, is_read_only_control};
 
-use inca_document::FocusTransition;
-
 use crate::dispatch::EventDispatcher;
 
 impl EventDispatcher {
@@ -91,12 +89,6 @@ impl EventDispatcher {
             .unwrap_or_default()
     }
 
-    /// Runs `f` on the text state of `node` for a focus or `change` step that changes neither
-    /// its text nor its selection. The borrow of the document ends when it returns.
-    fn edit_focus_state<R>(&self, node: NodeId, f: impl FnOnce(&mut TextControlState) -> R) -> R {
-        self.cells.document.borrow_mut().edit_text_control(node, f)
-    }
-
     /// Redraws after an edit or a selection change, and tells the platform to ask again where the
     /// text is.
     pub(crate) fn input_changed(&self, window: &mut Window, cx: &mut App) {
@@ -105,46 +97,10 @@ impl EventDispatcher {
         self.schedule_selection_events(window, cx);
     }
 
-    /// Fires `change` at `node`.
-    fn fire_change(&self, node: NodeId, window: &mut Window, cx: &mut App) {
-        self.fire(node, "change", &EventPayload::None, window, cx);
-    }
-
     /// Whether the focused node is an `input` with a composition.
     pub(crate) fn composing_at_focus(&self, window: &Window, cx: &App) -> bool {
         let focused = self.cells.focused_node(window, cx);
         focused.is_some_and(|node| self.composing(node))
-    }
-
-    /// Fires `change` for an `input` the window leaves while it keeps its focus.
-    pub(crate) fn input_window_blur(&self, node: NodeId, window: &mut Window, cx: &mut App) {
-        if self.is_input(node) && self.edit_focus_state(node, TextControlState::commit) {
-            self.fire_change(node, window, cx);
-        }
-    }
-
-    /// Ends the composition and fires `change` of an `input` that loses focus, and records the
-    /// text of one that takes it.
-    pub(crate) fn input_focus_moved(
-        &self,
-        transition: &FocusTransition,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        if let Some(node) = transition.blurred().filter(|&node| self.is_input(node)) {
-            self.apply_unmark(node, window, cx);
-            if self
-                .cells
-                .document
-                .borrow_mut()
-                .end_text_control_focus(node)
-            {
-                self.fire_change(node, window, cx);
-            }
-        }
-        if let Some(node) = transition.focused().filter(|&node| self.is_input(node)) {
-            self.edit_focus_state(node, TextControlState::begin_focus);
-        }
     }
 
     /// Runs the default action of a key press at the focused `input`. Returns whether the key
@@ -219,7 +175,7 @@ impl EventDispatcher {
                     is_composing: false,
                 });
                 self.fire(node, "beforeinput", &payload, window, cx);
-                if self.is_input(node) && self.edit_focus_state(node, TextControlState::commit) {
+                if self.is_input(node) && self.commit_control(node, false) {
                     self.fire_change(node, window, cx);
                 }
                 return false;
@@ -332,11 +288,8 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::tests::SVG;
     use crate::tests::at;
-    use crate::tests::input::{InputScene, input_scene, log, mouse_of, record, types};
-    use crate::tests::input::{
-        cancel, cancel_beforeinput, cut_of, forget, line_break_rows, record_window_blur, replace,
-        set_attributes, walked,
-    };
+    use crate::tests::input::{InputScene, input_scene, mouse_of};
+    use crate::tests::input::{cancel, cut_of, forget, replace, set_attributes, walked};
     use gpui::{MouseButton, TestAppContext, VisualTestContext};
     use inca_gpui::{EventSink as _, InputRequest, TextControlLayout};
     use inca_test_macros::gpui_cases;
@@ -583,129 +536,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn change_fires_before_blur_when_focus_moves(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "");
-        record(&s, s.input, &["change", "blur", "focusout"]);
-        s.focus(cx, s.input);
-        s.key(cx, "x");
-        s.focus(cx, s.button);
-        assert_eq!(types(&s), ["change", "blur", "focusout"]);
-    }
-
-    #[gpui::test]
-    fn change_fires_before_blur_on_a_script_blur(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "");
-        record(&s, s.input, &["change", "blur", "focusout"]);
-        s.focus(cx, s.input);
-        s.key(cx, "x");
-        script_blur(&s, cx);
-        assert_eq!(types(&s), ["change", "blur", "focusout"]);
-    }
-
-    #[gpui::test]
-    fn no_change_fires_for_a_value_back_at_its_focus_value(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "");
-        record(&s, s.input, &["change"]);
-        s.focus(cx, s.input);
-        s.key(cx, "x backspace");
-        s.focus(cx, s.button);
-        assert_eq!(types(&s), Vec::<String>::new());
-    }
-
-    #[gpui::test]
-    fn enter_fires_change_once(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "");
-        record(&s, s.input, &["change"]);
-        s.focus(cx, s.input);
-        s.key(cx, "x enter");
-        s.focus(cx, s.button);
-        assert_eq!(types(&s), ["change"]);
-    }
-
-    #[gpui::test]
-    fn enter_without_an_edit_fires_no_change(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "ab");
-        record(&s, s.input, &["change"]);
-        s.focus(cx, s.input);
-        s.key(cx, "enter");
-        assert_eq!(types(&s), Vec::<String>::new());
-    }
-
-    #[gpui::test]
-    fn a_script_write_after_an_edit_fires_one_change(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "");
-        record(&s, s.input, &["change"]);
-        s.focus(cx, s.input);
-        s.key(cx, "x");
-        s.write_value("z");
-        s.focus(cx, s.button);
-        assert_eq!(types(&s), ["change"]);
-    }
-
-    #[gpui::test]
-    fn a_script_write_alone_fires_no_change(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "");
-        record(&s, s.input, &["change"]);
-        s.focus(cx, s.input);
-        s.write_value("z");
-        s.focus(cx, s.button);
-        assert_eq!(types(&s), Vec::<String>::new());
-    }
-
-    #[gpui::test]
-    fn enter_fires_change_after_a_canceled_line_break(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "");
-        s.focus(cx, s.input);
-        s.key(cx, "x");
-        record(&s, s.input, &["beforeinput", "change"]);
-        cancel_beforeinput(&s);
-        s.key(cx, "enter");
-        assert_eq!(log(&s), line_break_rows());
-    }
-
-    /// Types in the input and deactivates the window, recording the events of the input and the
-    /// window's `blur`.
-    fn typed_then_deactivated(cx: &mut TestAppContext) -> InputScene {
-        let s = input_scene(cx, "");
-        record(&s, s.input, &["change", "blur", "focusout"]);
-        record_window_blur(&s);
-        s.focus(cx, s.input);
-        s.key(cx, "x");
-        s.deactivate(cx);
-        s
-    }
-
-    fn activate(s: &InputScene, cx: &mut TestAppContext) {
-        s.in_window(cx, |scene, window, cx| {
-            scene.dispatcher.window_activated(true, window, cx);
-        });
-        log(s);
-    }
-
-    #[gpui::test]
-    fn a_window_deactivation_fires_change_before_blur(cx: &mut TestAppContext) {
-        let s = typed_then_deactivated(cx);
-        assert_eq!(types(&s), ["change", "blur", "focusout", "window blur"]);
-    }
-
-    #[gpui::test]
-    fn a_second_window_deactivation_with_the_same_value_fires_no_change(cx: &mut TestAppContext) {
-        let s = typed_then_deactivated(cx);
-        activate(&s, cx);
-        s.deactivate(cx);
-        assert_eq!(types(&s), ["blur", "focusout", "window blur"]);
-    }
-
-    #[gpui::test]
-    fn an_edit_after_the_return_fires_change_at_the_next_deactivation(cx: &mut TestAppContext) {
-        let s = typed_then_deactivated(cx);
-        activate(&s, cx);
-        s.key(cx, "y");
-        s.deactivate(cx);
-        assert_eq!(types(&s), ["change", "blur", "focusout", "window blur"]);
-    }
-
-    #[gpui::test]
     fn the_focused_input_has_a_handler_that_takes_edits(cx: &mut TestAppContext) {
         let s = input_scene(cx, "abcd");
         s.focus(cx, s.input);
@@ -744,12 +574,5 @@ mod tests {
             s.dispatcher.focused_text_handler(window, cx).is_some()
         });
         assert!(!found);
-    }
-
-    /// Blurs the input through the script and draws the frame that applies it.
-    fn script_blur(s: &InputScene, cx: &mut TestAppContext) {
-        s.cells.document.borrow_mut().request_blur(s.input);
-        s.draw(cx);
-        cx.run_until_parked();
     }
 }

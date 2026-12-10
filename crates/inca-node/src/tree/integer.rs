@@ -28,8 +28,9 @@ pub fn parse_non_negative_saturating(value: &str) -> Option<u32> {
     Some(u32::try_from(value).unwrap_or(u32::MAX))
 }
 
-/// The integer of `value`, saturated to `i64`.
-fn parse_wide_integer(value: &str) -> Option<i64> {
+/// The integer of `value` as `parse_integer` reads it, saturated to `i64`.
+#[must_use]
+pub fn parse_wide_integer(value: &str) -> Option<i64> {
     let value = value.trim_start_matches([' ', '\t', '\n', '\x0c', '\r']);
     let (negative, rest) = match value.as_bytes().first()? {
         b'-' => (true, &value[1..]),
@@ -42,12 +43,15 @@ fn parse_wide_integer(value: &str) -> Option<i64> {
     if digits == 0 {
         return None;
     }
-    let magnitude = rest[..digits].bytes().fold(0_i64, |number, digit| {
-        number
-            .saturating_mul(10)
-            .saturating_add(i64::from(digit - b'0'))
-    });
-    Some(if negative { -magnitude } else { magnitude })
+    Some(rest[..digits].bytes().fold(0_i64, |number, digit| {
+        let digit = i64::from(digit - b'0');
+        let shifted = number.saturating_mul(10);
+        if negative {
+            shifted.saturating_sub(digit)
+        } else {
+            shifted.saturating_add(digit)
+        }
+    }))
 }
 
 #[cfg(test)]
@@ -105,5 +109,16 @@ mod tests {
     #[case::past_i64("99999999999999999999", Some(u32::MAX))]
     fn a_non_negative_parse_follows_the_html_rules(#[case] text: &str, #[case] want: Option<u32>) {
         assert_eq!(parse_non_negative_saturating(text), want);
+    }
+
+    #[rstest]
+    #[case::in_range("-3x", Some(-3))]
+    #[case::above("99999999999999999999", Some(i64::MAX))]
+    #[case::below("-99999999999999999999", Some(i64::MIN))]
+    #[case::exactly_the_minimum("-9223372036854775808", Some(i64::MIN))]
+    #[case::exactly_the_maximum("9223372036854775807", Some(i64::MAX))]
+    #[case::no_digits("x", None)]
+    fn a_wide_integer_parse_saturates_past_i64(#[case] text: &str, #[case] want: Option<i64>) {
+        assert_eq!(parse_wide_integer(text), want);
     }
 }

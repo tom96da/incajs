@@ -180,8 +180,8 @@ impl DocumentState {
 }
 
 /// The steps that follow a parse once its nodes are in place: prints the style warnings of the
-/// parse, gives an `input` the typed text of its `value` attribute and frees the result fragment,
-/// which is empty.
+/// parse, gives an `input` the typed text of its `value` attribute, sanitized by its type, and
+/// frees the result fragment, which is empty.
 fn finish(state: &mut DocumentState, parsed: &ParsedHtml) {
     for (node_id, line) in &parsed.warnings {
         state.warn_style(*node_id, line);
@@ -195,6 +195,7 @@ fn finish(state: &mut DocumentState, parsed: &ParsedHtml) {
             .and_then(AttributeValue::as_str)
             .map(str::to_owned);
         if let Some(typed) = typed {
+            let typed = state.sanitized_value(node.id, &typed);
             state.seed_text_control_value(node.id, &typed);
         }
     }
@@ -223,6 +224,19 @@ mod tests {
     #[case::unknown("inside", None)]
     fn a_position_reads_ignoring_case(#[case] text: &str, #[case] expected: Option<Position>) {
         assert_eq!(Position::from_name(text), expected);
+    }
+
+    #[rstest]
+    #[case::number(r#"<input id="t" type="number" value="x">"#, "")]
+    #[case::email(r#"<input id="t" type="email" value=" a@b ">"#, "a@b")]
+    #[case::text(r#"<input id="t" value="ab">"#, "ab")]
+    fn a_parsed_input_sanitizes_its_value_attribute_by_its_type(
+        #[case] markup: &str,
+        #[case] want: &str,
+    ) {
+        let (document, ids) = crate::tests::page(markup);
+
+        assert_eq!(document.tree().control_value(ids["t"]), want);
     }
 
     #[test]
@@ -313,6 +327,16 @@ mod tests {
             state.parse_adjacent(loose, position, "x").map(|_| ()),
             Err(TreeError::NoParent(loose))
         );
+    }
+
+    #[test]
+    fn a_parsed_input_publishes_the_text_of_its_value_attribute_as_no_user_edit() {
+        let (document, ids) = crate::tests::page(r#"<input id="t" value="ab" required>"#);
+
+        let control = document.tree().control_state(ids["t"]).unwrap();
+
+        assert_eq!(control.value(), "ab");
+        assert!(!control.is_user_edit() && !control.has_user_validity());
     }
 
     #[test]

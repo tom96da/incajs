@@ -40,6 +40,17 @@ impl FocusModel {
         self.pending.push_back(PendingFocus::Focus {
             node: node_id,
             scroll,
+            visible: None,
+        });
+    }
+
+    /// Like [`Self::request_focus`], with the `focusVisible` option: `visible` true indicates the
+    /// focus and false does not.
+    pub fn request_focus_visible(&mut self, node_id: NodeId, scroll: bool, visible: bool) {
+        self.pending.push_back(PendingFocus::Focus {
+            node: node_id,
+            scroll,
+            visible: Some(visible),
         });
     }
 
@@ -83,11 +94,11 @@ impl FocusModel {
                     if self.tracked.contains(&node_id) {
                         // Report a click focus first, then the blur, so the
                         // caller sees both. `forget` would skip the blur.
-                        self.sync(&mut draft);
+                        self.sync(tree, &mut draft);
                         draft.blur_if(node_id);
                         self.tracked.remove(&node_id);
                         draft.plan.lost.push(node_id);
-                        self.sync(&mut draft);
+                        self.sync(tree, &mut draft);
                     }
                 }
             }
@@ -97,21 +108,31 @@ impl FocusModel {
             // Nothing queued this frame doesn't mean focus didn't move:
             // the window's own click-to-focus moves it without ever going
             // through `request_focus`.
-            self.sync(&mut draft);
+            self.sync(tree, &mut draft);
             return draft.plan;
         }
+        // One replay serves every request, since a node focused this frame has no indication yet.
+        let mut replay = self.replay_from(tree, draft.platform);
         for request in pending {
+            // Only a node that takes focus gets it.
+            let focused = self.replay_request(tree, &mut replay, request, |node| {
+                self.tracked.contains(&node)
+            });
             match request {
-                PendingFocus::Focus { node, scroll } => {
-                    // Only a node that takes focus gets it.
-                    if self.tracked.contains(&node) {
+                PendingFocus::Focus { scroll, .. } => {
+                    if let Some(node) = focused {
+                        self.indicate(node, replay.indicated);
                         draft.focus(node);
                         draft.plan.reveal = FocusReveal::Replace(scroll.then_some(node));
                     }
                 }
                 PendingFocus::Blur(node_id) => draft.blur_if(node_id),
             }
-            self.sync(&mut draft);
+            self.sync(tree, &mut draft);
+        }
+        // A frame that ends blurred keeps the indication of the last node the replay focused.
+        if replay.node.is_none() {
+            self.last_indicated = replay.last.or(self.last_indicated);
         }
         draft.plan
     }
@@ -121,13 +142,21 @@ impl FocusModel {
     /// only one made through [`Self::request_focus`]. A node that takes focus
     /// becomes where Tab starts, except the one the last press focused (see
     /// [`Self::press_start`]).
-    fn sync(&mut self, draft: &mut Draft) {
+    fn sync(&mut self, tree: &VirtualTree, draft: &mut Draft) {
         let focused_now = draft.platform;
         self.observed = focused_now;
         if focused_now == self.focused {
             return;
         }
         let blurred = self.focused;
+        match focused_now {
+            Some(node) => {
+                let indicated = self.indication_of(tree, node);
+                self.next_indicated = None;
+                self.set_indicated(indicated);
+            }
+            None => self.indicated = false,
+        }
         self.focused = focused_now;
         if let Some(node) = focused_now {
             self.start = match self.start {
@@ -278,6 +307,25 @@ mod tests {
             [(Some(first), None)]
         );
         assert_eq!(surface.focus, None);
+    }
+
+    #[test]
+    fn a_blur_only_frame_keeps_the_indication_of_the_node_it_released() {
+        let (tree, [first, second], mut model, mut surface) = tracked_pair();
+        model.request_focus_visible(first, false, false);
+        let _ = applied(&mut model, &tree, &mut surface);
+        model.request_focus_visible(second, false, false);
+        let _ = applied(&mut model, &tree, &mut surface);
+        // The window focused `first` by a press that indicates it, then a listener blurs it.
+        surface.focus = Some(first);
+        model.indicate(first, true);
+        model.request_blur(first);
+        let _ = applied(&mut model, &tree, &mut surface);
+
+        model.request_focus(second, false);
+        let _ = applied(&mut model, &tree, &mut surface);
+
+        assert!(model.indicated);
     }
 
     #[test]

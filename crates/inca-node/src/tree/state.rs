@@ -1,16 +1,19 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The interaction state that the rules of a `<style>` element read.
+//! The interaction state that the rules of a `<style>` element read, and the state of text
+//! controls that the rules of form controls read.
 
 use std::collections::HashSet;
 
-use super::{NodeId, VirtualTree};
+use super::{ControlState, NodeId, VirtualTree};
 
 /// The state a script or the user puts on nodes. The tree reads it and never prunes it.
 #[derive(Debug, Default)]
 pub(super) struct InteractionState {
     focus: Option<NodeId>,
+    /// Whether the focus of the focused node is indicated.
+    focus_indicated: bool,
     /// The ids on the path from the deepest hovered container to the root.
     hover: HashSet<NodeId>,
     /// The ids on the pressed path.
@@ -49,17 +52,87 @@ impl VirtualTree {
         self.interaction.active.contains(&id) && self.is_connected(id)
     }
 
-    /// Sets the focused node, or none. Returns whether the value changed.
+    /// Sets the focused node, or none. Another node clears the indication. Returns whether the
+    /// value changed.
     pub fn set_focus(&mut self, node: Option<NodeId>) -> bool {
         let changed = self.interaction.focus != node;
+        if changed {
+            self.interaction.focus_indicated = false;
+        }
         self.interaction.focus = node;
         changed
+    }
+
+    /// Sets whether the focus of the focused node is indicated. With no focused node it stays
+    /// false. Returns whether the indication changed.
+    pub fn set_focus_indicated(&mut self, indicated: bool) -> bool {
+        let indicated = indicated && self.interaction.focus.is_some();
+        let changed = self.interaction.focus_indicated != indicated;
+        self.interaction.focus_indicated = indicated;
+        changed
+    }
+
+    /// Whether `id` is the focused node, connected, and its focus is indicated.
+    #[must_use]
+    pub fn is_focus_indicated(&self, id: NodeId) -> bool {
+        self.interaction.focus_indicated && self.is_focused(id)
     }
 
     /// Whether `id` is the focused node and is connected.
     #[must_use]
     pub fn is_focused(&self, id: NodeId) -> bool {
         self.interaction.focus == Some(id) && self.is_connected(id)
+    }
+
+    /// The control state of `id`, `None` before it was set.
+    #[must_use]
+    pub fn control_state(&self, id: NodeId) -> Option<&ControlState> {
+        self.get(id)?.control.as_ref()
+    }
+
+    /// The value of the control `id`, empty before its first use.
+    #[must_use]
+    pub fn control_value(&self, id: NodeId) -> &str {
+        self.control_state(id).map_or("", ControlState::value)
+    }
+
+    /// Sets the value of the control `id` and whether the change was a user edit. Returns whether
+    /// either changed. A change counts as a change of the tree.
+    pub fn set_control_value(&mut self, id: NodeId, value: &str, user_edit: bool) -> bool {
+        self.change_control(id, |state| {
+            let changed = state.value != value || state.user_edit != user_edit;
+            if changed {
+                value.clone_into(&mut state.value);
+                state.user_edit = user_edit;
+            }
+            changed
+        })
+    }
+
+    /// Sets whether the user has validity on the control `id`. Returns whether it changed.
+    pub fn set_user_validity(&mut self, id: NodeId, user_validity: bool) -> bool {
+        self.change_control(id, |state| {
+            let changed = state.user_validity != user_validity;
+            state.user_validity = user_validity;
+            changed
+        })
+    }
+
+    /// Runs `change` on the control state of `id`, made on demand. A change that reports no
+    /// change leaves the generation alone.
+    fn change_control(
+        &mut self,
+        id: NodeId,
+        change: impl FnOnce(&mut ControlState) -> bool,
+    ) -> bool {
+        let Some(node) = self.nodes.get_mut(&id) else {
+            return false;
+        };
+        let changed = change(node.control.get_or_insert_with(ControlState::default));
+        if changed {
+            self.generation += 1;
+        }
+        changed
     }
 
     /// Whether `id` is the focused node or an ancestor of it, and the focused node is connected.
@@ -128,6 +201,147 @@ mod tests {
 
         assert!(!s.f.tree.is_focused(s.input));
         assert!(!s.f.tree.is_focus_within(s.card));
+    }
+
+    #[rstest]
+    #[case::a_new_value("", false, "a", false, true)]
+    #[case::the_same_value("a", false, "a", false, false)]
+    #[case::the_same_value_by_the_user("a", false, "a", true, true)]
+    #[case::another_value("a", true, "b", true, true)]
+    #[case::empty_before_first_use("", false, "", false, false)]
+    fn set_control_value_reports_whether_the_state_changed(
+        #[case] value: &str,
+        #[case] user_edit: bool,
+        #[case] next: &str,
+        #[case] next_user_edit: bool,
+        #[case] expected: bool,
+    ) {
+        let mut s = scene();
+        s.f.tree.set_control_value(s.input, value, user_edit);
+
+        assert_eq!(
+            s.f.tree.set_control_value(s.input, next, next_user_edit),
+            expected
+        );
+        assert_eq!(s.f.tree.control_value(s.input), next);
+    }
+
+    #[test]
+    fn set_user_validity_reports_whether_it_changed() {
+        let mut s = scene();
+
+        assert!(s.f.tree.set_user_validity(s.input, true));
+        assert!(!s.f.tree.set_user_validity(s.input, true));
+        assert!(s.f.tree.control_state(s.input).unwrap().has_user_validity());
+    }
+
+    #[test]
+    fn a_control_write_changes_the_generation_only_when_it_changed() {
+        let mut s = scene();
+        s.f.tree.set_control_value(s.input, "a", true);
+        let before = s.f.tree.generation();
+
+        s.f.tree.set_control_value(s.input, "a", true);
+        assert_eq!(s.f.tree.generation(), before);
+
+        s.f.tree.set_control_value(s.input, "b", true);
+        assert!(s.f.tree.generation() > before);
+    }
+
+    #[test]
+    fn a_control_write_to_an_unknown_node_changes_nothing() {
+        let mut tree = VirtualTree::new();
+
+        assert!(!tree.set_control_value(9, "a", true));
+        assert!(!tree.set_user_validity(9, true));
+        assert_eq!(tree.control_value(9), "");
+    }
+
+    #[test]
+    fn a_freed_node_drops_its_control_state() {
+        let mut s = scene();
+        s.f.tree.set_control_value(s.input, "a", true);
+        s.f.tree.destroy_node(s.input);
+
+        assert!(s.f.tree.control_state(s.input).is_none());
+    }
+
+    #[test]
+    fn a_clone_has_no_control_state() {
+        let mut s = scene();
+        s.f.tree.set_control_value(s.input, "a", true);
+        let copy = s.f.tree.clone_subtree(s.input, false).unwrap()[0].1;
+
+        assert!(s.f.tree.control_state(copy).is_none());
+    }
+
+    #[rstest]
+    #[case::indicating(false, true, true)]
+    #[case::indicating_again(true, true, false)]
+    #[case::clearing(true, false, true)]
+    #[case::clearing_again(false, false, false)]
+    fn set_focus_indicated_reports_whether_the_indication_changed(
+        #[case] before: bool,
+        #[case] after: bool,
+        #[case] expected: bool,
+    ) {
+        let mut s = scene();
+        s.f.tree.set_focus(Some(s.input));
+        s.f.tree.set_focus_indicated(before);
+
+        assert_eq!(s.f.tree.set_focus_indicated(after), expected);
+    }
+
+    #[test]
+    fn set_focus_indicated_without_a_focused_node_changes_nothing() {
+        let mut s = scene();
+
+        assert!(!s.f.tree.set_focus_indicated(true));
+        s.f.tree.set_focus(Some(s.input));
+        assert!(!s.f.tree.is_focus_indicated(s.input));
+    }
+
+    #[test]
+    fn set_focus_to_another_node_clears_the_indication() {
+        let mut s = scene();
+        s.f.tree.set_focus(Some(s.input));
+        s.f.tree.set_focus_indicated(true);
+        s.f.tree.set_focus(Some(s.card));
+
+        assert!(!s.f.tree.is_focus_indicated(s.card));
+        s.f.tree.set_focus(Some(s.input));
+        assert!(!s.f.tree.is_focus_indicated(s.input));
+    }
+
+    #[test]
+    fn set_focus_to_the_same_node_keeps_the_indication() {
+        let mut s = scene();
+        s.f.tree.set_focus(Some(s.input));
+        s.f.tree.set_focus_indicated(true);
+        s.f.tree.set_focus(Some(s.input));
+
+        assert!(s.f.tree.is_focus_indicated(s.input));
+    }
+
+    #[test]
+    fn only_the_indicated_focused_node_is_focus_indicated() {
+        let mut s = scene();
+        s.f.tree.set_focus(Some(s.input));
+        assert!(!s.f.tree.is_focus_indicated(s.input));
+
+        s.f.tree.set_focus_indicated(true);
+        assert!(s.f.tree.is_focus_indicated(s.input));
+        assert!(!s.f.tree.is_focus_indicated(s.card));
+    }
+
+    #[test]
+    fn a_destroyed_indicated_node_is_not_focus_indicated_under_a_document() {
+        let mut s = scene();
+        s.f.tree.set_focus(Some(s.input));
+        s.f.tree.set_focus_indicated(true);
+        s.f.tree.destroy_node(s.input);
+
+        assert!(!s.f.tree.is_focus_indicated(s.input));
     }
 
     #[rstest]

@@ -88,10 +88,8 @@ impl DocumentState {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use super::super::tests::{
-        NODE, NODE_IN_TREE, document_of, input_document, shown, state_of, state_of_node,
-    };
-    use crate::tests::{redo, type_into, undo};
+    use super::super::tests::{NODE, document_of, shown, state_of, state_of_node};
+    use crate::tests::{NODE_IN_TREE, input_document, redo, type_into, undo};
     use crate::{Direction, InputType};
     use rstest::rstest;
 

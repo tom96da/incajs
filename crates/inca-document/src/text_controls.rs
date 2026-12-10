@@ -3,8 +3,8 @@
 
 //! The operations of the document on the text states of its text controls.
 
-use inca_node::input_text::whole_word;
-use inca_node::{AttributeValue, NodeId};
+use inca_node::NodeId;
+use inca_node::form::input_kind;
 
 use crate::text::StepId;
 use crate::{
@@ -13,8 +13,10 @@ use crate::{
 
 mod history;
 mod limit;
+mod sanitize;
 mod selection;
 pub(crate) use selection::SelectionEvents;
+mod validity;
 use selection::Source;
 
 impl DocumentState {
@@ -24,15 +26,26 @@ impl DocumentState {
         self.text_controls.get(&node)
     }
 
-    /// Sets the typed text of the text control `node` to `value` for a script write, creating its
-    /// text state on first use. The undo history of `node` follows the new text. `macos` tells
-    /// whether the platform keeps a selection with no direction.
+    /// The value of the text control `node` as a script reads it: its text after the value
+    /// sanitization of its type, so a Number or date `input` that holds text that is no number
+    /// reads empty, and a Range `input` that has no text reads its default.
+    #[must_use]
+    pub fn text_control_value(&self, node: NodeId) -> String {
+        let text = self.text_control(node).map_or("", TextControlState::value);
+        self.sanitized_value(node, text)
+    }
+
+    /// Sets the typed text of the text control `node` to what the sanitization of its type makes of
+    /// `value`, for a script write, creating its text state on first use. The undo history of
+    /// `node` follows the new text. `macos` tells whether the platform keeps a selection with no
+    /// direction.
     pub fn set_text_control_value(&mut self, node: NodeId, value: &str, macos: bool) {
         let old = self
             .text_control(node)
             .map(|state| state.value().to_owned());
+        let value = self.sanitized_value(node, value);
         let replaced =
-            self.changed_text(node, Source::Write, macos, |state| state.set_value(value));
+            self.changed_text(node, Source::Write, macos, |state| state.set_value(&value));
         if replaced && let Some(state) = self.text_controls.get(&node) {
             self.history
                 .rewritten(node, &old.unwrap_or_default(), state.value());
@@ -73,6 +86,7 @@ impl DocumentState {
     /// state on first use.
     pub fn seed_text_control_value(&mut self, node: NodeId, value: &str) {
         self.edit_text_control(node, |state| state.set_value(value));
+        self.publish_control_state(node, false);
     }
 
     /// Writes `edit` into the text state of the text control `node` and records it in the undo
@@ -128,20 +142,14 @@ impl DocumentState {
         composed
     }
 
-    /// Ends the focus of the text control `node`. Returns whether a `change` is due.
-    pub fn end_text_control_focus(&mut self, node: NodeId) -> bool {
-        self.history.close();
-        self.edit_text_control(node, TextControlState::end_focus)
-    }
-
     /// How the text control `node` cuts its value into words: as one word for an `input` of a
     /// type that gives a whole word, else by the word stops.
     #[must_use]
     pub fn text_control_words(&self, node: NodeId) -> Words {
-        let whole = self.tree.get(node).is_some_and(|node| {
-            let kind = node.attributes().get("type").map(AttributeValue::text);
-            node.is_html("input") && whole_word(kind.as_deref())
-        });
+        let whole = self
+            .tree
+            .get(node)
+            .is_some_and(|node| node.is_html("input") && input_kind(node).whole_word());
         if whole {
             Words::Whole
         } else {
@@ -152,7 +160,7 @@ impl DocumentState {
     /// Runs `edit` on the text state of the text control `node`, created on first use, and returns
     /// what `edit` returns. It queues no event and publishes nothing, which the operations of the
     /// document do.
-    pub fn edit_text_control<R>(
+    pub(crate) fn edit_text_control<R>(
         &mut self,
         node: NodeId,
         edit: impl FnOnce(&mut TextControlState) -> R,
@@ -297,7 +305,7 @@ mod tests {
     #[test]
     fn ending_the_focus_after_an_edit_reports_a_change() {
         let mut document = document_of("ab", 2, 2);
-        document.edit_text_control(NODE, TextControlState::begin_focus);
+        document.begin_text_control_focus(NODE);
         let edit = state_of(&document)
             .insert("x", InputType::InsertText)
             .unwrap();
@@ -343,19 +351,6 @@ mod tests {
     fn caret(document: &mut DocumentState, offset: usize) {
         document.select_text_control_bytes(NODE, offset..offset, false);
     }
-
-    /// A document with an `input` node `NODE_IN_TREE` that holds `text`.
-    pub(super) fn input_document(text: &str) -> DocumentState {
-        let mut tree = crate::new_document_tree();
-        let id = tree.create_node("input").unwrap();
-        assert_eq!(id, NODE_IN_TREE);
-        let mut document = DocumentState::from_tree(tree);
-        document.seed_text_control_value(id, text);
-        document
-    }
-
-    /// The id the first created node of a standard document gets.
-    pub(super) const NODE_IN_TREE: NodeId = 4;
 
     #[rstest]
     #[case::caret_before_the_redo(1, 1)]
@@ -639,7 +634,7 @@ mod tests {
     #[test]
     fn replacing_a_range_is_no_edit_for_the_change_event() {
         let mut document = document_of("ab", 2, 2);
-        document.edit_text_control(NODE, TextControlState::begin_focus);
+        document.begin_text_control_focus(NODE);
         document
             .set_text_control_range_text(NODE, "x", None, SelectionMode::End, false)
             .unwrap();

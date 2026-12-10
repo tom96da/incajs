@@ -10,27 +10,28 @@ use rquickjs::convert::Coerced;
 use rquickjs::{Ctx, Exception, FromJs, Object, Result as JsResult, Value};
 
 use inca_document::{Direction, RangeError, SelectionMode, TextControlState};
-use inca_node::{AttributeValue, NodeId};
+use inca_node::NodeId;
+use inca_node::form::{InputKind, input_kind};
 
 use crate::bindings::convert::unsigned;
 use crate::bindings::members::{Shared, accessor, method};
 use crate::node::handle::HTML_ELEMENT;
 
-/// The element that takes the selection members, and the `type` values the members apply to.
+/// The element that takes the selection members, and the `input` states the members apply to.
 pub(crate) struct SelectionTarget {
     /// The local name of the HTML element whose receivers the members accept.
     pub(crate) tag: &'static str,
-    /// Whether the selection members, other than `select`, apply to the `type` attribute.
-    pub(crate) selection_applies: fn(Option<&str>) -> bool,
-    /// Whether `select` applies to the `type` attribute.
-    pub(crate) select_applies: fn(Option<&str>) -> bool,
+    /// Whether the selection members, other than `select`, apply to an `input` state.
+    pub(crate) selection_applies: fn(InputKind) -> bool,
+    /// Whether `select` applies to an `input` state.
+    pub(crate) select_applies: fn(InputKind) -> bool,
 }
 
 /// What a member finds on its receiver.
 enum Found {
     /// The host has freed the node.
     Freed,
-    /// The rule of the member does not apply to the `type` of the node.
+    /// The rule of the member does not apply to the state of the node.
     Inapplicable,
     Applies,
 }
@@ -42,7 +43,7 @@ fn found(
     host: &Shared,
     node: NodeId,
     target: &SelectionTarget,
-    applies: fn(Option<&str>) -> bool,
+    applies: fn(InputKind) -> bool,
 ) -> JsResult<Found> {
     let document = host.document.borrow();
     let Some(element) = document.tree().get(node) else {
@@ -55,8 +56,7 @@ fn found(
         );
         return Err(Exception::throw_type(ctx, &message));
     }
-    let type_attr = element.attributes().get("type").map(AttributeValue::text);
-    Ok(if applies(type_attr.as_deref()) {
+    Ok(if applies(input_kind(element)) {
         Found::Applies
     } else {
         Found::Inapplicable

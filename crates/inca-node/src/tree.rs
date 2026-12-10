@@ -45,12 +45,15 @@ mod text;
 
 pub use class_list::ClassListError;
 pub use insert_nodes::{InsertArg, Inserted, Insertion, Placement};
-pub use integer::{parse_integer, parse_integer_saturating, parse_non_negative_saturating};
+pub use integer::{
+    parse_integer, parse_integer_saturating, parse_non_negative_saturating, parse_wide_integer,
+};
 pub use lifetime::Removal;
 pub use props::valid_attribute_name;
 pub use relations::Link;
 pub use style_key::{
-    AlignSpec, DisplaySpec, FlexDirectionSpec, OverflowSpec, STYLE_KEYS, StyleKey, ValueKind,
+    AlignSpec, DisplaySpec, FlexDirectionSpec, OutlineStyleSpec, OverflowSpec, STYLE_KEYS,
+    StyleKey, ValueKind,
 };
 pub use style_key::{css_name, style_key};
 
@@ -59,7 +62,7 @@ pub(crate) use name::COMMENT_TAG;
 pub(crate) use name::DOCUMENT_TAG;
 pub use name::{FRAGMENT_TAG, NodeKind, TEXT_TAG};
 pub use node::{
-    AttributeValue, NodeId, StyleMap, VirtualNode, is_disabled_control, is_read_only_control,
-    shortest_number_text,
+    AttributeValue, ControlState, NodeId, StyleMap, VirtualNode, is_disabled_control,
+    is_read_only_control, shortest_number_text,
 };
 pub use store::{TreeError, VirtualTree};

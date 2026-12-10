@@ -491,7 +491,7 @@ mod tests {
             .unwrap();
 
         let document = host.document.borrow();
-        assert_eq!(ids[1], document.tree().subtree(ids[0])[at]);
+        assert_eq!(ids[1], document.tree().subtree_with_content(ids[0])[at]);
     }
 
     #[test]

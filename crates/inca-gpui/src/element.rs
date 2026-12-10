@@ -8,6 +8,7 @@
 mod build;
 mod children;
 mod input;
+mod outline;
 mod style;
 pub(crate) mod wheel;
 

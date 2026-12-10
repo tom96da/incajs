@@ -10,6 +10,7 @@ use inca_node::{NodeId, VirtualTree};
 use inca_style::StyleCache;
 
 use super::Start;
+use inca_node::form::input_kind;
 
 /// What changed since [`FocusModel::plan_frame`] was last called.
 #[derive(Debug, Clone, Copy, Default)]
@@ -45,12 +46,40 @@ impl FocusTransition {
 /// A focus or blur request left for the next frame to apply.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum PendingFocus {
-    /// Focus the node, and scroll it into view when `scroll` is set.
+    /// Focus the node, and scroll it into view when `scroll` is set. `visible` is the
+    /// `focusVisible` option of the request.
     Focus {
         node: NodeId,
         scroll: bool,
+        visible: Option<bool>,
     },
     Blur(NodeId),
+}
+
+/// The kind of the last user input that counts for the indication of a focus.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum LastInput {
+    #[default]
+    None,
+    Keyboard,
+    Pointer,
+}
+
+/// The focus the queued requests leave: the node, whether its focus is indicated and the
+/// indication of the last node that held focus.
+pub(super) struct Replay {
+    pub(super) node: Option<NodeId>,
+    pub(super) indicated: bool,
+    pub(super) last: Option<bool>,
+}
+
+/// Whether the node takes keyboard input: a text-entry `input`, a `textarea` or a `select`.
+pub(super) fn takes_keyboard_input(tree: &VirtualTree, node_id: NodeId) -> bool {
+    tree.get(node_id).is_some_and(|node| {
+        node.is_html("textarea")
+            || node.is_html("select")
+            || (node.is_html("input") && input_kind(node).takes_keyboard_input())
+    })
 }
 
 /// The nodes that can take focus, the node focused as of the last frame this was checked, and
@@ -64,6 +93,13 @@ pub struct FocusModel {
     // The nodes that take focus as of the last frame.
     pub(super) tracked: HashSet<NodeId>,
     pub(super) focused: Option<NodeId>,
+    // Whether the focus of `focused` is indicated.
+    pub(super) indicated: bool,
+    // The indication of the last node that held focus. Absent until a node has held focus.
+    pub(super) last_indicated: Option<bool>,
+    pub(super) last_input: LastInput,
+    // The indication the next focus of the node gets, set by a press, a Tab move or a request.
+    pub(super) next_indicated: Option<(NodeId, bool)>,
     // The node the window focused when last asked, owed blur or not. See `observe_node`. Read
     // through `held`, except where `plan_frame` starts its simulated platform focus.
     pub(super) observed: Option<NodeId>,
@@ -117,32 +153,150 @@ impl FocusModel {
     /// order.
     #[must_use]
     pub fn active_node(&self, tree: &VirtualTree, cache: &StyleCache) -> Option<NodeId> {
-        let mut active = self
-            .held()
-            .filter(|&id| self.focusable_after_frame(tree, cache, id));
-        for request in &self.pending {
-            match *request {
-                PendingFocus::Focus { node: id, .. } => {
-                    if self.focusable_after_frame(tree, cache, id) {
-                        active = Some(id);
-                    }
-                }
-                PendingFocus::Blur(id) => {
-                    if active == Some(id) {
-                        active = None;
-                    }
-                }
-            }
-        }
-        active
+        self.replay(tree, cache).node
     }
 
     /// The node that style rules treat as focused: [`Self::active_node`], or none while the
     /// window is inactive.
     #[must_use]
     pub fn visual_focus(&self, tree: &VirtualTree, cache: &StyleCache) -> Option<NodeId> {
-        self.active_node(tree, cache)
-            .filter(|_| !self.window_blurred)
+        self.visual_indication(tree, cache).0
+    }
+
+    /// [`Self::visual_focus`] with whether its focus is indicated.
+    #[must_use]
+    pub fn visual_indication(
+        &self,
+        tree: &VirtualTree,
+        cache: &StyleCache,
+    ) -> (Option<NodeId>, bool) {
+        let replay = self.replay(tree, cache);
+        match replay.node.filter(|_| !self.window_blurred) {
+            Some(node) => (Some(node), replay.indicated),
+            None => (None, false),
+        }
+    }
+
+    fn replay(&self, tree: &VirtualTree, cache: &StyleCache) -> Replay {
+        let held = self
+            .held()
+            .filter(|&id| self.focusable_after_frame(tree, cache, id));
+        let mut replay = self.replay_from(tree, held);
+        for &request in &self.pending {
+            self.replay_request(tree, &mut replay, request, |node| {
+                self.focusable_after_frame(tree, cache, node)
+            });
+        }
+        replay
+    }
+
+    /// Replays `request` on `replay`, a focus only when `takes_focus` holds for its node. Gives
+    /// the node a focus request focused. The query before the frame and the plan of the frame both
+    /// replay the queue with it, so they agree.
+    pub(super) fn replay_request(
+        &self,
+        tree: &VirtualTree,
+        replay: &mut Replay,
+        request: PendingFocus,
+        takes_focus: impl Fn(NodeId) -> bool,
+    ) -> Option<NodeId> {
+        match request {
+            PendingFocus::Focus { node, visible, .. } if takes_focus(node) => {
+                self.replay_focus(tree, replay, node, visible);
+                Some(node)
+            }
+            PendingFocus::Focus { .. } => None,
+            PendingFocus::Blur(id) => {
+                replay.blur(id);
+                None
+            }
+        }
+    }
+
+    /// The replay that starts with `node` holding focus.
+    pub(super) fn replay_from(&self, tree: &VirtualTree, node: Option<NodeId>) -> Replay {
+        let indicated = node.is_some_and(|node| self.indication_of(tree, node));
+        Replay {
+            node,
+            indicated,
+            last: node.map(|_| indicated).or(self.last_indicated),
+        }
+    }
+
+    /// Replays a focus of `node`, which takes focus, with the `focusVisible` option of its request.
+    pub(super) fn replay_focus(
+        &self,
+        tree: &VirtualTree,
+        replay: &mut Replay,
+        node: NodeId,
+        visible: Option<bool>,
+    ) {
+        if replay.node == Some(node) {
+            if visible == Some(true) {
+                replay.indicated = true;
+                replay.last = Some(true);
+            }
+            return;
+        }
+        let indicated = visible.unwrap_or_else(|| {
+            self.last_input == LastInput::Keyboard
+                || takes_keyboard_input(tree, node)
+                || replay.last.unwrap_or(true)
+        });
+        *replay = Replay {
+            node: Some(node),
+            indicated,
+            last: Some(indicated),
+        };
+    }
+
+    /// Whether the focus of `node`, which holds the platform focus, is indicated.
+    pub(super) fn indication_of(&self, tree: &VirtualTree, node: NodeId) -> bool {
+        if self.focused == Some(node) {
+            return self.indicated;
+        }
+        match self.next_indicated {
+            Some((expected, indicated)) if expected == node => indicated,
+            _ => self.last_input == LastInput::Keyboard || takes_keyboard_input(tree, node),
+        }
+    }
+
+    /// Writes the indication of the focused node, and so the last indication.
+    pub(super) fn set_indicated(&mut self, indicated: bool) {
+        self.indicated = indicated;
+        self.last_indicated = Some(indicated);
+    }
+
+    /// Records the indication of the focus of `node`: at once when it holds the focus, else for
+    /// the focus it takes next.
+    pub(super) fn indicate(&mut self, node: NodeId, indicated: bool) {
+        if self.focused == Some(node) {
+            self.set_indicated(indicated);
+        } else {
+            self.next_indicated = Some((node, indicated));
+        }
+    }
+
+    /// A key press, `counts` when it shows the focus (not a lone Control, Meta or Alt, and not with
+    /// one held). It makes the last input keyboard and indicates the focused node and the node a
+    /// press focused before the frame. Returns whether an indication changed.
+    pub fn key_pressed(&mut self, counts: bool) -> bool {
+        if !counts {
+            return false;
+        }
+        self.last_input = LastInput::Keyboard;
+        let before = (self.indicated, self.next_indicated);
+        if let Some(node) = self.focused {
+            self.indicate(node, true);
+        }
+        if let Some((node, _)) = self.next_indicated {
+            self.indicate(node, true);
+        }
+        let focused_changed = self.focused.is_some() && !before.0;
+        let pending_changed = before
+            .1
+            .is_some_and(|(node, indicated)| !indicated && Some(node) != self.focused);
+        focused_changed || pending_changed
     }
 
     /// Records that the window lost (`blurred`) or regained focus after the focused node's `blur`
@@ -183,13 +337,48 @@ impl FocusModel {
     }
 }
 
+impl Replay {
+    /// A queued blur of `node` releases it when it holds focus. The last indication stays.
+    pub(super) fn blur(&mut self, node: NodeId) {
+        if self.node == Some(node) {
+            self.node = None;
+            self.indicated = false;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use crate::tests::tree_with;
+    use crate::tests::{BODY, apply_frame, drawn, focusable, press, tab_first, tracked, tree_with};
     use inca_node::AttributeValue;
+    use rstest::rstest;
+
+    /// A `button` and a second node `tag` of `kind`, both tracked, the first one focused by a press
+    /// or by Tab.
+    fn after_focus(
+        by_tab: bool,
+        tag: &str,
+        kind: Option<&str>,
+    ) -> (
+        VirtualTree,
+        [NodeId; 2],
+        FocusModel,
+        crate::tests::FakeWindow,
+    ) {
+        let (mut tree, _) = crate::tests::rooted_tree(0);
+        let first = focusable(&mut tree, "button", None);
+        let second = focusable(&mut tree, tag, kind);
+        let (mut model, mut window) = tracked(&tree, &[first, second]);
+        if by_tab {
+            tab_first(&mut model, &tree, &mut window);
+        } else {
+            press(&mut model, &tree, &mut window, first);
+        }
+        (tree, [first, second], model, window)
+    }
 
     #[test]
     fn visual_focus_counts_a_queued_request() {
@@ -264,5 +453,273 @@ mod tests {
         assert_eq!((lost.blurred(), lost.focused()), (Some(3), None));
         let regained = FocusTransition::window_activation(3, true);
         assert_eq!((regained.blurred(), regained.focused()), (None, Some(3)));
+    }
+
+    #[rstest]
+    #[case::tab_then_script_focus(true, true)]
+    #[case::press_then_script_focus(false, false)]
+    fn a_focus_request_indicates_the_new_node_when_the_last_input_is_the_keyboard(
+        #[case] by_tab: bool,
+        #[case] expected: bool,
+    ) {
+        let (tree, [_, second], mut model, _) = after_focus(by_tab, "button", None);
+        model.request_focus(second, false);
+
+        assert_eq!(drawn(&model, &tree), (Some(second), expected));
+    }
+
+    #[rstest]
+    #[case::text_input("input", None, true)]
+    #[case::select("select", None, true)]
+    #[case::textarea("textarea", None, true)]
+    fn a_focus_request_after_a_press_indicates_a_node_that_takes_keyboard_input(
+        #[case] tag: &str,
+        #[case] kind: Option<&str>,
+        #[case] expected: bool,
+    ) {
+        let (tree, [_, second], mut model, _) = after_focus(false, tag, kind);
+        model.request_focus(second, false);
+
+        assert_eq!(drawn(&model, &tree), (Some(second), expected));
+    }
+
+    #[rstest]
+    #[case::true_after_a_press(false, true, true)]
+    #[case::false_after_a_tab(true, false, false)]
+    fn the_focus_visible_option_decides_the_indication(
+        #[case] by_tab: bool,
+        #[case] visible: bool,
+        #[case] expected: bool,
+    ) {
+        let (tree, [_, second], mut model, _) = after_focus(by_tab, "button", None);
+        model.request_focus_visible(second, false, visible);
+
+        assert_eq!(drawn(&model, &tree), (Some(second), expected));
+    }
+
+    #[test]
+    fn a_focus_request_with_no_earlier_focus_and_no_input_indicates() {
+        let (mut tree, _) = crate::tests::rooted_tree(0);
+        let button = focusable(&mut tree, "button", None);
+        let (mut model, _) = tracked(&tree, &[button]);
+        model.request_focus(button, false);
+
+        assert_eq!(drawn(&model, &tree), (Some(button), true));
+    }
+
+    #[rstest]
+    #[case::true_on_a_press_focused_node(false, Some(true), true)]
+    #[case::false_on_an_indicated_node(true, Some(false), true)]
+    #[case::none_on_a_press_focused_node(false, None, false)]
+    fn a_focus_request_of_the_focused_node_changes_the_indication_only_to_true(
+        #[case] by_tab: bool,
+        #[case] visible: Option<bool>,
+        #[case] expected: bool,
+    ) {
+        let (tree, [first, _], mut model, mut window) = after_focus(by_tab, "button", None);
+        match visible {
+            Some(visible) => model.request_focus_visible(first, false, visible),
+            None => model.request_focus(first, false),
+        }
+        assert_eq!(drawn(&model, &tree), (Some(first), expected));
+
+        let _ = apply_frame(&mut model, &tree, &mut window);
+
+        assert_eq!(drawn(&model, &tree), (Some(first), expected));
+    }
+
+    #[test]
+    fn a_focus_request_of_a_press_focused_text_input_indicates_it() {
+        let (tree, [_, second], mut model, mut window) = after_focus(false, "input", None);
+        press(&mut model, &tree, &mut window, second);
+        model.request_focus(second, false);
+        assert_eq!(drawn(&model, &tree), (Some(second), true));
+
+        let _ = apply_frame(&mut model, &tree, &mut window);
+
+        assert_eq!(drawn(&model, &tree), (Some(second), true));
+    }
+
+    #[test]
+    fn a_focus_request_after_a_press_on_a_non_focusable_area_is_not_indicated() {
+        let (tree, [_, second], mut model, mut window) = after_focus(false, "button", None);
+        model.press_input(&tree, BODY, None);
+        window.focus = None;
+        let _ = apply_frame(&mut model, &tree, &mut window);
+        model.request_focus(second, false);
+
+        assert_eq!(drawn(&model, &tree), (Some(second), false));
+    }
+
+    #[test]
+    fn a_focus_request_after_a_press_on_a_non_focusable_area_with_no_focus_indicates() {
+        let (mut tree, _) = crate::tests::rooted_tree(0);
+        let button = focusable(&mut tree, "button", None);
+        let (mut model, _) = tracked(&tree, &[button]);
+        model.press_input(&tree, BODY, None);
+        model.request_focus(button, false);
+
+        assert_eq!(drawn(&model, &tree), (Some(button), true));
+    }
+
+    #[test]
+    fn a_key_then_a_press_on_a_non_focusable_area_keeps_the_next_script_focus_indicated() {
+        let (tree, [first, second], mut model, mut window) = after_focus(false, "button", None);
+        model.request_blur(first);
+        let _ = apply_frame(&mut model, &tree, &mut window);
+        model.key_pressed(true);
+        model.press_input(&tree, BODY, None);
+        model.request_focus(second, false);
+        assert_eq!(drawn(&model, &tree), (Some(second), true));
+
+        let _ = apply_frame(&mut model, &tree, &mut window);
+
+        assert_eq!(drawn(&model, &tree), (Some(second), true));
+    }
+
+    #[rstest]
+    #[case::after_a_press(false, false)]
+    #[case::after_a_tab(true, true)]
+    fn a_blur_and_focus_of_one_node_in_a_turn_keeps_its_indication(
+        #[case] by_tab: bool,
+        #[case] expected: bool,
+    ) {
+        let (tree, [first, _], mut model, mut window) = after_focus(by_tab, "button", None);
+        model.request_blur(first);
+        model.request_focus(first, false);
+        assert_eq!(drawn(&model, &tree), (Some(first), expected));
+
+        let _ = apply_frame(&mut model, &tree, &mut window);
+
+        assert_eq!(drawn(&model, &tree), (Some(first), expected));
+    }
+
+    #[test]
+    fn a_blur_and_focus_with_no_earlier_focus_indicates() {
+        let (mut tree, _) = crate::tests::rooted_tree(0);
+        let button = focusable(&mut tree, "button", None);
+        let (mut model, _) = tracked(&tree, &[button]);
+        model.request_blur(button);
+        model.request_focus(button, false);
+
+        assert_eq!(drawn(&model, &tree), (Some(button), true));
+    }
+
+    #[test]
+    fn a_node_focused_after_a_script_blur_takes_the_indication_of_the_blurred_node() {
+        let (tree, [first, second], mut model, mut window) = after_focus(false, "button", None);
+        model.request_blur(first);
+        let _ = apply_frame(&mut model, &tree, &mut window);
+        model.request_focus(second, false);
+
+        assert_eq!(drawn(&model, &tree), (Some(second), false));
+    }
+
+    #[rstest]
+    #[case::a_counting_key(true, true)]
+    #[case::a_key_that_does_not_count(false, false)]
+    fn a_key_with_nothing_focused_decides_the_next_script_focus(
+        #[case] counts: bool,
+        #[case] expected: bool,
+    ) {
+        let (tree, [first, second], mut model, mut window) = after_focus(false, "button", None);
+        model.request_blur(first);
+        let _ = apply_frame(&mut model, &tree, &mut window);
+        model.key_pressed(counts);
+        model.request_focus(second, false);
+
+        assert_eq!(drawn(&model, &tree), (Some(second), expected));
+    }
+
+    #[test]
+    fn a_counting_key_indicates_a_press_focused_node_and_reports_it() {
+        let (tree, [first, _], mut model, _) = after_focus(false, "button", None);
+
+        assert!(model.key_pressed(true));
+        assert_eq!(drawn(&model, &tree), (Some(first), true));
+        assert!(!model.key_pressed(true));
+    }
+
+    #[rstest]
+    #[case::a_counting_key(true, true)]
+    #[case::a_key_that_does_not_count(false, false)]
+    fn a_key_before_the_frame_decides_the_indication_of_the_node_a_press_focused(
+        #[case] counts: bool,
+        #[case] expected: bool,
+    ) {
+        let (tree, [_, second], mut model, _) = after_focus(false, "button", None);
+        model.press_input(&tree, second, Some(second));
+
+        assert_eq!(model.key_pressed(counts), counts);
+
+        assert_eq!(model.indication_of(&tree, second), expected);
+    }
+
+    #[test]
+    fn a_blur_and_a_focus_after_a_press_keep_the_indication_the_query_gave() {
+        let (mut tree, _) = crate::tests::rooted_tree(0);
+        let first = focusable(&mut tree, "button", None);
+        let field = focusable(&mut tree, "input", Some("text"));
+        let last = focusable(&mut tree, "button", None);
+        let (mut model, mut window) = tracked(&tree, &[first, field, last]);
+        press(&mut model, &tree, &mut window, first);
+        model.press_input(&tree, field, Some(field));
+        window.focus = Some(field);
+        model.request_blur(field);
+        model.request_focus(last, false);
+        model.observe_node(window.focus);
+        let asked = drawn(&model, &tree);
+
+        let _ = apply_frame(&mut model, &tree, &mut window);
+
+        assert_eq!(asked, (Some(last), true));
+        assert_eq!(drawn(&model, &tree), asked);
+    }
+
+    #[test]
+    fn a_key_that_does_not_count_changes_nothing() {
+        let (tree, [first, second], mut model, mut window) = after_focus(false, "button", None);
+
+        assert!(!model.key_pressed(false));
+        assert_eq!(drawn(&model, &tree), (Some(first), false));
+        window.focus = Some(second);
+        let _ = apply_frame(&mut model, &tree, &mut window);
+        assert_eq!(drawn(&model, &tree), (Some(second), false));
+    }
+
+    #[test]
+    fn a_counting_key_with_no_focused_node_reports_no_change() {
+        let mut model = FocusModel::default();
+
+        assert!(!model.key_pressed(true));
+    }
+
+    #[rstest]
+    #[case::after_a_key_to_a_button(true, "button", None, true)]
+    #[case::after_a_press_to_a_button(false, "button", None, false)]
+    #[case::after_a_press_to_a_text_input(false, "input", None, true)]
+    fn a_focus_the_platform_moves_follows_the_last_input_and_the_node(
+        #[case] key: bool,
+        #[case] tag: &str,
+        #[case] kind: Option<&str>,
+        #[case] expected: bool,
+    ) {
+        let (tree, [_, second], mut model, mut window) = after_focus(false, tag, kind);
+        if key {
+            model.key_pressed(true);
+        }
+        window.focus = Some(second);
+        let _ = apply_frame(&mut model, &tree, &mut window);
+
+        assert_eq!(drawn(&model, &tree), (Some(second), expected));
+    }
+
+    #[test]
+    fn a_blur_by_script_clears_the_indication() {
+        let (tree, [first, _], mut model, mut window) = after_focus(true, "button", None);
+        model.request_blur(first);
+        let _ = apply_frame(&mut model, &tree, &mut window);
+
+        assert_eq!(drawn(&model, &tree), (None, false));
     }
 }

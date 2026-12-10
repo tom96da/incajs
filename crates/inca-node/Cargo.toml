@@ -23,6 +23,8 @@ name = "inca_node"
 [dependencies]
 html5ever.workspace = true
 indexmap.workspace = true
+regress.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 rstest.workspace = true

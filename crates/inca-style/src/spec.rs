@@ -16,17 +16,21 @@ mod build;
 mod color;
 mod keys;
 mod number;
+mod outline;
 mod parse;
 mod scroll;
 
 pub use build::{
     ElementSpec, ElementTag, build_spec, computed_display, is_display_none, is_drawn_kind,
 };
+pub use color::color_input_value;
 pub use keys::style_warning;
 pub(crate) use keys::{css_declaration, unknown_key_warning};
+pub use outline::OutlineSpec;
 pub use parse::{ColorSpec, EdgesSpec, LengthSpec, StyleSpec, declared_window_size};
 pub use scroll::{WheelAxes, is_scroll_container, wheel_axes};
 
 pub use inca_node::tree::{
-    AlignSpec, DisplaySpec, FlexDirectionSpec, OverflowSpec, STYLE_KEYS, StyleKey, ValueKind,
+    AlignSpec, DisplaySpec, FlexDirectionSpec, OutlineStyleSpec, OverflowSpec, STYLE_KEYS,
+    StyleKey, ValueKind,
 };

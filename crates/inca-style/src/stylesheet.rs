@@ -183,6 +183,16 @@ fn at_rule_name(source: &str) -> &str {
 }
 
 impl StyleSheet {
+    /// The user agent sheet. Both rules need `:focus-visible`, so it applies to the indicated
+    /// focused node only.
+    pub(crate) fn user_agent() -> Self {
+        Self::parse(concat!(
+            ":focus-visible { outline: 1px auto #101010 }\n",
+            "a[href]:focus-visible { outline-offset: 1px }",
+        ))
+        .0
+    }
+
     /// The rules of `text` and one line for each rule, at-rule or declaration it drops.
     pub(crate) fn parse(text: &str) -> (Self, Vec<String>) {
         let mut input = Parser::new(text);

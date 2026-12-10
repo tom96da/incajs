@@ -262,7 +262,7 @@ pub(crate) fn settle(state: &mut DocumentState, view: &dyn View, removals: &[Rem
         if removal.attached {
             state.drop_focus_in(removal.id);
             state.move_tab_start(removal.id, removal.before);
-            for node in state.tree.subtree(removal.id) {
+            for node in state.tree.subtree_with_content(removal.id) {
                 state.history.forget(node);
             }
         }
@@ -306,7 +306,9 @@ mod tests {
         let removals = tree.removals(&[ids[1]]);
         tree.remove_child(BODY, ids[1]).unwrap();
 
-        let state = settled(tree, &removals, |state| state.press_start(ids[1], 0, None));
+        let state = settled(tree, &removals, |state| {
+            state.press_start(ids[1], 0, None, false);
+        });
 
         assert_eq!(state.focus().start_node(), Some(ids[0]));
     }
@@ -330,7 +332,9 @@ mod tests {
         tree.append_child(loose, inner).unwrap();
         let removals = tree.removals(&[loose]);
 
-        let state = settled(tree, &removals, |state| state.press_start(inner, 0, None));
+        let state = settled(tree, &removals, |state| {
+            state.press_start(inner, 0, None, false);
+        });
 
         assert_eq!(state.focus().start_node(), Some(inner));
     }
@@ -498,5 +502,22 @@ mod tests {
         free_ids(&mut state, &mut view, &[3]);
 
         assert!(state.focus.take_tab_dirty().is_empty());
+    }
+
+    #[test]
+    fn a_clone_of_an_edited_input_publishes_its_text_as_untouched() {
+        let mut state = crate::tests::html_document().0;
+        let input = state.create_node("input").unwrap();
+        state.seed_text_control_value(input, "ab");
+        crate::tests::type_into(&mut state, input, "c");
+        state.tree.set_user_validity(input, true);
+
+        let copy = state.clone_node(input, false).unwrap();
+
+        let tree = state.tree();
+        let control = tree.control_state(copy).unwrap();
+        assert_eq!(control.value(), "abc");
+        assert!(!control.is_user_edit() && !control.has_user_validity());
+        assert!(tree.control_state(input).unwrap().has_user_validity());
     }
 }

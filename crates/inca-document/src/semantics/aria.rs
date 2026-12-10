@@ -3,8 +3,6 @@
 
 //! The ARIA table and the element references an element holds.
 
-use std::collections::{HashMap, HashSet};
-
 use inca_node::tree::{NodeId, TreeError, VirtualTree};
 
 /// How a member of the ARIA table reads its attribute.
@@ -175,7 +173,7 @@ impl AriaReferences for VirtualTree {
             AriaKind::Element => vec![value.as_str()],
             AriaKind::Elements => value.split(ASCII_WHITESPACE).collect(),
         };
-        Some(elements_with_ids(self, root, &tokens))
+        Some(self.elements_with_ids(root, &tokens))
     }
 
     fn set_aria_elements(
@@ -198,34 +196,11 @@ impl AriaReferences for VirtualTree {
     }
 }
 
-/// For each of `ids` that names an element of the tree under `root`, `root` included, the first
-/// such element in tree order, in the order of `ids`. The empty text matches nothing. The
-/// content of a template is its own tree. One walk serves all of `ids`.
-pub(crate) fn elements_with_ids(tree: &VirtualTree, root: NodeId, ids: &[&str]) -> Vec<NodeId> {
-    let mut found: HashMap<&str, NodeId> = HashMap::new();
-    let wanted: HashSet<&str> = ids.iter().copied().filter(|id| !id.is_empty()).collect();
-    let mut pending = vec![root];
-    while let Some(current) = pending.pop() {
-        if found.len() == wanted.len() {
-            break;
-        }
-        let Some(node) = tree.get(current) else {
-            break;
-        };
-        if node.is_element()
-            && let Some(value) = node.attributes().get("id")
-            && let Some(&id) = wanted.get(value.text().as_str())
-        {
-            found.entry(id).or_insert(current);
-        }
-        pending.extend(node.children().iter().rev());
-    }
-    ids.iter().filter_map(|id| found.get(id).copied()).collect()
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+
+    use std::collections::HashSet;
 
     use super::*;
     use inca_node::tree::AttributeValue;

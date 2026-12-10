@@ -3,6 +3,7 @@
 
 use super::keys::{read_edges, read_prop};
 use super::number::MAX_LENGTH_PX;
+use super::outline::{OutlineSpec, Outlines};
 use crate::StyleCache;
 use inca_node::tree::{
     AlignSpec, AttributeValue, DisplaySpec, FlexDirectionSpec, NodeId, OverflowSpec, StyleMap,
@@ -97,6 +98,8 @@ pub struct StyleSpec {
     pub max_width: Option<LengthSpec>,
     /// Px `>= 0`, or auto.
     pub max_height: Option<LengthSpec>,
+    /// The outline to draw, `None` when the element draws none.
+    pub outline: Option<OutlineSpec>,
 }
 
 /// One or two overflow values, x first; a single value applies to both axes.
@@ -192,9 +195,11 @@ pub(super) fn store<T>(
 pub(super) fn style_spec_from_props(props: &StyleMap) -> StyleSpec {
     let mut style = StyleSpec::default();
     let mut overflow = Overflows::default();
+    let mut outline = Outlines::default();
     for (key, value) in props {
-        read_prop(&mut style, &mut overflow, key, value);
+        read_prop(&mut style, &mut overflow, &mut outline, key, value);
     }
+    style.outline = outline.resolve();
     // Precedence does not depend on the order of `props`, so it is resolved here.
     (style.overflow_x, style.overflow_y) = computed_axes(
         overflow.x.or(overflow.all.map(|(x, _)| x)),

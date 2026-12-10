@@ -137,6 +137,36 @@ pub fn is_read_only_control(node: &VirtualNode) -> bool {
     node.attributes().contains_key("readonly") || is_disabled_control(node)
 }
 
+/// The state a text control keeps for the rules of form controls: its value, whether the last
+/// change of the value was a user edit, and whether the user has validity (the user interacted
+/// with the control).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ControlState {
+    pub(super) value: String,
+    pub(super) user_edit: bool,
+    pub(super) user_validity: bool,
+}
+
+impl ControlState {
+    /// The value of the control, empty before its first use.
+    #[must_use]
+    pub fn value(&self) -> &str {
+        &self.value
+    }
+
+    /// Whether the last change of the value was an edit by the user.
+    #[must_use]
+    pub fn is_user_edit(&self) -> bool {
+        self.user_edit
+    }
+
+    /// Whether the user has interacted with the control, so that its validity may be shown.
+    #[must_use]
+    pub fn has_user_validity(&self) -> bool {
+        self.user_validity
+    }
+}
+
 /// The inline style props of a node, in the order they were set. Setting a key that exists keeps
 /// its position, and a removed key that is set again goes last.
 pub type StyleMap = IndexMap<String, AttributeValue>;
@@ -167,6 +197,8 @@ pub struct VirtualNode {
     pub(super) owner: Option<NodeId>,
     /// The elements an ARIA attribute refers to by element reference, keyed by the attribute name.
     pub(crate) aria_refs: HashMap<&'static str, Vec<NodeId>>,
+    /// The state of a text control, kept by whoever edits its value.
+    pub(super) control: Option<ControlState>,
 }
 
 impl VirtualNode {
@@ -191,6 +223,7 @@ impl VirtualNode {
             content: None,
             owner: None,
             aria_refs: HashMap::new(),
+            control: None,
         }
     }
 

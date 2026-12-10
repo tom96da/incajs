@@ -141,16 +141,11 @@ impl EventDispatcher {
 }
 
 impl EventDispatcher {
-    /// Redraws the window when `changed` and a connected rule names the pointer state (`pointer`)
-    /// or the focus state. Returns whether it requested the redraw.
+    /// Redraws the window when `changed`, and for the pointer state (`pointer`) only when a
+    /// connected rule names it. Returns whether it requested the redraw.
     pub(crate) fn restyle(&self, changed: bool, pointer: bool, window: &mut Window) -> bool {
         let document = self.cells.document.borrow();
-        let redraw = changed
-            && if pointer {
-                document.style().uses_pointer_state(document.tree())
-            } else {
-                document.style().uses_focus_state(document.tree())
-            };
+        let redraw = changed && (!pointer || document.style().uses_pointer_state(document.tree()));
         if redraw {
             window.refresh();
         }
@@ -760,10 +755,8 @@ mod tests {
 
     #[gpui_cases]
     #[gpui::test]
-    #[case::focus_changed_with_a_focus_rule(true, false, FOCUS_RULE, true)]
-    #[case::focus_changed_without_a_rule(true, false, "", false)]
+    #[case::focus_changed_without_an_author_rule(true, false, "", true)]
     #[case::focus_unchanged_with_a_focus_rule(false, false, FOCUS_RULE, false)]
-    #[case::focus_changed_with_only_a_hover_rule(true, false, HOVER_RULE, false)]
     #[case::pointer_changed_with_a_hover_rule(true, true, HOVER_RULE, true)]
     #[case::pointer_changed_with_only_a_focus_rule(true, true, FOCUS_RULE, false)]
     fn restyle_redraws_only_for_a_changed_value_a_rule_reads(

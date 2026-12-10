@@ -6,6 +6,7 @@
 use inca_node::{NodeId, VirtualTree};
 use inca_style::StyleCache;
 
+use super::model::LastInput;
 use super::{FocusModel, FocusPlan, FocusReveal, FocusStep, Start};
 
 impl FocusModel {
@@ -52,8 +53,12 @@ impl FocusModel {
             (Some(Start::Focus(node)), _) => next_stop(&stops, Some(node), backward),
             _ => next_stop(&stops, focused, backward),
         };
-        if target.is_none() {
-            self.start = None;
+        match target {
+            Some(node) => {
+                self.last_input = LastInput::Keyboard;
+                self.indicate(node, true);
+            }
+            None => self.start = None,
         }
         let plan = FocusPlan {
             steps: vec![target.map_or(FocusStep::Blur, FocusStep::Focus)],
@@ -293,5 +298,24 @@ mod tests {
         let _ = tab(&mut stops, false);
 
         assert_eq!(stops.3.take_reveals(), (vec![], vec![]));
+    }
+
+    #[test]
+    fn a_tab_move_indicates_the_focus_after_a_press_unindicated_it() {
+        let mut stops = three_stops();
+        let (first, second) = (stops.1[0], stops.1[1]);
+        crate::tests::press(&mut stops.2, &stops.0, &mut stops.3, first);
+        assert_eq!(
+            crate::tests::drawn(&stops.2, &stops.0),
+            (Some(first), false)
+        );
+
+        tab(&mut stops, false);
+        let _ = apply_frame(&mut stops.2, &stops.0, &mut stops.3);
+
+        assert_eq!(
+            crate::tests::drawn(&stops.2, &stops.0),
+            (Some(second), true)
+        );
     }
 }

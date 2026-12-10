@@ -147,11 +147,24 @@ impl Element for Node<'_> {
             PseudoClass::Hover
             | PseudoClass::Active
             | PseudoClass::Focus
+            | PseudoClass::FocusVisible
             | PseudoClass::FocusWithin => self.is_in_interaction_state(class, context.extra_data),
             PseudoClass::Disabled
             | PseudoClass::Enabled
             | PseudoClass::ReadWrite
-            | PseudoClass::ReadOnly => self.is_in_state(class),
+            | PseudoClass::ReadOnly
+            | PseudoClass::Checked
+            | PseudoClass::Indeterminate
+            | PseudoClass::Default
+            | PseudoClass::Required
+            | PseudoClass::Optional
+            | PseudoClass::PlaceholderShown
+            | PseudoClass::Valid
+            | PseudoClass::Invalid
+            | PseudoClass::UserValid
+            | PseudoClass::UserInvalid
+            | PseudoClass::InRange
+            | PseudoClass::OutOfRange => self.is_in_state(class),
         }
     }
 
@@ -274,7 +287,8 @@ pub(super) fn specificity_of_match(
         .max()
 }
 
-/// Whether the element `node` matches `selector`, with `focus` for `:focus` and `:focus-within`.
+/// Whether the element `node` matches `selector`, with `focus` for `:focus`, `:focus-visible` and
+/// `:focus-within`.
 /// A node that is not an element, such as a text leaf or a comment, and an unknown id match
 /// nothing.
 ///
@@ -294,9 +308,9 @@ pub fn matches_selector(
     }))
 }
 
-/// The nearest element at or above `node` that matches `selector`, with `focus` for `:focus` and
-/// `:focus-within`. A `#text` node starts at its nearest element ancestor, and a comment and an
-/// unknown id find nothing.
+/// The nearest element at or above `node` that matches `selector`, with `focus` for `:focus`,
+/// `:focus-visible` and `:focus-within`. A `#text` node starts at its nearest element ancestor,
+/// and a comment and an unknown id find nothing.
 ///
 /// # Errors
 ///

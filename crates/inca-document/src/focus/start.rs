@@ -7,6 +7,7 @@ use inca_node::tree::VirtualNode;
 use inca_node::{NodeId, VirtualTree};
 
 use super::FocusModel;
+use super::model::{LastInput, takes_keyboard_input};
 
 /// Where Tab starts while no node is focused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +49,23 @@ impl FocusModel {
         });
     }
 
+    /// Records the focus indication of a mouse press on `node_id`. A press on a node that takes
+    /// focus makes the last input a pointer, and the node `focusing` it takes a focus that is
+    /// indicated when it takes keyboard input. A press that focuses no node leaves both as they
+    /// are.
+    pub fn press_input(&mut self, tree: &VirtualTree, node_id: NodeId, focusing: Option<NodeId>) {
+        if tree
+            .ancestors(node_id)
+            .all(|id| !self.tracked.contains(&id))
+        {
+            return;
+        }
+        self.last_input = LastInput::Pointer;
+        if let Some(node) = focusing {
+            self.indicate(node, takes_keyboard_input(tree, node));
+        }
+    }
+
     /// The node Tab starts from while no node is focused.
     #[cfg(test)]
     pub(crate) fn start_node(&self) -> Option<NodeId> {
@@ -82,7 +100,9 @@ mod tests {
     use inca_style::StyleCache;
 
     use super::*;
-    use crate::tests::{BODY, FakeWindow, apply_frame, rooted_tree};
+    use crate::tests::{
+        BODY, FakeWindow, apply_frame, drawn, focusable, press, rooted_tree, tab_first, tracked,
+    };
 
     #[rstest::rstest]
     #[case::before_is_document(false)]
@@ -161,5 +181,61 @@ mod tests {
                 focusing: None
             })
         );
+    }
+
+    #[rstest::rstest]
+    #[case::text_input("input", None, true)]
+    #[case::unknown_type("input", Some("nonsense"), true)]
+    #[case::search("input", Some("search"), true)]
+    #[case::number("input", Some("number"), true)]
+    #[case::textarea("textarea", None, true)]
+    #[case::select("select", None, true)]
+    #[case::button("button", None, false)]
+    #[case::checkbox("input", Some("checkbox"), false)]
+    #[case::range("input", Some("range"), false)]
+    #[case::color("input", Some("color"), false)]
+    #[case::submit("input", Some("submit"), false)]
+    #[case::link("a", None, false)]
+    #[case::div("div", None, false)]
+    fn a_press_indicates_the_focus_of_a_node_that_takes_keyboard_input(
+        #[case] tag: &str,
+        #[case] kind: Option<&str>,
+        #[case] expected: bool,
+    ) {
+        let (mut tree, _) = rooted_tree(0);
+        let node = focusable(&mut tree, tag, kind);
+        let (mut model, mut window) = tracked(&tree, &[node]);
+
+        press(&mut model, &tree, &mut window, node);
+
+        assert_eq!(drawn(&model, &tree), (Some(node), expected));
+    }
+
+    #[test]
+    fn a_press_on_the_indicated_focused_node_keeps_the_indication() {
+        let (mut tree, _) = rooted_tree(0);
+        let node = focusable(&mut tree, "button", None);
+        let (mut model, mut window) = tracked(&tree, &[node]);
+        tab_first(&mut model, &tree, &mut window);
+
+        model.press_start(node, BODY, None);
+        model.press_input(&tree, node, None);
+        let _ = apply_frame(&mut model, &tree, &mut window);
+
+        assert_eq!(drawn(&model, &tree), (Some(node), true));
+    }
+
+    #[test]
+    fn a_press_that_focuses_no_node_leaves_the_last_input() {
+        let (mut tree, _) = rooted_tree(0);
+        let button = focusable(&mut tree, "button", None);
+        let (mut model, mut window) = tracked(&tree, &[button]);
+        model.key_pressed(true);
+
+        model.press_input(&tree, BODY, None);
+        window.focus = Some(button);
+        let _ = apply_frame(&mut model, &tree, &mut window);
+
+        assert_eq!(drawn(&model, &tree), (Some(button), true));
     }
 }
