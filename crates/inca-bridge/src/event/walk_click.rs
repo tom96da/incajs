@@ -13,8 +13,8 @@ use super::walk::{listened, next_event_id, run, script_walk};
 use crate::bindings::Host;
 use inca_document::EventTargetId;
 
-/// Runs an untrusted `click` at `target`. A disabled button or input, a node that left the tree
-/// and a node whose own click is still running ignore the call.
+/// Runs an untrusted `click` at `target`. A disabled button, input or textarea, a node that left
+/// the tree and a node whose own click is still running ignore the call.
 pub(crate) fn click(ctx: &Ctx<'_>, host: &Rc<Host>, target: NodeId) {
     {
         let document = host.document.borrow();

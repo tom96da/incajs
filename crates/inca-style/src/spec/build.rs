@@ -8,29 +8,32 @@ use super::parse::style_spec_from_props;
 use super::scroll::apply_used_overflow;
 use super::{DisplaySpec, StyleSpec};
 use crate::StyleCache;
-use inca_node::input_text::sanitized;
 use inca_node::tree::{
     AttributeValue, NodeId, NodeKind, StyleMap, VirtualNode, VirtualTree, is_read_only_control,
 };
 
 /// What kind of element a [`VirtualNode`] maps to.
 ///
-/// Three kinds exist, chosen by the node kind and the `"input"` tag name.
+/// Three kinds exist, chosen by the node kind and the `"input"` and `"textarea"` tag names.
 ///
 /// Text is always its own node with a stable id, never a bare string child
 /// of a container. Every rendered text run is addressable by [`NodeId`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum ElementTag {
-    /// Any element tag name other than `"input"`: a generic styled box.
+    /// Any element tag name other than `"input"` and `"textarea"`: a generic styled box.
     Container,
     /// A `"#text"` tag: its data. Its children are not rendered.
     Text(String),
-    /// An `"input"` tag: one line of text held per node, drawn
-    /// over the box. `placeholder` is its `placeholder` attribute without CR
-    /// and LF ([`inca_node::input_text::sanitized`]; missing or non-string → empty).
-    /// `editable` is false with a `readonly` or `disabled` attribute. Its
+    /// An `"input"` or `"textarea"` tag: the text held per node, drawn over the box.
+    /// `placeholder` is its `placeholder` attribute under the line-break rule of the control
+    /// (missing or non-string → empty). `editable` is false with a `readonly` or `disabled`
+    /// attribute. `size` is `None` for an `input` and the `(cols, rows)` of a `textarea`. Its
     /// children are not rendered.
-    TextControl { placeholder: String, editable: bool },
+    TextControl {
+        placeholder: String,
+        editable: bool,
+        size: Option<(u32, u32)>,
+    },
 }
 
 /// A recursive description of one [`VirtualNode`] and its subtree.
@@ -115,19 +118,21 @@ fn build_spec_inner(
 
     let tag = match node.kind() {
         NodeKind::Text => ElementTag::Text(node.data().to_owned()),
-        _ if node.is_html("input") => {
-            let attributes = node.attributes();
-            ElementTag::TextControl {
-                placeholder: attributes
-                    .get("placeholder")
-                    .and_then(AttributeValue::as_str)
-                    // `shape_line` takes one line.
-                    .map(sanitized)
-                    .unwrap_or_default(),
-                editable: !is_read_only_control(node),
+        _ => match node.text_control() {
+            Some(line_breaks) => {
+                let attributes = node.attributes();
+                ElementTag::TextControl {
+                    placeholder: attributes
+                        .get("placeholder")
+                        .and_then(AttributeValue::as_str)
+                        .map(|text| line_breaks.value(text))
+                        .unwrap_or_default(),
+                    editable: !is_read_only_control(node),
+                    size: node.character_size(),
+                }
             }
-        }
-        _ => ElementTag::Container,
+            None => ElementTag::Container,
+        },
     };
 
     let computed = cache.computed_style(tree, root);
@@ -287,6 +292,7 @@ mod tests {
         let want = ElementTag::TextControl {
             placeholder: want.to_owned(),
             editable: true,
+            size: None,
         };
         assert_eq!(build_spec(&tree, &StyleCache::new(), id).unwrap().tag, want);
     }
@@ -307,8 +313,48 @@ mod tests {
         let want = ElementTag::TextControl {
             placeholder: String::new(),
             editable: want,
+            size: None,
         };
         assert_eq!(build_spec(&tree, &StyleCache::new(), id).unwrap().tag, want);
+    }
+
+    #[rstest]
+    #[case::plain(&[], "", true, (20, 2))]
+    #[case::size(&[("cols", "40"), ("rows", "5")], "", true, (40, 5))]
+    #[case::placeholder_keeps_line_breaks(&[("placeholder", "a\r\nb")], "a\nb", true, (20, 2))]
+    #[case::readonly(&[("readonly", "")], "", false, (20, 2))]
+    #[case::disabled(&[("disabled", "")], "", false, (20, 2))]
+    fn a_textarea_spec_is_a_text_control_with_its_character_size(
+        #[case] attributes: &[(&str, &str)],
+        #[case] placeholder: &str,
+        #[case] editable: bool,
+        #[case] size: (u32, u32),
+    ) {
+        let mut tree = VirtualTree::new();
+        let id = tree.create_node("textarea").unwrap();
+        for (name, value) in attributes {
+            tree.set_attribute(id, *name, *value).unwrap();
+        }
+        let want = ElementTag::TextControl {
+            placeholder: placeholder.to_owned(),
+            editable,
+            size: Some(size),
+        };
+        assert_eq!(build_spec(&tree, &StyleCache::new(), id).unwrap().tag, want);
+    }
+
+    #[test]
+    fn a_textarea_spec_has_no_children() {
+        let mut tree = VirtualTree::new();
+        let id = tree.create_node("textarea").unwrap();
+        let child = tree.create_node("#text").unwrap();
+        tree.append_child(id, child).unwrap();
+        assert!(
+            build_spec(&tree, &StyleCache::new(), id)
+                .unwrap()
+                .children
+                .is_empty()
+        );
     }
 
     #[test]

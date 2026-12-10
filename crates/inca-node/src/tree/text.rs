@@ -95,6 +95,22 @@ impl VirtualTree {
         Ok(text)
     }
 
+    /// The data of the `Text` children of `id` in order, with no text of deeper descendants.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TreeError::NodeNotFound`] if `id` names no node.
+    pub fn child_text_content(&self, id: NodeId) -> Result<String, TreeError> {
+        let node = self.get(id).ok_or(TreeError::NodeNotFound(id))?;
+        Ok(node
+            .children()
+            .iter()
+            .filter_map(|&child| self.get(child))
+            .filter(|child| child.kind() == NodeKind::Text)
+            .map(VirtualNode::data)
+            .collect())
+    }
+
     /// The data of the text node `id` and of the text siblings that touch it, in order.
     ///
     /// # Errors
@@ -365,6 +381,23 @@ mod tests {
         let (tree, outer) = nested();
 
         assert!(data(&tree, outer).starts_with("ab"));
+    }
+
+    #[test]
+    fn child_text_content_joins_text_children_and_skips_an_element_child() {
+        let mut tree = VirtualTree::new();
+        let parent = tree.create_node("textarea").unwrap();
+        let first = leaf(&mut tree, TEXT_TAG, "a");
+        let span = tree.create_node("span").unwrap();
+        let deeper = leaf(&mut tree, TEXT_TAG, "deep");
+        let comment = leaf(&mut tree, "#comment", "note");
+        let last = leaf(&mut tree, TEXT_TAG, "b");
+        tree.append_child(span, deeper).unwrap();
+        for child in [first, span, comment, last] {
+            tree.append_child(parent, child).unwrap();
+        }
+
+        assert_eq!(tree.child_text_content(parent).unwrap(), "ab");
     }
 
     #[test]

@@ -106,7 +106,7 @@ export function withState(handle: object): NodeState {
   const proto = Object.getPrototypeOf(handle);
   let kind: RecordKind = "document";
   let ns = NS_ALL;
-  if (proto === all.HTMLElement || proto === all.HTMLInputElement) {
+  if (proto === all.HTMLElement || Object.getPrototypeOf(proto) === all.HTMLElement) {
     kind = "element";
     ns = NS_HTML;
   } else if (proto === all.Text) kind = "text";

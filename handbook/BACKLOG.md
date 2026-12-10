@@ -973,7 +973,7 @@ A fixed entry is deleted and its ID is never reused.
   double- and triple-click selection, text drag and drop and a blinking caret
   are missing. Every `type` renders and edits as plain text: a password shows its characters, and
   no type-specific editor refuses a key, so text a Number or date type cannot parse can be typed.
-  It reads as an empty `value` and is bad input. `defaultValue`, `maxLength`, `size` and `textarea` are
+  It reads as an empty `value` and is bad input. `defaultValue`, `maxLength` and `size` are
   missing. The `value` attribute does not set the initial value, so an `input` made
   with `setAttribute("value", ...)` reads `""` until `value` is set or the user types, and an
   element that holds it leaves its value out of its name. A Range or Color `input` without a
@@ -1411,11 +1411,12 @@ A fixed entry is deleted and its ID is never reused.
 - **B-297 Nodes have no interface of their tag, of SVG or MathML, and no constructor**
   `Units: bridge,core · Size: L · Impact: Low`
 
-  An element of the HTML namespace is an `HTMLElement` for every tag except `input`, an unknown tag
-  such as `foo` reads `[object HTMLElement]` (browsers read `[object HTMLUnknownElement]`), and no
-  `HTMLTemplateElement` holds the `content` of a template. An SVG or MathML element is an `Element`
-  whose shared members sit on a prototype with no global, and reads `[object Element]`.
-  `new EventTarget()`, `new Text()`, `new Comment()` and `new DocumentFragment()` throw. Fix: host
+  An element of the HTML namespace is an `HTMLElement` for every tag except `input` and `textarea`,
+  an unknown tag such as `foo` reads `[object HTMLElement]` (browsers read
+  `[object HTMLUnknownElement]`), and no `HTMLTemplateElement` holds the `content` of a template. An
+  SVG or MathML element is an `Element` whose shared members sit on a prototype with no global, and
+  reads `[object Element]`. `new EventTarget()`, `new Text()`, `new Comment()` and
+  `new DocumentFragment()` throw. Fix: host
   class definitions for the interfaces of the tags, for `SVGElement` and `MathMLElement` with their
   chains, and constructors that create the node in the host. The types carry the standard names
   (`HTMLButtonElement` and the others) and the interface objects do not exist yet, so
@@ -2061,6 +2062,65 @@ A fixed entry is deleted and its ID is never reused.
   `selected` writes the attribute and also changes `:default`. Fix: the form submission step and
   the members, with the bindings of `checked` and `selected` set as properties.
 
+- **B-393 A `textarea` always wraps its text and has no resize grip**
+  `Units: gpui,style · Size: M · Impact: Low`
+
+  A `textarea` wraps its text at the width of its box whatever `wrap` says, so `wrap="off"` keeps
+  the wrapping, and no `resize` property exists, so the box has no grip. Fix: shape without a wrap
+  width and add a horizontal scroll range for `wrap="off"`, and a `resize` property, `both` by
+  default on a `textarea`, with a grip that writes the content-box `width` and `height` inline.
+
+- **B-394 A tab in a `textarea` advances to a stop of 4 spaces on Linux**
+  `Units: gpui · Size: M · Impact: Low`
+
+  A tab in a `textarea` advances to the next stop of 4 spaces on Linux and to the stops that
+  CoreText places on macOS, where `tab-size` gives 8 spaces. Fix: add a `tab-size` property, 8 by
+  default, and pass it through the text system of `gpui` as the tab width that `gpui_wgpu` gives
+  `ShapeLine::new` in place of the fixed 4, and as the tab stops of the `CTLine` on macOS.
+
+- **B-395 The width a `textarea` takes from `cols` steps by the advance of `0`**
+  `Units: gpui · Size: S · Impact: Low`
+
+  The width a `textarea` takes from `cols` steps by the advance of `0`, so a font whose average
+  character width differs from it gets another width. `gpui` reads no average width from the font.
+  Fix: expose the average character width of the primary font from the text system and step by it.
+
+- **B-396 PageUp and PageDown in a `textarea` scroll the caret's row to the top edge**
+  `Units: gpui · Size: S · Impact: Low`
+
+  PageUp and PageDown in a `textarea` scroll the caret's row to the top edge, where a browser
+  leaves it 2 px below. Fix: find the source of the 2 px and leave the row there.
+
+- **B-397 Typing in a `textarea` scrolls only the `textarea` to the caret**
+  `Units: gpui,window · Size: M · Impact: Low`
+
+  Typing in a `textarea` scrolls only the `textarea`, never its ancestors, to the caret. Fix: queue
+  the caret box as a reveal for the ancestors after the frame.
+
+- **B-398 A composition change in a `textarea` fires one `input`**
+  `Units: window · Size: S · Impact: Low`
+
+  A composition change in a `textarea` fires one `input`, also when its text holds a line break.
+  Fix: fire `insertCompositionText` per hard line of the change, with `data` `null` for each line
+  break.
+
+- **B-399 `HTMLTextAreaElement` has no `form`, `labels` or validation members**
+  `Units: bridge,core · Size: M · Impact: Low`
+
+  `HTMLTextAreaElement` has no `form`, `labels`, `willValidate`, `validity`, `validationMessage`,
+  `checkValidity()`, `reportValidity()` or `setCustomValidity()`, as the `input` has none of them
+  (B-392). `form` needs `HTMLFormElement` and `validity` needs `ValidityState`, which do not exist
+  (B-297). Fix: add the members with those interfaces, beside the ones of the `input`.
+
+- **B-400 `HTMLInputElement` reflects none of its content attributes**
+  `Units: document,bridge,core · Size: M · Impact: Low`
+
+  `name`, `disabled`, `readOnly`, `required`, `placeholder`, `maxLength` and the other content
+  attributes of an `input` set an own property of the handle and leave the attribute as it was.
+  Fix: an `INPUT_REFLECTIONS` table over the `ReflectKind`s, with the kinds the `input` adds:
+  `ReflectURL` for `src`, the `formAction`, `height` and `width` setters, the `size` rule and
+  `defaultValue` over `value`.
+
 - **B-403 Outline styles other than `none`, `auto`, `solid` and `dashed` are not drawn, and dashes differ**
   `Units: style,gpui · Size: S · Impact: Low`
 
@@ -2082,10 +2142,10 @@ A fixed entry is deleted and its ID is never reused.
   `Units: node,style,document,window,bridge · Size: M · Impact: Low`
 
   `:disabled`, `:enabled`, focus, editing and clicks read the own `disabled` attribute of a
-  `button` or an `input` only. An `input` in a `fieldset` with `disabled` matches `:enabled`, takes
+  `button`, an `input` or a `textarea` only. An `input` in a `fieldset` with `disabled` matches `:enabled`, takes
   focus and edits, while it is neither `:valid` nor `:invalid`. A `select` with `disabled` matches
   neither `:disabled` nor `:enabled`. Fix: one check of a disabled control that takes the tree and
-  covers the `fieldset`, the `select` and the `textarea`, used by the selectors, the focus, the
+  covers the `fieldset` and the `select`, used by the selectors, the focus, the
   edit and the clicks.
 
 - **B-406 A `pattern` that backtracks without end stalls the validity of a control**
@@ -2104,3 +2164,23 @@ A fixed entry is deleted and its ID is never reused.
   `1000000000000000.125` on a Number input with the default step counts as on the grid. Chromium
   judges the step with decimal arithmetic and reports a mismatch. Fix: judge the step on the
   decimal text of the value, the base and the step.
+
+- **B-408 Home, End and the vertical moves of a textarea read the rows of the last drawn frame**
+  `Units: gpui,window · Size: M · Impact: Low`
+
+  The window reads the rows of the last drawn frame for `Home`, `End`, `ArrowUp`, `ArrowDown` and
+  the page moves. A `keydown` listener that changes the value in the same frame leaves them stale.
+  When a `Home` keydown listener sets `abc\ndef` to `ab\ncdef` and puts the caret at byte 4, the
+  `Home` goes to byte 4, the start of the old second row, and not to byte 3. Fix: lay the rows out
+  again for the current value through a function of `inca-gpui` that is given the window, and
+  have the window call it for these keys.
+
+- **B-409 A `textarea` of right-to-left text that wraps onto three rows or more cuts its rows at the wrong bytes**
+  `Units: gpui · Size: M · Impact: Low`
+
+  `gpui` lists the wrap boundaries of a line in glyph-stream order, which runs against the byte
+  order in right-to-left text. `rows_of` takes each boundary as the start of the next row, so a
+  stream of bytes 7 to 0 wrapped at bytes 4 and 1 draws bytes 5..8, 2..5 and 0..2 while the host
+  records rows from the wrong offsets. A guard keeps the slices valid but the caret, the selection
+  and the vertical motion land on the wrong row. Fix: map each wrap and each caret stop of a
+  right-to-left run to its own byte range, as the segments of the glyph stream give them.

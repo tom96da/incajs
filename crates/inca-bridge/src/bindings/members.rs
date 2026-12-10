@@ -109,6 +109,7 @@ pub(super) fn install_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
     crate::element::install_layout_members(ctx, host)?;
     crate::element::install_semantics_members(ctx, host)?;
     crate::element::install_input_members(ctx, host)?;
+    crate::element::install_textarea_members(ctx, host)?;
     crate::window::install_members(ctx, host)
 }
 
@@ -133,6 +134,7 @@ mod tests {
     #[case::element("Element", &["id", "className", "tagName", "localName", "namespaceURI", "prefix", "getAttribute", "setAttribute", "hasAttribute", "removeAttribute", "getAttributeNames", "matches", "innerHTML", "outerHTML", "getBoundingClientRect", "clientWidth", "clientHeight", "clientLeft", "clientTop", "scrollLeft", "scrollTop", "scrollWidth", "scrollHeight", "scroll", "scrollTo", "scrollBy", "scrollIntoView", "setPointerCapture", "releasePointerCapture", "hasPointerCapture", "childElementCount", "role", "ariaAtomic", "ariaAutoComplete", "ariaBrailleLabel", "ariaBrailleRoleDescription", "ariaBusy", "ariaChecked", "ariaColCount", "ariaColIndex", "ariaColIndexText", "ariaColSpan", "ariaCurrent", "ariaDescription", "ariaDisabled", "ariaExpanded", "ariaHasPopup", "ariaHidden", "ariaInvalid", "ariaKeyShortcuts", "ariaLabel", "ariaLevel", "ariaLive", "ariaModal", "ariaMultiLine", "ariaMultiSelectable", "ariaOrientation", "ariaPlaceholder", "ariaPosInSet", "ariaPressed", "ariaReadOnly", "ariaRelevant", "ariaRequired", "ariaRoleDescription", "ariaRowCount", "ariaRowIndex", "ariaRowIndexText", "ariaRowSpan", "ariaSelected", "ariaSetSize", "ariaSort", "ariaValueMax", "ariaValueMin", "ariaValueNow", "ariaValueText"])]
     #[case::html_element("HTMLElement", &["click", "offsetWidth", "offsetHeight", "offsetLeft", "offsetTop", "focus", "blur", "tabIndex"])]
     #[case::html_input_element("HTMLInputElement", &["value", "selectionStart", "selectionEnd", "selectionDirection", "setSelectionRange", "select", "setRangeText"])]
+    #[case::html_text_area_element("HTMLTextAreaElement", &["value", "defaultValue", "textLength", "type", "autocomplete", "cols", "dirName", "disabled", "maxLength", "minLength", "name", "placeholder", "readOnly", "required", "rows", "wrap", "selectionStart", "selectionEnd", "selectionDirection", "setSelectionRange", "select", "setRangeText"])]
     #[case::foreign_element("ForeignElement", &["focus", "blur", "tabIndex"])]
     #[case::document("Document", &["childElementCount"])]
     #[case::fragment("DocumentFragment", &["childElementCount"])]

@@ -20,9 +20,8 @@ impl DocumentState {
             .map_or_else(String::new, |state| state.value().to_owned());
         let value = self.sanitized_value(node, &old);
         if value != old {
-            self.changed_text(node, Source::Write, cfg!(target_os = "macos"), |state| {
-                state.set_value(&value)
-            });
+            let macos = self.macos;
+            self.changed_text(node, Source::Write, macos, |state| state.set_value(&value));
             self.history.rewritten(node, &old, &value);
         }
         // The published value depends on the type, also when its text stays.

@@ -35,5 +35,6 @@ mod scrollbar;
 mod style;
 mod tabindex;
 mod template;
+mod textarea;
 mod timing;
 mod visual_state;

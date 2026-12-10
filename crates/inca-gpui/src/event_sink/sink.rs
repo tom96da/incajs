@@ -9,6 +9,15 @@ use gpui::{App, MouseUpEvent, Window};
 use inca_document::{EventPayload, TextControlState};
 use inca_node::tree::NodeId;
 
+/// How a text control scrolls to show its caret.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reveal {
+    /// By the least distance that brings the caret's row inside the visible part of the box.
+    Nearest,
+    /// To the place where the caret's row is the first visible row.
+    Top,
+}
+
 /// What [`crate::element`] needs from something that can dispatch a native
 /// event.
 /// An implementor provides every method.
@@ -181,9 +190,9 @@ pub trait EventSink {
     /// Stores where the frame being drawn put the text of `node_id`.
     fn record_text_control(&self, node_id: NodeId, layout: TextControlLayout);
 
-    /// Carries a call of the platform's text input for the focused `input`
+    /// Carries a call of the platform's text input for the focused `input` or `textarea`
     /// `node_id`: an insertion, a composition, the end of a composition or a
-    /// selection. A `disabled` input applies a selection only. A `readonly` one
+    /// selection. A `disabled` control applies a selection only. A `readonly` one
     /// also reports typed text as `beforeinput` while no composition runs.
     fn input_request(
         &self,
@@ -192,11 +201,15 @@ pub trait EventSink {
         window: &mut Window,
         cx: &mut App,
     );
+
+    /// Takes the reveal that `node_id` waits for: how the next frame scrolls the multi-line text
+    /// control to its caret. `None` when none is pending.
+    fn take_caret_reveal(&self, node_id: NodeId) -> Option<Reveal>;
 }
 
 /// Emits a body for each listed [`EventSink`] method, with the trait's
-/// signature: empty, or `None` for `input`. A method missing from the trait
-/// is a compile error.
+/// signature: empty, or `None` for `text_control` and `take_caret_reveal`. A method missing from
+/// the trait is a compile error.
 macro_rules! noop_sink_methods {
     ($($name:ident),* $(,)?) => { $(noop_sink_methods!(@one $name);)* };
     (@one clear_layout) => { fn clear_layout(&self) {} };
@@ -286,6 +299,11 @@ macro_rules! noop_sink_methods {
     };
     (@one record_text_control) => {
         fn record_text_control(&self, _: inca_node::NodeId, _: $crate::input::TextControlLayout) {}
+    };
+    (@one take_caret_reveal) => {
+        fn take_caret_reveal(&self, _: inca_node::NodeId) -> Option<$crate::event_sink::Reveal> {
+            None
+        }
     };
     (@one input_request) => {
         fn input_request(

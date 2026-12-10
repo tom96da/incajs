@@ -99,7 +99,7 @@ impl DocumentState {
                 state.direction(macos),
             )
         };
-        let state = self.text_controls.entry(node).or_default();
+        let state = self.text_state_mut(node);
         let before = snapshot(state);
         let replaced = f(state);
         let after = snapshot(state);
@@ -172,16 +172,18 @@ impl DocumentState {
     }
 
     /// Puts the caret of the text control `node` at the byte `offset` for a press or a move of
-    /// the mouse, and keeps the anchor while `extend` holds.
+    /// the mouse, and keeps the anchor while `extend` holds. `upstream` tells that the caret sits
+    /// at the end of a soft row when `offset` ends one.
     pub fn place_text_control_caret(
         &mut self,
         node: NodeId,
         offset: usize,
         extend: bool,
+        upstream: bool,
         macos: bool,
     ) {
         self.changed(node, Source::Drag, macos, |state| {
-            state.place(offset, extend);
+            state.place(offset, extend, upstream);
         });
     }
 
@@ -384,7 +386,7 @@ mod tests {
     #[test]
     fn a_drag_queues_selectionchange_only() {
         let mut document = text_document(NODE, "abc", 0, 0);
-        document.place_text_control_caret(NODE, 2, true, false);
+        document.place_text_control_caret(NODE, 2, true, false, false);
 
         assert_eq!(document.take_selection_events(), [CHANGE]);
     }
@@ -392,7 +394,7 @@ mod tests {
     #[test]
     fn the_release_of_a_drag_that_left_a_selection_queues_select() {
         let mut document = text_document(NODE, "abc", 0, 0);
-        document.place_text_control_caret(NODE, 2, true, false);
+        document.place_text_control_caret(NODE, 2, true, false, false);
         document.take_selection_events();
 
         assert!(document.end_text_control_drag(NODE));
@@ -403,7 +405,7 @@ mod tests {
     #[test]
     fn the_release_of_a_drag_that_left_a_caret_queues_nothing() {
         let mut document = text_document(NODE, "abc", 0, 0);
-        document.place_text_control_caret(NODE, 2, false, false);
+        document.place_text_control_caret(NODE, 2, false, false, false);
         document.take_selection_events();
 
         assert!(!document.end_text_control_drag(NODE));

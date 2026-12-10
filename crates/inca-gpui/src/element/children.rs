@@ -340,6 +340,7 @@ mod tests {
             text_control,
             record_text_control,
             input_request,
+            take_caret_reveal,
             bar_pressed,
             bar_released,
             bar_drag,

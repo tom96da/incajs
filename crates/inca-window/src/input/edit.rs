@@ -1,25 +1,23 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The edits of an `input` and the `beforeinput` and `input` events.
+//! The edits of a text control and the `beforeinput` and `input` events.
 
 use crate::dispatch::EventDispatcher;
 use gpui::App;
 use gpui::Window;
 use inca_document::Edit;
 use inca_document::EventPayload;
-use inca_document::InputPayload;
-use inca_document::InputType;
 use inca_document::StepId;
-use inca_gpui::InputRequest;
 use inca_node::NodeId;
-use inca_node::input_text::sanitized;
-use inca_node::input_text::typed;
+
 impl EventDispatcher {
     /// Fires `beforeinput`, writes `edit` into the text state of `node` unless a listener
     /// canceled it or changed the value or the node, and fires `input` with the edit that was
-    /// applied. A refused insertion fires no `input`. `step` is the id of the history step that an
-    /// undo or a redo applies, and an undo or a redo with an empty edit still fires `input`.
+    /// applied. An edit other than an undo or a redo is also dropped when a listener made the node
+    /// `readonly` or disabled. A refused insertion fires no `input`. `step` is the id of the
+    /// history step that an undo or a redo applies, and an undo or a redo with an empty edit still
+    /// fires `input`.
     pub(super) fn run_edit(
         &self,
         node: NodeId,
@@ -37,7 +35,10 @@ impl EventDispatcher {
             return;
         }
         let connected = self.cells.document.borrow().tree().is_connected(node);
-        if !connected || self.text_control_state(node).value() != before {
+        if !connected
+            || self.text_control_state(node).value() != before
+            || (step.is_none() && !self.editable(node))
+        {
             return;
         }
         let macos = cfg!(target_os = "macos");
@@ -49,70 +50,9 @@ impl EventDispatcher {
         let Some(applied) = applied else {
             return;
         };
-        self.input_changed(window, cx);
+        self.text_changed(node, window, cx);
         let payload = EventPayload::Input(applied.payload(false));
         self.fire(node, "input", &payload, window, cx);
-    }
-
-    /// Applies a call of the platform's text input at `node`. A disabled input, and a `readonly`
-    /// one with a running composition, take a selection only. An idle `readonly` one also fires
-    /// `beforeinput` for typed text.
-    pub(crate) fn apply_input_request(
-        &self,
-        node: NodeId,
-        request: InputRequest,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        match request {
-            InputRequest::Select(range) => {
-                let range = self.text_control_state(node).range_from_utf16(&range);
-                let macos = cfg!(target_os = "macos");
-                self.cells
-                    .document
-                    .borrow_mut()
-                    .select_text_control_bytes(node, range, macos);
-                self.input_changed(window, cx);
-            }
-            InputRequest::Replace { text, .. } if self.readonly_idle(node) => {
-                let text = typed(&text);
-                if !text.is_empty() {
-                    let payload = EventPayload::Input(InputPayload {
-                        data: Some(text),
-                        input_type: InputType::InsertText,
-                        is_composing: false,
-                    });
-                    self.fire(node, "beforeinput", &payload, window, cx);
-                }
-            }
-            _ if !self.editable(node) => {}
-            InputRequest::Replace { range, text } => {
-                let composing = self.composing(node);
-                // The Tab and Enter the platform passes as text leave a selection in place.
-                let text = if composing {
-                    sanitized(&text)
-                } else {
-                    typed(&text)
-                };
-                if composing {
-                    self.fire_composition(node, "compositionupdate", &text, window, cx);
-                } else if text.is_empty() {
-                    return;
-                }
-                if let Some(edit) = self.text_control_state(node).replace(range, &text) {
-                    self.run_edit(node, &edit, None, window, cx);
-                }
-                if composing {
-                    self.fire_composition(node, "compositionend", &text, window, cx);
-                }
-            }
-            InputRequest::Mark {
-                range,
-                text,
-                selected,
-            } => self.apply_mark(node, range, &text, selected, window, cx),
-            InputRequest::Unmark => self.apply_unmark(node, window, cx),
-        }
     }
 }
 
@@ -133,41 +73,6 @@ mod tests {
 
     fn clipboard(cx: &TestAppContext) -> Option<String> {
         cx.read_from_clipboard().and_then(|item| item.text())
-    }
-
-    #[gpui::test]
-    fn typing_inserts_at_the_caret(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "ab");
-        s.focus(cx, s.input);
-        s.select(1, 1);
-        s.key(cx, "x");
-        assert_eq!(edited(&s), ("axb".to_owned(), 2..2, false));
-    }
-
-    #[gpui::test]
-    fn typing_replaces_the_selection(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "abc");
-        s.focus(cx, s.input);
-        s.select(0, 2);
-        s.key(cx, "x");
-        assert_eq!(edited(&s), ("xc".to_owned(), 1..1, false));
-    }
-
-    #[gpui::test]
-    fn a_typed_control_character_inserts_nothing(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "abcd");
-        s.select(1, 3);
-        let before = s.state();
-        s.request(cx, replace("\n"));
-        assert_eq!(s.state(), before);
-    }
-
-    #[gpui::test]
-    fn a_typed_text_drops_its_control_characters(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "ab");
-        s.select(1, 1);
-        s.request(cx, replace("x\ty"));
-        assert_eq!(edited(&s), ("axyb".to_owned(), 3..3, false));
     }
 
     #[gpui_cases]
@@ -412,6 +317,28 @@ mod tests {
         assert_eq!(types(&s), Vec::<String>::new());
     }
 
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::readonly("readonly")]
+    #[case::disabled("disabled")]
+    fn a_beforeinput_listener_that_makes_the_input_uneditable_drops_the_edit(
+        cx: &mut TestAppContext,
+        attribute: &str,
+    ) {
+        let s = input_scene(cx, "ab");
+        record(&s, s.input, &["input"]);
+        let input = s.input;
+        let attribute = attribute.to_owned();
+        act_at(&s, input, "beforeinput", move |cells| {
+            let mut document = cells.document.borrow_mut();
+            document.set_attribute(input, &attribute, true).unwrap();
+        });
+        s.focus(cx, s.input);
+        s.key(cx, "x");
+        assert_eq!(s.state().value(), "ab");
+        assert_eq!(types(&s), Vec::<String>::new());
+    }
+
     #[gpui::test]
     fn a_beforeinput_listener_that_removes_the_input_drops_the_edit(cx: &mut TestAppContext) {
         let s = input_scene(cx, "ab");
@@ -425,39 +352,6 @@ mod tests {
                 .unwrap();
         });
         s.request(cx, replace("x"));
-        assert_eq!(types(&s), Vec::<String>::new());
-    }
-
-    #[gpui::test]
-    fn typing_into_a_readonly_input_fires_only_beforeinput(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "");
-        s.set_attribute("readonly");
-        record(&s, s.input, &["keydown", "beforeinput", "input"]);
-        s.focus(cx, s.input);
-        s.key(cx, "x");
-        assert_eq!(
-            log(&s),
-            [
-                keydown(false, ""),
-                row(
-                    "beforeinput",
-                    Some("insertText"),
-                    Some("x"),
-                    Some(false),
-                    true,
-                    ""
-                ),
-            ]
-        );
-        assert_eq!(s.state().value(), "");
-    }
-
-    #[gpui::test]
-    fn a_typed_control_character_into_a_readonly_input_fires_nothing(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "");
-        s.set_attribute("readonly");
-        record(&s, s.input, &["beforeinput"]);
-        s.request(cx, replace("\n"));
         assert_eq!(types(&s), Vec::<String>::new());
     }
 
@@ -489,63 +383,6 @@ mod tests {
         record(&s, s.input, &["beforeinput", "change"]);
         s.key(cx, "enter");
         assert_eq!(log(&s), line_break_rows());
-    }
-
-    #[gpui::test]
-    fn typing_past_maxlength_inserts_the_text_that_fits(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "ab");
-        set_maxlength(&s, "4");
-        record(&s, s.input, &["beforeinput", "input"]);
-        s.focus(cx, s.input);
-        s.select(2, 2);
-        s.request(cx, replace("cdef"));
-        assert_eq!(
-            log(&s),
-            [
-                row(
-                    "beforeinput",
-                    Some("insertText"),
-                    Some("cdef"),
-                    Some(false),
-                    true,
-                    "ab"
-                ),
-                row(
-                    "input",
-                    Some("insertText"),
-                    Some("cd"),
-                    Some(false),
-                    false,
-                    "abcd"
-                ),
-            ]
-        );
-        assert_eq!(edited(&s), ("abcd".to_owned(), 4..4, false));
-    }
-
-    #[gpui::test]
-    fn typing_at_maxlength_fires_beforeinput_only(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "abcd");
-        set_maxlength(&s, "4");
-        record(&s, s.input, &["keydown", "beforeinput", "input"]);
-        s.focus(cx, s.input);
-        s.select(4, 4);
-        s.key(cx, "x");
-        assert_eq!(
-            log(&s),
-            [
-                keydown(false, "abcd"),
-                row(
-                    "beforeinput",
-                    Some("insertText"),
-                    Some("x"),
-                    Some(false),
-                    true,
-                    "abcd"
-                ),
-            ]
-        );
-        assert_eq!(edited(&s), ("abcd".to_owned(), 4..4, false));
     }
 
     #[gpui::test]
@@ -600,18 +437,6 @@ mod tests {
         s.key(cx, "backspace");
         assert_eq!(types(&s), ["beforeinput", "input"]);
         assert_eq!(s.state().value(), "abcde");
-    }
-
-    #[gpui::test]
-    fn typing_over_a_script_value_past_maxlength_fires_beforeinput_only(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "abcdef");
-        set_maxlength(&s, "4");
-        record(&s, s.input, &["beforeinput", "input"]);
-        s.focus(cx, s.input);
-        s.select(6, 6);
-        s.key(cx, "x");
-        assert_eq!(types(&s), ["beforeinput"]);
-        assert_eq!(edited(&s), ("abcdef".to_owned(), 6..6, false));
     }
 
     #[gpui::test]
@@ -670,5 +495,32 @@ mod tests {
         assert_eq!(edited(&s), ("abcdef".to_owned(), 1..3, false));
         s.key(cx, "secondary-shift-z");
         assert_eq!(edited(&s), ("adef".to_owned(), 1..1, false));
+    }
+
+    #[gpui::test]
+    fn a_paste_keeps_line_breaks_normalized_in_a_textarea(cx: &mut TestAppContext) {
+        let s = crate::tests::input::textarea_scene(cx, "ab");
+        write_clipboard(cx, "x\r\ny");
+        record(&s, s.input, &["beforeinput", "input"]);
+        s.focus(cx, s.input);
+        s.select(2, 2);
+        s.key(cx, "secondary-v");
+        let data = |kind, data, cancelable, value| {
+            row(
+                kind,
+                Some("insertFromPaste"),
+                Some(data),
+                Some(false),
+                cancelable,
+                value,
+            )
+        };
+        assert_eq!(
+            log(&s),
+            [
+                data("beforeinput", "x\r\ny", true, "ab"),
+                data("input", "x\ny", false, "abx\ny")
+            ]
+        );
     }
 }

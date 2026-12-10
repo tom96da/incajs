@@ -107,6 +107,7 @@ export interface InterfacePrototypes {
   Element: object;
   HTMLElement: object;
   HTMLInputElement: object;
+  HTMLTextAreaElement: object;
   ForeignElement: object;
   DocumentFragment: object;
   Document: object;

@@ -46,10 +46,10 @@ pub(crate) struct InputScene {
 }
 
 /// The nodes of a scene, with `value` in the input.
-fn tree(cells: &Cells, value: &str) -> [NodeId; 3] {
+fn tree(cells: &Cells, tag: &str, value: &str) -> [NodeId; 3] {
     let mut h = cells.document.borrow_mut();
     let root = body(&h);
-    let [parent, input, button] = ["div", "input", "button"].map(|tag| h.create_node(tag).unwrap());
+    let [parent, input, button] = ["div", tag, "button"].map(|tag| h.create_node(tag).unwrap());
     h.append_child(&*cells.window.borrow(), root, parent)
         .unwrap();
     h.append_child(&*cells.window.borrow(), parent, input)
@@ -64,8 +64,18 @@ fn tree(cells: &Cells, value: &str) -> [NodeId; 3] {
 
 /// A scene whose script is a fake.
 pub(crate) fn input_scene(cx: &mut TestAppContext, value: &str) -> InputScene {
+    scene_of(cx, "input", value)
+}
+
+/// A scene like [`input_scene`] whose text control is a `textarea`. The node is still named
+/// `input` in the scene.
+pub(crate) fn textarea_scene(cx: &mut TestAppContext, value: &str) -> InputScene {
+    scene_of(cx, "textarea", value)
+}
+
+fn scene_of(cx: &mut TestAppContext, tag: &str, value: &str) -> InputScene {
     let (cells, _wake) = cells();
-    let [parent, input, button] = tree(&cells, value);
+    let [parent, input, button] = tree(&cells, tag, value);
     let (dispatcher, fake) = fake_dispatcher_on(&cells);
     let logged: Rc<RefCell<Vec<Logged>>> = Rc::default();
     let rules: Rc<RefCell<Vec<Rule>>> = Rc::default();
@@ -202,6 +212,36 @@ impl InputScene {
     /// Writes `value` into the input, which a write of `value` does for a script.
     pub(crate) fn write_value(&self, value: &str) {
         write_value(&self.cells, self.input, value);
+    }
+
+    /// Sets the attribute `name` of the text control to `value` and draws a frame.
+    pub(crate) fn set_valued(&self, cx: &mut TestAppContext, name: &str, value: &str) {
+        let mut document = self.cells.document.borrow_mut();
+        document.set_attribute(self.input, name, value).unwrap();
+        drop(document);
+        self.draw(cx);
+    }
+
+    /// The vertical scroll offset of the text control, 0 at the top and negative below.
+    pub(crate) fn scrolled(&self) -> f32 {
+        f32::from(
+            self.cells
+                .window
+                .borrow()
+                .scroll_handle(self.input)
+                .offset()
+                .y,
+        )
+    }
+
+    /// The node that holds the focus.
+    pub(crate) fn focused(&self, cx: &mut TestAppContext) -> Option<NodeId> {
+        self.in_window(cx, |scene, window, cx| scene.cells.focused_node(window, cx))
+    }
+
+    /// Takes the layout the last frame recorded for the text control.
+    pub(crate) fn layout(&self) -> inca_gpui::TextControlLayout {
+        self.dispatcher.text_control_layout(self.input)
     }
 
     pub(crate) fn set_attribute(&self, name: &str) {
@@ -343,6 +383,11 @@ pub(crate) fn mouse_of(x: f32, button: u8, shift: bool) -> MousePayload {
         button,
         ..MousePayload::at(x, 5.0, modifiers)
     }
+}
+
+/// A mouse payload of the left button at window `(x, y)`.
+pub(crate) fn mouse_at(x: f32, y: f32) -> MousePayload {
+    MousePayload::at(x, y, inca_document::Modifiers::none())
 }
 
 pub(crate) fn replace(text: &str) -> InputRequest {

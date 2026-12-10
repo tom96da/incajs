@@ -8,7 +8,7 @@ use std::ops::Range;
 
 use inca_node::NodeId;
 
-use super::edit::{Edit, InputType};
+use super::payload::{Edit, InputType};
 use super::selection::Direction;
 
 /// The most steps the undo stack holds.
@@ -92,6 +92,7 @@ pub(crate) fn unchanged(input_type: InputType, selection: Range<usize>) -> Edit 
         selection,
         composition: None,
         data: None,
+        before_input_type: input_type,
     }
 }
 
@@ -194,6 +195,7 @@ impl History {
                     selection,
                     composition: None,
                     data: None,
+                    before_input_type: InputType::HistoryUndo,
                 }
             }
             Effect::Inert => unchanged(InputType::HistoryUndo, selection),
@@ -220,6 +222,7 @@ impl History {
                 selection: caret..caret,
                 composition: None,
                 data: None,
+                before_input_type: InputType::HistoryRedo,
             }
         } else {
             unchanged(InputType::HistoryRedo, selection)

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The undo and redo keys of an `input`.
+//! The undo and redo keys of a text control.
 
 use crate::dispatch::EventDispatcher;
 use gpui::{App, Keystroke, Window};
@@ -472,5 +472,21 @@ mod tests {
                 format!("input@{}", s.input)
             ]
         );
+    }
+
+    #[gpui::test]
+    fn undo_and_redo_step_through_the_line_breaks_of_a_textarea(cx: &mut TestAppContext) {
+        let s = crate::tests::input::textarea_scene(cx, "");
+        s.focus(cx, s.input);
+        s.key(cx, "a b enter c d");
+        assert_eq!(s.state().value(), "ab\ncd");
+        for _ in 0..10 {
+            s.key(cx, "secondary-z");
+        }
+        assert_eq!(s.state().value(), "");
+        for _ in 0..10 {
+            s.key(cx, "secondary-shift-z");
+        }
+        assert_eq!(s.state().value(), "ab\ncd");
     }
 }

@@ -115,7 +115,8 @@ impl EventDispatcher {
         {
             let selected = self.cells.document.borrow_mut().end_text_control_drag(node);
             if selected {
-                self.input_changed(window, cx);
+                window.refresh();
+                self.schedule_selection_events(window, cx);
             }
         }
         if last {

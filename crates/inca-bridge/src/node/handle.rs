@@ -152,6 +152,7 @@ pub(crate) fn receiver_of<'js>(
 fn prototype_name(kind: NodeKind, space: Space, local_name: &str) -> &'static str {
     match (kind, space) {
         (NodeKind::Element, Space::Html) if local_name == "input" => "HTMLInputElement",
+        (NodeKind::Element, Space::Html) if local_name == "textarea" => "HTMLTextAreaElement",
         (NodeKind::Element, Space::Html) => "HTMLElement",
         (NodeKind::Element, Space::Foreign) => "ForeignElement",
         (NodeKind::Element, Space::Other) => "Element",
@@ -291,6 +292,12 @@ mod tests {
     #[case::html("n.createNode('div')[0]", "HTMLElement")]
     #[case::html_namespace(&format!("n.createElementNS('{HTML}', 'a')[0]"), "HTMLElement")]
     #[case::input("n.createNode('input')[0]", "HTMLInputElement")]
+    #[case::textarea("n.createNode('textarea')[0]", "HTMLTextAreaElement")]
+    #[case::textarea_of_a_node(
+        "n.nodeHandle(n.createNode('textarea')[0].__node_id)[0]",
+        "HTMLTextAreaElement"
+    )]
+    #[case::svg_textarea(&format!("n.createElementNS('{SVG}', 'textarea')[0]"), "ForeignElement")]
     #[case::svg_input(&format!("n.createElementNS('{SVG}', 'input')[0]"), "ForeignElement")]
     #[case::svg(&format!("n.createElementNS('{SVG}', 'g')[0]"), "ForeignElement")]
     #[case::mathml(&format!("n.createElementNS('{MATHML}', 'mi')[0]"), "ForeignElement")]

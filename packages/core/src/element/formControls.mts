@@ -1,0 +1,169 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+import type { HTMLElement } from "./types.mts";
+
+/** The handle of an `<input>`. */
+export interface HTMLInputElement extends HTMLElement {
+  /**
+   * The text of the input. Assigning sets the value as a string, and `null` as `""`; line breaks
+   * are dropped and a changed text puts the caret at its end. The `type` sanitizes the value: a
+   * Number or date value that does not parse reads `""`, an Email or URL value is trimmed, and a
+   * Color value becomes `#rrggbb`.
+   */
+  value: string;
+  /**
+   * The offset in UTF-16 code units where the selection starts, or `null` when the `type` of the
+   * input has no selection. Assigning moves the start, and pushes the end up to it when the end
+   * lies before. The assignment throws a `DOMException` named `InvalidStateError` when the `type`
+   * has no selection.
+   */
+  selectionStart: number | null;
+  /**
+   * The offset in UTF-16 code units where the selection ends, or `null` when the `type` of the
+   * input has no selection. An assignment past the length of the value sets the length, and throws
+   * a `DOMException` named `InvalidStateError` when the `type` has no selection.
+   */
+  selectionEnd: number | null;
+  /**
+   * The direction of the selection, or `null` when the `type` of the input has no selection. The
+   * assignment throws a `DOMException` named `InvalidStateError` when the `type` has no selection.
+   */
+  selectionDirection: "forward" | "backward" | "none" | null;
+  /**
+   * Selects the text between two offsets. An `end` at or before `start` puts the caret at `end`,
+   * and an offset past the length of the value is the length.
+   * @param start - The offset of the first selected code unit.
+   * @param end - The offset after the last selected code unit.
+   * @param direction - `"forward"`, `"backward"` or `"none"`; any other string sets `"none"`.
+   * @throws DOMException named `InvalidStateError` when the `type` of the input has no selection.
+   */
+  setSelectionRange(start: number, end: number, direction?: string): void;
+  /** Selects the whole text. It does nothing when the `type` of the input has no text to select. */
+  select(): void;
+  /**
+   * Replaces the selected text and keeps the selection as `"preserve"` does. It fires no `input`
+   * event.
+   * @param replacement - The text to insert.
+   * @throws DOMException named `InvalidStateError` when the `type` of the input has no selection.
+   */
+  setRangeText(replacement: string): void;
+  /**
+   * Replaces the text between two offsets and moves the selection as `selectionMode` says. It
+   * fires no `input` event.
+   * @param replacement - The text to insert.
+   * @param start - The offset where the replaced text starts.
+   * @param end - The offset where the replaced text ends.
+   * @param selectionMode - Where the selection goes after the replacement. Defaults to
+   *   `"preserve"`.
+   * @throws DOMException named `IndexSizeError` when `start` is greater than `end`.
+   * @throws DOMException named `InvalidStateError` when the `type` of the input has no selection.
+   */
+  setRangeText(
+    replacement: string,
+    start: number,
+    end: number,
+    selectionMode?: SelectionMode,
+  ): void;
+}
+
+/** What `setRangeText` selects after it replaces the text. */
+export type SelectionMode = "select" | "start" | "end" | "preserve";
+
+/** The handle of a `<textarea>`. */
+export interface HTMLTextAreaElement extends HTMLElement {
+  /**
+   * The text of the textarea. Assigning sets the value as a string, and `null` as `""`; line breaks
+   * are normalized to LF and a changed text puts the caret at its end.
+   */
+  value: string;
+  /**
+   * The text of the child text nodes. Assigning replaces every child with one text node, or with
+   * none for `""`, and a textarea that no edit changed shows the new text as its value.
+   */
+  defaultValue: string;
+  /** The length of the value in UTF-16 code units. */
+  readonly textLength: number;
+  /** `"textarea"`. */
+  readonly type: "textarea";
+  /**
+   * The offset in UTF-16 code units where the selection starts. Assigning moves the start, and
+   * pushes the end up to it when the end lies before.
+   */
+  selectionStart: number;
+  /**
+   * The offset in UTF-16 code units where the selection ends. An assignment past the length of the
+   * value sets the length.
+   */
+  selectionEnd: number;
+  /** The direction of the selection. */
+  selectionDirection: "forward" | "backward" | "none";
+  /**
+   * Selects the text between two offsets. An `end` at or before `start` puts the caret at `end`,
+   * and an offset past the length of the value is the length.
+   * @param start - The offset of the first selected code unit.
+   * @param end - The offset after the last selected code unit.
+   * @param direction - `"forward"`, `"backward"` or `"none"`; any other string sets `"none"`.
+   */
+  setSelectionRange(start: number, end: number, direction?: string): void;
+  /** Selects the whole text. */
+  select(): void;
+  /**
+   * Replaces the selected text and keeps the selection as `"preserve"` does. It fires no `input`
+   * event.
+   * @param replacement - The text to insert.
+   */
+  setRangeText(replacement: string): void;
+  /**
+   * Replaces the text between two offsets and moves the selection as `selectionMode` says. It
+   * fires no `input` event.
+   * @param replacement - The text to insert.
+   * @param start - The offset where the replaced text starts.
+   * @param end - The offset where the replaced text ends.
+   * @param selectionMode - Where the selection goes after the replacement. Defaults to
+   *   `"preserve"`.
+   * @throws DOMException named `IndexSizeError` when `start` is greater than `end`.
+   */
+  setRangeText(
+    replacement: string,
+    start: number,
+    end: number,
+    selectionMode?: SelectionMode,
+  ): void;
+  /** The `autocomplete` attribute, as the autofill value the attribute holds, or `""`. */
+  autocomplete: string;
+  /** The `dirname` attribute. */
+  dirName: string;
+  /** The `name` attribute. */
+  name: string;
+  /** The `placeholder` attribute. */
+  placeholder: string;
+  /** The `wrap` attribute. */
+  wrap: string;
+  /** Whether the `disabled` attribute is present. */
+  disabled: boolean;
+  /** Whether the `readonly` attribute is present. */
+  readOnly: boolean;
+  /** Whether the `required` attribute is present. */
+  required: boolean;
+  /**
+   * The `cols` attribute, `20` when it is missing or not a positive integer. Assigning a value
+   * outside 1 to 2147483647 writes `20`.
+   */
+  cols: number;
+  /**
+   * The `rows` attribute, `2` when it is missing or not a positive integer. Assigning a value
+   * outside 1 to 2147483647 writes `2`.
+   */
+  rows: number;
+  /**
+   * The `maxlength` attribute, `-1` when it is missing or not a non-negative integer. Assigning a
+   * negative value throws a `DOMException` named `IndexSizeError`.
+   */
+  maxLength: number;
+  /**
+   * The `minlength` attribute, `-1` when it is missing or not a non-negative integer. Assigning a
+   * negative value throws a `DOMException` named `IndexSizeError`.
+   */
+  minLength: number;
+}

@@ -16,7 +16,7 @@ use rquickjs::{Ctx, Exception, Function, Object, Result as JsResult};
 
 /// The interface objects in parent order: the global, the parent and the message that a call and
 /// `new` throw. A row is defined after its parent.
-const INTERFACES: [(&str, Option<&str>, &str); 13] = [
+const INTERFACES: [(&str, Option<&str>, &str); 14] = [
     (
         "EventTarget",
         None,
@@ -61,6 +61,11 @@ const INTERFACES: [(&str, Option<&str>, &str); 13] = [
         "HTMLInputElement",
         Some("HTMLElement"),
         "an HTMLInputElement cannot be constructed. create it with document.createElement",
+    ),
+    (
+        "HTMLTextAreaElement",
+        Some("HTMLElement"),
+        "an HTMLTextAreaElement cannot be constructed. create it with document.createElement",
     ),
     (
         "DocumentFragment",
@@ -108,7 +113,7 @@ const NODE_CONSTANTS: [(&str, i32); 18] = [
 
 /// The names `interfacePrototypes` returns: the prototypes of the interfaces that a handle takes,
 /// and `ForeignElement`.
-const HANDLE_PROTOTYPES: [&str; 13] = [
+const HANDLE_PROTOTYPES: [&str; 14] = [
     "EventTarget",
     "Window",
     "Node",
@@ -118,6 +123,7 @@ const HANDLE_PROTOTYPES: [&str; 13] = [
     "Element",
     "HTMLElement",
     "HTMLInputElement",
+    "HTMLTextAreaElement",
     "ForeignElement",
     "DocumentFragment",
     "Document",
@@ -239,6 +245,8 @@ mod tests {
         "an HTMLElement cannot be constructed. create it with document.createElement";
     const HTML_INPUT_ELEMENT: &str =
         "an HTMLInputElement cannot be constructed. create it with document.createElement";
+    const HTML_TEXT_AREA_ELEMENT: &str =
+        "an HTMLTextAreaElement cannot be constructed. create it with document.createElement";
     const FRAGMENT: &str = concat!(
         "a DocumentFragment cannot be constructed. ",
         "create it with document.createDocumentFragment"
@@ -269,6 +277,8 @@ mod tests {
     #[case::html_element_call("HTMLElement()", HTML_ELEMENT)]
     #[case::html_input_element_new("new HTMLInputElement()", HTML_INPUT_ELEMENT)]
     #[case::html_input_element_call("HTMLInputElement()", HTML_INPUT_ELEMENT)]
+    #[case::html_text_area_element_new("new HTMLTextAreaElement()", HTML_TEXT_AREA_ELEMENT)]
+    #[case::html_text_area_element_call("HTMLTextAreaElement()", HTML_TEXT_AREA_ELEMENT)]
     #[case::fragment_new("new DocumentFragment()", FRAGMENT)]
     #[case::fragment_call("DocumentFragment()", FRAGMENT)]
     #[case::document_new("new Document()", DOCUMENT)]
@@ -337,6 +347,7 @@ mod tests {
     #[case::element("Element", "Node")]
     #[case::html_element("HTMLElement", "Element")]
     #[case::html_input_element("HTMLInputElement", "HTMLElement")]
+    #[case::html_text_area_element("HTMLTextAreaElement", "HTMLElement")]
     #[case::fragment("DocumentFragment", "Node")]
     #[case::shadow_root("ShadowRoot", "DocumentFragment")]
     #[case::document("Document", "Node")]
@@ -381,6 +392,16 @@ mod tests {
         let got = eval_json(
             &dispatcher,
             "[__inca_native__.createNode('input')[0], __inca_native__.createNode('div')[0]].map((n) => n instanceof HTMLInputElement)",
+        );
+        assert_eq!(got, serde_json::json!([true, false]));
+    }
+
+    #[test]
+    fn a_textarea_handle_is_an_instance_of_html_text_area_element() {
+        let (dispatcher, _host, _reported) = dispatcher_with_engine();
+        let got = eval_json(
+            &dispatcher,
+            "[__inca_native__.createNode('textarea')[0], __inca_native__.createNode('input')[0]].map((n) => n instanceof HTMLTextAreaElement)",
         );
         assert_eq!(got, serde_json::json!([true, false]));
     }
@@ -601,7 +622,7 @@ mod tests {
     }
 
     #[test]
-    fn interface_prototypes_holds_the_thirteen_names_alone() {
+    fn interface_prototypes_holds_the_fourteen_names_alone() {
         let (dispatcher, _host, _reported) = dispatcher_with_engine();
         let got = eval_json(
             &dispatcher,
@@ -620,6 +641,7 @@ mod tests {
                 "HTMLDocument",
                 "HTMLElement",
                 "HTMLInputElement",
+                "HTMLTextAreaElement",
                 "Node",
                 "Text",
                 "Window",

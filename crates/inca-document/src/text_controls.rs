@@ -15,8 +15,9 @@ mod history;
 mod limit;
 mod sanitize;
 mod selection;
-pub(crate) use selection::SelectionEvents;
+mod text_area;
 mod validity;
+pub(crate) use selection::SelectionEvents;
 use selection::Source;
 
 impl DocumentState {
@@ -36,16 +37,18 @@ impl DocumentState {
     }
 
     /// Sets the typed text of the text control `node` to what the sanitization of its type makes of
-    /// `value`, for a script write, creating its text state on first use. The undo history of
-    /// `node` follows the new text. `macos` tells whether the platform keeps a selection with no
-    /// direction.
+    /// `value`, for a script write, creating its text state on first use and setting its dirty
+    /// flag. The undo history of `node` follows the new text. `macos` tells whether the platform
+    /// keeps a selection with no direction.
     pub fn set_text_control_value(&mut self, node: NodeId, value: &str, macos: bool) {
         let old = self
             .text_control(node)
             .map(|state| state.value().to_owned());
         let value = self.sanitized_value(node, value);
-        let replaced =
-            self.changed_text(node, Source::Write, macos, |state| state.set_value(&value));
+        let replaced = self.changed_text(node, Source::Write, macos, |state| {
+            state.mark_dirty();
+            state.set_value(&value)
+        });
         if replaced && let Some(state) = self.text_controls.get(&node) {
             self.history
                 .rewritten(node, &old.unwrap_or_default(), state.value());
@@ -68,9 +71,7 @@ impl DocumentState {
         macos: bool,
     ) -> Result<(), RangeError> {
         let (edit, (start, end)) =
-            self.text_controls
-                .entry(node)
-                .or_default()
+            self.text_state_mut(node)
                 .range_text(replacement, range, mode)?;
         self.history.forget(node);
         self.changed_text(node, Source::RangeText, macos, |state| {
@@ -165,7 +166,7 @@ impl DocumentState {
         node: NodeId,
         edit: impl FnOnce(&mut TextControlState) -> R,
     ) -> R {
-        edit(self.text_controls.entry(node).or_default())
+        edit(self.text_state_mut(node))
     }
 }
 
@@ -270,7 +271,7 @@ mod tests {
         #[case] want: Range<usize>,
     ) {
         let mut document = document_of("abcd", selection.start, selection.end);
-        document.place_text_control_caret(NODE, offset, extend, false);
+        document.place_text_control_caret(NODE, offset, extend, false, false);
 
         assert_eq!(state_of(&document).selection(), want);
     }

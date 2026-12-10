@@ -192,6 +192,11 @@ impl VirtualTree {
         self.nodes.get(&id)
     }
 
+    /// The ids of every node of the tree, attached or not, in no order.
+    pub fn node_ids(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.nodes.keys().copied()
+    }
+
     /// The node `id` for a change, and counts the change.
     ///
     /// # Errors

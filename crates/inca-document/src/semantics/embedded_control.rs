@@ -25,7 +25,7 @@ impl Walk<'_> {
             return None;
         }
         let text = match role? {
-            Role::Textbox if node.is_html("input") => self.input_value(id),
+            Role::Textbox if node.text_control().is_some() => self.input_value(id),
             Role::Textbox => self.text_of(id),
             Role::Combobox | Role::Listbox => self.chosen_option(id, node, cx),
             Role::Meter | Role::Progressbar | Role::Scrollbar | Role::Slider | Role::Spinbutton => {
@@ -47,7 +47,7 @@ impl Walk<'_> {
         Some(Part::new(text, Source::Control))
     }
 
-    /// The value of the `input` `id` as `value` reads it.
+    /// The value of the text control `id` as `value` reads it.
     fn input_value(&self, id: NodeId) -> String {
         self.state.text_control_value(id)
     }
@@ -204,6 +204,15 @@ mod tests {
         );
 
         assert_eq!(name_of(&markup), want);
+    }
+
+    #[test]
+    fn an_embedded_textarea_gives_the_value_it_holds_and_not_its_children() {
+        let (mut document, ids) =
+            page(r#"<button id="t">a<textarea id="x">child</textarea>b</button>"#);
+        document.set_text_control_value(ids["x"], "typed", false);
+
+        assert_eq!(document.accessible_name(ids["t"]), "a typed b");
     }
 
     #[test]

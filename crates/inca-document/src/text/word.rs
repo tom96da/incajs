@@ -96,21 +96,36 @@ fn units(text: &str) -> Vec<Range<usize>> {
     units.into_iter().map(|(range, _)| range).collect()
 }
 
-/// The start of the last stop unit that starts before `from`, 0 when there is none.
-fn word_back(text: &str, from: usize) -> usize {
-    units(text)
-        .into_iter()
-        .take_while(|unit| unit.start < from)
-        .last()
-        .map_or(0, |unit| unit.start)
+/// The start and the end of the hard line of `from`: the offset after the last LF before it and
+/// the offset of the first LF at or after it, the ends of the text when there is none.
+fn hard_line(text: &str, from: usize) -> (usize, usize) {
+    let start = text[..from].rfind('\n').map_or(0, |at| at + 1);
+    let end = text[from..].find('\n').map_or(text.len(), |at| from + at);
+    (start, end)
 }
 
-/// The end of the first stop unit that ends after `from`, the length of `text` when there is none.
-fn word_forward(text: &str, from: usize) -> usize {
-    units(text)
+/// The start of the last stop unit of the hard line of `from` that starts before `from`, the
+/// start of the line when there is none.
+fn word_back(text: &str, from: usize) -> usize {
+    let (start, end) = hard_line(text, from);
+    units(&text[start..end])
         .into_iter()
-        .find(|unit| unit.end > from)
-        .map_or(text.len(), |unit| unit.end)
+        .take_while(|unit| start + unit.start < from)
+        .last()
+        .map_or(start, |unit| start + unit.start)
+}
+
+/// The end of the first stop unit of the hard line of `from` that ends after `from`, the end of
+/// the line when there is none. From the end of a line that an LF ends, the offset after the LF.
+fn word_forward(text: &str, from: usize) -> usize {
+    let (start, end) = hard_line(text, from);
+    if from == end && end < text.len() {
+        return end + 1;
+    }
+    units(&text[start..end])
+        .into_iter()
+        .find(|unit| start + unit.end > from)
+        .map_or(end, |unit| start + unit.end)
 }
 
 #[cfg(test)]
@@ -168,6 +183,34 @@ mod tests {
         #[case] back: Vec<usize>,
     ) {
         assert_eq!(stops(text), (forward, back));
+    }
+
+    #[rstest]
+    #[case::inside_a_line("foo\nbar", 0, 3)]
+    #[case::from_a_line_end_past_the_lf("foo\nbar", 3, 4)]
+    #[case::into_the_last_line("foo\nbar", 4, 7)]
+    #[case::from_the_value_end("foo\nbar", 7, 7)]
+    #[case::to_the_line_end_when_no_unit_ends_after("foo \nbar", 3, 4)]
+    fn a_word_forward_stays_in_the_hard_line_and_passes_its_lf(
+        #[case] text: &str,
+        #[case] from: usize,
+        #[case] want: usize,
+    ) {
+        assert_eq!(Words::Segmented.forward(text, from), want);
+    }
+
+    #[rstest]
+    #[case::from_the_value_end("foo\nbar", 7, 4)]
+    #[case::inside_the_last_line("foo\nbar", 5, 4)]
+    #[case::at_a_line_start_it_stays("foo\nbar", 4, 4)]
+    #[case::inside_the_first_line("foo\nbar", 3, 0)]
+    #[case::to_the_line_start_when_no_unit_starts_before("foo\n  bar", 6, 4)]
+    fn a_word_back_stays_in_the_hard_line(
+        #[case] text: &str,
+        #[case] from: usize,
+        #[case] want: usize,
+    ) {
+        assert_eq!(Words::Segmented.back(text, from), want);
     }
 
     #[test]

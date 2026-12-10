@@ -15,10 +15,10 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 ## Elements are just boxes
 
-Every tag other than `"input"` (`<div>`, `<span>`, `<button>`, anything)
+Every tag other than `"input"` and `"textarea"` (`<div>`, `<span>`, `<button>`, anything)
 renders as a generic styled container. Elements carry no default styles, so a
 `<button>` starts as the same plain box as a `<div>` and `:style` sets
-everything. `"input"` is a text field, described below.
+everything. `"input"` is a text field and `"textarea"` a multi-line one, described below.
 
 ### `button`
 
@@ -57,6 +57,23 @@ An `input` is a one-line text field.
 - Cmd+Left, Cmd+Right, Cmd+Backspace, Ctrl+A and Ctrl+E on macOS, and a
   double-click word selection are unsupported.
 - `defaultValue`, `maxLength` and `size` are missing.
+
+### `textarea`
+
+A `textarea` is a multi-line text field.
+
+- Its overflow is `auto` when `:style` sets none or `visible`.
+- The text always wraps at the width of the box, also with `wrap="off"`.
+- The box has no grip to resize it.
+- The form members are missing:
+  - `form`
+  - `labels`
+  - `willValidate`
+  - `validity`
+  - `validationMessage`
+  - `checkValidity()`
+  - `reportValidity()`
+  - `setCustomValidity()`
 
 ### `style`
 
@@ -226,7 +243,8 @@ with the differences below.
   - `new Comment()`
   - `new DocumentFragment()`
 - An element of the HTML namespace is an instance of `HTMLElement` whatever its tag, except an
-  `input`, which is an instance of `HTMLInputElement`. The interfaces of the other single tags are
+  `input`, which is an instance of `HTMLInputElement`, and a `textarea`, which is an instance of
+  `HTMLTextAreaElement`. The interfaces of the other single tags are
   missing, for example:
   - `HTMLButtonElement`
   - `HTMLUnknownElement`
@@ -322,8 +340,7 @@ have, and using them fails the build:
   `MISSING_EXPORT` error (`"vShow"`/`"Transition"` is not exported by the
   runtime). So does **`v-model`** on a `<select>`, a checkbox, a radio button
   or an `<input>` with a bound `:type` (`"vModelSelect"`, `"vModelCheckbox"`,
-  `"vModelRadio"`, `"vModelDynamic"`). `v-model` on a `<textarea>` builds,
-  and the `<textarea>` stays a plain box. On any other element `v-model`
+  `"vModelRadio"`, `"vModelDynamic"`). On any other element `v-model`
   fails at the template-compiler stage.
 - **No `fetch`**: `fetch` isn't provided as a global by the JS runtime
   Incarnative.js embeds.

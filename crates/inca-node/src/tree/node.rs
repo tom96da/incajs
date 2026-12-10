@@ -124,7 +124,7 @@ pub fn shortest_number_text(value: f64) -> String {
     format!("{sign}{body}")
 }
 
-/// Whether `node` is an HTML `button` or `input` carrying the `disabled`
+/// Whether `node` is an HTML `button`, `input` or `textarea` carrying the `disabled`
 /// attribute.
 #[must_use]
 pub fn is_disabled_control(node: &VirtualNode) -> bool {
@@ -282,6 +282,7 @@ mod tests {
     #[rstest]
     #[case::button("button", &["disabled"], true)]
     #[case::input("input", &["disabled"], true)]
+    #[case::textarea("textarea", &["disabled"], true)]
     #[case::div("div", &["disabled"], false)]
     #[case::enabled_button("button", &[], false)]
     #[case::link_with_href("a", &["href", "disabled"], false)]

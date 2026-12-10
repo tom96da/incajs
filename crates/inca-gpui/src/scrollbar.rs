@@ -11,6 +11,6 @@ mod press;
 mod view;
 
 pub use bar::Scrollbars;
-pub(crate) use bar::gutter_of;
+pub(crate) use bar::{GUTTER_PX, gutter_of};
 pub(crate) use hover::OverBar;
 pub(crate) use view::scrollbar;

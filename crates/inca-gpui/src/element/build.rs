@@ -7,7 +7,9 @@ use gpui::{AnyElement, App, Bounds, ElementId, Pixels, Point, ScrollHandle, Size
 use super::children::{has_bar, record_children, rendered_children};
 use super::input::InputElement;
 use super::outline::outlined;
-use super::style::{apply_style, clip_scroll_axes, reserve_gutter};
+use super::style::{apply_style, clip_scroll_axes, content_max_of, padding_of, reserve_gutter};
+use super::textarea::TextAreaElement;
+use super::textarea_size::TextAreaSizer;
 use super::wheel::{scroll_anchor, wire_scroll};
 use crate::event_sink::{EventSink, noop_sink_methods};
 use crate::pointer::{
@@ -17,7 +19,7 @@ use crate::scrollbar::{Scrollbars, gutter_of, scrollbar};
 use inca_document::EventPayload;
 use inca_node::tree::{NodeId, VirtualTree};
 use inca_style::StyleCache;
-use inca_style::spec::{ElementSpec, ElementTag, WheelAxes, build_spec};
+use inca_style::spec::{ElementSpec, ElementTag, LengthSpec, WheelAxes, build_spec};
 
 /// The selector `build_element` gives the container with this id.
 #[must_use]
@@ -113,8 +115,12 @@ where
         clip_scroll_axes(element.style());
     }
     let bar = has_bar(spec, handle.as_ref());
+    let gutter = if bar {
+        gutter_of(spec.style.scroll_keyword_axes(), mode)
+    } else {
+        Size::default()
+    };
     if bar {
-        let gutter = gutter_of(spec.style.scroll_keyword_axes(), mode);
         reserve_gutter(element.style(), &spec.style, gutter);
     }
     if let Some(dispatch) = dispatch.filter(|_| root) {
@@ -126,14 +132,38 @@ where
     if let ElementTag::TextControl {
         placeholder,
         editable,
+        size,
     } = &spec.tag
     {
-        element = element.child(InputElement::new(
-            spec.id,
-            placeholder.clone().into(),
-            *editable,
-            dispatch.cloned(),
-        ));
+        element = match size {
+            None => element.child(InputElement::new(
+                spec.id,
+                placeholder.clone().into(),
+                *editable,
+                dispatch.cloned(),
+            )),
+            Some(size) => {
+                let width_set = matches!(spec.style.width, Some(LengthSpec::Px(_)));
+                let height_set = matches!(spec.style.height, Some(LengthSpec::Px(_)));
+                let padding = padding_of(&spec.style, gutter);
+                element
+                    .child(TextAreaSizer::new(
+                        *size,
+                        width_set,
+                        height_set,
+                        gutter.width,
+                        content_max_of(&spec.style, &padding),
+                    ))
+                    .child(TextAreaElement::new(
+                        spec.id,
+                        placeholder.clone().into(),
+                        *editable,
+                        padding,
+                        gutter.height,
+                        dispatch.cloned(),
+                    ))
+            }
+        };
     }
     for child in rendered_children(spec) {
         element = element.child(build_element_inner(child, dispatch, false, track, mode));
@@ -213,6 +243,7 @@ impl EventSink for NoSink {
         text_control,
         record_text_control,
         input_request,
+        take_caret_reveal,
         bar_pressed,
         bar_released,
         bar_drag,
@@ -374,6 +405,29 @@ mod tests {
         cx.draw(point(px(0.), px(0.)), size(px(800.), px(600.)), |_, _| {
             render_tree(&tree, &StyleCache::new(), root).unwrap()
         });
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::input("input", false)]
+    #[case::textarea("textarea", true)]
+    fn a_text_control_builds_the_element_its_tag_size_says(
+        cx: &mut TestAppContext,
+        tag: &str,
+        multiline: bool,
+    ) {
+        let mut tree = VirtualTree::new();
+        let root = boxed(&mut tree, None, 200., 100.);
+        let control = tree.create_node(tag).unwrap();
+        tree.append_child(root, control).unwrap();
+        let probe = probe_of(tree);
+        probe
+            .text_controls
+            .borrow_mut()
+            .insert(control, lines_state("", 0, 0));
+        let scene = BarScene::with_probe(cx, probe);
+        let drawn = scene.probe.layouts_of_text_controls.borrow()[&control].multiline;
+        assert_eq!(drawn, multiline);
     }
 
     #[gpui::test]

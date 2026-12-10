@@ -146,7 +146,7 @@ from [UI Events](https://www.w3.org/TR/2026/WD-uievents-20260221/#events-composi
 ### Host differences
 
 - `copy`, `cut` and `paste` are never dispatched. The clipboard
-  shortcuts of an `input` read and write the clipboard directly.
+  shortcuts of an `input` and a `textarea` read and write the clipboard directly.
 - `inputType` is limited to the values for typing, a paste, a composition,
   Enter, Backspace, Delete, a word delete, a cut, undo and redo.
 
@@ -162,8 +162,8 @@ rules, with the differences below.
 ### Host differences
 
 - A node takes focus through its `tabindex` attribute. Without one, only a `button`, an `input`,
-  an `a` with `href` and an SVG `a` with `href` or `xlink:href` take focus, and `.focus()` on other
-  nodes is ignored.
+  a `textarea`, an `a` with `href` and an SVG `a` with `href` or `xlink:href` take focus, and
+  `.focus()` on other nodes is ignored.
 - `hidden="until-found"` counts as shown.
 - After the last node, Tab leaves nothing focused and the next Tab starts at
   the first node. Focus stays in the window.

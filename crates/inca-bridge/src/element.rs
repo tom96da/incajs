@@ -5,7 +5,8 @@
 //! styles, parse markup and hold the ARIA element references, and the members of `Element` that
 //! read the name, the attributes, the markup, the pointer capture and the meaning of an element. It
 //! holds the natives for focus, pointer capture, scrolling and selectors, and the members that
-//! read the box of an element, scroll it and act on it, and the members of `HTMLInputElement`.
+//! read the box of an element, scroll it and act on it, and the members of `HTMLInputElement` and
+//! `HTMLTextAreaElement`.
 
 mod attributes;
 mod capture;
@@ -20,6 +21,7 @@ mod selection;
 mod selector;
 mod semantics;
 mod style_props;
+mod textarea;
 
 pub(crate) use capture::install_capture;
 pub(crate) use focus::install_focus;
@@ -34,3 +36,4 @@ pub(crate) use scroll::{connected_scroll, move_scroll};
 pub(crate) use selector::install_selector;
 pub(crate) use semantics::install as install_semantics_members;
 pub(crate) use semantics::install_aria;
+pub(crate) use textarea::install_textarea_members;

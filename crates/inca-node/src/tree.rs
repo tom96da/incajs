@@ -60,7 +60,7 @@ pub use style_key::{css_name, style_key};
 pub(crate) use name::COMMENT_TAG;
 #[cfg(test)]
 pub(crate) use name::DOCUMENT_TAG;
-pub use name::{FRAGMENT_TAG, NodeKind, TEXT_TAG};
+pub use name::{FRAGMENT_TAG, NodeKind, TEXT_TAG, TEXTAREA_DEFAULT_COLS, TEXTAREA_DEFAULT_ROWS};
 pub use node::{
     AttributeValue, ControlState, NodeId, StyleMap, VirtualNode, is_disabled_control,
     is_read_only_control, shortest_number_text,

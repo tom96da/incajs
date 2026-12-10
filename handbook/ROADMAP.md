@@ -168,9 +168,9 @@ send.
    model that decides which node receives them: `focusNode` and `blurNode`,
    a click on a focusable node, and the `focus` and `blur` events.
 3. **Text editing**: an editable text element, with selection, caret and IME
-   composition. This is the largest item. A single-line `<input>` with
+   composition. This is the largest item. A single-line `<input>` and a `<textarea>` with
    selection, the clipboard, IME composition, `v-model`, word-wise editing, undo and redo, and
-   the selection API is done. `textarea` is not started.
+   the selection API are done.
 4. **Scrolling**: `overflow`, `overflow_x` and `overflow_y` (`visible`,
    `hidden`, `scroll`, `auto`), wheel scrolling and a draggable scrollbar thumb. Nested
    containers scroll innermost first.

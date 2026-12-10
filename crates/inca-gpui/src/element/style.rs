@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use gpui::{
-    DefiniteLength, Display, Fill, FlexDirection, Hsla, Length, Overflow, Pixels, Size,
+    DefiniteLength, Display, Edges, Fill, FlexDirection, Hsla, Length, Overflow, Pixels, Size,
     StyleRefinement, px, rgba,
 };
 
@@ -79,6 +79,34 @@ pub(super) fn reserve_gutter(style: &mut StyleRefinement, spec: &StyleSpec, gutt
     }
     if let Some(bottom) = side(spec.padding.bottom, gutter.height) {
         style.padding.bottom = Some(bottom);
+    }
+}
+
+/// The padding `spec` sets on each side (0 when it sets none) with the strips of `gutter` on
+/// the right and the bottom, as [`reserve_gutter`] gives them.
+#[allow(clippy::cast_possible_truncation)]
+pub(super) fn padding_of(spec: &StyleSpec, gutter: Size<Pixels>) -> Edges<Pixels> {
+    let side = |padding: Option<f64>| px(padding.unwrap_or(0.0) as f32);
+    Edges {
+        top: side(spec.padding.top),
+        right: side(spec.padding.right) + gutter.width,
+        bottom: side(spec.padding.bottom) + gutter.height,
+        left: side(spec.padding.left),
+    }
+}
+
+/// The largest content box that the maximum size of `spec` leaves inside `padding` and the
+/// border, `None` on an axis without a maximum.
+#[allow(clippy::cast_possible_truncation)]
+pub(super) fn content_max_of(spec: &StyleSpec, padding: &Edges<Pixels>) -> Size<Option<Pixels>> {
+    let border = px(spec.border_width.unwrap_or(0.0) as f32 * 2.0);
+    let fit = |max: Option<LengthSpec>, inset: Pixels| match max {
+        Some(LengthSpec::Px(n)) => Some((px(n as f32) - inset - border).max(Pixels::ZERO)),
+        _ => None,
+    };
+    Size {
+        width: fit(spec.max_width, padding.left + padding.right),
+        height: fit(spec.max_height, padding.top + padding.bottom),
     }
 }
 

@@ -1,9 +1,12 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The direction of the selection of a text control.
+//! The direction of the selection of a text control, and its offsets in UTF-16 code units.
 
 use std::cmp::Ordering;
+use std::ops::Range;
+
+use inca_node::input_text::bytes_of_units;
 
 use super::state::TextControlState;
 
@@ -42,6 +45,36 @@ impl TextControlState {
         self.direction == Direction::Backward
     }
 
+    /// The UTF-16 offset of the byte `offset`.
+    #[must_use]
+    pub fn to_utf16(&self, offset: usize) -> usize {
+        self.value[..self.clamp(offset)].encode_utf16().count()
+    }
+
+    /// The byte offset of the UTF-16 offset `units`.
+    #[must_use]
+    pub fn from_utf16(&self, units: usize) -> usize {
+        bytes_of_units(&self.value, units)
+    }
+
+    /// `range` in UTF-16 offsets.
+    #[must_use]
+    pub fn range_to_utf16(&self, range: &Range<usize>) -> Range<usize> {
+        self.to_utf16(range.start)..self.to_utf16(range.end)
+    }
+
+    /// `range` in byte offsets.
+    #[must_use]
+    pub fn range_from_utf16(&self, range: &Range<usize>) -> Range<usize> {
+        self.from_utf16(range.start)..self.from_utf16(range.end)
+    }
+
+    /// The length of the text in UTF-16 code units.
+    #[must_use]
+    pub fn len_utf16(&self) -> usize {
+        self.value.encode_utf16().count()
+    }
+
     /// The start and end of the selection in UTF-16 code units: those the last setting of the
     /// selection range stored, else the selected bytes counted in UTF-16.
     #[must_use]
@@ -62,6 +95,7 @@ impl TextControlState {
         self.selection = self.from_utf16(start as usize)..self.from_utf16(end as usize);
         self.direction = direction;
         self.range_units = Some((start, end));
+        self.upstream = false;
     }
 
     /// The direction of the selection. Where `macos` does not hold, no direction reads as
@@ -79,10 +113,8 @@ impl TextControlState {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use std::ops::Range;
-
     use super::*;
-    use crate::tests::at;
+    use crate::tests::{at, caret_at, upstream_caret};
     use crate::{InputType, Motion, Unit};
     use rstest::rstest;
 
@@ -95,6 +127,46 @@ mod tests {
     })]
     fn a_state_stores_no_direction_before_a_selection_move(#[case] state: TextControlState) {
         assert_eq!(state.direction, Direction::None);
+    }
+
+    #[test]
+    fn a_row_end_with_the_flag_sets_upstream() {
+        assert!(upstream_caret().upstream());
+    }
+
+    #[rstest]
+    #[case::select(|state: &mut TextControlState| state.select(3, 3))]
+    #[case::set_selection_range(|state: &mut TextControlState| {
+        state.set_selection_range(3, 3, Direction::None);
+    })]
+    #[case::set_value(|state: &mut TextControlState| _ = state.set_value("other"))]
+    #[case::reset_value(|state: &mut TextControlState| _ = state.reset_value("other"))]
+    #[case::apply(|state: &mut TextControlState| {
+        state.apply(&state.insert("x", InputType::InsertText).unwrap());
+    })]
+    #[case::splice(|state: &mut TextControlState| {
+        state.splice(&state.insert("x", InputType::InsertText).unwrap());
+    })]
+    fn a_write_of_the_selection_clears_upstream(#[case] write: fn(&mut TextControlState)) {
+        let mut state = upstream_caret();
+        write(&mut state);
+        assert!(!state.upstream());
+    }
+
+    #[test]
+    fn to_utf16_counts_the_units_before_a_byte_offset() {
+        assert_eq!(caret_at("a😀b", 0).to_utf16(5), 3);
+    }
+
+    #[rstest]
+    #[case::from(3, 5)]
+    #[case::from_inside_a_pair(2, 5)]
+    #[case::from_past_the_end(9, 6)]
+    fn from_utf16_gives_the_byte_offset_of_a_unit_offset(
+        #[case] units: usize,
+        #[case] want: usize,
+    ) {
+        assert_eq!(caret_at("a😀b", 0).from_utf16(units), want);
     }
 
     #[rstest]

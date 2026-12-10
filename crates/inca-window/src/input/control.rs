@@ -1,14 +1,12 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The state reads of an `input`, its editing keys, the clipboard and the mouse selection.
+//! The state reads of a text control, its editing keys and the clipboard.
 
-use gpui::{App, ClipboardItem, Keystroke, MouseButton, Window};
-use inca_document::{EventPayload, MousePayload};
-use inca_document::{InputPayload, InputType, Motion, TextControlState, Unit};
-use inca_gpui::{TextControlLayout, TextInputHandler, opens_context_menu};
-use inca_node::input_text::pasted;
-use inca_node::{NodeId, is_disabled_control, is_read_only_control};
+use gpui::{App, ClipboardItem, Keystroke, Window};
+use inca_document::{EventPayload, InputPayload, InputType, Motion, TextControlState, Unit};
+use inca_gpui::{Reveal, TextControlLayout, TextInputHandler};
+use inca_node::{LineBreaks, NodeId, is_disabled_control, is_read_only_control};
 
 use crate::dispatch::EventDispatcher;
 
@@ -22,6 +20,22 @@ impl EventDispatcher {
             .is_some_and(|node| node.is_html("input"))
     }
 
+    /// Whether `node` is a text control: an HTML `input` or an HTML `textarea`.
+    pub(crate) fn is_text_control(&self, node: NodeId) -> bool {
+        matches!(self.input_flags(node), Some((Some(_), _, _)))
+    }
+
+    /// Whether `node` is a multi-line text control.
+    pub(crate) fn is_multiline(&self, node: NodeId) -> bool {
+        self.lines_of(node) == LineBreaks::Keep
+    }
+
+    /// What `node` does with line breaks, `Strip` for a node that is no text control.
+    pub(super) fn lines_of(&self, node: NodeId) -> LineBreaks {
+        let lines = self.input_flags(node).and_then(|(lines, ..)| lines);
+        lines.unwrap_or(LineBreaks::Strip)
+    }
+
     /// The input handler of the focused node and whether that node takes edits, `None` when the
     /// focus is not on a text control.
     #[must_use]
@@ -31,7 +45,7 @@ impl EventDispatcher {
         cx: &App,
     ) -> Option<(TextInputHandler<Self>, bool)> {
         let node = self.cells.focused_node(window, cx)?;
-        let (true, read_only, _) = self.input_flags(node)? else {
+        let (Some(_), read_only, _) = self.input_flags(node)? else {
             return None;
         };
         let editable = !read_only;
@@ -41,27 +55,33 @@ impl EventDispatcher {
         ))
     }
 
-    /// Reads `node` once: whether it is an `input`, takes no edits, and is a disabled control.
-    fn input_flags(&self, node: NodeId) -> Option<(bool, bool, bool)> {
+    /// Reads `node` once: what it does with line breaks when it is a text control, whether it
+    /// takes no edits, and whether it is a disabled control.
+    pub(super) fn input_flags(&self, node: NodeId) -> Option<(Option<LineBreaks>, bool, bool)> {
         let document = self.cells.document.borrow();
         document.tree().get(node).map(|node| {
             (
-                node.is_html("input"),
+                node.text_control(),
                 is_read_only_control(node),
                 is_disabled_control(node),
             )
         })
     }
 
-    /// Whether `node` is a `readonly` input, not disabled and with no composition.
+    /// Whether `node` is a text control that is not disabled, `readonly` or not.
+    pub(super) fn selectable(&self, node: NodeId) -> bool {
+        matches!(self.input_flags(node), Some((Some(_), _, false)))
+    }
+
+    /// Whether `node` is a `readonly` text control, not disabled and with no composition.
     pub(super) fn readonly_idle(&self, node: NodeId) -> bool {
-        let readonly = matches!(self.input_flags(node), Some((true, true, false)));
+        let readonly = matches!(self.input_flags(node), Some((Some(_), true, false)));
         readonly && !self.composing(node)
     }
 
-    /// Whether `node` is an HTML `input` that takes edits: neither `readonly` nor disabled.
+    /// Whether `node` is a text control that takes edits: neither `readonly` nor disabled.
     pub(super) fn editable(&self, node: NodeId) -> bool {
-        matches!(self.input_flags(node), Some((true, false, false)))
+        matches!(self.input_flags(node), Some((Some(_), false, false)))
     }
 
     /// Whether the text state of `node` has a composition.
@@ -89,22 +109,34 @@ impl EventDispatcher {
             .unwrap_or_default()
     }
 
-    /// Redraws after an edit or a selection change, and tells the platform to ask again where the
-    /// text is.
-    pub(crate) fn input_changed(&self, window: &mut Window, cx: &mut App) {
+    /// The offset and the soft-row end of the stop of `node` nearest to the window point `(x, y)`,
+    /// `(0, false)` without a layout.
+    pub(super) fn text_control_offset_at(&self, node: NodeId, x: f32, y: f32) -> (usize, bool) {
+        let window = self.cells.window.borrow();
+        let layouts = window.text_control_layouts.borrow();
+        layouts
+            .get(&node)
+            .map_or((0, false), |layout| layout.offset_at(x, y))
+    }
+
+    /// Redraws after an edit or a selection change of `node`, scrolls it to its caret in the next
+    /// frame, and tells the platform to ask again where the text is.
+    pub(super) fn text_changed(&self, node: NodeId, window: &mut Window, cx: &mut App) {
+        self.state.caret_reveal.set(Some((node, Reveal::Nearest)));
+        self.state.vertical_goal.set(None);
         window.invalidate_character_coordinates();
         window.refresh();
         self.schedule_selection_events(window, cx);
     }
 
-    /// Whether the focused node is an `input` with a composition.
+    /// Whether the focused node is a text control with a composition.
     pub(crate) fn composing_at_focus(&self, window: &Window, cx: &App) -> bool {
         let focused = self.cells.focused_node(window, cx);
         focused.is_some_and(|node| self.composing(node))
     }
 
-    /// Runs the default action of a key press at the focused `input`. Returns whether the key
-    /// was handled. A composition leaves every key to the platform's input method.
+    /// Runs the default action of a key press at the focused text control. Returns whether the
+    /// key was handled. A composition leaves every key to the platform's input method.
     pub(crate) fn input_key(
         &self,
         keystroke: &Keystroke,
@@ -112,12 +144,14 @@ impl EventDispatcher {
         cx: &mut App,
     ) -> bool {
         let focused = self.cells.focused_node(window, cx);
-        let Some(node) = focused.filter(|&node| self.is_input(node) && !self.composing(node))
+        let Some(node) =
+            focused.filter(|&node| self.is_text_control(node) && !self.composing(node))
         else {
             return false;
         };
         if self.word_key(node, keystroke, window, cx)
             || self.history_key(node, keystroke, window, cx)
+            || self.rows_key(node, keystroke, window, cx)
         {
             return true;
         }
@@ -140,7 +174,7 @@ impl EventDispatcher {
                     modifiers.shift,
                     cfg!(target_os = "macos"),
                 );
-                self.input_changed(window, cx);
+                self.text_changed(node, window, cx);
             }
             key @ ("backspace" | "delete") if plain => {
                 if editable {
@@ -151,8 +185,11 @@ impl EventDispatcher {
                 }
             }
             "a" if secondary => {
-                self.select_input(node);
-                self.input_changed(window, cx);
+                self.cells
+                    .document
+                    .borrow_mut()
+                    .select_all_text_control(node, cfg!(target_os = "macos"));
+                self.text_changed(node, window, cx);
             }
             "c" if secondary => self.copy(node, cx),
             "x" if secondary => {
@@ -193,82 +230,19 @@ impl EventDispatcher {
         }
     }
 
-    /// Inserts the clipboard text, with its line breaks as spaces, at the caret of `node`.
+    /// Inserts the clipboard text at the caret of `node`, with the line breaks of its kind.
     fn paste(&self, node: NodeId, window: &mut Window, cx: &mut App) {
         let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
             return;
         };
+        let pasted = self.lines_of(node).pasted(&text);
         let edit = self
             .text_control_state(node)
-            .insert(&pasted(&text), InputType::InsertFromPaste);
+            .insert(&pasted, InputType::InsertFromPaste);
         if let Some(mut edit) = edit {
             edit.data = Some(text);
             self.run_edit(node, &edit, None, window, cx);
         }
-    }
-
-    /// Puts the caret of the `input` `target` under the mouse press `mouse`, extends the
-    /// selection with Shift and starts a drag. Only the left button does.
-    /// A press that opens the context menu on `macos` keeps a selection it lands in or on
-    /// its edge and starts no drag.
-    pub(crate) fn input_press(
-        &self,
-        target: NodeId,
-        mouse: &MousePayload,
-        macos: bool,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let enabled_input = matches!(self.input_flags(target), Some((true, _, false)));
-        if mouse.button != 0 || !enabled_input {
-            return;
-        }
-        let menu = opens_context_menu(
-            MouseButton::Left,
-            gpui::Modifiers {
-                control: mouse.modifiers.control(),
-                ..gpui::Modifiers::none()
-            },
-            macos,
-        );
-        let offset = self.text_control_layout(target).offset_at(mouse.client_x);
-        let (extend, places) = if menu {
-            let selection = self
-                .cells
-                .document
-                .borrow()
-                .text_control(target)
-                .map(TextControlState::selection)
-                .unwrap_or_default();
-            (false, !(selection.start..=selection.end).contains(&offset))
-        } else {
-            (mouse.modifiers.shift(), true)
-        };
-        if places {
-            self.cells
-                .document
-                .borrow_mut()
-                .place_text_control_caret(target, offset, extend, macos);
-        }
-        if !menu {
-            self.state.input_drag.set(Some(target));
-        }
-        self.input_changed(window, cx);
-    }
-
-    /// Extends the selection of the `input` a held left press started in to the mouse at `mouse`.
-    pub(crate) fn input_drag_to(&self, mouse: &MousePayload, window: &mut Window, cx: &mut App) {
-        let Some(node) = self.state.input_drag.get() else {
-            return;
-        };
-        let offset = self.text_control_layout(node).offset_at(mouse.client_x);
-        self.cells.document.borrow_mut().place_text_control_caret(
-            node,
-            offset,
-            true,
-            cfg!(target_os = "macos"),
-        );
-        self.input_changed(window, cx);
     }
 
     /// Selects all the text of `node` when it is an `input`.
@@ -287,18 +261,12 @@ impl EventDispatcher {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::tests::SVG;
-    use crate::tests::at;
-    use crate::tests::input::{InputScene, input_scene, mouse_of};
-    use crate::tests::input::{cancel, cut_of, forget, replace, set_attributes, walked};
-    use gpui::{MouseButton, TestAppContext, VisualTestContext};
-    use inca_gpui::{EventSink as _, InputRequest, TextControlLayout};
+    use crate::tests::input::input_scene;
+    use crate::tests::input::{InputScene, forget, mouse_at, replace, set_attributes, walked};
+    use gpui::TestAppContext;
+    use inca_document::SelectionMode;
+    use inca_gpui::{EventSink as _, InputRequest, Row, TextControlLayout};
     use inca_test_macros::gpui_cases;
-
-    impl InputScene {
-        fn move_to(&self, cx: &mut TestAppContext, x: f32) {
-            self.pointer(cx, "mousemove", self.input, mouse_of(x, 0, false));
-        }
-    }
 
     #[gpui_cases]
     #[gpui::test]
@@ -313,141 +281,6 @@ mod tests {
         let before = s.state();
         s.request(cx, replace("x"));
         assert_eq!(s.state(), before);
-    }
-
-    #[gpui::test]
-    fn a_press_places_the_caret_at_the_nearest_stop(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "abcd");
-        s.press(cx, 13.0, false);
-        assert_eq!(s.state().selection(), 2..2);
-    }
-
-    #[gpui::test]
-    fn a_shift_press_extends_the_selection(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "abcd");
-        s.select(1, 1);
-        s.press(cx, 19.0, true);
-        assert_eq!(s.state().selection(), 1..3);
-    }
-
-    /// Presses the left button with Control held at x 13 on the input, which holds `selection`.
-    fn control_press(
-        s: &InputScene,
-        cx: &mut TestAppContext,
-        macos: bool,
-        selection: (usize, usize),
-    ) {
-        s.select(selection.0, selection.1);
-        let mut mouse = mouse_of(13.0, 0, false);
-        mouse.modifiers = mouse.modifiers.set(inca_document::Modifiers::CONTROL, true);
-        s.in_window(cx, |scene, window, cx| {
-            scene
-                .dispatcher
-                .input_press(scene.input, &mouse, macos, window, cx);
-        });
-    }
-
-    #[gpui_cases]
-    #[gpui::test]
-    #[case::mac_outside(true, (0, 1), (2, 2))]
-    #[case::mac_inside(true, (0, 3), (0, 3))]
-    #[case::mac_empty(true, (1, 1), (2, 2))]
-    #[case::linux(false, (0, 3), (2, 2))]
-    fn a_control_press_follows_the_platform(
-        cx: &mut TestAppContext,
-        macos: bool,
-        selection: (usize, usize),
-        want: (usize, usize),
-    ) {
-        let s = input_scene(cx, "abcd");
-        control_press(&s, cx, macos, selection);
-        assert_eq!(s.state().selection(), want.0..want.1);
-    }
-
-    #[gpui_cases]
-    #[gpui::test]
-    #[case::mac(true, (0, 1), false)]
-    #[case::linux(false, (0, 3), true)]
-    fn a_control_press_starts_a_drag_off_macos_only(
-        cx: &mut TestAppContext,
-        macos: bool,
-        selection: (usize, usize),
-        dragged: bool,
-    ) {
-        let s = input_scene(cx, "abcd");
-        control_press(&s, cx, macos, selection);
-        let pressed = s.state().selection();
-        s.move_to(cx, 25.0);
-        assert_eq!(s.state().selection() != pressed, dragged);
-    }
-
-    #[gpui::test]
-    fn a_drag_with_the_left_button_extends_the_selection(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "abcd");
-        s.press(cx, 13.0, false);
-        s.move_to(cx, 25.0);
-        assert_eq!(s.state().selection(), 2..4);
-    }
-
-    #[gpui::test]
-    fn a_move_after_the_release_leaves_the_selection(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "abcd");
-        s.press(cx, 13.0, false);
-        s.release(cx, 13.0);
-        s.move_to(cx, 25.0);
-        assert_eq!(s.state().selection(), 2..2);
-    }
-
-    #[gpui::test]
-    fn a_right_release_keeps_the_drag(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "abcd");
-        s.press(cx, 13.0, false);
-        s.pointer(cx, "mousedown", s.input, mouse_of(13.0, 2, false));
-        s.pointer(cx, "mouseup", s.input, mouse_of(13.0, 2, false));
-        s.move_to(cx, 25.0);
-        assert_eq!(s.state().selection(), 2..4);
-    }
-
-    #[gpui::test]
-    fn a_move_after_a_window_deactivation_leaves_the_selection(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "abcd");
-        s.press(cx, 13.0, false);
-        s.deactivate(cx);
-        s.move_to(cx, 25.0);
-        assert_eq!(s.state().selection(), 2..2);
-    }
-
-    #[gpui_cases]
-    #[gpui::test]
-    #[case::right_button(&[], 2)]
-    #[case::disabled(&["disabled"], 0)]
-    fn a_press_that_the_input_ignores_leaves_the_caret(
-        cx: &mut TestAppContext,
-        attributes: &[&str],
-        button: u8,
-    ) {
-        let s = input_scene(cx, "abcd");
-        set_attributes(&s, attributes);
-        s.select(1, 1);
-        s.pointer(cx, "mousedown", s.input, mouse_of(13.0, button, false));
-        assert_eq!(s.state().selection(), 1..1);
-    }
-
-    #[gpui::test]
-    fn a_canceled_press_leaves_the_caret(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "abcd");
-        cancel(&s, s.input, "mousedown");
-        s.select(1, 1);
-        s.pointer(cx, "mousedown", s.input, mouse_of(13.0, 0, false));
-        assert_eq!(s.state().selection(), 1..1);
-    }
-
-    #[gpui::test]
-    fn a_press_on_another_node_leaves_the_caret(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "abcd");
-        s.select(1, 1);
-        s.pointer(cx, "mousedown", s.button, mouse_of(13.0, 0, false));
-        assert_eq!(s.state().selection(), 1..1);
     }
 
     #[gpui::test]
@@ -487,25 +320,18 @@ mod tests {
         let layout = TextControlLayout {
             x: 1.0,
             y: 2.0,
-            height: 3.0,
+            line_height: 3.0,
             scroll: 4.0,
-            stops: vec![(0, 0.0)],
+            multiline: false,
+            rows: vec![Row {
+                start: 0,
+                end: 0,
+                soft: false,
+                stops: vec![(0, 0.0)],
+            }],
         };
         s.dispatcher.record_text_control(s.input, layout.clone());
         assert_eq!(s.dispatcher.text_control_layout(s.input), layout);
-    }
-
-    #[gpui::test]
-    fn a_press_on_a_disabled_input_reaches_no_listener_of_it_or_its_parent(
-        cx: &mut TestAppContext,
-    ) {
-        let s = input_scene(cx, "abcd");
-        s.set_attribute("disabled");
-        s.draw(cx);
-        let mut visual = VisualTestContext::from_window(s.window.into(), cx);
-        visual.simulate_mouse_down(at(13.0, 5.0), MouseButton::Left, gpui::Modifiers::none());
-        let cut = cut_of(&s, "mousedown");
-        assert!(cut.contains(&s.input) && cut.contains(&s.parent));
     }
 
     #[gpui::test]
@@ -574,5 +400,108 @@ mod tests {
             s.dispatcher.focused_text_handler(window, cx).is_some()
         });
         assert!(!found);
+    }
+
+    const LINES: &str = "0\n1\n2\n3\n4\n5\n6\n7";
+
+    /// Whether the text control of `s` shows its first row.
+    fn at_top(s: &crate::tests::input::InputScene) -> bool {
+        s.cells.window.borrow().scroll_handle(s.input).offset().y == gpui::px(0.0)
+    }
+
+    #[gpui::test]
+    fn focusing_a_textarea_scrolls_to_its_caret(cx: &mut TestAppContext) {
+        let s = crate::tests::input::textarea_scene(cx, LINES);
+        s.focus(cx, s.input);
+        assert!(s.scrolled() < 0.0);
+    }
+
+    #[gpui::test]
+    fn focusing_a_textarea_by_tab_scrolls_to_its_caret(cx: &mut TestAppContext) {
+        let s = crate::tests::input::textarea_scene(cx, LINES);
+        s.focus(cx, s.button);
+        s.key(cx, "shift-tab");
+        assert!(s.scrolled() < 0.0);
+    }
+
+    #[gpui::test]
+    fn a_key_scrolls_a_textarea_to_its_caret(cx: &mut TestAppContext) {
+        let s = crate::tests::input::textarea_scene(cx, LINES);
+        s.select(0, 0);
+        s.focus(cx, s.input);
+        assert!(at_top(&s));
+        s.key(cx, "down down down down down");
+        assert!(s.scrolled() < 0.0);
+    }
+
+    #[gpui::test]
+    fn an_edit_scrolls_a_textarea_to_its_caret(cx: &mut TestAppContext) {
+        let s = crate::tests::input::textarea_scene(cx, LINES);
+        s.select(0, 0);
+        s.focus(cx, s.input);
+        s.request(cx, replace("\n\n\n\n\n\n\n\n\n"));
+        s.draw(cx);
+        assert!(s.scrolled() < 0.0);
+    }
+
+    #[gpui::test]
+    fn a_press_below_the_rows_scrolls_a_textarea_to_its_caret(cx: &mut TestAppContext) {
+        let s = crate::tests::input::textarea_scene(cx, LINES);
+        s.set_valued(cx, "rows", "3");
+        s.focus(cx, s.input);
+        s.select(0, 0);
+        s.draw(cx);
+        let y = s.layout().y + s.layout().line_height * 2.5;
+        s.pointer(cx, "mousedown", s.input, mouse_at(0.0, y));
+        s.draw(cx);
+        assert!(s.scrolled() < 0.0);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::selection(|s: &InputScene| s.select(14, 14))]
+    #[case::value(|s: &InputScene| s.write_value("0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10"))]
+    #[case::range_text(|s: &InputScene| {
+        let mut document = s.cells.document.borrow_mut();
+        let all = Some((0, 15));
+        let mode = SelectionMode::End;
+        document
+            .set_text_control_range_text(s.input, "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10", all, mode, false)
+            .unwrap();
+    })]
+    fn a_script_write_scrolls_nothing(cx: &mut TestAppContext, write: fn(&InputScene)) {
+        let s = crate::tests::input::textarea_scene(cx, LINES);
+        s.select(0, 0);
+        s.focus(cx, s.input);
+        write(&s);
+        s.draw(cx);
+        assert!(at_top(&s));
+    }
+
+    #[gpui::test]
+    fn focusing_an_input_does_not_scroll_it(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "ab");
+        s.focus(cx, s.input);
+        assert!(at_top(&s));
+    }
+
+    #[gpui::test]
+    fn focusing_a_div_sets_no_caret_reveal(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "ab");
+        let mut document = s.cells.document.borrow_mut();
+        document.set_attribute(s.parent, "tabindex", "0").unwrap();
+        drop(document);
+        s.focus(cx, s.parent);
+        assert_eq!(s.dispatcher.state.caret_reveal.get(), None);
+    }
+
+    #[gpui::test]
+    fn blur_after_an_edit_fires_change_at_a_textarea(cx: &mut TestAppContext) {
+        let s = crate::tests::input::textarea_scene(cx, "");
+        crate::tests::input::record(&s, s.input, &["change"]);
+        s.focus(cx, s.input);
+        s.key(cx, "x");
+        s.focus(cx, s.button);
+        assert_eq!(crate::tests::input::types(&s), ["change"]);
     }
 }

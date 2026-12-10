@@ -11,7 +11,7 @@ use gpui::{App, Axis, Bounds, Hsla, Pixels, Point, Size, point, px, rgb, size};
 use inca_style::spec::WheelAxes;
 
 /// The width of the strip a bar reserves, and the width of the area an overlay bar answers in.
-const GUTTER_PX: f32 = 15.;
+pub(crate) const GUTTER_PX: f32 = 15.;
 /// The thickness of a thumb in a reserved strip.
 const THUMB_THICKNESS_PX: f32 = 9.;
 /// The distance between a thumb in a reserved strip and each edge of the strip.

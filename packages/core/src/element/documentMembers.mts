@@ -15,10 +15,10 @@ import {
 } from "../ffi/index.mts";
 import { attributeText, requireArguments } from "./arguments.mts";
 import { receiverOf, DOCUMENT_RULE } from "./lifecycle.mts";
-import type { Document } from "../types.mts";
+import type { Document, HTMLElementTagNameMap } from "../types.mts";
 import type { HandleNode } from "./handleNode.mts";
 import type { HandleBuilders } from "./lifecycle.mts";
-import type { Comment, DocumentFragment, Element, HTMLElement, Text } from "./types.mts";
+import type { Comment, DocumentFragment, Element, Text } from "./types.mts";
 
 /** The members {@link documentMembers} builds. */
 export type DocumentMembers = Pick<
@@ -91,10 +91,12 @@ export function documentMembers(builders: HandleBuilders): DocumentMembers {
       receiverOf(this, DOCUMENT_RULE);
       return builders.place(createNode("#fragment")) as DocumentFragment;
     },
-    createElement(localName: string) {
+    createElement<K extends keyof HTMLElementTagNameMap>(localName: K) {
       receiverOf(this, DOCUMENT_RULE);
       requireArguments(arguments, 1, "createElement");
-      return builders.place(createHostElement(attributeText(localName))) as HTMLElement;
+      return builders.place(
+        createHostElement(attributeText(localName)),
+      ) as HTMLElementTagNameMap[K];
     },
     createElementNS(namespace: string | null, qualifiedName: string) {
       receiverOf(this, DOCUMENT_RULE);

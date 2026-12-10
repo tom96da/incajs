@@ -11,9 +11,9 @@ use inca_node::form;
 use inca_node::tree::{AttributeValue, is_disabled_control, is_read_only_control};
 
 impl Node<'_> {
-    /// An HTML `input` that has neither `readonly` nor `disabled`.
+    /// An HTML `input` or `textarea` that has neither `readonly` nor `disabled`.
     fn is_editable(&self) -> bool {
-        self.node.is_html("input") && !is_read_only_control(self.node)
+        self.node.text_control().is_some() && !is_read_only_control(self.node)
     }
 
     /// The value of the attribute `name`. An element outside the HTML namespace finds the key
@@ -84,6 +84,8 @@ mod tests {
     #[case::read_only_for_a_div("div", ":read-only", true)]
     #[case::read_write_for_an_input("input", ":read-write", true)]
     #[case::read_only_misses_an_editable_input("input", ":read-only", false)]
+    #[case::read_write_for_a_textarea("textarea", ":read-write", true)]
+    #[case::read_only_misses_an_editable_textarea("textarea", ":read-only", false)]
     fn an_evaluated_state_matches_by_the_element(
         #[case] tag: &str,
         #[case] selector: &str,
@@ -96,15 +98,20 @@ mod tests {
     }
 
     #[rstest]
-    #[case::readonly("readonly")]
-    #[case::disabled("disabled")]
-    fn an_input_with_a_blocking_attribute_is_read_only(#[case] attribute: &str) {
+    #[case::readonly_input("input", "readonly")]
+    #[case::disabled_input("input", "disabled")]
+    #[case::readonly_textarea("textarea", "readonly")]
+    #[case::disabled_textarea("textarea", "disabled")]
+    fn a_text_control_with_a_blocking_attribute_is_read_only(
+        #[case] tag: &str,
+        #[case] attribute: &str,
+    ) {
         let mut f = Fixture::new();
-        let input = f.add(f.root, "input", "i");
-        f.attr(input, attribute, "");
+        let control = f.add(f.root, tag, "i");
+        f.attr(control, attribute, "");
 
-        assert!(f.matches(input, ":read-only"));
-        assert!(!f.matches(input, ":read-write"));
+        assert!(f.matches(control, ":read-only"));
+        assert!(!f.matches(control, ":read-write"));
     }
 
     #[rstest]
@@ -112,10 +119,12 @@ mod tests {
     #[case::disabled_input("input", true, ":disabled", true)]
     #[case::enabled_button("button", false, ":enabled", true)]
     #[case::enabled_input("input", false, ":enabled", true)]
+    #[case::disabled_textarea("textarea", true, ":disabled", true)]
+    #[case::enabled_textarea("textarea", false, ":enabled", true)]
     #[case::disabled_is_not_enabled("button", true, ":enabled", false)]
     #[case::div_is_not_disabled("div", true, ":disabled", false)]
     #[case::div_is_not_enabled("div", false, ":enabled", false)]
-    fn disabled_and_enabled_apply_to_buttons_and_inputs_only(
+    fn disabled_and_enabled_match_form_controls_only(
         #[case] tag: &str,
         #[case] disabled: bool,
         #[case] selector: &str,

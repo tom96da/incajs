@@ -319,4 +319,27 @@ mod tests {
 
         assert!(!scene.focused(node));
     }
+
+    #[gpui::test]
+    fn a_key_that_scrolls_a_textarea_fires_one_scroll_in_the_next_frame(cx: &mut TestAppContext) {
+        use crate::tests::input::{record, textarea_scene, types};
+        let s = textarea_scene(cx, "0\n1\n2\n3\n4\n5\n6\n7\n8\n9");
+        s.set_valued(cx, "rows", "6");
+        let target = inca_document::EventTargetId::Node(s.input);
+        let added = s.cells.document.borrow_mut().add_listener(
+            target,
+            "scroll".to_owned(),
+            false,
+            None,
+            None,
+            || Ok::<_, ()>(1),
+        );
+        added.unwrap();
+        s.select(0, 0);
+        s.focus(cx, s.input);
+        record(&s, s.input, &["scroll"]);
+        s.key(cx, "pagedown");
+        s.draw(cx);
+        assert_eq!(types(&s), ["scroll"]);
+    }
 }
