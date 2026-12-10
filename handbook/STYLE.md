@@ -112,7 +112,7 @@ of a line.
 | | Rust | TypeScript |
 | --- | --- | --- |
 | Text | `concat!` | join the parts with `+` |
-| Code held in a string | raw string, `r#"..."#` | template literal |
+| Code held in a string | raw string, `r#"..."#` | template literal with `ts-dedent` |
 
 ## Dependencies
 

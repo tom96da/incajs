@@ -1595,10 +1595,10 @@ A fixed entry is deleted and its ID is never reused.
 
   `window` has the event members and the viewport scroll members only. The host fires no `resize`
   or `load` event at it (`focus` and `blur` reach it by capture only). `navigator`, `performance`,
-  `innerWidth`, `innerHeight`, `getComputedStyle()` and `ShadowRoot` are absent, so Vue and
+  `innerWidth`, `innerHeight` and `getComputedStyle()` are absent from it, so Vue and
   dependencies that read them take their fallback or throw a `TypeError` (`Transition` reads
-  `window.getComputedStyle`). `location` is B-317. Fix: add each member as its own entry when a
-  host feature backs it.
+  `window.getComputedStyle`). `performance` is a global and no member of `window`. `location` is
+  B-317. Fix: add each member as its own entry when a host feature backs it.
 
 - **B-333 `text_size` stops at 2048px**
   `Units: node · Size: S · Impact: Low`
