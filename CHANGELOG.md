@@ -20,6 +20,8 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - an element draws an `outline`, with `outlineStyle`, `outlineWidth`, `outlineColor` and its offset ([b11f6fdf](https://github.com/tom96da/incajs/commit/b11f6fdf))
 - the pseudo-classes of the state and the validity of form controls match ([b11f6fdf](https://github.com/tom96da/incajs/commit/b11f6fdf))
 - an `input` sanitizes its value by its type, and a number input flags text that is no number ([b11f6fdf](https://github.com/tom96da/incajs/commit/b11f6fdf))
+- `HTMLTextAreaElement` is available, with `value`, `defaultValue` and the reflected members ([2c5aee84](https://github.com/tom96da/incajs/commit/2c5aee84))
+- a `textarea` wraps its rows, takes line breaks, moves across rows and binds with `v-model` ([2c5aee84](https://github.com/tom96da/incajs/commit/2c5aee84))
 
 ### Fixed
 
