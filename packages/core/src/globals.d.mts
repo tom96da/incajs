@@ -588,12 +588,14 @@ declare global {
     toString(): string;
   }
   var URLSearchParams: {
-    new (init?: string | string[][] | Record<string, string> | URLSearchParams): URLSearchParams;
+    new (
+      init?: string | Iterable<Iterable<string>> | Record<string, string> | URLSearchParams,
+    ): URLSearchParams;
     prototype: URLSearchParams;
   };
 
   interface StructuredSerializeOptions {
-    transfer?: ArrayBuffer[];
+    transfer?: Iterable<ArrayBuffer>;
   }
   function structuredClone<T = any>(value: T, options?: StructuredSerializeOptions): T;
 }
@@ -675,7 +677,7 @@ declare global {
     prototype: Pick<AbortSignal, "aborted" | "reason" | "throwIfAborted">;
     new (): AbortSignal;
     abort(reason?: any): AbortSignal;
-    any(signals: AbortSignal[]): AbortSignal;
+    any(signals: Iterable<AbortSignal>): AbortSignal;
     timeout(milliseconds: number): AbortSignal;
   };
 

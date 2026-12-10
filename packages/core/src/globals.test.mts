@@ -97,6 +97,20 @@ describe("the Blob and object URL types", () => {
   });
 });
 
+describe("the parameters that take an iterable", () => {
+  it("let URLSearchParams take pairs from an iterable", () => {
+    expectTypeOf<typeof URLSearchParams>().constructorParameters.toEqualTypeOf<
+      [init?: string | Iterable<Iterable<string>> | Record<string, string> | URLSearchParams]
+    >();
+  });
+
+  it("let structuredClone transfer an iterable of buffers", () => {
+    expectTypeOf<StructuredSerializeOptions["transfer"]>().toEqualTypeOf<
+      Iterable<ArrayBuffer> | undefined
+    >();
+  });
+});
+
 describe("the exported names", () => {
   it("export no IncaElement type", () => {
     // @ts-expect-error the old name is gone

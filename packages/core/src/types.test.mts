@@ -419,7 +419,9 @@ describe("the abort globals", () => {
     expectTypeOf<AbortSignal["reason"]>().toBeAny();
     expectTypeOf<AbortSignal["throwIfAborted"]>().returns.toBeVoid();
     expectTypeOf<typeof AbortSignal.timeout>().parameters.toEqualTypeOf<[milliseconds: number]>();
-    expectTypeOf<typeof AbortSignal.any>().parameters.toEqualTypeOf<[signals: AbortSignal[]]>();
+    expectTypeOf<typeof AbortSignal.any>().parameters.toEqualTypeOf<
+      [signals: Iterable<AbortSignal>]
+    >();
     expectTypeOf<typeof AbortSignal.abort>().returns.toEqualTypeOf<AbortSignal>();
   });
 
