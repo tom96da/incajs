@@ -336,6 +336,14 @@ async function loadIncaConfig(
     throw withoutJitiHint(error);
   }
   const { config, layers } = loaded;
+  // c12 joins the arrays of the layers, and a module reference is one value of the highest layer.
+  const ofHighestLayer = <K extends "frontend" | "bundler">(key: K): void => {
+    // A null counts as absent, as it does in c12's own merge.
+    const layer = layers?.find((candidate) => (candidate.config?.[key] ?? undefined) !== undefined);
+    if (layer) config[key] = layer.config?.[key] as IncaConfig[K];
+  };
+  ofHighestLayer("frontend");
+  ofHighestLayer("bundler");
   assertDev(config);
   const pkgJsonLayer = layers?.find((layer) => layer.configFile === "package.json");
   return { config, usedPackageJsonKey: Object.keys(pkgJsonLayer?.config ?? {}).length > 0 };

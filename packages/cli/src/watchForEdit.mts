@@ -13,6 +13,8 @@ export interface EditWatch {
   readonly edited: Promise<void>;
   /** Also watches `file`, which may be missing. A change to that file counts. */
   add(file: string): void;
+  /** What the operating system refused in the last {@link EditWatch.add}, `undefined` when it refused nothing. */
+  readonly refusal: unknown;
   /** Stops every watcher and timer. Safe to call more than once. */
   close(): void;
 }
@@ -95,12 +97,21 @@ export function watchForEdit(cwd: string, options: WatchForEditOptions = {}): Ed
     throw error;
   }
 
+  let refusal: unknown;
   return {
     edited,
     add(file) {
       if (closed) return;
       const resolved = path.resolve(file);
-      watchDir(path.dirname(resolved), (name) => name === path.basename(resolved));
+      try {
+        watchDir(path.dirname(resolved), (name) => name === path.basename(resolved));
+      } catch (error) {
+        refusal = error;
+        throw error;
+      }
+    },
+    get refusal() {
+      return refusal;
     },
     close,
   };

@@ -20,7 +20,12 @@ export type ModuleReference = string | readonly [specifier: string, argument?: u
  * @returns its JSON text, or `String(value)` when JSON has none
  */
 export function display(value: unknown): string {
-  return JSON.stringify(value) ?? String(value);
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    // JSON has no text for a bigint or a cycle.
+    return String(value);
+  }
 }
 
 /**

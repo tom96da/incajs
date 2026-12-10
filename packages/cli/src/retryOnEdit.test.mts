@@ -259,6 +259,24 @@ describe("retryOnEdit", () => {
     expect(stderr.text()).toContain("build failed (ERR_INCA_ICON_NOT_FOUND): no icon");
   });
 
+  it("rejects with the watcher error when the attempt adds a file that is refused", async () => {
+    const real = vi.mocked(watch).getMockImplementation() as typeof watch;
+    vi.mocked(watch)
+      .mockImplementationOnce(real)
+      .mockImplementationOnce(real)
+      .mockImplementationOnce(() => {
+        throw new Error("EMFILE: too many open files");
+      });
+    const { running, run, stdout } = start(async (watch) => {
+      watch.add(path.join(app, "App.vue"));
+    });
+
+    await expect(running).rejects.toThrow("EMFILE");
+
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(stdout.text()).toBe("");
+  });
+
   it("resolves undefined when a watcher error follows the abort", async () => {
     const real = vi.mocked(watch).getMockImplementation() as typeof watch;
     vi.mocked(watch)

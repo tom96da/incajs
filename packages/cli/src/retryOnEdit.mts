@@ -66,6 +66,11 @@ export async function retryOnEdit<T>(options: RetryOnEditOptions<T>): Promise<T 
     try {
       return await options.attempt(watch);
     } catch (error) {
+      // A refused watcher ends the call, also when the attempt itself called `add`.
+      if (watch.refusal !== undefined) {
+        if (signal.aborted) return undefined;
+        throw watch.refusal;
+      }
       const file = error instanceof IncaError ? error.path : undefined;
       if (file) {
         try {
