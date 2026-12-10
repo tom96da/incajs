@@ -170,8 +170,8 @@ impl DocumentState {
     }
 
     /// Copies `first` and its next siblings up to `last` deep and inserts the copies into
-    /// `container` before `reference`, or last without one. Returns the first and the last copy,
-    /// or `None` without a change when `first` is gone, or is not `last` and has no next sibling.
+    /// `container` before `reference`, or last without one. Returns the first and the last node
+    /// inserted, or `None` without a change when `first` is gone or `last` is not reached from it.
     ///
     /// # Errors
     ///
@@ -186,25 +186,27 @@ impl DocumentState {
         last: NodeId,
     ) -> Result<Option<(NodeId, NodeId)>, TreeError> {
         self.check_insert_target(container, reference)?;
-        if self.tree.get(first).is_none()
-            || (first != last && self.tree.next_sibling(first).is_none())
-        {
+        let Some(run) = self.run_between(first, last) else {
             return Ok(None);
-        }
-        let mut copies = Vec::new();
-        let mut node = Some(first);
-        while let Some(original) = node {
-            copies.push(self.clone_node(original, true)?);
-            node = if original == last {
-                None
-            } else {
-                self.tree.next_sibling(original)
-            };
-        }
-        for &copy in &copies {
+        };
+        let mut inserted = Vec::new();
+        for original in run {
+            let copy = self.clone_node(original, true)?;
+            inserted.extend(self.tree.nodes_to_move(copy));
             self.insert_before(view, container, copy, reference)?;
         }
-        Ok(copies.first().copied().zip(copies.last().copied()))
+        Ok(inserted.first().copied().zip(inserted.last().copied()))
+    }
+
+    /// `first` and its next siblings up to `last`, or `None` when `first` is gone or `last` is not
+    /// among them.
+    fn run_between(&self, first: NodeId, last: NodeId) -> Option<Vec<NodeId>> {
+        self.tree.get(first)?;
+        let mut run = vec![first];
+        while run.last() != Some(&last) {
+            run.push(self.tree.next_sibling(*run.last()?)?);
+        }
+        Some(run)
     }
 
     /// Checks that `container` can take children and that `reference` is one of them.
@@ -710,19 +712,37 @@ mod tests {
     }
 
     #[test]
-    fn insert_copies_stops_at_the_last_sibling_when_last_is_not_reached() {
+    fn insert_copies_of_a_run_that_does_not_reach_last_changes_nothing() {
         let (mut state, ids) = trio();
         let view = RecordingView::default();
         let elsewhere = state.create_node("p").unwrap();
+        let before = next_id(&mut state);
+
+        let result = state.insert_copies(&view, BODY, None, ids[1], elsewhere);
+
+        assert_eq!(result, Ok(None));
+        assert_eq!(children_of(state.tree(), BODY).len(), 3);
+        assert_eq!(next_id(&mut state), before + 1);
+    }
+
+    #[test]
+    fn insert_copies_of_a_fragment_returns_the_nodes_it_inserted() {
+        let (mut state, _ids) = state_of(0);
+        let view = RecordingView::default();
+        let fragment = state.create_node(inca_node::tree::FRAGMENT_TAG).unwrap();
+        let (i, u) = (
+            state.create_node("i").unwrap(),
+            state.create_node("u").unwrap(),
+        );
+        state.append_child(&view, fragment, i).unwrap();
+        state.append_child(&view, fragment, u).unwrap();
 
         let (first, last) = state
-            .insert_copies(&view, BODY, None, ids[1], elsewhere)
+            .insert_copies(&view, BODY, None, fragment, fragment)
             .unwrap()
             .unwrap();
 
-        let children = children_of(state.tree(), BODY);
-        assert_eq!(children[3..], [first, last]);
-        assert_eq!(children.len(), 5);
+        assert_eq!(children_of(state.tree(), BODY), [first, last]);
     }
 
     #[test]
