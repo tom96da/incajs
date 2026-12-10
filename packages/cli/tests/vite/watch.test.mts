@@ -7,13 +7,12 @@ import path from "node:path";
 import dedent from "ts-dedent";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
-import * as adapterCore from "../../src/adapterCore.mts";
-import { createViteBundler } from "../../src/vite/index.mts";
-import { scratchApp, TEST_INTEGRATION } from "./scratchApp.mts";
+import { vite } from "../../src/vite/index.mts";
+import { scratchApp, TEST_FRONTEND, TEST_PLUGINS } from "./scratchApp.mts";
 import type { BuildOutput, Bundler, Watcher } from "../../src/types.mts";
 
-const vite = createViteBundler(adapterCore, TEST_INTEGRATION);
-const watch: Bundler["watch"] = (options) => vite.watch(options);
+const bundler = vite({ plugins: TEST_PLUGINS });
+const watch: Bundler["watch"] = (options) => bundler.watch(options);
 
 const { setUp, tearDown, makeApp } = scratchApp("watch");
 
@@ -37,6 +36,7 @@ describe("watch", () => {
         entry,
         outDir,
         mode: "development",
+        frontend: TEST_FRONTEND,
         ...streams,
         onBuild: resolve,
         onError: (error) => reject(new Error(error.message)),
@@ -66,6 +66,7 @@ describe("watch", () => {
         envDir,
         outDir,
         mode: "development",
+        frontend: TEST_FRONTEND,
         ...streams,
         onBuild: resolve,
         onError: (error) => reject(new Error(error.message)),
@@ -92,6 +93,7 @@ describe("watch", () => {
       entry,
       outDir,
       mode: "development",
+      frontend: TEST_FRONTEND,
       ...streams,
       onBuild: (output) => {
         builds += 1;
@@ -134,6 +136,7 @@ describe("watch", () => {
       entry,
       outDir,
       mode: "development",
+      frontend: TEST_FRONTEND,
       ...streams,
       onBuild: (output) => resolveBuild(output),
       onError: (error) => errors.push(error.message),
@@ -173,6 +176,7 @@ describe("watch", () => {
       outDir,
       mode: "development",
       runtimeConfig: { name: "Demo" },
+      frontend: TEST_FRONTEND,
       ...streams,
       onBuild: (output) => resolveBuild(output),
       onError: (error) => {
@@ -220,6 +224,7 @@ describe("watch", () => {
       entry,
       outDir,
       mode: "development",
+      frontend: TEST_FRONTEND,
       ...streams,
       onBuild: (output) => resolveBuild(output),
       onError: (error) => {
@@ -254,6 +259,7 @@ describe("watch", () => {
           entry,
           outDir,
           mode: "development",
+          frontend: TEST_FRONTEND,
           ...streams,
           onBuild: () => reject(new Error("expected a build error, got a successful build")),
           onError: resolve,

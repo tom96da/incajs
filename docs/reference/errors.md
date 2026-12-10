@@ -95,6 +95,9 @@ message names the setting, its value and the kind of value it must be:
 When the value already has that kind, the message ends in "the host can't
 use it". Fix the value in `inca.config.ts` and run the command again.
 
+It is also thrown when `frontend` or `bundler` is missing, holds a value that is no object and no
+module name, or names a module that can't be loaded or whose default export makes no object.
+
 For a config file the host cannot read, the message names the file and quotes
 the host's report.
 
@@ -165,8 +168,8 @@ it as a bug if your app didn't cause it.
 
 ## `ERR_INCA_PEER_NOT_FOUND`
 
-The app needs a package that `incajs` lists as a peer of its frontend,
-and it can't be resolved. The message names the package and asks to add it to
+The app needs a package that its frontend lists as a peer, and it can't be
+resolved. The message names the package and asks to add it to
 the app's dependencies.
 
 ## `ERR_INCA_BUILD_NO_OUTPUT`

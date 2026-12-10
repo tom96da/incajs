@@ -24,6 +24,7 @@
   },
   "devDependencies": {
     "@incajs/cli": "workspace:*",
+    "@vitejs/plugin-vue": "catalog:",
     "oxfmt": "catalog:",
     "oxlint": "catalog:"
   },

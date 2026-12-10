@@ -6,13 +6,12 @@ import path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import * as adapterCore from "../../src/adapterCore.mts";
-import { createViteBundler } from "../../src/vite/index.mts";
-import { scratchApp, TEST_INTEGRATION } from "./scratchApp.mts";
+import { vite } from "../../src/vite/index.mts";
+import { scratchApp, TEST_FRONTEND, TEST_PLUGINS } from "./scratchApp.mts";
 import type { Bundler } from "../../src/types.mts";
 
-const vite = createViteBundler(adapterCore, TEST_INTEGRATION);
-const build: Bundler["build"] = (options) => vite.build(options);
+const bundler = vite({ plugins: TEST_PLUGINS });
+const build: Bundler["build"] = (options) => bundler.build(options);
 
 const { setUp, tearDown, makeApp } = scratchApp("emit-config");
 
@@ -31,7 +30,13 @@ describe("emitConfig", () => {
   it("writes the app's config beside the entry, and reports it as a build output", async () => {
     const { entry, outDir, streams } = await makeApp(APP);
 
-    const output = await build({ entry, outDir, runtimeConfig: CONFIG, ...streams });
+    const output = await build({
+      entry,
+      outDir,
+      runtimeConfig: CONFIG,
+      frontend: TEST_FRONTEND,
+      ...streams,
+    });
 
     expect(output.files).toContain("inca.json");
     const written = await readFile(path.join(outDir, "inca.json"), "utf8");
@@ -41,7 +46,7 @@ describe("emitConfig", () => {
   it("writes nothing when the app declares no config", async () => {
     const { entry, outDir, streams } = await makeApp(APP);
 
-    const output = await build({ entry, outDir, ...streams });
+    const output = await build({ entry, outDir, frontend: TEST_FRONTEND, ...streams });
 
     expect(output.files).not.toContain("inca.json");
   }, 20000);

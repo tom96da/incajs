@@ -16,10 +16,10 @@ import { dedent } from "ts-dedent";
 import ts from "typescript";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { defaultBundler } from "../../packages/cli/src/defaultPlugins.mts";
 import { HostClient } from "../../packages/cli/src/dev-client/client.mts";
 import { resolveTestHostBin } from "../support/hostBin.mts";
 import { reloadHost, settleReloads } from "../support/reloads.mts";
+import { bundler, frontend } from "../support/stack.mts";
 import type { HmrChannel } from "../../packages/cli/src/types.mts";
 
 /** Generous: a real process spawn, a real dev server and a real build sit in the loop. */
@@ -125,7 +125,8 @@ it(
     const prodLine = await runInHost(entry);
 
     let devText = "";
-    channel = await defaultBundler.hmr!({
+    channel = await bundler.hmr!({
+      frontend,
       entry,
       cwd: appDir,
       stdout: discard(),
@@ -214,7 +215,8 @@ function declaredShapes(): Record<string, Shape> {
 /** Builds `entryPath`, runs the bundle in the host and returns the `[e2e] ` line it printed. */
 async function runInHost(entryPath: string): Promise<string> {
   const outDir = path.join(path.dirname(entryPath), "dist");
-  await defaultBundler.build({
+  await bundler.build({
+    frontend,
     entry: entryPath,
     outDir,
     quiet: true,

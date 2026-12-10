@@ -20,7 +20,7 @@ export interface UnsupportedFeature {
 }
 
 /**
- * The features every build refuses, whatever the frontend. Add an entry when the engine is found
+ * The features every build refuses. Add an entry when the engine is found
  * to ignore something standard, so an app hits a build error instead of a silent no-op at
  * runtime; drop it again once the engine handles it.
  */
@@ -31,17 +31,13 @@ export const UNSUPPORTED: readonly UnsupportedFeature[] = [];
  * naming the file that used it.
  *
  * @param core - the CLI logic the adapter uses
- * @param extra - features the frontend refuses, checked together with {@link UNSUPPORTED}
  */
-export function rejectUnsupported(
-  core: AdapterCore,
-  extra: readonly UnsupportedFeature[] = [],
-): Plugin {
+export function rejectUnsupported(core: AdapterCore): Plugin {
   return {
     name: "inca:reject-unsupported",
     enforce: "pre",
     transform(_code, id) {
-      const feature = [...extra, ...UNSUPPORTED].find((candidate) => candidate.matches(id));
+      const feature = UNSUPPORTED.find((candidate) => candidate.matches(id));
       if (!feature) return null;
       const file = path.relative(process.cwd(), id.split("?")[0] ?? id);
       // The code is repeated in the message: the bundler re-wraps the

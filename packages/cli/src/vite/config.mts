@@ -3,22 +3,23 @@
 
 import path from "node:path";
 
-import type { InlineConfig } from "vite";
+import type { InlineConfig, PluginOption } from "vite";
 
 import { captureOutput } from "./captureOutput.mts";
 import { emitConfig } from "./emitConfig.mts";
 import { integrationPlugins } from "./integration.mts";
 import { streamLogger } from "./logger.mts";
-import type { AdapterCore } from "../adapterCore.mts";
+import type { AdapterCore, Frontend } from "../adapterCore.mts";
 import type { CapturedOutput } from "./captureOutput.mts";
-import type { ViteIntegration } from "./integration.mts";
 
 export const BUNDLE_FILE_NAME = "bundle.js";
 
 export interface ResolveConfigOptions {
   core: AdapterCore;
-  /** The frontend to bundle with its Vite plugins, style module and refused features. */
-  integration: ViteIntegration;
+  /** Makes the Vite plugins of the frontend. */
+  plugins: () => PluginOption[];
+  /** The frontend to bundle. */
+  frontend: Frontend;
   /** The app's own entry point. It may import the files of the frontend. */
   entry: string;
   /** See the `root` option in `../types.mts`. Defaults to the entry's directory. */
@@ -49,14 +50,15 @@ export interface ResolveConfigOptions {
 
 /**
  * Builds the Vite config shared by `watch` and `build`, adding the plugins of the
- * frontend's integration.
+ * frontend.
  *
  * An import the entry doesn't inline (a dynamic `import()`) lands as its own chunk alongside
  * the entry, named by `chunkFileNames` below.
  */
 export function resolveViteConfig({
   core,
-  integration,
+  plugins,
+  frontend,
   entry,
   root = path.dirname(entry),
   envDir,
@@ -89,7 +91,7 @@ export function resolveViteConfig({
       "process.env.NODE_ENV": JSON.stringify(mode),
     },
     plugins: [
-      ...integrationPlugins(core, integration, root),
+      ...integrationPlugins(core, plugins, frontend, root),
       emitConfig(runtimeConfig),
       captureOutput(core, onOutput),
     ],

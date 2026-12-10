@@ -9,7 +9,7 @@ import rootConfig from "../../oxlint.config.ts";
 const overrides: OxlintOverride[] = [
   {
     files: ["src/**/*.mts"],
-    excludeFiles: ["src/vite/**", "src/defaultPlugins.mts", "src/**/*.test.mts"],
+    excludeFiles: ["src/vite/**", "src/**/*.test.mts"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -23,21 +23,9 @@ const overrides: OxlintOverride[] = [
               group: ["**/vite/**"],
               message: "CLI features do not use the Vite adapter. Use the Bundler contract.",
             },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ["src/defaultPlugins.mts"],
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [
             {
-              group: ["vite", "vite/**"],
-              message: "Vite types come through the Vite adapter.",
+              group: ["incajs", "incajs/**", "vue", "vue/**", "@vue/**"],
+              message: "The CLI names no frontend package. The config supplies the frontend.",
             },
           ],
         },
@@ -63,7 +51,7 @@ const overrides: OxlintOverride[] = [
   },
   {
     files: ["src/vite/*.mts"],
-    excludeFiles: ["src/vite/*.test.mts"],
+    excludeFiles: ["src/vite/*.test.mts", "src/vite/vite.mts"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -74,9 +62,8 @@ const overrides: OxlintOverride[] = [
               message: "The adapter uses CLI features only through the injected adapter core.",
             },
             {
-              group: ["@vitejs/**", "vue", "vue/**", "@vue/**"],
-              message:
-                "The adapter names no frontend. Its plugins come from the injected integration.",
+              group: ["@vitejs/**", "vue", "vue/**", "@vue/**", "incajs", "incajs/**"],
+              message: "The adapter names no frontend. Its plugins come from the config.",
             },
           ],
           paths: [
@@ -85,6 +72,26 @@ const overrides: OxlintOverride[] = [
               allowTypeImports: true,
               message:
                 "Only the composition root imports the adapter core as a value. Others take it as a parameter.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/vite/vite.mts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["../**", "!../adapterCore.mts"],
+              message: "The adapter uses CLI features only through the injected adapter core.",
+            },
+            {
+              group: ["@vitejs/**", "vue", "vue/**", "@vue/**", "incajs", "incajs/**"],
+              message: "The adapter names no frontend. Its plugins come from the config.",
             },
           ],
         },

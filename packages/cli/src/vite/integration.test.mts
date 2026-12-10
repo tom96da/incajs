@@ -6,26 +6,19 @@ import type { Plugin } from "vite";
 
 import * as core from "../adapterCore.mts";
 import { integrationPlugins } from "./integration.mts";
-import type { ViteIntegration } from "./integration.mts";
+import type { Frontend } from "../adapterCore.mts";
 
-const integration: ViteIntegration = {
-  frontend: ["alpha-pkg", "alpha"],
-  plugins: () => [{ name: "alpha-plugin" }],
-  unsupported: [
-    {
-      code: "ERR_INCA_TEST_ALPHA",
-      name: "an alpha file",
-      matches: (id) => id.endsWith(".alpha"),
-      hint: "use a beta file",
-    },
-  ],
+const frontend: Frontend = {
+  peers: [],
+  appFile: "App.alpha",
+  entryCode: () => "",
   inject: {},
   styleModule: "alpha-style",
 };
 
 describe("integrationPlugins", () => {
-  it("puts the plugins of the integration first", () => {
-    const names = integrationPlugins(core, integration, "/app").map(
+  it("puts the plugins of the config first", () => {
+    const names = integrationPlugins(core, () => [{ name: "alpha-plugin" }], frontend, "/app").map(
       (plugin) => (plugin as Plugin).name,
     );
 
@@ -37,12 +30,5 @@ describe("integrationPlugins", () => {
       "inca:reject-unsupported",
       "inca:inject",
     ]);
-  });
-
-  it("passes the unsupported entries of the integration to the check", () => {
-    const check = integrationPlugins(core, integration, "/app")[4] as Plugin;
-    const transform = check.transform as (code: string, id: string) => unknown;
-
-    expect(() => transform("", "/app/x.alpha")).toThrow("ERR_INCA_TEST_ALPHA");
   });
 });

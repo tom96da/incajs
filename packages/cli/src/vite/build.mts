@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { build as buildOnce } from "vite";
+import type { PluginOption } from "vite";
 
 import { toBuildOutput } from "./captureOutput.mts";
 import { resolveViteConfig } from "./config.mts";
 import type { AdapterCore, BuildOptions, BuildOutput } from "../adapterCore.mts";
-import type { ViteIntegration } from "./integration.mts";
 
 /**
  * Builds `entry` into a minified, production build under `outDir` once, and
@@ -14,9 +14,10 @@ import type { ViteIntegration } from "./integration.mts";
  */
 export async function build(
   core: AdapterCore,
-  integration: ViteIntegration,
+  plugins: () => PluginOption[],
   {
     entry,
+    frontend,
     root,
     envDir,
     publicDir,
@@ -32,8 +33,9 @@ export async function build(
   await buildOnce(
     resolveViteConfig({
       core,
-      integration,
+      plugins,
       entry,
+      frontend,
       root,
       envDir,
       publicDir,

@@ -11,10 +11,10 @@ import { Writable } from "node:stream";
 
 import { afterAll, beforeAll, expect, it, onTestFailed, vi } from "vitest";
 
-import { defaultBundler } from "../../packages/cli/src/defaultPlugins.mts";
 import { HostClient } from "../../packages/cli/src/dev-client/client.mts";
 import { resolveTestHostBin } from "../support/hostBin.mts";
 import { reloadHost, settleReloads } from "../support/reloads.mts";
+import { bundler, frontend } from "../support/stack.mts";
 import type { HmrChannel } from "../../packages/cli/src/types.mts";
 
 /** How long the host is given to reload/relay before this test gives up on it. */
@@ -89,7 +89,8 @@ beforeAll(async () => {
   await writeFile(vuePath, appVue(1));
   await writeFile(entry, ENTRY_MTS);
 
-  channel = await defaultBundler.hmr!({
+  channel = await bundler.hmr!({
+    frontend,
     entry,
     cwd: fixtureDir,
     stdout: discard(),

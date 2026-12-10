@@ -11,9 +11,11 @@ import { build } from "./build.mts";
 import type { Bundler, BuildOptions, BuildOutput, Frontend } from "./types.mts";
 
 const ALPHA: Frontend = {
-  id: ["alpha-pkg", "alpha"],
+  peers: ["@alpha/core"],
   appFile: "App.alpha",
   entryCode: (appImport) => `load(${appImport});`,
+  inject: {},
+  styleModule: "alpha-style",
 };
 
 type RecordingBundler = Bundler & { seen: BuildOptions | undefined };
@@ -45,10 +47,11 @@ describe("build", () => {
       }),
     );
 
-    const output = await build({ cwd: "/app", entry: "unused", bundler });
+    const output = await build({ cwd: "/app", entry: "unused", frontend: ALPHA, bundler });
 
     expect(bundler.seen).toEqual({
       entry: "unused",
+      frontend: ALPHA,
       root: ".",
       envDir: "/app",
       publicDir: "/app/public",
@@ -65,6 +68,7 @@ describe("build", () => {
     await build({
       cwd: "/app",
       entry: "unused",
+      frontend: ALPHA,
       bundler,
       config: { outDir: "/app/out/nested", entry: undefined, sourcemap: false },
       runtimeConfig: { name: "Demo" },
@@ -82,7 +86,7 @@ describe("build", () => {
     );
     const bundler = makeFakeBundler(writeNothing);
 
-    await build({ cwd, entry: "unused", bundler });
+    await build({ cwd, entry: "unused", frontend: ALPHA, bundler });
 
     expect(bundler.seen?.runtimeConfig).not.toHaveProperty("dev");
   });
@@ -93,6 +97,7 @@ describe("build", () => {
     await build({
       cwd: "/app",
       entry: "/app/node_modules/.inca/entry.mts",
+      frontend: ALPHA,
       bundler,
       config: { outDir: "/app/dist", entry: undefined, sourcemap: false },
     });
@@ -126,6 +131,7 @@ describe("build", () => {
       build({
         cwd: "/app",
         entry: "unused",
+        frontend: ALPHA,
         bundler,
         config: { outDir: "/app", entry: undefined, sourcemap: false },
       }),
@@ -141,6 +147,7 @@ describe("build", () => {
       build({
         cwd: "/app",
         entry: "/app/src/main.mts",
+        frontend: ALPHA,
         bundler,
         config: { outDir: ".", entry: undefined, sourcemap: false },
       }),
@@ -154,6 +161,7 @@ describe("build", () => {
     await build({
       cwd: "/app",
       entry: "unused",
+      frontend: ALPHA,
       bundler,
       sourcemap: true,
       config: { outDir: "/app/dist", entry: undefined, sourcemap: false },
@@ -168,6 +176,7 @@ describe("build", () => {
     await build({
       cwd: "/app",
       entry: "unused",
+      frontend: ALPHA,
       bundler,
       sourcemap: false,
       config: { outDir: "/app/dist", entry: undefined, sourcemap: true },
@@ -182,6 +191,7 @@ describe("build", () => {
     await build({
       cwd: "/app",
       entry: "unused",
+      frontend: ALPHA,
       bundler,
       config: { outDir: "/app/dist", entry: undefined, sourcemap: true },
     });
@@ -192,6 +202,76 @@ describe("build", () => {
   it("propagates a bundler build failure", async () => {
     const bundler = makeFakeBundler(() => Promise.reject(new Error("syntax error")));
 
-    await expect(build({ cwd: "/app", entry: "unused", bundler })).rejects.toThrow("syntax error");
+    await expect(build({ cwd: "/app", entry: "unused", frontend: ALPHA, bundler })).rejects.toThrow(
+      "syntax error",
+    );
+  });
+
+  it("takes the frontend and the bundler of the config when no option is given", async () => {
+    const bundler = makeFakeBundler(writeNothing);
+
+    await build({
+      cwd: "/app",
+      entry: "unused",
+      config: {
+        outDir: "/app/dist",
+        entry: undefined,
+        sourcemap: false,
+        frontend: ALPHA,
+        bundler,
+      },
+    });
+
+    expect(bundler.seen?.frontend).toBe(ALPHA);
+  });
+
+  it("lets the options override the frontend and the bundler of the config", async () => {
+    const configured = makeFakeBundler(writeNothing);
+    const bundler = makeFakeBundler(writeNothing);
+    const frontend: Frontend = { ...ALPHA, appFile: "Other.alpha" };
+
+    await build({
+      cwd: "/app",
+      entry: "unused",
+      frontend,
+      bundler,
+      config: {
+        outDir: "/app/dist",
+        entry: undefined,
+        sourcemap: false,
+        frontend: ALPHA,
+        bundler: configured,
+      },
+    });
+
+    expect(bundler.seen?.frontend).toBe(frontend);
+    expect(configured.seen).toBeUndefined();
+  });
+
+  it("names the frontend when the config and the options give neither", async () => {
+    await expect(
+      build({
+        cwd: "/app",
+        entry: "unused",
+        config: { outDir: "/app/dist", entry: undefined, sourcemap: false },
+      }),
+    ).rejects.toMatchObject({
+      code: "ERR_INCA_CONFIG_INVALID",
+      message: '"frontend" is missing in inca.config.ts. set the frontend of the app',
+    });
+  });
+
+  it("names the bundler when only the frontend is given", async () => {
+    await expect(
+      build({
+        cwd: "/app",
+        entry: "unused",
+        frontend: ALPHA,
+        config: { outDir: "/app/dist", entry: undefined, sourcemap: false },
+      }),
+    ).rejects.toMatchObject({
+      code: "ERR_INCA_CONFIG_INVALID",
+      message: '"bundler" is missing in inca.config.ts. set the bundler of the app',
+    });
   });
 });

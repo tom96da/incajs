@@ -29,9 +29,11 @@ vi.mock("../src/watchForEdit.mts", async (importOriginal) => {
 });
 
 const ALPHA: Frontend = {
-  id: ["alpha-pkg", "alpha"],
+  peers: [],
   appFile: "App.alpha",
   entryCode: (appImport) => `load(${appImport});`,
+  inject: {},
+  styleModule: "alpha-style",
 };
 
 describe("dev entry selection", () => {
@@ -615,6 +617,17 @@ describe("dev entry selection", () => {
     await expect(run.running).rejects.toThrow("too many open files");
     await hostEvents(run, ["start /unused/a.js", "stop /unused/a.js"]);
     expect(run.bundler.closed).toBe(true);
+    expect(watches.allClosed()).toBe(true);
+  });
+
+  it("closes the new entry watch when the app file cannot be added to it", async () => {
+    const cwd = await makeSourceApp("main.js");
+    const run = await startReady(cwd);
+
+    watches.refuseNextAdd = true;
+    await writeFile(path.join(cwd, "src/main.ts"), "");
+
+    await expect(run.running).rejects.toThrow("too many open files");
     expect(watches.allClosed()).toBe(true);
   });
 });

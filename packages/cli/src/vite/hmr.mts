@@ -15,6 +15,7 @@ import type {
   HotChannelClient,
   HotPayload,
   Plugin,
+  PluginOption,
   ViteDevServer,
   Rolldown,
 } from "vite";
@@ -23,7 +24,6 @@ import { CONFIG_FILE_NAME } from "./emitConfig.mts";
 import { integrationPlugins } from "./integration.mts";
 import { streamLogger } from "./logger.mts";
 import type { AdapterCore, BuildFailure, HmrChannel, HmrOptions } from "../adapterCore.mts";
-import type { ViteIntegration } from "./integration.mts";
 
 /**
  * A failed update's detail: the same fields a Rollup/Vite plugin
@@ -365,9 +365,10 @@ function fileChangedPlugins(changed: {
  */
 export async function hmr(
   core: AdapterCore,
-  integration: ViteIntegration,
+  plugins: () => PluginOption[],
   {
     entry,
+    frontend,
     root = path.dirname(entry),
     envDir,
     publicDir,
@@ -428,8 +429,8 @@ export async function hmr(
       },
     },
     plugins: [
-      ...integrationPlugins(core, integration, root),
-      shimViteClient(integration.styleModule),
+      ...integrationPlugins(core, plugins, frontend, root),
+      shimViteClient(frontend.styleModule),
       ...fileChangedPlugins(changed),
     ],
   });

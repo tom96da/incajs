@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { Writable } from "node:stream";
 
+import dedent from "ts-dedent";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("./host/index.mts", async (importOriginal) => {
@@ -25,9 +26,11 @@ import type { PackageTarget } from "./package.mts";
 import type { Bundler, BuildOptions, BuildOutput, Frontend, Watcher } from "./types.mts";
 
 const ALPHA: Frontend = {
-  id: ["alpha-pkg", "alpha"],
+  peers: [],
   appFile: "App.alpha",
   entryCode: (appImport) => `load(${appImport});`,
+  inject: {},
+  styleModule: "alpha-style",
 };
 
 const mockedResolveHostBin = vi.mocked(resolveHostBin);
@@ -99,6 +102,7 @@ describe("packageApp", () => {
       packageApp({
         cwd: app,
         entry: "unused",
+        frontend: ALPHA,
         bundler: fakeBundler(),
         target: "linux",
         stdout: makeSink().stream,
@@ -126,6 +130,7 @@ describe("packageApp", () => {
     await packageApp({
       cwd: app,
       entry: "unused",
+      frontend: ALPHA,
       bundler,
       hostBin,
       target: "linux",
@@ -162,6 +167,39 @@ describe("packageApp", () => {
     expect(seen?.entry).toBe(path.join(app, "node_modules/.inca/entry.mts"));
   });
 
+  it("builds with the frontend and the bundler of the config when the options give none", async () => {
+    const app = await makeApp({ name: "click_counter" });
+    await writeFile(
+      path.join(app, "inca.config.mjs"),
+      dedent`
+        export default {
+          frontend: { peers: [], appFile: "App.alpha", entryCode: () => "", inject: {}, styleModule: "s" },
+          bundler: {
+            watch: () => Promise.reject(new Error("unused")),
+            build: async ({ outDir, frontend }) => {
+              const { mkdir, writeFile } = await import("node:fs/promises");
+              await mkdir(outDir, { recursive: true });
+              await writeFile(outDir + "/bundle.js", frontend.appFile);
+              return { outDir, entryFile: outDir + "/bundle.js", files: ["bundle.js"] };
+            },
+          },
+        };
+      `,
+    );
+    const hostBin = await makeHostBin(app);
+
+    const { appPath } = await packageApp({
+      cwd: app,
+      entry: "unused",
+      hostBin,
+      target: "linux",
+      stdout: makeSink().stream,
+      stderr: makeSink().stream,
+    });
+
+    expect(await readFile(path.join(appPath, "bundle.js"), "utf8")).toBe("App.alpha");
+  });
+
   it("refuses a config the host cannot read before laying out the app", async () => {
     const app = await makeApp({ name: "click_counter" });
     const hostBin = path.join(app, "inca-host");
@@ -172,6 +210,7 @@ describe("packageApp", () => {
       packageApp({
         cwd: app,
         entry: "unused",
+        frontend: ALPHA,
         bundler: fakeBundler(),
         hostBin,
         target: "linux",
@@ -189,6 +228,7 @@ describe("packageApp", () => {
     const { appPath } = await packageApp({
       cwd: app,
       entry: "unused",
+      frontend: ALPHA,
       bundler: fakeBundler(),
       hostBin,
       target: "macos",
@@ -226,6 +266,7 @@ describe("packageApp", () => {
     const { appPath } = await packageApp({
       cwd: app,
       entry: "unused",
+      frontend: ALPHA,
       bundler: fakeBundler(),
       hostBin,
       target: "linux",
@@ -245,6 +286,7 @@ describe("packageApp", () => {
     const { appPath } = await packageApp({
       cwd: app,
       entry: "unused",
+      frontend: ALPHA,
       bundler: fakeBundler(),
       hostBin,
       sourcemap: true,
@@ -264,6 +306,7 @@ describe("packageApp", () => {
     await packageApp({
       cwd: app,
       entry: "unused",
+      frontend: ALPHA,
       bundler: fakeBundler(),
       hostBin,
       target: "linux",
@@ -286,6 +329,7 @@ describe("packageApp", () => {
     await packageApp({
       cwd: app,
       entry: "unused",
+      frontend: ALPHA,
       bundler: fakeBundler(),
       hostBin,
       target: "linux",
@@ -308,6 +352,7 @@ describe("packageApp", () => {
     await packageApp({
       cwd: app,
       entry: "unused",
+      frontend: ALPHA,
       bundler: fakeBundler(),
       hostBin,
       target: "linux",
@@ -329,6 +374,7 @@ describe("packageApp", () => {
     const { appPath } = await packageApp({
       cwd: app,
       entry: "unused",
+      frontend: ALPHA,
       bundler: fakeBundler(),
       hostBin,
       target: "linux",
@@ -347,6 +393,7 @@ describe("packageApp", () => {
       packageApp({
         cwd: app,
         entry: "unused",
+        frontend: ALPHA,
         bundler: fakeBundler(),
         hostBin: path.join(app, "nonexistent-host"),
         target: "linux",
@@ -377,6 +424,7 @@ describe("packageApp", () => {
     return packageApp({
       cwd: app,
       entry: "unused",
+      frontend: ALPHA,
       bundler,
       hostBin,
       target: "linux",
@@ -442,6 +490,7 @@ describe("packageApp", () => {
     return packageApp({
       cwd: app,
       entry: "unused",
+      frontend: ALPHA,
       bundler,
       target,
       stdout,
@@ -487,6 +536,7 @@ describe("packageApp", () => {
     await packageApp({
       cwd: app,
       entry: "unused",
+      frontend: ALPHA,
       bundler: fakeBundler(),
       hostBin,
       target: "linux",

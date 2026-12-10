@@ -11,11 +11,11 @@ import { Writable } from "node:stream";
 import { dedent } from "ts-dedent";
 import { afterAll, beforeAll, expect, it, onTestFailed, vi } from "vitest";
 
-import { defaultBundler } from "../../packages/cli/src/defaultPlugins.mts";
 import { snapshot, type, waitIdle } from "../../packages/cli/src/dev-client/automation.mts";
 import { HostClient } from "../../packages/cli/src/dev-client/client.mts";
 import { resolveTestHostBin } from "../support/hostBin.mts";
 import { find } from "../support/snapshot.mts";
+import { bundler, frontend } from "../support/stack.mts";
 import type { SnapshotNode } from "../../packages/cli/src/dev-client/automation.mts";
 import type { HmrChannel } from "../../packages/cli/src/types.mts";
 
@@ -76,7 +76,8 @@ beforeAll(async () => {
       callback();
     },
   });
-  channel = await defaultBundler.hmr!({
+  channel = await bundler.hmr!({
+    frontend,
     entry,
     cwd: dir,
     stdout: silent,

@@ -9,14 +9,14 @@ import type { HotPayload, Plugin } from "vite";
 
 import { fsLag } from "../support/fsLag.mts";
 import { connectRunner, useHmr } from "./hmrApp.mts";
-import { TEST_INTEGRATION } from "./scratchApp.mts";
+import { TEST_PLUGINS } from "./scratchApp.mts";
 
 const { hmr, makeApp, channels } = useHmr("hmr-file-events");
 
 describe("hmr file events", () => {
   /** Starts a session on a scratch app whose entry is loaded and imports `App.vue`. */
   async function startSession({
-    integration = TEST_INTEGRATION,
+    plugins = TEST_PLUGINS,
     beforeStart = async (_dir: string) => {},
   } = {}) {
     const vueSource = `<script setup>\nconst msg = "hello";\n</script>\n<template><div>{{ msg }}</div></template>\n`;
@@ -28,19 +28,16 @@ describe("hmr file events", () => {
     const reloads: ({ file: string; at: number } | undefined)[] = [];
     // The files whose events reached the plugins, in order.
     const seen: string[] = [];
-    const observed: typeof integration = {
-      ...integration,
-      plugins: () => [
-        ...integration.plugins(),
-        {
-          name: "test:seen",
-          applyToEnvironment: (environment) => environment.name === "client",
-          hotUpdate(options) {
-            seen.push(options.file);
-          },
-        } satisfies Plugin,
-      ],
-    };
+    const observed = () => [
+      ...plugins(),
+      {
+        name: "test:seen",
+        applyToEnvironment: (environment) => environment.name === "client",
+        hotUpdate(options) {
+          seen.push(options.file);
+        },
+      } satisfies Plugin,
+    ];
     await fsLag();
     const channel = await hmr(
       {
@@ -110,23 +107,19 @@ describe("hmr file events", () => {
   it("updates for an edit outside the module graph when a plugin chose modules", async () => {
     let typeFile = "";
     const vuePathOf = (file: string) => path.join(path.dirname(file), "App.vue");
-    const real = TEST_INTEGRATION;
     // Like plugin-vue for a type file that `defineProps<Props>()` imports.
-    const integration: typeof real = {
-      ...real,
-      plugins: () => [
-        ...real.plugins(),
-        {
-          name: "test:type-file",
-          hotUpdate(options) {
-            if (options.file !== typeFile) return;
-            return [...this.environment.moduleGraph.getModulesByFile(vuePathOf(typeFile))!];
-          },
-        } satisfies Plugin,
-      ],
-    };
+    const plugins = () => [
+      ...TEST_PLUGINS(),
+      {
+        name: "test:type-file",
+        hotUpdate(options) {
+          if (options.file !== typeFile) return;
+          return [...this.environment.moduleGraph.getModulesByFile(vuePathOf(typeFile))!];
+        },
+      } satisfies Plugin,
+    ];
     const { updates } = await startSession({
-      integration,
+      plugins,
       beforeStart: async (dir) => {
         typeFile = path.join(dir, "types.d.ts");
         await writeFile(typeFile, "export interface Props {}\n");
@@ -154,23 +147,19 @@ describe("hmr file events", () => {
     let open = () => {};
     const gate = new Promise<void>((resolve) => (open = resolve));
     let gated = false;
-    const real = TEST_INTEGRATION;
-    const integration: typeof real = {
-      ...real,
-      plugins: () => [
-        ...real.plugins(),
-        {
-          name: "test:gate",
-          applyToEnvironment: (environment) => environment.name === "client",
-          async hotUpdate(options) {
-            if (options.file !== entryFile || gated) return;
-            gated = true;
-            await gate;
-          },
-        } satisfies Plugin,
-      ],
-    };
-    const { entry, entrySource, reloads, seen } = await startSession({ integration });
+    const plugins = () => [
+      ...TEST_PLUGINS(),
+      {
+        name: "test:gate",
+        applyToEnvironment: (environment) => environment.name === "client",
+        async hotUpdate(options) {
+          if (options.file !== entryFile || gated) return;
+          gated = true;
+          await gate;
+        },
+      } satisfies Plugin,
+    ];
+    const { entry, entrySource, reloads, seen } = await startSession({ plugins });
     entryFile = entry;
 
     await writeFile(entry, `${entrySource}// touched\n`);
@@ -186,25 +175,21 @@ describe("hmr file events", () => {
     let lateFile = "";
     let imported = () => {};
     const loaded = new Promise<void>((resolve) => (imported = resolve));
-    const real = TEST_INTEGRATION;
-    const integration: typeof real = {
-      ...real,
-      plugins: () => [
-        ...real.plugins(),
-        {
-          name: "test:after-load",
-          applyToEnvironment: (environment) => environment.name === "client",
-          // Holds the event until the app has loaded the file, whichever the watcher reports first.
-          hotUpdate: {
-            order: "pre",
-            async handler(options) {
-              if (options.file === lateFile) await loaded;
-            },
+    const plugins = () => [
+      ...TEST_PLUGINS(),
+      {
+        name: "test:after-load",
+        applyToEnvironment: (environment) => environment.name === "client",
+        // Holds the event until the app has loaded the file, whichever the watcher reports first.
+        hotUpdate: {
+          order: "pre",
+          async handler(options) {
+            if (options.file === lateFile) await loaded;
           },
-        } satisfies Plugin,
-      ],
-    };
-    const { dir, runner, seen, fileChanges } = await startSession({ integration });
+        },
+      } satisfies Plugin,
+    ];
+    const { dir, runner, seen, fileChanges } = await startSession({ plugins });
     lateFile = path.join(dir, "late.mjs");
 
     await writeFile(lateFile, "export default 1;\n");

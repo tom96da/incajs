@@ -34,17 +34,17 @@ const seen = ref("none");
       :style="{
         display: 'flex',
         flex_direction: 'row',
-        width: 100,
-        height: 100,
+        width: '100px',
+        height: '100px',
         overflow: 'scroll',
       }"
     >
-      <div id="wide-first" :style="{ width: 80, height: 60, flex_shrink: 0 }" />
-      <div id="wide-second" :style="{ width: 80, height: 60, flex_shrink: 0 }" />
-      <div id="wide-third" :style="{ width: 80, height: 60, flex_shrink: 0 }" />
+      <div id="wide-first" :style="{ width: '80px', height: '60px', flex_shrink: 0 }" />
+      <div id="wide-second" :style="{ width: '80px', height: '60px', flex_shrink: 0 }" />
+      <div id="wide-third" :style="{ width: '80px', height: '60px', flex_shrink: 0 }" />
     </div>
-    <div id="grid" :style="{ width: 100, height: 100, overflow: 'scroll', flex_shrink: 0 }">
-      <div id="cell" :style="{ width: 1000, height: 1000 }" />
+    <div id="grid" :style="{ width: '100px', height: '100px', overflow: 'scroll', flex_shrink: 0 }">
+      <div id="cell" :style="{ width: '1000px', height: '1000px' }" />
     </div>
     <div id="seen">{{ seen }}</div>
   </div>

@@ -263,3 +263,86 @@ describe("dev.hmr", () => {
     });
   });
 });
+
+describe("frontend and bundler", () => {
+  it("are absent for a config that sets neither", async () => {
+    const app = await makeApp({ name: "click_counter" });
+
+    const resolved = await resolveBuildConfig(app);
+
+    expect(resolved.frontend).toBeUndefined();
+    expect(resolved.bundler).toBeUndefined();
+  });
+
+  it("are absent for a config that sets null", async () => {
+    const app = await makeApp({ name: "click_counter" });
+    await writeConfig(app, "export default { frontend: null, bundler: null };\n");
+
+    const resolved = await resolveBuildConfig(app);
+
+    expect(resolved.frontend).toBeUndefined();
+    expect(resolved.bundler).toBeUndefined();
+  });
+
+  it("come back as the objects the config holds, for a build config and an app config", async () => {
+    const app = await makeApp({ name: "click_counter", version: "0.0.0-0" });
+    await writeConfig(
+      app,
+      `export default { frontend: { appFile: "App.alpha" }, bundler: { name: "beta" } };\n`,
+    );
+    const expected = { frontend: { appFile: "App.alpha" }, bundler: { name: "beta" } };
+
+    await expect(resolveBuildConfig(app)).resolves.toMatchObject(expected);
+    await expect(resolveAppConfig(app)).resolves.toMatchObject(expected);
+  });
+
+  it.each([
+    ["3", "3"],
+    ["true", "true"],
+    ["() => 1", "() => 1"],
+    ["[1]", "[1]"],
+    [`["a", 1, 2]`, `["a",1,2]`],
+    ["1n", "1"],
+  ])("a frontend of %s is refused", async (value, shown) => {
+    const app = await makeApp({ name: "click_counter", version: "0.0.0-0" });
+    await writeConfig(app, `export default { frontend: ${value} };\n`);
+
+    await expect(resolveBuildConfig(app)).rejects.toThrow(
+      expect.objectContaining({
+        code: "ERR_INCA_CONFIG_INVALID",
+        message: `frontend in inca.config.ts is ${shown}. it must be an object or a module name`,
+      }),
+    );
+  });
+
+  it('takes a frontend of inca.config.ts whole over the one of the package.json "inca" key', async () => {
+    const app = await makeApp({
+      name: "click_counter",
+      version: "0.0.0-0",
+      inca: { frontend: ["package-json-frontend", { from: "package.json" }] },
+    });
+    await writeConfig(
+      app,
+      `export default { frontend: ["config-frontend", { from: "config" }] };\n`,
+    );
+
+    // The module is looked up, so the value was accepted as a reference of the config.
+    await expect(resolveBuildConfig(app)).rejects.toThrow(
+      expect.objectContaining({
+        message: expect.not.stringContaining("it must be an object or a module name"),
+      }),
+    );
+  });
+
+  it("a bundler of 3 is refused", async () => {
+    const app = await makeApp({ name: "click_counter", version: "0.0.0-0" });
+    await writeConfig(app, `export default { bundler: 3 };\n`);
+
+    await expect(resolveBuildConfig(app)).rejects.toThrow(
+      expect.objectContaining({
+        code: "ERR_INCA_CONFIG_INVALID",
+        message: "bundler in inca.config.ts is 3. it must be an object or a module name",
+      }),
+    );
+  });
+});

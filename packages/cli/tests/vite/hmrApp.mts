@@ -12,9 +12,9 @@ import type { HotPayload } from "vite";
 import type { ModuleRunnerTransport } from "vite/module-runner";
 
 import * as adapterCore from "../../src/adapterCore.mts";
-import { createViteBundler } from "../../src/vite/index.mts";
+import { createViteBundler } from "../../src/vite/createBundler.mts";
 import tsdownConfig from "../../tsdown.config.mts";
-import { scratchApp, TEST_INTEGRATION } from "./scratchApp.mts";
+import { scratchApp, TEST_FRONTEND, TEST_PLUGINS } from "./scratchApp.mts";
 import type { HmrChannel, HmrOptions } from "../../src/types.mts";
 
 // The real tsdown.config.mts's own "vite-runtime" entry, reused here rather
@@ -63,10 +63,17 @@ export function useHmr(name: string) {
   const runtimeScratchDir = path.join(import.meta.dirname, `tmp/vite-runtime-build-${name}`);
   const builtRuntimePath = path.join(runtimeScratchDir, "vite-runtime.js");
 
-  /** Wraps the real `hmr()`, defaulting `runtimePath` to this test's own scratch build. */
-  function hmr(options: HmrOptions, integration = TEST_INTEGRATION): Promise<HmrChannel> {
-    return createViteBundler(adapterCore, integration).hmr!({
+  /**
+   * Wraps the real `hmr()`, defaulting `runtimePath` to this test's own scratch build and
+   * `frontend` to the scratch frontend.
+   */
+  function hmr(
+    options: Omit<HmrOptions, "frontend"> & Partial<Pick<HmrOptions, "frontend">>,
+    plugins = TEST_PLUGINS,
+  ): Promise<HmrChannel> {
+    return createViteBundler(adapterCore, plugins).hmr!({
       runtimePath: builtRuntimePath,
+      frontend: TEST_FRONTEND,
       ...options,
     });
   }

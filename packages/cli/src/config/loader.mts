@@ -10,6 +10,9 @@ import { loadConfig } from "c12";
 
 import { IncaError } from "../error.mts";
 import { defaultConfig, defaultIdentifier, defaultProductName } from "./defaults.mts";
+import { display, isModuleReference, loadModuleReference } from "./moduleReference.mts";
+import type { Bundler, Frontend } from "../types.mts";
+import type { ModuleReference } from "./moduleReference.mts";
 import type { DevConfig, IncaConfig, WindowConfig } from "./types.mts";
 
 /** The parts of an app's `package.json` this loader reads itself. */
@@ -42,6 +45,10 @@ export interface ResolvedBuildConfig {
   outDir: string;
   /** Whether `build`/`package` write `bundle.js.map`. */
   sourcemap: boolean;
+  /** What `frontend` of `inca.config.ts` stands for. Absent when the config sets none. */
+  frontend?: Frontend;
+  /** What `bundler` of `inca.config.ts` stands for. Absent when the config sets none. */
+  bundler?: Bundler;
 }
 
 /** What `dev()` needs: {@link ResolvedBuildConfig} and the `dev.hmr` setting. */
@@ -222,16 +229,6 @@ function withoutJitiHint(error: unknown): unknown {
 }
 
 /**
- * Formats a config value for a message.
- *
- * @param value - the value to show
- * @returns its JSON text, or `String(value)` when JSON has none
- */
-function display(value: unknown): string {
-  return JSON.stringify(value) ?? String(value);
-}
-
-/**
  * Refuses a `dev` that is not an object and a `dev.hmr` that is not a boolean.
  *
  * @param config - the merged config
@@ -253,6 +250,77 @@ function assertDev({ dev }: IncaConfig): void {
   }
 }
 
+/**
+ * The value that a `frontend` or `bundler` setting stands for.
+ *
+ * @param key - the name of the setting
+ * @param value - what the config holds
+ * @param cwd - the app's root directory
+ * @returns the object itself, what a module reference makes, or `undefined` when the config sets
+ * nothing
+ * @throws `ERR_INCA_CONFIG_INVALID` for any other value, or when a module reference fails
+ */
+async function stackMember<T extends object>(
+  key: string,
+  value: T | ModuleReference | undefined,
+  cwd: string,
+): Promise<T | undefined> {
+  if (value === undefined) return undefined;
+  if (typeof value === "object" && !Array.isArray(value)) return value as T;
+  if (isModuleReference(value)) return loadModuleReference<T>(value, cwd);
+  throw new IncaError(
+    "ERR_INCA_CONFIG_INVALID",
+    `${key} in inca.config.ts is ${display(value)}. it must be an object or a module name`,
+  );
+}
+
+/**
+ * The `frontend` and `bundler` settings of `config`, resolved.
+ *
+ * @param config - the merged config
+ * @param cwd - the app's root directory
+ * @returns each setting that the config holds
+ * @throws `ERR_INCA_CONFIG_INVALID` when a setting is invalid
+ */
+async function stackOf(
+  config: IncaConfig,
+  cwd: string,
+): Promise<Pick<ResolvedBuildConfig, "frontend" | "bundler">> {
+  return {
+    frontend: await stackMember<Frontend>("frontend", config.frontend, cwd),
+    bundler: await stackMember<Bundler>("bundler", config.bundler, cwd),
+  };
+}
+
+/**
+ * Applies the overrides of a command to a resolved config.
+ *
+ * @param resolved - the config that {@link resolveBuildConfig} or {@link resolveAppConfig} returned
+ * @param overrides - the `frontend` and `bundler` the command was given
+ * @returns the frontend and the bundler the command uses
+ * @throws `ERR_INCA_CONFIG_INVALID` when either is still missing, `frontend` first
+ */
+export function requireStack(
+  resolved: Pick<ResolvedBuildConfig, "frontend" | "bundler">,
+  overrides: Pick<ResolvedBuildConfig, "frontend" | "bundler">,
+): { frontend: Frontend; bundler: Bundler } {
+  const frontend = overrides.frontend ?? resolved.frontend;
+  if (frontend === undefined) {
+    throw new IncaError(
+      "ERR_INCA_CONFIG_INVALID",
+      `"frontend" is missing in inca.config.ts. set the frontend of the app`,
+    );
+  }
+  const bundler = overrides.bundler ?? resolved.bundler;
+  if (bundler === undefined) {
+    throw new IncaError(
+      "ERR_INCA_CONFIG_INVALID",
+      `"bundler" is missing in inca.config.ts. set the bundler of the app`,
+    );
+  }
+  return { frontend, bundler };
+}
+
 /** Loads `inca.config.ts`, and reports whether `package.json`'s `"inca"` key supplied anything. */
 async function loadIncaConfig(
   cwd: string,
@@ -268,18 +336,27 @@ async function loadIncaConfig(
     throw withoutJitiHint(error);
   }
   const { config, layers } = loaded;
+  // c12 joins the arrays of the layers, and a module reference is one value of the highest layer.
+  const ofHighestLayer = <K extends "frontend" | "bundler">(key: K): void => {
+    // A null counts as absent, as it does in c12's own merge.
+    const layer = layers?.find((candidate) => (candidate.config?.[key] ?? undefined) !== undefined);
+    if (layer) config[key] = layer.config?.[key] as IncaConfig[K];
+  };
+  ofHighestLayer("frontend");
+  ofHighestLayer("bundler");
   assertDev(config);
   const pkgJsonLayer = layers?.find((layer) => layer.configFile === "package.json");
   return { config, usedPackageJsonKey: Object.keys(pkgJsonLayer?.config ?? {}).length > 0 };
 }
 
 /**
- * Loads just `entry`, `outDir`, `sourcemap` and `dev.hmr` from `inca.config.ts`, with derived
- * defaults. Never touches `package.json`.
+ * Loads just `entry`, `outDir`, `sourcemap`, `frontend`, `bundler` and `dev.hmr` from
+ * `inca.config.ts`, with derived defaults. Never touches `package.json`.
  *
  * @param cwd - the app's root directory
  * @returns those settings, with the paths resolved to absolute paths
- * @throws `ERR_INCA_CONFIG_INVALID` if `dev` is not an object or `dev.hmr` is not a boolean
+ * @throws `ERR_INCA_CONFIG_INVALID` if `dev` is not an object, `dev.hmr` is not a boolean, or
+ * `frontend` or `bundler` is invalid
  */
 export async function resolveBuildConfig(cwd: string): Promise<ResolvedDevConfig> {
   const { config } = await loadIncaConfig(cwd);
@@ -289,6 +366,7 @@ export async function resolveBuildConfig(cwd: string): Promise<ResolvedDevConfig
     entry,
     outDir: resolveOutDir(cwd, config.outDir, entry),
     sourcemap: config.sourcemap ?? defaultConfig.sourcemap,
+    ...(await stackOf(config, cwd)),
     dev: { hmr: hmrOf(config) },
   };
 }
@@ -363,6 +441,7 @@ export async function resolveAppConfig(cwd: string): Promise<ResolvedAppConfig> 
     entry,
     outDir,
     sourcemap: config.sourcemap ?? defaultConfig.sourcemap,
+    ...(await stackOf(config, cwd)),
     usedPackageJsonKey,
   };
 }

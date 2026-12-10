@@ -8,7 +8,14 @@ import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "v
 
 import { acquireDevLock } from "../src/devLock.mts";
 import { scratchConfigApp } from "./scratchConfigApp.mts";
-import { makeFakeBundler, makeSink, mockHost, waitFor, devWithoutHmr } from "./support/dev.mts";
+import {
+  FAKE_FRONTEND,
+  makeFakeBundler,
+  makeSink,
+  mockHost,
+  waitFor,
+  devWithoutHmr,
+} from "./support/dev.mts";
 import { fsLag } from "./support/fsLag.mts";
 
 describe("a failure before the first build", () => {
@@ -148,6 +155,19 @@ describe("a failure before the first build", () => {
 
     controller.abort();
     await running;
+  });
+
+  it("retries when the app file of the frontend is created", async () => {
+    const cwd = await scratch.makeApp({ name: "app-file" });
+    await mkdir(path.join(cwd, "src"));
+    await fsLag();
+    const { bundler, stdout } = startDev(cwd, {
+      frontend: { ...FAKE_FRONTEND, appFile: "App.alpha" },
+    });
+    await waitFor(() => expect(stdout.text()).toContain("waiting for a change to retry"));
+
+    await writeFile(path.join(cwd, "src/App.alpha"), "");
+    await bundler.watching;
   });
 
   it("does not print the fault again for an unrelated edit", async () => {

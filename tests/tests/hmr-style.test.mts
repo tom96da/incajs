@@ -14,10 +14,10 @@ import { Writable } from "node:stream";
 import dedent from "ts-dedent";
 import { afterAll, expect, it, onTestFailed, vi } from "vitest";
 
-import { defaultBundler } from "../../packages/cli/src/defaultPlugins.mts";
 import { HostClient } from "../../packages/cli/src/dev-client/client.mts";
 import { resolveTestHostBin } from "../support/hostBin.mts";
 import { reloadHost, settleReloads } from "../support/reloads.mts";
+import { bundler, frontend } from "../support/stack.mts";
 import type { BuildFailure, HmrChannel } from "../../packages/cli/src/types.mts";
 
 const RELOAD_TIMEOUT_MS = 10_000;
@@ -134,7 +134,8 @@ async function startSession(files: Record<string, string>): Promise<Session> {
     relay: (_payload: unknown, forward: () => void) => forward(),
     watch: () => {},
   } as unknown as Session;
-  const channel = await defaultBundler.hmr!({
+  const channel = await bundler.hmr!({
+    frontend,
     entry: path.join(dir, "entry.mts"),
     cwd: dir,
     stdout: discard(),

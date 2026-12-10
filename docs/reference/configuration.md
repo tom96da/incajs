@@ -14,9 +14,15 @@ and JSON extensions work too. `defineConfig` is a typing helper; it returns
 what you give it.
 
 ```ts [inca.config.ts]
-import { defineConfig } from "@incajs/cli/config";
+import vite from "@incajs/cli/vite";
+import vuePlugin from "@vitejs/plugin-vue";
+import vue from "incajs/vue";
+
+import { defineConfig } from "@incajs/cli";
 
 export default defineConfig({
+  frontend: vue(),
+  bundler: vite({ plugins: [vuePlugin()] }),
   productName: "Click Counter",
   identifier: "com.example.click-counter",
   icon: "assets/icon.icns",
@@ -31,6 +37,29 @@ export default defineConfig({
 > `package.json`'s `"inca"` key still works and is deprecated. `inca
 > package` prints a warning, and `inca.config.ts` wins where both set the
 > same key.
+
+## The stack
+
+### frontend
+
+- Type: a frontend object, or a module name
+- Required
+
+How the app is written and started. `vue()` from `incajs/vue` is the frontend of a Vue app.
+
+### bundler
+
+- Type: a bundler object, or a module name
+- Required
+
+What bundles the app. `vite()` from `@incajs/cli/vite` bundles it with Vite. Its `plugins` option
+takes the Vite plugins of the frontend, such as `vue()` from `@vitejs/plugin-vue`, with the
+options you give them. A list is used for every build. A function makes a fresh list for each
+build.
+
+A JSON config names a module in place of the object: `"frontend": "incajs/vue"` calls the
+module's default export. `["@incajs/cli/vite", { ... }]` calls it with the second item. A Vue app
+needs the plugin object of `@vitejs/plugin-vue`, so its config is a script.
 
 ## The app
 
@@ -117,7 +146,8 @@ The smallest the window can be. It opens at least this size.
 
 - Type: `string`, a path, resolved from the app's root directory
 - Default: the first of `src/main.mts`, `src/main.ts` and `src/main.js` that
-  exists, otherwise `src/App.vue` wrapped in a synthesized entry
+  exists, otherwise the app file of the frontend wrapped in a synthesized entry, such as
+  `src/App.vue` for `vue()`
 
 The app's entry point. A `src/main` file gives full control over
 bootstrapping and wins over `src/App.vue`. Without `entry`,

@@ -32,6 +32,7 @@ mod reactivity;
 mod scroll;
 mod scroll_into_view;
 mod scrollbar;
+mod static_content;
 mod style;
 mod tabindex;
 mod template;

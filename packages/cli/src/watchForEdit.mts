@@ -13,6 +13,8 @@ export interface EditWatch {
   readonly edited: Promise<void>;
   /** Also watches `file`, which may be missing. A change to that file counts. */
   add(file: string): void;
+  /** What the operating system refused in the last {@link EditWatch.add}, `undefined` when it refused nothing. */
+  readonly refusal: unknown;
   /** Stops every watcher and timer. Safe to call more than once. */
   close(): void;
 }
@@ -22,16 +24,14 @@ const CONFIG_FILE = /^(?:inca\.config\.[a-z0-9]+|package\.json)$/;
 
 /** Options for {@link watchForEdit}. */
 export interface WatchForEditOptions {
-  /** The file name in `src/` that the frontend treats as a whole app. An edit to it counts. */
-  appFile: string;
   /** How long changes must stay quiet before `edited` resolves. Defaults to 100. */
   debounceMs?: number;
 }
 
 /**
  * Watches the files that decide how an app starts: `inca.config.*` and `package.json` in `cwd`,
- * `src/main.mts`, `src/main.ts`, `src/main.js` and the app file of the frontend, and every file
- * passed to {@link EditWatch.add}. Creating, deleting, changing or renaming one of them counts as an edit.
+ * `src/main.mts`, `src/main.ts` and `src/main.js`, and every file passed to
+ * {@link EditWatch.add}. Creating, deleting, changing or renaming one of them counts as an edit.
  * Edits to other files are ignored.
  *
  * The watchers are live when this returns, so a save made while the caller
@@ -39,14 +39,12 @@ export interface WatchForEditOptions {
  * `edited` keeps it resolved.
  *
  * @param cwd - the app's root directory
- * @param options - the app file of the frontend and the debounce
+ * @param options - the debounce
  * @returns the watch. Call `close()` when done with it.
  * @throws if the operating system refuses a watcher, for example when it is out of file handles
  */
-export function watchForEdit(cwd: string, options: WatchForEditOptions): EditWatch {
+export function watchForEdit(cwd: string, options: WatchForEditOptions = {}): EditWatch {
   const debounceMs = options.debounceMs ?? 100;
-  // The entry files `resolveEntry` looks for in `src/`, by name.
-  const entryFiles = [...MAIN_FILES, options.appFile];
   const watchers = new Set<FSWatcher>();
   let timer: NodeJS.Timeout | undefined;
   let closed = false;
@@ -93,18 +91,27 @@ export function watchForEdit(cwd: string, options: WatchForEditOptions): EditWat
   try {
     // `src` counts so that a deleted and recreated `src/` re-arms the caller.
     watchDir(cwd, (name) => name === "src" || CONFIG_FILE.test(name));
-    watchDir(path.join(cwd, "src"), (name) => entryFiles.includes(name));
+    watchDir(path.join(cwd, "src"), (name) => MAIN_FILES.includes(name));
   } catch (error) {
     close();
     throw error;
   }
 
+  let refusal: unknown;
   return {
     edited,
     add(file) {
       if (closed) return;
       const resolved = path.resolve(file);
-      watchDir(path.dirname(resolved), (name) => name === path.basename(resolved));
+      try {
+        watchDir(path.dirname(resolved), (name) => name === path.basename(resolved));
+      } catch (error) {
+        refusal = error;
+        throw error;
+      }
+    },
+    get refusal() {
+      return refusal;
     },
     close,
   };

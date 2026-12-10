@@ -3,11 +3,11 @@
 
 import path from "node:path";
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Plugin } from "vite";
 
 import * as core from "../adapterCore.mts";
-import { rejectUnsupported } from "./unsupported.mts";
+import { UNSUPPORTED, rejectUnsupported } from "./unsupported.mts";
 import type { UnsupportedFeature } from "./unsupported.mts";
 
 const ALPHA: UnsupportedFeature = {
@@ -17,22 +17,35 @@ const ALPHA: UnsupportedFeature = {
   hint: "use a beta block",
 };
 
+/** A test lists one entry on top of the existing ones and restores the list afterwards. */
+const listed = UNSUPPORTED as UnsupportedFeature[];
+let before: UnsupportedFeature[];
+
+beforeEach(() => {
+  before = [...listed];
+  listed.push(ALPHA);
+});
+
+afterEach(() => {
+  listed.splice(0, listed.length, ...before);
+});
+
 /** Calls the `transform` hook of the plugin on `id`. */
-function transformOf(extra: UnsupportedFeature[], id: string): unknown {
-  const plugin = rejectUnsupported(core, extra) as Plugin;
+function transformOf(id: string): unknown {
+  const plugin = rejectUnsupported(core) as Plugin;
   return (plugin.transform as (code: string, id: string) => unknown)("", id);
 }
 
 describe("rejectUnsupported", () => {
-  it("rejects an id that an extra entry matches", () => {
+  it("rejects an id that a listed entry matches", () => {
     const id = path.join(process.cwd(), "A.vue?vue&type=style");
 
-    expect(() => transformOf([ALPHA], id)).toThrow(
+    expect(() => transformOf(id)).toThrow(
       "ERR_INCA_TEST_ALPHA: A.vue uses an alpha block, unsupported for now: use a beta block",
     );
   });
 
   it("lets every other id through", () => {
-    expect(transformOf([ALPHA], "/app/main.ts")).toBeNull();
+    expect(transformOf("/app/main.ts")).toBeNull();
   });
 });

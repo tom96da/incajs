@@ -11,7 +11,22 @@ apps.
 ## Install
 
 ```sh
-npm i -D @incajs/cli
+npm i -D @incajs/cli @vitejs/plugin-vue
+```
+
+Write `inca.config.ts` in the project root:
+
+```ts [inca.config.ts]
+import vite from "@incajs/cli/vite";
+import vuePlugin from "@vitejs/plugin-vue";
+import vue from "incajs/vue";
+
+import { defineConfig } from "@incajs/cli";
+
+export default defineConfig({
+  frontend: vue(),
+  bundler: vite({ plugins: [vuePlugin()] }),
+});
 ```
 
 ## App entry
@@ -38,9 +53,15 @@ named `inca.config.ts` inside your app's root (other JS/JSON extensions
 are also supported), for app metadata and build settings:
 
 ```ts [inca.config.ts]
-import { defineConfig } from "@incajs/cli/config";
+import vite from "@incajs/cli/vite";
+import vuePlugin from "@vitejs/plugin-vue";
+import vue from "incajs/vue";
+
+import { defineConfig } from "@incajs/cli";
 
 export default defineConfig({
+  frontend: vue(),
+  bundler: vite({ plugins: [vuePlugin()] }),
   // the app's display name
   productName: "Click Counter",
   // macOS's CFBundleIdentifier or equivalent

@@ -13,11 +13,10 @@ import dedent from "ts-dedent";
 import { describe, expect, it, vi } from "vitest";
 import type { HotPayload } from "vite";
 
-import * as adapterCore from "../../src/adapterCore.mts";
-import { createViteBundler } from "../../src/vite/index.mts";
+import { vite } from "../../src/vite/index.mts";
 import { fsLag } from "../support/fsLag.mts";
 import { connectRunner, discard, useHmr } from "./hmrApp.mts";
-import { TEST_INTEGRATION, writeIncajs } from "./scratchApp.mts";
+import { TEST_FRONTEND, TEST_PLUGINS } from "./scratchApp.mts";
 import type { HmrOptions } from "../../src/types.mts";
 
 const { hmr, makeApp, channels, builtRuntimePath } = useHmr("hmr");
@@ -202,11 +201,12 @@ describe("hmr", () => {
     let created = 0;
     const counting = () => {
       created++;
-      return TEST_INTEGRATION.plugins();
+      return TEST_PLUGINS();
     };
-    const bundler = createViteBundler(adapterCore, { ...TEST_INTEGRATION, plugins: counting });
+    const bundler = vite({ plugins: counting });
     const options: HmrOptions = {
       entry,
+      frontend: TEST_FRONTEND,
       cwd: path.dirname(entry),
       runtimePath: builtRuntimePath,
       ...streams,
@@ -221,13 +221,13 @@ describe("hmr", () => {
     expect(created).toBe(2);
   }, 20000);
 
-  it("rejects an import of a peer the app's incajs marks and the app lacks", async () => {
+  it("rejects an import of a peer the frontend lists and the app lacks", async () => {
     const { entry, streams } = await makeApp(
       `<script setup>\nimport "@vue/runtime-dom";\n</script>\n<template><div /></template>\n`,
     );
-    await writeIncajs(path.dirname(entry), { vue: ["@vue/runtime-dom"] });
     const channel = await hmr({
       entry,
+      frontend: { ...TEST_FRONTEND, peers: ["@vue/runtime-dom"] },
       cwd: path.dirname(entry),
       ...streams,
       notify: (payload) => client.notify(payload as HotPayload),

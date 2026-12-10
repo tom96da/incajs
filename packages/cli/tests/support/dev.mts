@@ -13,6 +13,7 @@ import type {
   Bundler,
   BundlerOptions,
   BuildOutput,
+  Frontend,
   HmrOptions,
   Watcher,
 } from "../../src/types.mts";
@@ -249,6 +250,19 @@ export function makeFakeHmrBundler(entryFile: string): FakeHmrBundler {
   return fake;
 }
 
+/** The frontend `dev()` runs with when a test gives none. Its app file is `src/App.vue`. */
+export const FAKE_FRONTEND: Frontend = {
+  peers: [],
+  appFile: "App.vue",
+  entryCode: (appImport) => `import App from ${appImport};\nexport default App;`,
+  inject: {},
+  styleModule: "fake-style",
+};
+
+/** Runs `dev()` with {@link FAKE_FRONTEND}, so a test names a frontend only when it matters. */
+export const devWithFrontend = (options: DevOptions): Promise<void> =>
+  dev({ frontend: FAKE_FRONTEND, ...options });
+
 /** Runs `dev()` in the full reload mode, which the fake bundlers without `hmr` need. */
 export const devWithoutHmr = (options: DevOptions): Promise<void> =>
-  dev({ hmr: false, ...options });
+  devWithFrontend({ hmr: false, ...options });
