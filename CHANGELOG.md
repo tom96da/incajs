@@ -26,6 +26,10 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - `URL.createObjectURL()` and `URL.revokeObjectURL()` create and revoke the object URL of a `Blob` ([16bbcd95](https://github.com/tom96da/incajs/commit/16bbcd95))
 - the renderer inserts the static content of a Vue template by parsing it once and copying it ([6abd2216](https://github.com/tom96da/incajs/commit/6abd2216))
 
+### Changed
+
+- an app sets its `frontend` and `bundler` in the config and installs the Vue plugin for Vite ([e2f2d7b6](https://github.com/tom96da/incajs/commit/e2f2d7b6))
+
 ### Fixed
 
 - a state attribute of a form control that is bound to `false` is removed from the element ([b11f6fdf](https://github.com/tom96da/incajs/commit/b11f6fdf))
