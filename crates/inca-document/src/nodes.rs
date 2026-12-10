@@ -411,8 +411,9 @@ mod tests {
 
     #[test]
     fn cloning_a_textarea_without_a_text_state_makes_none() {
-        let mut document = textarea_document();
-        let copy = document.clone_node(NODE_IN_TREE, false).unwrap();
+        let mut document = DocumentState::default();
+        let area = document.create_node("textarea").unwrap();
+        let copy = document.clone_node(area, false).unwrap();
 
         assert!(document.text_control(copy).is_none());
     }

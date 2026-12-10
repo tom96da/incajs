@@ -78,20 +78,6 @@ pub struct Ending {
     pub edited: bool,
 }
 
-/// The first char boundary of `text` whose UTF-16 count reaches `units`. A
-/// unit inside a surrogate pair rounds up, and a count past the end gives
-/// the length.
-pub(super) fn bytes_of_units(text: &str, units: usize) -> usize {
-    let mut count = 0;
-    for (at, c) in text.char_indices() {
-        if count >= units {
-            return at;
-        }
-        count += c.len_utf16();
-    }
-    text.len()
-}
-
 impl TextControlState {
     /// An empty state of a control that treats line breaks as `lines` says.
     #[must_use]
@@ -232,15 +218,17 @@ impl TextControlState {
     }
 
     /// Replaces the text with `value` for a change of the children, as
-    /// [`set_value`](Self::set_value) does, and clamps the selection to the new text. A changed
-    /// text keeps the direction and the dirty flag. Returns whether the text changed.
+    /// [`set_value`](Self::set_value) does. The selection keeps its UTF-16 offsets, clamped to the
+    /// new text, and a changed text keeps the direction and the dirty flag. Returns whether the
+    /// text changed.
     pub(crate) fn reset_value(&mut self, value: &str) -> bool {
         let value = self.lines.value(value);
         if value == self.value {
             return false;
         }
+        let (start, end) = self.selection_utf16();
         self.value = value;
-        self.selection = self.clamp(self.selection.start)..self.clamp(self.selection.end);
+        self.selection = self.from_utf16(start as usize)..self.from_utf16(end as usize);
         self.range_units = None;
         self.composition = None;
         self.upstream = false;
@@ -296,6 +284,7 @@ impl TextControlState {
             Motion::WordForward(words) => words.forward(&self.value, caret),
             Motion::RowStart(at) | Motion::RowEnd { at, .. } | Motion::To(at) => at,
         };
+        let target = self.clamp(target);
         if !extend {
             self.select(target, target);
         } else if macos
@@ -315,7 +304,9 @@ impl TextControlState {
         } else {
             self.select(self.anchor(), target);
         }
-        self.upstream = matches!(motion, Motion::RowEnd { upstream: true, .. });
+        if self.caret() == target {
+            self.upstream = matches!(motion, Motion::RowEnd { upstream: true, .. });
+        }
     }
 
     /// Puts the caret at `offset`, and keeps the anchor while `extend` holds. `upstream` tells
@@ -327,36 +318,6 @@ impl TextControlState {
             self.select(offset, offset);
         }
         self.upstream = upstream;
-    }
-
-    /// The UTF-16 offset of the byte `offset`.
-    #[must_use]
-    pub fn to_utf16(&self, offset: usize) -> usize {
-        self.value[..self.clamp(offset)].encode_utf16().count()
-    }
-
-    /// The byte offset of the UTF-16 offset `units`.
-    #[must_use]
-    pub fn from_utf16(&self, units: usize) -> usize {
-        bytes_of_units(&self.value, units)
-    }
-
-    /// `range` in UTF-16 offsets.
-    #[must_use]
-    pub fn range_to_utf16(&self, range: &Range<usize>) -> Range<usize> {
-        self.to_utf16(range.start)..self.to_utf16(range.end)
-    }
-
-    /// `range` in byte offsets.
-    #[must_use]
-    pub fn range_from_utf16(&self, range: &Range<usize>) -> Range<usize> {
-        self.from_utf16(range.start)..self.from_utf16(range.end)
-    }
-
-    /// The length of the text in UTF-16 code units.
-    #[must_use]
-    pub fn len_utf16(&self) -> usize {
-        self.value.encode_utf16().count()
     }
 
     /// The composition, else the selection.
@@ -617,6 +578,43 @@ mod tests {
         assert_eq!(state.upstream(), upstream);
     }
 
+    #[test]
+    fn a_macos_extension_clamps_a_target_past_the_text() {
+        let mut state = caret_at("x", 0);
+        state.motion(
+            Motion::RowEnd {
+                at: 6,
+                upstream: false,
+            },
+            true,
+            true,
+        );
+        assert_eq!(state.selection(), 0..1);
+    }
+
+    #[rstest]
+    #[case::caret_stays(Direction::Backward, false, true)]
+    #[case::caret_reaches_the_target(Direction::Forward, true, true)]
+    fn a_macos_extension_sets_the_affinity_only_when_the_caret_reaches_the_target(
+        #[case] direction: Direction,
+        #[case] row_upstream: bool,
+        #[case] want: bool,
+    ) {
+        let mut state = lines_at("aaaa bbbb cccc", 5..8);
+        state.direction = direction;
+        state.upstream = !row_upstream;
+        state.motion(
+            Motion::RowEnd {
+                at: 10,
+                upstream: row_upstream,
+            },
+            true,
+            true,
+        );
+        assert_eq!(state.selection(), 5..10);
+        assert_eq!(state.upstream(), want);
+    }
+
     /// `hello` with a reversed selection of `1..3`, a dirty flag and a composition, reset to `xy`.
     fn reset_to_xy() -> TextControlState {
         let mut state = at("hello", 1..3, true);
@@ -644,6 +642,14 @@ mod tests {
     #[test]
     fn reset_value_ends_the_composition() {
         assert_eq!(reset_to_xy().composition(), None);
+    }
+
+    #[test]
+    fn reset_value_keeps_a_stored_unit_inside_a_surrogate_pair() {
+        let mut state = caret_at("a😀", 0);
+        state.set_selection_range(2, 2, Direction::None);
+        assert!(state.reset_value("ab😀"));
+        assert_eq!(state.selection(), 2..2);
     }
 
     #[test]
@@ -692,22 +698,6 @@ mod tests {
         let mut state = caret_at("abc", 1);
         state.select_all();
         assert_eq!(state.selection(), 0..3);
-    }
-
-    #[test]
-    fn to_utf16_counts_the_units_before_a_byte_offset() {
-        assert_eq!(caret_at("a😀b", 0).to_utf16(5), 3);
-    }
-
-    #[rstest]
-    #[case::from(3, 5)]
-    #[case::from_inside_a_pair(2, 5)]
-    #[case::from_past_the_end(9, 6)]
-    fn from_utf16_gives_the_byte_offset_of_a_unit_offset(
-        #[case] units: usize,
-        #[case] want: usize,
-    ) {
-        assert_eq!(caret_at("a😀b", 0).from_utf16(units), want);
     }
 
     #[test]

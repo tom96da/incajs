@@ -1,9 +1,10 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The direction of the selection of a text control.
+//! The direction of the selection of a text control, and its offsets in UTF-16 code units.
 
 use std::cmp::Ordering;
+use std::ops::Range;
 
 use super::state::TextControlState;
 
@@ -24,6 +25,20 @@ fn units(count: usize) -> u32 {
     u32::try_from(count).unwrap_or(u32::MAX)
 }
 
+/// The first char boundary of `text` whose UTF-16 count reaches `units`. A
+/// unit inside a surrogate pair rounds up, and a count past the end gives
+/// the length.
+pub(super) fn bytes_of_units(text: &str, units: usize) -> usize {
+    let mut count = 0;
+    for (at, c) in text.char_indices() {
+        if count >= units {
+            return at;
+        }
+        count += c.len_utf16();
+    }
+    text.len()
+}
+
 impl Direction {
     /// The direction of a selection that runs from `anchor` to `focus`.
     pub(super) fn between(anchor: usize, focus: usize) -> Self {
@@ -40,6 +55,36 @@ impl TextControlState {
     #[must_use]
     pub fn reversed(&self) -> bool {
         self.direction == Direction::Backward
+    }
+
+    /// The UTF-16 offset of the byte `offset`.
+    #[must_use]
+    pub fn to_utf16(&self, offset: usize) -> usize {
+        self.value[..self.clamp(offset)].encode_utf16().count()
+    }
+
+    /// The byte offset of the UTF-16 offset `units`.
+    #[must_use]
+    pub fn from_utf16(&self, units: usize) -> usize {
+        bytes_of_units(&self.value, units)
+    }
+
+    /// `range` in UTF-16 offsets.
+    #[must_use]
+    pub fn range_to_utf16(&self, range: &Range<usize>) -> Range<usize> {
+        self.to_utf16(range.start)..self.to_utf16(range.end)
+    }
+
+    /// `range` in byte offsets.
+    #[must_use]
+    pub fn range_from_utf16(&self, range: &Range<usize>) -> Range<usize> {
+        self.from_utf16(range.start)..self.from_utf16(range.end)
+    }
+
+    /// The length of the text in UTF-16 code units.
+    #[must_use]
+    pub fn len_utf16(&self) -> usize {
+        self.value.encode_utf16().count()
     }
 
     /// The start and end of the selection in UTF-16 code units: those the last setting of the
@@ -80,10 +125,8 @@ impl TextControlState {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use std::ops::Range;
-
     use super::*;
-    use crate::tests::{at, upstream_caret};
+    use crate::tests::{at, caret_at, upstream_caret};
     use crate::{InputType, Motion, Unit};
     use rstest::rstest;
 
@@ -120,6 +163,22 @@ mod tests {
         let mut state = upstream_caret();
         write(&mut state);
         assert!(!state.upstream());
+    }
+
+    #[test]
+    fn to_utf16_counts_the_units_before_a_byte_offset() {
+        assert_eq!(caret_at("a😀b", 0).to_utf16(5), 3);
+    }
+
+    #[rstest]
+    #[case::from(3, 5)]
+    #[case::from_inside_a_pair(2, 5)]
+    #[case::from_past_the_end(9, 6)]
+    fn from_utf16_gives_the_byte_offset_of_a_unit_offset(
+        #[case] units: usize,
+        #[case] want: usize,
+    ) {
+        assert_eq!(caret_at("a😀b", 0).from_utf16(units), want);
     }
 
     #[rstest]
