@@ -10,6 +10,16 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Changed
+
+- a frame in which nothing changed skips the style pass, and pages with many rules restyle faster ([b75f4754](https://github.com/tom96da/incajs/commit/b75f4754))
+- a script that changes nothing drawn no longer makes the window redraw ([3c0ccf3d](https://github.com/tom96da/incajs/commit/3c0ccf3d))
+- `select`, `iframe` and the first `summary` of a `details` take focus, and a hidden `input` does not ([8422b395](https://github.com/tom96da/incajs/commit/8422b395))
+
+### Fixed
+
+- `console` prints a large or tiny number in exponent form, such as `1e+21`, and keeps the sign of `-0` ([beaff8f7](https://github.com/tom96da/incajs/commit/beaff8f7))
+
 ## [0.0.37] - 2026-12-11
 
 ### Added
