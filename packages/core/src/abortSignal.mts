@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { isHandlerValue } from "./element/eventHandlers.mts";
+import { receiverError } from "./element/lifecycle.mts";
 import { addEventListener, removeEventListener } from "./events.mts";
 import { signalId } from "./ffi/index.mts";
 import type { SignalTarget } from "./ffi/index.mts";
@@ -21,15 +22,13 @@ interface Slot {
  * @param proto - the prototype of `AbortSignal`. The handler registers through the listener code of
  * core, so a script that replaces `addEventListener` leaves it alone.
  */
-export function defineOnabort(proto: object): void {
+function defineOnabort(proto: object): void {
   const existing = Object.getOwnPropertyDescriptor(proto, "onabort");
   const getter = (existing as { get?: object } | undefined)?.get;
   if (getter !== undefined && OWNER in getter) return;
   const slots = new WeakMap<object, Slot>();
   const slotOf = (self: unknown): Slot => {
-    if (signalId(self) === null) {
-      throw new TypeError("the receiver is not an AbortSignal. call the method on an instance");
-    }
+    if (signalId(self) === null) throw receiverError("an AbortSignal");
     let slot = slots.get(self as object);
     if (slot === undefined) slots.set(self as object, (slot = { held: null }));
     return slot;

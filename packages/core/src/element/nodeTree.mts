@@ -16,7 +16,7 @@ import { isDestroyed, leftSubtrees, receiverOf, NODE_RULE, receiverNode } from "
 import type { NodeLink } from "../ffi/index.mts";
 import type { Document } from "../types.mts";
 import type { HandleNode } from "./handleNode.mts";
-import type { HandleBuilders } from "./lifecycle.mts";
+import type { HandleBuilders, Receiver } from "./lifecycle.mts";
 import type { Node } from "./nodeTypes.mts";
 import type { Element, DocumentFragment } from "./types.mts";
 
@@ -46,18 +46,38 @@ export function replaceWithText(parent: Node, text: string): void {
 }
 
 /**
+ * The handle of the node that `link` reaches from the receiver of a member. A freed node has no
+ * links.
+ * @param builders - the lookup of a handle by node id
+ * @param self - the receiver, `this` of the member
+ * @param rule - the rule of the interface the member belongs to
+ * @param link - the link to follow
+ * @param elementOnly - whether the link skips nodes that are no element
+ * @returns the handle, or `null` when the link reaches no node
+ * @throws {TypeError} when `self` is no handle of the interface
+ */
+export function linkedHandle(
+  builders: HandleBuilders,
+  self: unknown,
+  rule: Receiver,
+  link: NodeLink,
+  elementOnly: boolean,
+): HandleNode | null {
+  const node = receiverNode(self, rule);
+  if (isDestroyed(node)) return null;
+  const found = linkedNode(node.__node_id, link, elementOnly);
+  return found === null ? null : (builders.node(found) ?? null);
+}
+
+/**
  * Builds the members of `Node` that return a handle, and the setter of `textContent`. The host
  * defines the other members and the getter of `textContent`.
  * @param builders - the lookups of the document handle and of a handle by node id
  * @returns the members, as getters
  */
 export function nodeTreeMembers(builders: HandleBuilders): NodeTreeMembers {
-  const reach = (self: unknown, link: NodeLink, elementOnly = false): HandleNode | null => {
-    const node = receiverNode(self, NODE_RULE);
-    if (isDestroyed(node)) return null;
-    const found = linkedNode(node.__node_id, link, elementOnly);
-    return found === null ? null : (builders.node(found) ?? null);
-  };
+  const reach = (self: unknown, link: NodeLink, elementOnly = false): HandleNode | null =>
+    linkedHandle(builders, self, NODE_RULE, link, elementOnly);
   return {
     set textContent(value: string | null) {
       const node = receiverNode(this, NODE_RULE);

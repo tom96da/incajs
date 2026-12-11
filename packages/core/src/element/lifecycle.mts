@@ -146,12 +146,6 @@ const NODE_KINDS =
 
 /** The receiver of a `Node` member: any node. */
 export const NODE_RULE: Receiver = { kinds: NODE_KINDS, ns: NS_ALL, name: "a Node" };
-/** The receiver of a `CharacterData` member: a text node or a comment. */
-export const CHARACTER_DATA_RULE: Receiver = {
-  kinds: KIND_BITS.text | KIND_BITS.comment,
-  ns: NS_ALL,
-  name: "a CharacterData",
-};
 /** The receiver of a `Text` member: a text node. */
 export const TEXT_RULE: Receiver = { kinds: KIND_BITS.text, ns: NS_ALL, name: "a Text" };
 /** The receiver of an `Element` member: an element of any namespace. */
@@ -201,11 +195,11 @@ export const WINDOW_RULE: Receiver = {
 
 /**
  * Builds the error of a wrong receiver.
- * @param rule - the rule the receiver failed
+ * @param name - the interface the receiver is not, with its article, such as `an AbortSignal`
  * @returns the `TypeError`
  */
-function receiverError(rule: Receiver): TypeError {
-  return new TypeError(`the receiver is not ${rule.name}. call the method on an instance`);
+export function receiverError(name: string): TypeError {
+  return new TypeError(`the receiver is not ${name}. call the method on an instance`);
 }
 
 /**
@@ -218,7 +212,7 @@ function receiverError(rule: Receiver): TypeError {
 export function receiverOf(value: unknown, rule: Receiver): NodeState {
   const state = typeof value === "object" && value !== null ? brand.get(value) : undefined;
   if (state === undefined || (rule.kinds & state.bit) === 0 || (rule.ns & state.ns) === 0) {
-    throw receiverError(rule);
+    throw receiverError(rule.name);
   }
   return state;
 }
@@ -264,11 +258,12 @@ export function registerNode(node: Node): void {
 }
 
 /**
- * Makes the handle of `node` strong, so it lives while the node has a parent.
+ * Makes the handle of `node` strong, so it lives while the node has a parent. A fragment's
+ * insertion moves its children, which are strong already, so its own handle stays as it is.
  * @param node - the handle of a node the host put under a parent
  */
 export function entered(node: Node): void {
-  strong.set(node.__node_id, node);
+  if ((node as HandleNode).kind !== "fragment") strong.set(node.__node_id, node);
 }
 
 /**
@@ -347,16 +342,6 @@ export function hold(node: Node): void {
  */
 export function nodeOf(id: NodeId): HandleNode | undefined {
   return (strong.get(id) ?? weak.get(id)?.deref()) as HandleNode | undefined;
-}
-
-/**
- * Looks up the live handle of a native element.
- * @param id - the native node's id
- * @returns the handle, or `undefined` when none is live or the node is not an element
- */
-export function elementOf(id: NodeId): Element | undefined {
-  const node = nodeOf(id);
-  return node?.kind === "element" ? node : undefined;
 }
 
 /** The content handle of each template handle. */

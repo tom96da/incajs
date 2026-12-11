@@ -25,7 +25,7 @@ import type {
  * @returns the target id
  * @throws {TypeError} when `value` is no node and no event target
  */
-export function eventTargetOf(value: unknown): EventTargetId {
+function eventTargetOf(value: unknown): EventTargetId {
   if (stateOf(value) === undefined) {
     const signal = signalTargetOf(value);
     if (signal !== undefined) return signal;

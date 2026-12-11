@@ -35,32 +35,27 @@ export function notFound(): Error {
  * @returns the members
  */
 export function nodeMutationMembers(builders: HandleBuilders): NodeMutationMembers {
-  const nodeOf = (self: unknown): HandleNode => receiverNode(self, NODE_RULE);
-  /** Makes the handle of an inserted node strong. The children of a fragment are strong already. */
-  const enter = (child: HandleNode): void => {
-    if (child.kind !== "fragment") entered(child);
-  };
   return {
     appendChild(node: HandleNode) {
-      const self = nodeOf(this);
+      const self = receiverNode(this, NODE_RULE);
       requireArguments(arguments, 1, "appendChild");
       const child = nodeArgument(node, 1);
       appendChild(self.__node_id, child.__node_id);
-      enter(child);
+      entered(child);
       return child;
     },
     insertBefore(node: HandleNode, child: HandleNode | null | undefined) {
-      const self = nodeOf(this);
+      const self = receiverNode(this, NODE_RULE);
       requireArguments(arguments, 2, "insertBefore");
       const inserted = nodeArgument(node, 1);
       const reference = child === null || child === undefined ? null : nodeArgument(child, 2);
       if (reference && isDestroyed(reference)) throw notFound();
       insertBefore(self.__node_id, inserted.__node_id, reference?.__node_id ?? null);
-      enter(inserted);
+      entered(inserted);
       return inserted;
     },
     removeChild(child: HandleNode) {
-      const self = nodeOf(this);
+      const self = receiverNode(this, NODE_RULE);
       requireArguments(arguments, 1, "removeChild");
       const removed = nodeArgument(child, 1);
       if (isDestroyed(removed)) throw notFound();
@@ -68,18 +63,18 @@ export function nodeMutationMembers(builders: HandleBuilders): NodeMutationMembe
       return removed;
     },
     replaceChild(node: HandleNode, child: HandleNode) {
-      const self = nodeOf(this);
+      const self = receiverNode(this, NODE_RULE);
       requireArguments(arguments, 2, "replaceChild");
       const inserted = nodeArgument(node, 1);
       const old = nodeArgument(child, 2);
       if (isDestroyed(old)) throw notFound();
       const removed = replaceChild(self.__node_id, inserted.__node_id, old.__node_id);
-      enter(inserted);
+      entered(inserted);
       leftSubtrees(removed);
       return old;
     },
     cloneNode(...rest: [deep?: boolean]) {
-      return cloneNode(nodeOf(this), Boolean(rest[0]), builders);
+      return cloneNode(receiverNode(this, NODE_RULE), Boolean(rest[0]), builders);
     },
   } as NodeMutationMembers;
 }

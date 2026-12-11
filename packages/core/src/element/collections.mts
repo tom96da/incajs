@@ -1,6 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { requireArguments } from "./arguments.mts";
 import type { Node } from "./nodeTypes.mts";
 import type { Attr, HTMLCollectionOf, Element, NamedNodeMap, NodeListOf } from "./types.mts";
 
@@ -65,7 +66,7 @@ function indexedCollection<T extends object>(kind: Kind<T>): object {
       value: Object.defineProperty(
         function (this: unknown, ...args: [index: unknown]) {
           brand(this);
-          if (args.length < 1) throw new TypeError("item() needs 1 argument");
+          requireArguments(args, 1, "item");
           return items.at((args[0] as number) >>> 0) ?? null;
         },
         "length",
@@ -77,7 +78,7 @@ function indexedCollection<T extends object>(kind: Kind<T>): object {
         ...data,
         value(this: unknown, ...args: [name: unknown]) {
           brand(this);
-          if (args.length < 1) throw new TypeError(`${kind.method}() needs 1 argument`);
+          requireArguments(args, 1, kind.method!);
           return named(`${args[0] as string}`);
         },
       },

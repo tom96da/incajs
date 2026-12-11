@@ -26,7 +26,7 @@ import type { Element } from "./types.mts";
 export function insert(child: HandleNode, parent: Element, anchor?: Node | null): void {
   if (anchor && isDestroyed(anchor)) throw notFound();
   insertBefore(parent.__node_id, child.__node_id, anchor?.__node_id ?? null);
-  if (child.kind !== "fragment") entered(child);
+  entered(child);
 }
 
 /**

@@ -15,7 +15,7 @@ import type { Component } from "@vue/runtime-core";
 
 import { callbackIdFor, groupOf, registeredGroupCount } from "../src/callbacks.mts";
 import { createElementNode, createTextNode } from "../src/element/handle.mts";
-import { elementOf, isDestroyed } from "../src/element/lifecycle.mts";
+import { isDestroyed, nodeOf } from "../src/element/lifecycle.mts";
 import { createIncaApp } from "../src/vue/index.mts";
 import { installFakeHost } from "./fakeHost.mts";
 import { collectGarbage } from "./gc.mts";
@@ -98,8 +98,8 @@ describe("a host that frees orphans, driven by the Inca renderer", () => {
     click(buttonId);
     await settle();
     expect(host.nodes.get(buttonId)!.listeners).toHaveLength(1);
-    expect(elementOf(buttonId)).toBeDefined();
-    expect(isDestroyed(elementOf(buttonId)!)).toBe(false);
+    expect(nodeOf(buttonId)).toBeDefined();
+    expect(isDestroyed(nodeOf(buttonId)!)).toBe(false);
 
     const before = host.nodes.size;
     for (let i = 0; i < 20; i++) {
@@ -233,7 +233,7 @@ describe("a host that frees orphans, driven by the Inca renderer", () => {
     }
     await nextTick();
     const spanId = idsOf("span")[0]!;
-    const span = elementOf(spanId)!;
+    const span = nodeOf(spanId)!;
     const callbackIds = [...host.nodes.get(spanId)!.listeners];
     expect(callbackIds).toHaveLength(1);
     expect(host.orphans().length).toBeGreaterThan(0);

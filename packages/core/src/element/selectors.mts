@@ -7,7 +7,6 @@ import { closestNode, queryNode, queryNodes } from "../ffi/index.mts";
 import { attributeText, requireArguments } from "./arguments.mts";
 import { nodeListOf } from "./collections.mts";
 import { ELEMENT_RULE, PARENT_NODE_RULE, receiverNode } from "./lifecycle.mts";
-import type { NodeId } from "../types.mts";
 import type { HandleBuilders } from "./lifecycle.mts";
 import type { Element } from "./types.mts";
 
@@ -30,16 +29,6 @@ function selectorText(args: ArrayLike<unknown>, method: string, selectors: unkno
 }
 
 /**
- * Finds the element handle of an element node the host just returned.
- * @param id - the native node's id
- * @param builders - the lookup of a handle by node id
- * @returns the handle
- */
-function elementHandle(id: NodeId, builders: HandleBuilders): Element {
-  return builders.node(id) as Element;
-}
-
-/**
  * Builds the query members of the interfaces that hold elements below them.
  * @param builders - the lookup of a handle by node id
  * @returns the members
@@ -50,14 +39,12 @@ export function queryMembers(builders: HandleBuilders): QueryMembers {
       const node = receiverNode(this, PARENT_NODE_RULE);
       const text = selectorText(arguments, "querySelector", selectors);
       const found = queryNode(node.__node_id, text);
-      return found === null ? null : elementHandle(found, builders);
+      return found === null ? null : (builders.node(found) as Element);
     },
     querySelectorAll(selectors: string) {
       const node = receiverNode(this, PARENT_NODE_RULE);
       const text = selectorText(arguments, "querySelectorAll", selectors);
-      const found = queryNodes(node.__node_id, text).map((nodeId) =>
-        elementHandle(nodeId, builders),
-      );
+      const found = queryNodes(node.__node_id, text).map((id) => builders.node(id) as Element);
       return nodeListOf(() => found);
     },
   };
@@ -75,7 +62,7 @@ export function selectorMembers(builders: HandleBuilders): SelectorMembers {
       const element = receiverNode(this, ELEMENT_RULE);
       const text = selectorText(arguments, "closest", selectors);
       const found = closestNode(element.__node_id, text);
-      return found === null ? null : elementHandle(found, builders);
+      return found === null ? null : (builders.node(found) as Element);
     },
   };
 }

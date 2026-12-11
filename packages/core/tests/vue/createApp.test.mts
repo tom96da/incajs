@@ -4,12 +4,8 @@
 import { h, reactive } from "@vue/runtime-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  createElementNode,
-  documentHandle,
-  insert,
-  windowHandle,
-} from "../../src/rendererCore.mts";
+import { windowHandle } from "../../src/element/handle.mts";
+import { createElementNode, documentHandle, insert } from "../../src/rendererCore.mts";
 import { createIncaApp } from "../../src/vue/createApp.mts";
 import { installFakeHost } from "../fakeHost.mts";
 import { collectGarbage } from "../gc.mts";

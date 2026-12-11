@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { document } from "../../src/document.mts";
 import { createCommentNode, createElementNode, handleOf } from "../../src/element/handle.mts";
-import { elementOf, markFreed, markRemoved, nodeOf } from "../../src/element/lifecycle.mts";
+import { markFreed, markRemoved, nodeOf } from "../../src/element/lifecycle.mts";
 import { adoptComment, adoptElement } from "../adopt.mts";
 import { installFakeHost } from "../fakeHost.mts";
 import { collectSentinel } from "../gc.mts";
@@ -261,14 +261,7 @@ describe("element registration", () => {
     installHost();
     const el = adoptElement(7, "div");
 
-    expect(elementOf(7)).toBe(el);
-  });
-
-  it("leaves a comment out of elementOf", () => {
-    installHost();
-    adoptComment(8);
-
-    expect(elementOf(8)).toBeUndefined();
+    expect(nodeOf(7)).toBe(el);
   });
 
   it("finds a created element by its id", () => {

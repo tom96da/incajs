@@ -2033,14 +2033,14 @@ A fixed entry is deleted and its ID is never reused.
 - **B-384 The scroll natives have no caller outside the tests**
   `Units: bridge,core,host · Size: S · Impact: Low`
 
-  `scrollOf`, `scrollNode` and `scrollIntoViewNode` of `__inca_native__` and their wrappers in
-  `packages/core/src/ffi/layout.mts` are re-exported by `rendererCore.mts`, but no code of
-  `packages/core` calls them outside its tests; the scroll members of elements and of `window` live
-  on the Rust prototypes. Only the wiring tests of `inca-host` (`scroll/events.rs`, `reveal.rs`,
-  `wheel.rs`), the bridge tests of `element/scroll.rs` and the fakes of `packages/core` reach them.
-  Fix: delete the three natives, their wrappers, declarations, re-exports and FFI.md rows, and move
-  each test to the prototype members (`scrollTop`, `scrollLeft`, `scrollTo`, `scrollIntoView`,
-  `window.scrollTo`); a test that passes a null axis or a raw alignment gets the form of the member.
+  No code of `packages/core` calls `scrollOf`, `scrollNode` and `scrollIntoViewNode` of
+  `__inca_native__` or their wrappers in `packages/core/src/ffi/layout.mts` outside its tests; the
+  scroll members of elements and of `window` live on the Rust prototypes. Only the wiring tests of
+  `inca-host` (`scroll/events.rs`, `reveal.rs`, `wheel.rs`), the bridge tests of `element/scroll.rs`
+  and the fakes of `packages/core` reach them. Fix: delete the three natives, their wrappers,
+  declarations, the re-exports of `ffi/index.mts` and FFI.md rows, and move each test to the
+  prototype members (`scrollTop`, `scrollLeft`, `scrollTo`, `scrollIntoView`, `window.scrollTo`); a
+  test that passes a null axis or a raw alignment gets the form of the member.
 
 - **B-385 `scrollIntoView` does not read `container`**
   `Units: bridge,window · Size: S · Impact: Low`

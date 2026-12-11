@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { document } from "../../src/document.mts";
 import { createElementNode, createTextNode, setElementText } from "../../src/element/handle.mts";
-import { elementOf, markFreed, nodeOf } from "../../src/element/lifecycle.mts";
+import { markFreed, nodeOf } from "../../src/element/lifecycle.mts";
 import { setText } from "../../src/element/text.mts";
 import { insert } from "../../src/element/treeOps.mts";
 import { installFakeHost } from "../fakeHost.mts";
@@ -287,8 +287,8 @@ describe("element registry", () => {
 
     setElementText(root, "hello");
 
-    expect(elementOf(child.__node_id)).toBe(child);
-    expect(elementOf(grandchild.__node_id)).toBe(grandchild);
+    expect(nodeOf(child.__node_id)).toBe(child);
+    expect(nodeOf(grandchild.__node_id)).toBe(grandchild);
   });
 });
 

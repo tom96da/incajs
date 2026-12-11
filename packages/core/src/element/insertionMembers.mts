@@ -48,9 +48,7 @@ function insertConverted(
   );
   if (result === null) return;
   const [, removed] = result;
-  for (const value of converted) {
-    if (typeof value !== "string" && value.kind !== "fragment") entered(value);
-  }
+  for (const value of converted) if (typeof value !== "string") entered(value);
   leftSubtrees(removed);
 }
 

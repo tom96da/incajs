@@ -14,7 +14,7 @@ import {
   linkedNode,
 } from "../ffi/index.mts";
 import { attributeText, requireArguments } from "./arguments.mts";
-import { receiverOf, DOCUMENT_RULE } from "./lifecycle.mts";
+import { receiverNode, receiverOf, DOCUMENT_RULE } from "./lifecycle.mts";
 import type { Document, HTMLElementTagNameMap } from "../types.mts";
 import type { HandleNode } from "./handleNode.mts";
 import type { HandleBuilders } from "./lifecycle.mts";
@@ -65,27 +65,20 @@ function documentElementOf(node: HandleNode, builders: HandleBuilders): Element 
 export function documentMembers(builders: HandleBuilders): DocumentMembers {
   return {
     get documentElement() {
-      receiverOf(this, DOCUMENT_RULE);
-      return documentElementOf(this as unknown as HandleNode, builders);
+      return documentElementOf(receiverNode(this, DOCUMENT_RULE), builders);
     },
     get head() {
-      receiverOf(this, DOCUMENT_RULE);
-      const node = this as unknown as HandleNode;
-      return elementFrom(headElement(node.__node_id), builders);
+      return elementFrom(headElement(receiverNode(this, DOCUMENT_RULE).__node_id), builders);
     },
     get body() {
-      receiverOf(this, DOCUMENT_RULE);
-      const node = this as unknown as HandleNode;
-      return elementFrom(bodyElement(node.__node_id), builders);
+      return elementFrom(bodyElement(receiverNode(this, DOCUMENT_RULE).__node_id), builders);
     },
     get activeElement() {
-      receiverOf(this, DOCUMENT_RULE);
-      const node = this as unknown as HandleNode;
+      const node = receiverNode(this, DOCUMENT_RULE);
       return elementFrom(activeElementId(node.__node_id), builders);
     },
     get scrollingElement() {
-      receiverOf(this, DOCUMENT_RULE);
-      return documentElementOf(this as unknown as HandleNode, builders);
+      return documentElementOf(receiverNode(this, DOCUMENT_RULE), builders);
     },
     createDocumentFragment() {
       receiverOf(this, DOCUMENT_RULE);

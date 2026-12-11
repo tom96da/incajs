@@ -5,29 +5,13 @@ import "./abortSignal.mts";
 import "./targets.mts";
 
 export { addEventListener, removeEventListener, latestEventId } from "./events.mts";
+export { holdNode, setAttribute, removeAttribute, setStyle, removeStyle } from "./ffi/index.mts";
 export {
-  dispatchEvent,
-  click,
-  holdNode,
-  releaseNode,
-  setAttribute,
-  getAttribute,
-  layoutOf,
-  scrollOf,
-  scrollNode,
-  scrollIntoViewNode,
-  removeAttribute,
-  setStyle,
-  removeStyle,
-} from "./ffi/index.mts";
-export {
-  adoptHandle,
   createCommentNode,
   createElementNode,
   createTextNode,
   documentHandle,
   setElementText,
-  windowHandle,
 } from "./element/handle.mts";
 export { isRemoved } from "./element/lifecycle.mts";
 /** @internal */

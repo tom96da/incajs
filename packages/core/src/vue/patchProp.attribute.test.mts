@@ -30,7 +30,7 @@ describe("everything else", () => {
     ["label", "hello"],
     ["count", 3],
     ["foo", true],
-  ])("forwards %s=%p to setAttribute", (key, value) => {
+  ])("forwards %s=%j to setAttribute", (key, value) => {
     patchProp(el, key, null, value, undefined, null);
 
     expect(core.setAttribute).toHaveBeenCalledWith(1, key, value);

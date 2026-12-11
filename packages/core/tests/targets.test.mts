@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../src/targets.mts";
 import { documentHandle, windowHandle } from "../src/element/handle.mts";
-import { elementOf, registerNode, markFreed } from "../src/element/lifecycle.mts";
+import { nodeOf, registerNode, markFreed } from "../src/element/lifecycle.mts";
 import { windowTargetId } from "../src/ffi/index.mts";
 import { adoptComment, adoptFragment, adoptText } from "./adopt.mts";
 import { nativeStub } from "./setup.mts";
@@ -70,7 +70,7 @@ describe("__inca_targets__", () => {
   it("builds the handle of a node that has none", () => {
     const [built] = globalThis.__inca_targets__([6]) as [Element];
 
-    expect([built.__node_id, elementOf(6)]).toEqual([6, built]);
+    expect([built.__node_id, nodeOf(6)]).toEqual([6, built]);
   });
 
   it("returns null for a node the host no longer has", () => {

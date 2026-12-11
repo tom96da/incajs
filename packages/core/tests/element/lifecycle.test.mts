@@ -5,11 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { adoptHandle, createElementNode, handleOf } from "../../src/element/handle.mts";
 import {
-  CHARACTER_DATA_RULE,
   DOCUMENT_RULE,
   ELEMENT_RULE,
   HTML_ELEMENT_RULE,
   HTML_OR_SVG_RULE,
+  NODE_RULE,
   PARENT_NODE_RULE,
   TEXT_RULE,
   entered,
@@ -23,7 +23,6 @@ import {
   nodeOf,
   prototypes,
   registerNode,
-  elementOf,
   withState,
 } from "../../src/element/lifecycle.mts";
 import { adoptElement } from "../adopt.mts";
@@ -48,7 +47,7 @@ describe("the node table", () => {
     registerNode(first);
     registerNode(el);
 
-    expect(elementOf(33)).toBe(el);
+    expect(nodeOf(33)).toBe(el);
   });
 
   it("replaces an attached handle when a newer handle registers under its id", () => {
@@ -58,7 +57,7 @@ describe("the node table", () => {
     entered(first);
     registerNode(el);
 
-    expect(elementOf(34)).toBe(el);
+    expect(nodeOf(34)).toBe(el);
   });
 
   it.each([
@@ -138,7 +137,7 @@ describe("the record of a handle built from the host", () => {
       ELEMENT_RULE,
     ],
     ["a text node", { kind: "text" }, "text", TEXT_RULE],
-    ["a comment", { kind: "comment" }, "comment", CHARACTER_DATA_RULE],
+    ["a comment", { kind: "comment" }, "comment", NODE_RULE],
     ["a fragment", { kind: "fragment" }, "fragment", PARENT_NODE_RULE],
     ["a document", { kind: "document" }, "document", DOCUMENT_RULE],
   ])("takes the kind and the rule of %s from its prototype", (_name, declared, kind, rule) => {

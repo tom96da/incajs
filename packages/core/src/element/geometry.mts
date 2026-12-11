@@ -27,7 +27,7 @@ function layoutBox(el: Element): NodeBox | null {
  * @param builders - the lookup of a handle by node id
  * @returns the parent, or `null`
  */
-export function offsetParentOf(el: Element, builders: HandleBuilders): Element | null {
+function offsetParentOf(el: Element, builders: HandleBuilders): Element | null {
   if (!layoutBox(el)) return null;
   const id = linkedNode(el.__node_id, "parent", true);
   const parent = id === null ? undefined : (builders.node(id) as Element | undefined);
