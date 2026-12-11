@@ -19,11 +19,10 @@ impl EventDispatcher {
         target: EventTargetId,
         event: &str,
         payload: &EventPayload,
-        window: &mut Window,
     ) -> bool {
         let (canceled, entered) = self.walk(target, event, payload, &[]);
         if entered {
-            self.drain_observed(window);
+            self.drain_observed();
         }
         canceled
     }
@@ -43,7 +42,7 @@ impl EventDispatcher {
         if composing || !types_character(keystroke, cfg!(target_os = "macos")) {
             return false;
         }
-        let canceled = self.walk_key(target, "keypress", payload, window);
+        let canceled = self.walk_key(target, "keypress", payload);
         if canceled {
             window.prevent_default();
             cx.stop_propagation();

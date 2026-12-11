@@ -48,7 +48,7 @@ impl EventDispatcher {
                 self.move_across_rows(node, rows, shift, window, cx);
             }
             key @ ("pageup" | "pagedown") if plain => {
-                let line_height = self.text_control_layout(node).line_height;
+                let line_height = self.with_text_layout(node, |layout| layout.line_height);
                 let rows = page_rows(self.client_height(node), line_height);
                 let rows = if key == "pageup" { -rows } else { rows };
                 self.move_across_rows(node, rows, shift, window, cx);
@@ -56,21 +56,15 @@ impl EventDispatcher {
             }
             "home" if plain => {
                 let state = self.text_control_state(node);
-                let layout = self.text_control_layout(node);
                 let (caret, upstream) = (state.caret(), state.upstream());
-                self.move_caret(
-                    node,
-                    Motion::RowStart(layout.row_start(caret, upstream)),
-                    shift,
-                    window,
-                    cx,
-                );
+                let start = self.with_text_layout(node, |layout| layout.row_start(caret, upstream));
+                self.move_caret(node, Motion::RowStart(start), shift, window, cx);
             }
             "end" if plain => {
                 let state = self.text_control_state(node);
-                let layout = self.text_control_layout(node);
                 let (caret, upstream) = (state.caret(), state.upstream());
-                let (at, soft) = layout.row_end(caret, upstream);
+                let (at, soft) =
+                    self.with_text_layout(node, |layout| layout.row_end(caret, upstream));
                 let motion = Motion::RowEnd { at, upstream: soft };
                 self.move_caret(node, motion, shift, window, cx);
             }
@@ -112,16 +106,18 @@ impl EventDispatcher {
         cx: &mut App,
     ) {
         let state = self.text_control_state(node);
-        let layout = self.text_control_layout(node);
         let (caret, upstream) = (state.caret(), state.upstream());
-        let goal = self
+        let held = self
             .state
             .vertical_goal
             .get()
-            .filter(|&(held, at, _)| held == node && at == caret)
-            .map_or_else(|| layout.point_of(caret, upstream).0, |(_, _, x)| x);
+            .filter(|&(held, at, _)| held == node && at == caret);
         let past = if rows < 0 { 0 } else { state.value().len() };
-        let target = layout.vertical(caret, upstream, goal, rows).unwrap_or(past);
+        let (goal, target) = self.with_text_layout(node, |layout| {
+            let goal = held.map_or_else(|| layout.point_of(caret, upstream).0, |(_, _, x)| x);
+            (goal, layout.vertical(caret, upstream, goal, rows))
+        });
+        let target = target.unwrap_or(past);
         self.move_caret(node, Motion::To(target), extend, window, cx);
         let moved = self.text_control_state(node).caret();
         self.state.vertical_goal.set(Some((node, moved, goal)));

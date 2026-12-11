@@ -83,6 +83,9 @@ pub struct DocumentState {
     /// Whether the platform keeps a selection with no direction. The steps that no caller drives
     /// (a type change, a change of the children of a `textarea`) read it.
     pub(crate) macos: bool,
+    /// The number of changes that a frame reads and the tree does not count: a write of a text
+    /// state, a queued focus request or reveal, a new or removed listener and the end of a hold.
+    pub(crate) changes: u64,
 }
 
 impl Default for DocumentState {
@@ -123,6 +126,7 @@ impl DocumentState {
             history: History::default(),
             selection_events: SelectionEvents::default(),
             macos: cfg!(target_os = "macos"),
+            changes: 0,
         };
         state.sync_text_areas(&ids);
         state
@@ -144,6 +148,14 @@ impl DocumentState {
     #[must_use]
     pub fn style(&self) -> &StyleCache {
         &self.style
+    }
+
+    /// A number that grows with every change a frame reads: a change of the tree, a write of a
+    /// text state, a queued focus request or reveal, a new or removed listener and the end of a
+    /// hold.
+    #[must_use]
+    pub fn revision(&self) -> u64 {
+        self.tree.generation() + self.changes
     }
 }
 
@@ -193,6 +205,8 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+    use crate::EventTargetId;
+    use crate::geometry::Align;
     use crate::tests::{RecordingView, html_document};
 
     /// The local names of the children of `id`.
@@ -336,5 +350,83 @@ mod tests {
 
         assert_eq!((body, html), (Some(nodes.body), Some(nodes.html)));
         assert_eq!(state.key_target_fallback(), None);
+    }
+
+    #[rstest]
+    #[case::a_tree_change(|d: &mut DocumentState, node| d.set_data(node, "x").unwrap())]
+    #[case::a_text_state_write(
+        |d: &mut DocumentState, node| d.select_all_text_control(node, false)
+    )]
+    #[case::a_focus_request(|d: &mut DocumentState, node| d.request_focus(node, false))]
+    #[case::a_focus_request_with_the_visible_option(
+        |d: &mut DocumentState, node| d.request_focus_visible(node, false, true)
+    )]
+    #[case::a_blur_request(|d: &mut DocumentState, node| d.request_blur(node))]
+    #[case::a_queued_reveal(
+        |d: &mut DocumentState, node| d.queue_reveal(node, Align::Nearest, Align::Nearest)
+    )]
+    #[case::a_new_listener(|d: &mut DocumentState, node| {
+        d.add_plain_listener(EventTargetId::Node(node), "click", 1);
+    })]
+    #[case::the_end_of_a_hold(|d: &mut DocumentState, node| d.release(node))]
+    fn the_revision_grows_with_a_change_that_a_frame_reads(
+        #[case] change: fn(&mut DocumentState, NodeId),
+    ) {
+        let mut document = DocumentState::default();
+        let node = document.create_node("#text").unwrap();
+        let before = document.revision();
+
+        change(&mut document, node);
+
+        assert!(document.revision() > before);
+    }
+
+    #[rstest]
+    #[case::remove_listener(|d: &mut DocumentState, node, _| {
+        d.remove_listener(EventTargetId::Node(node), "click", 1);
+    })]
+    #[case::release_listeners(|d: &mut DocumentState, node, _| {
+        let _ = d.release_listeners(&[node]);
+    })]
+    #[case::remove_abort_registrations(|d: &mut DocumentState, _, signal| {
+        let _ = d.remove_abort_registrations(signal);
+    })]
+    #[case::release_signal(|d: &mut DocumentState, _, signal| {
+        let _ = d.release_signal(signal);
+    })]
+    fn the_revision_grows_when_a_listener_goes(
+        #[case] remove: fn(&mut DocumentState, NodeId, u32),
+    ) {
+        let mut document = DocumentState::default();
+        let node = document.create_node("#text").unwrap();
+        let signal = document.create_signal().unwrap();
+        let listened = EventTargetId::Node(node);
+        document
+            .add_listener(
+                listened,
+                "click".to_owned(),
+                false,
+                None,
+                Some(signal),
+                || Ok::<_, std::convert::Infallible>(1),
+            )
+            .unwrap();
+        document.add_plain_listener(EventTargetId::Signal(signal), "abort", 2);
+        let before = document.revision();
+
+        remove(&mut document, node, signal);
+
+        assert!(document.revision() > before);
+    }
+
+    #[test]
+    fn the_revision_stays_when_a_signal_without_listeners_goes() {
+        let mut document = DocumentState::default();
+        let signal = document.create_signal().unwrap();
+        let before = document.revision();
+
+        let _ = document.release_signal(signal);
+
+        assert_eq!(document.revision(), before);
     }
 }

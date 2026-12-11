@@ -98,15 +98,24 @@ impl EventDispatcher {
         document.text_control(node).cloned().unwrap_or_default()
     }
 
-    /// Where the last frame drew the text of `node`, empty without one.
+    /// A copy of where the last frame drew the text of `node`, empty without one.
     pub(crate) fn text_control_layout(&self, node: NodeId) -> TextControlLayout {
+        self.with_text_layout(node, TextControlLayout::clone)
+    }
+
+    /// Calls `read` with the layout the last frame drew the text of `node` in, or with an empty
+    /// layout without one, and returns its result.
+    pub(super) fn with_text_layout<R>(
+        &self,
+        node: NodeId,
+        read: impl FnOnce(&TextControlLayout) -> R,
+    ) -> R {
         let window = self.cells.window.borrow();
-        window
-            .text_control_layouts
-            .borrow()
-            .get(&node)
-            .cloned()
-            .unwrap_or_default()
+        let layouts = window.text_control_layouts.borrow();
+        match layouts.get(&node) {
+            Some(layout) => read(layout),
+            None => read(&TextControlLayout::default()),
+        }
     }
 
     /// The offset and the soft-row end of the stop of `node` nearest to the window point `(x, y)`,

@@ -4,7 +4,7 @@
 //! What lives with the window: the boxes of the last drawn frame, the scroll handles, the held
 //! mouse buttons and the active pointer capture, and the [`View`] the document reads them through.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -50,6 +50,9 @@ pub struct WindowState {
     pub(crate) wake: async_channel::Receiver<()>,
     /// The focus handle of each node that can take focus.
     pub(crate) focus: FocusRegistry,
+    /// The number of scroll offsets a script wrote, through [`View::scroll_to`] or
+    /// [`View::reveal`].
+    pub(crate) scroll_writes: Cell<u64>,
 }
 
 impl WindowState {
@@ -65,6 +68,7 @@ impl WindowState {
             capture_active: None,
             wake,
             focus: FocusRegistry::default(),
+            scroll_writes: Cell::new(0),
         }
     }
 }
@@ -112,6 +116,7 @@ impl View for WindowState {
         let (before, max) = (handle.offset(), handle.max_offset());
         let clamped = |v, max| -f32::from(clamped_offset(v, max));
         handle.set_offset(offset);
+        self.scroll_writes.update(|writes| writes + 1);
         // Recorded boxes follow the new offset, so a reveal in the same tick
         // starts from where the content now is.
         self.shift_descendants(
@@ -167,6 +172,7 @@ impl View for WindowState {
                 (y, applied_y) = (px(-to), applied);
             }
             handle.set_offset(point(x, y));
+            self.scroll_writes.update(|writes| writes + 1);
             self.shift_descendants(tree, id, applied_x, applied_y);
             (applied_x, applied_y)
         });
@@ -284,6 +290,15 @@ impl WindowState {
 }
 
 impl Cells {
+    /// A number pair that changes with every change a frame reads: the revision of the document
+    /// and the scroll offsets a script wrote.
+    pub(crate) fn revision(&self) -> (u64, u64) {
+        (
+            self.document.borrow().revision(),
+            self.window.borrow().scroll_writes.get(),
+        )
+    }
+
     /// Records in the document the node `window` focuses now: the snapshot of the platform focus
     /// that a turn, a frame and an activation start from.
     pub(crate) fn observe_focus(&self, window: &Window, cx: &App) {

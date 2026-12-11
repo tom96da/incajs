@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use gpui::{AnyWindowHandle, App, FutureExt as _, Window};
 
-use crate::dispatch::{EventDispatcher, State, drain_jobs_and_refresh};
+use crate::dispatch::{EventDispatcher, State};
 use crate::script::Script;
 use crate::view::Cells;
 
@@ -83,27 +83,26 @@ impl EventDispatcher {
     }
 
     /// Runs the frame callbacks the script requested, as the next frame of
-    /// `window` does before it draws, and redraws when one ran.
+    /// `window` does before it draws, and redraws when one changed what a frame reads.
     pub fn run_frame_callbacks(&self, window: &mut Window, cx: &mut App) {
         self.state.frame_requested.set(false);
-        self.turn(window, cx, |window, _| {
+        self.turn(window, cx, |_, _| {
             if self.script.run_frames() == 0 {
                 return;
             }
-            drain_jobs_and_refresh(&*self.script, window);
-            self.script.report_pending();
+            self.drain_observed();
         });
     }
 
-    /// One turn: the due callbacks, then the redraw and the failures they caused.
+    /// One turn: the due callbacks, then the failures they caused, and the redraw when one changed
+    /// what a frame reads.
     /// A turn with no due callback changes nothing.
     fn fire_timers(&self, window: &mut Window, cx: &mut App) {
-        self.turn(window, cx, |window, _| {
+        self.turn(window, cx, |_, _| {
             if self.script.run_timers() == 0 {
                 return;
             }
-            drain_jobs_and_refresh(&*self.script, window);
-            self.script.report_pending();
+            self.drain_observed();
         });
     }
 

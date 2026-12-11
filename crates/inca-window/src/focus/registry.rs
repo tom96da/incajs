@@ -3,6 +3,7 @@
 
 //! The focus handle of each node that can take focus, and the focus events of a transition.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 
 use gpui::{App, FocusHandle, Window};
@@ -47,6 +48,8 @@ pub struct FocusRegistry {
     // Holds the window's focus while no node does, so key events reach the
     // top element. It maps to no node.
     pub(super) parked: Option<FocusHandle>,
+    /// The node [`Self::focused_node`] found last, which the next call tries first.
+    last_focused: Cell<Option<NodeId>>,
 }
 
 impl FocusRegistry {
@@ -119,7 +122,17 @@ impl FocusRegistry {
     /// The node whose handle `window` focuses right now.
     #[must_use]
     pub fn focused_node(&self, window: &Window, cx: &App) -> Option<NodeId> {
-        node_for(&self.handles, &window.focused(cx)?)
+        let handle = window.focused(cx)?;
+        if self.parked.as_ref() == Some(&handle) {
+            return None;
+        }
+        let node = self
+            .last_focused
+            .get()
+            .filter(|last| self.handles.get(last) == Some(&handle))
+            .or_else(|| node_for(&self.handles, &handle));
+        self.last_focused.set(node);
+        node
     }
 
     /// The handle the top element tracks, once a frame [`Self::apply`] has

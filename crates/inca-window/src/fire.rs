@@ -86,8 +86,8 @@ impl EventDispatcher {
     /// A pointer `click` or `dblclick` skips a disabled button, input or textarea and its
     /// ancestors, as `mousedown` and `mouseup` do. A `start` that left the
     /// tree fires nothing. When a listener ran, the job queue drains after
-    /// the walk and the window refreshes. A call made while the window draws
-    /// has no refresh to make, and the caller requests the next frame.
+    /// the walk, and the window refreshes when the turn changed what a frame reads. A call made
+    /// while the window draws has no refresh to make, and the caller requests the next frame.
     ///
     /// The script runs the listeners through [`Script::walk`](crate::Script::walk). A listener
     /// that throws is reported, and the remaining listeners run.
@@ -118,7 +118,7 @@ impl EventDispatcher {
             let cut = self.cut_by_disabled_control(event, payload, cx);
             let (canceled, entered) = self.walk(EventTargetId::Node(start), event, payload, &cut);
             if entered {
-                self.drain_observed(window);
+                self.drain_observed();
             }
             canceled
         })

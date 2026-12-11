@@ -47,17 +47,20 @@ impl DocumentState {
     /// [`FocusModel::request_focus`].
     pub fn request_focus(&mut self, node_id: NodeId, scroll: bool) {
         self.focus.request_focus(node_id, scroll);
+        self.changes += 1;
     }
 
     /// Like [`Self::request_focus`], with the `focusVisible` option: `visible` true indicates the
     /// focus and false does not, except that a node that is already indicated stays indicated.
     pub fn request_focus_visible(&mut self, node_id: NodeId, scroll: bool, visible: bool) {
         self.focus.request_focus_visible(node_id, scroll, visible);
+        self.changes += 1;
     }
 
     /// Queues that `node_id` should be blurred next frame. See [`FocusModel::request_blur`].
     pub fn request_blur(&mut self, node_id: NodeId) {
         self.focus.request_blur(node_id);
+        self.changes += 1;
     }
 
     /// Queues a focus re-check of the node and its subtree.
@@ -164,6 +167,7 @@ impl DocumentState {
 
     /// Queues a `scrollIntoView` of `node`, whose box the last frame lacks, for the next frame.
     pub fn queue_reveal(&mut self, node: NodeId, block: Align, inline: Align) {
+        self.changes += 1;
         self.reveals.queue(Reveal {
             node,
             block,

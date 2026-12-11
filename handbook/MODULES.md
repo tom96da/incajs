@@ -122,7 +122,8 @@ tree and its style.
 - the text-control model: value, selection, composition, edit operations, the undo history and the
   queued selection events;
 - the style warnings: the sink and the rules for what it receives;
-- box and scroll geometry as plain numbers.
+- box and scroll geometry as plain numbers;
+- the revision, a number that grows with every change a frame reads.
 
 **Seams it owns**:
 - `View`: the layout boxes, scroll offsets and scrolling of the drawn frame. `inca-window`

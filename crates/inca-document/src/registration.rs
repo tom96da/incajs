@@ -95,6 +95,7 @@ impl DocumentState {
         };
         self.listeners
             .insert(target, event, callback, capture, passive);
+        self.changes += 1;
         if let Some(signal) = signal {
             self.listeners.links.link(signal, callback, link);
             if self.signals.pins(signal) {
@@ -210,12 +211,16 @@ impl DocumentState {
     }
 
     /// `callbacks` with the signals to unpin: of `touched` and of the signals that lost a link,
-    /// those that nothing keeps pinned.
+    /// those that nothing keeps pinned. Every removal of a registration ends here, and a removed
+    /// registration counts as a change that a frame reads.
     pub(crate) fn released(
         &mut self,
         callbacks: Vec<u32>,
         touched: impl IntoIterator<Item = u32>,
     ) -> Released {
+        if !callbacks.is_empty() {
+            self.changes += 1;
+        }
         let mut candidates: Vec<u32> = touched.into_iter().collect();
         candidates.extend(self.listeners.links.take_freed());
         let unpin = candidates

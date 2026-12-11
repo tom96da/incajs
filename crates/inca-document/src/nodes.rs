@@ -72,6 +72,7 @@ impl DocumentState {
     /// Ends the hold of `node_id`. See [`VirtualTree::release`](inca_node::VirtualTree::release).
     pub fn release(&mut self, node_id: NodeId) {
         self.tree.release(node_id);
+        self.changes += 1;
     }
 
     /// Replaces the data of the text node or comment `node_id`. See

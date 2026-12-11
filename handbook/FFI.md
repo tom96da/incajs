@@ -439,8 +439,9 @@ its number, or `null` for a value that is no signal.
   `composedPath()` is empty and the stop flags are clear. `defaultPrevented`
   keeps its value.
 - `eventId` grows with each event and is shared by all listeners of a walk. Only an event that
-  reaches a listener enters the engine, drains jobs, requests a redraw and takes a number. One
-  counter serves the whole engine and restarts at 1 with a new engine.
+  reaches a listener enters the engine, drains jobs and takes a number, and it requests a redraw
+  when it changed something a frame reads. One counter serves the whole engine and restarts at 1
+  with a new engine.
 - `bubbles`, `cancelable` and `composed` are fixed per event name, and are `false` for a name the
   host does not fire. The `timeStamp` origin is fixed once per process.
 - The object is an instance of a native class, and its fields live in Rust.
@@ -781,6 +782,7 @@ takes an id from the allocator of the timers and listeners.
   callback of the batch receives that timestamp. The entry leaves the table before the callback
   runs, and a callback canceled by an earlier one of the batch does not run. The job queue drains
   after each callback. A callback requested during the run waits for the next frame.
-- The frame runs the callbacks before its draw, drains the jobs and redraws when one ran, so a write
-  of a callback shows in the same frame. No JS runs in a frame without a pending callback. A session
-  without a window runs no frame callbacks. A window without focus keeps its frame rate.
+- The frame runs the callbacks before its draw, drains the jobs and redraws when one changed
+  something a frame reads, so a write of a callback shows in the same frame. No JS runs in a frame
+  without a pending callback. A session without a window runs no frame callbacks. A window without
+  focus keeps its frame rate.

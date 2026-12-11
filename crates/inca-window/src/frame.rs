@@ -50,7 +50,7 @@ impl EventDispatcher {
         };
         let entered = self.turn(window, cx, |_, _| self.script.release(&released));
         if entered {
-            self.drain_observed(window);
+            self.drain_observed();
         }
         // The requests end when a frame leaves no orphan.
         if self.cells.document.borrow().tree().has_orphans() {
@@ -72,7 +72,7 @@ impl EventDispatcher {
             let payload = with_screen(payload, window);
             let (_, entered) = self.walk(target, event, &payload, &[]);
             if entered {
-                self.drain_observed(window);
+                self.drain_observed();
             }
         });
     }

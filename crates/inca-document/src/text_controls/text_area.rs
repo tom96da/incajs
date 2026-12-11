@@ -24,6 +24,7 @@ impl DocumentState {
     /// The text state of the text control `node`, made on first use with the line breaks of the
     /// element.
     pub(super) fn text_state_mut(&mut self, node: NodeId) -> &mut TextControlState {
+        self.changes += 1;
         let lines = self
             .tree
             .get(node)

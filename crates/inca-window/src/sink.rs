@@ -244,7 +244,7 @@ impl EventSink for EventDispatcher {
             if let EventPayload::Key(key) = &mut payload {
                 key.is_composing = self.composing_at_focus(window, cx);
             }
-            let canceled = self.walk_key(target, event, &payload, window);
+            let canceled = self.walk_key(target, event, &payload);
             if canceled {
                 // Handled for the platform: a shortcut or an input method sees nothing.
                 window.prevent_default();
