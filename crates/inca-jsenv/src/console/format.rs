@@ -5,8 +5,8 @@
 
 use rquickjs::{Coerced, Ctx, Type, Value};
 
-use super::format_number::{number_text, parse_float, parse_int};
-use crate::inspect;
+use super::format_number::{parse_float, parse_int};
+use crate::inspect::{self, number_text};
 use crate::paint::{Style, paint};
 
 /// Formats a call's arguments into the line it prints, applying the format

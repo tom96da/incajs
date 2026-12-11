@@ -221,14 +221,6 @@ A fixed entry is deleted and its ID is never reused.
   the option to a boolean (`packages/core/src/eventTarget.mts`). Fix: convert `capture` to a
   boolean in both methods.
 
-- **B-418 `console` prints numbers in the float form of Rust**
-  `Units: jsenv · Size: S · Impact: Medium`
-
-  `console.log(1e21)` prints 22 digits and `5e-324` prints about 325 characters, where Node prints
-  `1e+21` and `5e-324`. The same text reaches typed arrays and the cells of `console.table`
-  (`crates/inca-jsenv/src/inspect/value.rs`). The `%d` and `%f` path already converts through the
-  JS `ToString` (`console/format_number.rs`). Fix: print every number through that conversion.
-
 ## P3
 
 - **B-001 Vue template type-checking**
@@ -512,6 +504,8 @@ A fixed entry is deleted and its ID is never reused.
   `Units: jsenv · Size: M · Impact: Low`
 
   A format string supports `%s`, `%d`, `%i`, `%f`, `%o`, `%O`, `%c` and `%%`.
+  `%d` reads a number argument through `parseInt` of its text, so `console.log("%d", 1e21)` prints
+  `1` where Node prints `1e+21`. Fix: convert a number argument of `%d` with `Number()`.
   `%o` follows Node with `showProxy` off, but leaves out the hidden
   properties of a function and of an `Error`, such as `[stack]` and
   `[message]`. Fix: list the non-enumerable own properties of a function and

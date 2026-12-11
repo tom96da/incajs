@@ -18,5 +18,5 @@ mod value;
 
 pub(crate) use builtins::pin;
 pub(crate) use value::{
-    detailed, escape_controls, line, quote, quoted, quoted_escaped, settled, unproxied,
+    detailed, escape_controls, line, number_text, quote, quoted, quoted_escaped, settled, unproxied,
 };

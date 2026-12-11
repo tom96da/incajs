@@ -32,6 +32,13 @@ pub(crate) fn settled<T>(ctx: &Ctx<'_>, result: JsResult<T>) -> Option<T> {
     result.ok()
 }
 
+/// `number` as JS `ToString` spells it.
+pub(crate) fn number_text(ctx: &Ctx<'_>, number: f64) -> String {
+    Value::new_number(ctx.clone(), number)
+        .get::<Coerced<String>>()
+        .map_or_else(|_| number.to_string(), |text| text.0)
+}
+
 pub(crate) fn line(values: &[Value<'_>], color: bool) -> String {
     let mode = Mode::new(color, false);
     let mut out = String::new();
@@ -178,17 +185,12 @@ pub(super) fn write_value(out: &mut String, value: &Value<'_>, depth: usize, mod
             },
         ),
         Type::Int | Type::Float => {
-            let text = match value.as_number() {
-                // Rust's own `Display` for `f64` spells these `inf`/`-inf`.
-                Some(number) if number.is_infinite() => {
-                    if number.is_sign_positive() {
-                        "Infinity".to_owned()
-                    } else {
-                        "-Infinity".to_owned()
-                    }
-                }
-                Some(number) => number.to_string(),
-                None => "NaN".to_owned(),
+            let number = value.as_number().unwrap_or(f64::NAN);
+            // `ToString` drops the sign of `-0`, which the inspected form keeps.
+            let text = if number == 0.0 && number.is_sign_negative() {
+                "-0".to_owned()
+            } else {
+                number_text(value.ctx(), number)
             };
             put(out, mode, Style::Yellow, &text);
         }
@@ -324,6 +326,14 @@ mod tests {
         assert_eq!(colored("10n"), yellow("10n"));
         assert_eq!(colored("true"), yellow("true"));
         assert_eq!(colored("false"), yellow("false"));
+    }
+
+    #[rstest]
+    #[case::large("1e21", "1e+21")]
+    #[case::small("5e-324", "5e-324")]
+    #[case::negative_zero("-0", "-0")]
+    fn a_number_prints_in_the_js_form(#[case] source: &str, #[case] want: &str) {
+        assert_eq!(rendered(source), want);
     }
 
     #[rstest]

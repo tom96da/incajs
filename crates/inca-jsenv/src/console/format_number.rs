@@ -3,14 +3,6 @@
 
 //! The number conversions of `%d`, `%i` and `%f`.
 
-use rquickjs::{Coerced, Ctx, Value};
-
-pub(super) fn number_text(ctx: &Ctx<'_>, number: f64) -> String {
-    Value::new_number(ctx.clone(), number)
-        .get::<Coerced<String>>()
-        .map_or_else(|_| number.to_string(), |text| text.0)
-}
-
 fn is_js_space(c: char) -> bool {
     (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
 }
