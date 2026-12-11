@@ -12,10 +12,17 @@ import type {
 } from "../rendererCore.mts";
 
 /** Whether a prop names an event listener (Vue's `isOn`). */
-const isOn = (key: string): boolean => /^on[^a-z]/.test(key);
+const isOn = (key: string): boolean =>
+  key.charCodeAt(0) === 111 &&
+  key.charCodeAt(1) === 110 &&
+  (key.charCodeAt(2) > 122 || key.charCodeAt(2) < 97);
 
 /** Whether a prop could be an element's handler property, such as `onclick`. */
-const isNativeOn = (key: string): boolean => /^on[a-z]/.test(key);
+const isNativeOn = (key: string): boolean =>
+  key.charCodeAt(0) === 111 &&
+  key.charCodeAt(1) === 110 &&
+  key.charCodeAt(2) > 96 &&
+  key.charCodeAt(2) < 123;
 
 /** A key of the form `aria` plus an upper case letter, such as `ariaLabel`. */
 const ARIA_PROPERTY = /^aria[A-Z]/;
@@ -39,12 +46,17 @@ interface ParsedEventKey extends AddEventListenerOptions {
   once: boolean;
 }
 
+/** The parsed event keys by raw key, so a re-patch of a key parses nothing. */
+const parsedKeys = new Map<string, ParsedEventKey>();
+
 /**
  * Strips modifier suffixes off `rawKey`, repeatedly since Vue can combine
  * several, then reads what's left as the event name: `on:name` keeps the
  * name as written, `onXxx` is hyphenated (`onMyEvent` becomes `my-event`).
  */
 function parseEventKey(rawKey: string): ParsedEventKey {
+  const cached = parsedKeys.get(rawKey);
+  if (cached) return cached;
   let key = rawKey;
   const parsed: ParsedEventKey = { event: "", once: false, capture: false, passive: false };
   let match: RegExpMatchArray | null;
@@ -55,6 +67,7 @@ function parseEventKey(rawKey: string): ParsedEventKey {
     else parsed.passive = true;
   }
   parsed.event = key[2] === ":" ? key.slice(3) : hyphenate(key.slice(2));
+  parsedKeys.set(rawKey, parsed);
   return parsed;
 }
 
@@ -184,7 +197,8 @@ const entryKeyOf = ({ event, capture, passive }: ParsedEventKey): string =>
  * Brings the host registration in line with whether a live slot exists.
  */
 function sync(core: RendererCore, el: Element, entryKey: string, entry: Entry): void {
-  const live = Array.from(entry.slots.values()).some((slot) => !slot.fired);
+  let live = false;
+  for (const slot of entry.slots.values()) if (!slot.fired) live = true;
   if (live && !entry.registered && !core.isRemoved(el)) {
     core.addEventListener(el.__node_id, entry.event, entry.dispatcher, entry.options);
     entry.registered = true;
@@ -201,27 +215,45 @@ function createEntry(
   entryKey: string,
   { event, capture, passive }: ParsedEventKey,
 ): Entry {
+  /** Whether `slot` runs for the event `eventId`. A `.once` slot is retired here. */
+  const runs = (slot: Slot | undefined, eventId: unknown): slot is Slot => {
+    if (!slot || slot.fired) return false;
+    if (typeof eventId === "number" && slot.attachedAt >= eventId) return false;
+    // Retired before it runs, so a synchronous re-dispatch can't re-enter.
+    if (slot.once) {
+      slot.fired = true;
+      sync(core, el, entryKey, entry);
+    }
+    return true;
+  };
   const entry: Entry = {
     event,
     options: { capture, passive },
     slots: new Map(),
     registered: false,
     dispatcher: (...args) => {
-      const errors: unknown[] = [];
       const eventId = (args[0] as { eventId?: unknown } | null | undefined)?.eventId;
+      // One slot with one handler has no handler behind it to stop, so it skips the guard.
+      const only = entry.slots.size === 1 ? entry.slots.values().next().value : undefined;
+      if (only?.handlers.length === 1) {
+        const handler = only.handlers[0];
+        if (!runs(only, eventId) || !handler) return;
+        callWithAsyncErrorHandling(
+          handler as EventListener,
+          only.instance,
+          ErrorCodes.NATIVE_EVENT_HANDLER,
+          args,
+        );
+        return;
+      }
+      const errors: unknown[] = [];
       guardStop(args, (stopped) => {
         // A slot removed by an earlier handler is skipped; one patched keeps its
         // place; one attached during this event waits for the next event.
         for (const key of Array.from(entry.slots.keys())) {
           if (stopped()) break;
           const slot = entry.slots.get(key);
-          if (!slot || slot.fired) continue;
-          if (typeof eventId === "number" && slot.attachedAt >= eventId) continue;
-          // Retire a `.once` slot before it runs, so a synchronous re-dispatch can't re-enter.
-          if (slot.once) {
-            slot.fired = true;
-            sync(core, el, entryKey, entry);
-          }
+          if (!runs(slot, eventId)) continue;
           // Copied per event, so a change to the array shows from the next event on.
           for (const handler of slot.handlers.slice()) {
             if (stopped()) break;
@@ -417,12 +449,12 @@ export function createPatchProp(
     namespace?: unknown,
     parentComponent?: ComponentInternalInstance | null,
   ): void => {
-    // A component's `v-model` update event; Vue binds nothing for it on an element.
-    if (key.startsWith("onUpdate:")) return;
     if (key === "style") {
       patchStyle(core, el, nextValue);
     } else if (isOn(key)) {
-      patchEvent(core, el, key, nextValue, parentComponent ?? null);
+      // A component's `v-model` update event; Vue binds nothing for it on an element.
+      if (!key.startsWith("onUpdate:"))
+        patchEvent(core, el, key, nextValue, parentComponent ?? null);
     } else if (isNativeOn(key) && key in el) {
       if (typeof nextValue === "string") {
         Reflect.set(el, key, null);
@@ -432,7 +464,12 @@ export function createPatchProp(
       }
     } else if (key === "value" && "value" in el) {
       Reflect.set(el, key, nextValue ?? "");
-    } else if (namespace !== "svg" && ARIA_PROPERTY.test(key) && key in el) {
+    } else if (
+      namespace !== "svg" &&
+      key.charCodeAt(0) === 97 &&
+      ARIA_PROPERTY.test(key) &&
+      key in el
+    ) {
       // The current value tells a text member from an element member; only a cleared value needs it.
       const clears = nextValue === null || nextValue === undefined;
       try {

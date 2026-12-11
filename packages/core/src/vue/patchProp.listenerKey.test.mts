@@ -302,6 +302,13 @@ describe("onXxx values", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it("skips a lone null array entry without a warning", () => {
+    patchProp(el, "onClick", null, [null], undefined, null);
+    registered()();
+
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it("runs the functions of a nested array", () => {
     const handler = vi.fn<() => void>();
     patchProp(el, "onClick", null, [[handler]], undefined, null);

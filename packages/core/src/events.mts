@@ -18,15 +18,6 @@ export function latestEventId(): number {
   return latestId;
 }
 
-/** Records the event's `eventId` before the listener runs. */
-function tracking(listener: HostCallback): HostCallback {
-  return (...args) => {
-    const id = (args[0] as { eventId?: unknown } | null | undefined)?.eventId;
-    if (typeof id === "number" && id > latestId) latestId = id;
-    return listener(...args);
-  };
-}
-
 /**
  * Registers `listener` for `event` on the target (node or window).
  * Registering the same listener for the same target, event and `capture`
@@ -65,18 +56,20 @@ export function addEventListener(
   const group = groupOf(target, event, options.capture);
   if (callbackIdFor(group, listener) !== undefined) return;
 
-  const call: HostCallback = (...args) =>
-    typeof listener === "function"
-      ? (listener as HostCallback).apply(
-          (args[0] as { currentTarget?: unknown } | null | undefined)?.currentTarget,
-          args,
-        )
+  // The id is recorded before the listener runs, so a listener it attaches skips this event.
+  const call: HostCallback = (...args) => {
+    const received = args[0] as { eventId?: unknown; currentTarget?: unknown } | null | undefined;
+    const id = received?.eventId;
+    if (typeof id === "number" && id > latestId) latestId = id;
+    return typeof listener === "function"
+      ? (listener as HostCallback).apply(received?.currentTarget, args)
       : (listener.handleEvent as HostCallback).apply(listener, args);
+  };
   const run = options.once ? onceOf(target, event, listener, options.capture, call) : call;
   const callbackId = addListener(
     target,
     event,
-    tracking(run),
+    run,
     options.capture === true,
     options.passive === undefined ? undefined : Boolean(options.passive),
     signal as SignalTarget | undefined,
