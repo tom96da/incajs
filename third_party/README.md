@@ -11,7 +11,7 @@ crates.io or npm. All but the nested `third_party/rquickjs/sys/quickjs` are regi
 
 | Path | Upstream | Pinned at | Why it's here |
 |---|---|---|---|
-| `third_party/zed` | [zed-industries/zed](https://github.com/zed-industries/zed) | `v1.29.3` | Source of `gpui`. |
+| `third_party/zed` | [zed-industries/zed](https://github.com/zed-industries/zed) | `v1.32.0` | Source of `gpui`. |
 | `third_party/rquickjs` | [DelSkayn/rquickjs](https://github.com/DelSkayn/rquickjs) | `v0.14.0` | Rust bindings to QuickJS. |
 | `third_party/rquickjs/sys/quickjs` | [quickjs-ng/quickjs](https://github.com/quickjs-ng/quickjs) | commit pinned by rquickjs `v0.14.0` | The QuickJS engine, rquickjs's nested submodule. |
 | `third_party/vue` | [vuejs/core](https://github.com/vuejs/core) | `v3.5.46` | Reference for `createRenderer` and `RendererOptions`, which `incajs/vue` implements. |
