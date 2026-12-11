@@ -65,11 +65,6 @@ pub(super) fn rounded(value: f64) -> f64 {
     }
 }
 
-/// The box of the node `id`, `None` when it has none.
-pub(super) fn box_of(host: &Shared, id: NodeId) -> Option<[f64; 9]> {
-    node_box(host, id)
-}
-
 pub(super) fn client_width(host: &Shared, id: NodeId) -> f64 {
     recorded_box(host, id).map_or(0.0, |b| rounded(geometry::client_width(&b)))
 }
@@ -104,7 +99,7 @@ pub(super) fn install_client<'js>(
         0,
         &ELEMENT,
         |ctx, host, id, _, _| {
-            let [x, y, width, height, ..] = box_of(host, id).unwrap_or([0.0; 9]);
+            let [x, y, width, height, ..] = node_box(host, id).unwrap_or([0.0; 9]);
             dom_rect(ctx, x, y, width, height)
         },
     )?;
@@ -126,7 +121,7 @@ pub(super) fn install_client<'js>(
     )?;
     for name in ["clientLeft", "clientTop"] {
         getter(ctx, proto, host, name, &ELEMENT, |_, host, id, _| {
-            Ok(box_of(host, id).map_or(0.0, |b| rounded(b[4])))
+            Ok(node_box(host, id).map_or(0.0, |b| rounded(b[4])))
         })?;
     }
     Ok(())
@@ -144,7 +139,7 @@ pub(super) fn install_offset<'js>(
         host,
         "offsetWidth",
         &HTML_ELEMENT,
-        |_, host, id, _| Ok(box_of(host, id).map_or(0.0, |b| rounded(b[2]))),
+        |_, host, id, _| Ok(node_box(host, id).map_or(0.0, |b| rounded(b[2]))),
     )?;
     getter(
         ctx,
@@ -152,7 +147,7 @@ pub(super) fn install_offset<'js>(
         host,
         "offsetHeight",
         &HTML_ELEMENT,
-        |_, host, id, _| Ok(box_of(host, id).map_or(0.0, |b| rounded(b[3]))),
+        |_, host, id, _| Ok(node_box(host, id).map_or(0.0, |b| rounded(b[3]))),
     )?;
     getter(
         ctx,
@@ -173,15 +168,12 @@ pub(super) fn install_offset<'js>(
     Ok(())
 }
 
-/// Defines the layout members on the prototypes of `Element`, `HTMLElement` and the foreign
-/// element.
+/// Defines the layout members on the prototypes of `Element` and `HTMLElement`.
 pub(crate) fn install(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
     let element = required_prototype(ctx, "Element")?;
     install_client(ctx, &element, host)?;
     super::scroll::install(ctx, &element, host)?;
-    let html = required_prototype(ctx, "HTMLElement")?;
-    install_offset(ctx, &html, host)?;
-    super::focus::install(ctx, &html, host)
+    install_offset(ctx, &required_prototype(ctx, "HTMLElement")?, host)
 }
 
 #[cfg(test)]

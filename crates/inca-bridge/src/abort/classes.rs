@@ -145,8 +145,12 @@ impl<'js> IntoJsFunc<'js, ()> for Construct {
     }
 }
 
-/// Defines both classes and the table.
-pub(super) fn install<'js>(ctx: &Ctx<'js>, host: &Rc<Host>) -> JsResult<()> {
+/// Defines `AbortController` and `AbortSignal` and the signal table.
+///
+/// # Errors
+///
+/// Returns an error if the interfaces are not installed or a definition fails.
+pub(crate) fn install<'js>(ctx: &Ctx<'js>, host: &Rc<Host>) -> JsResult<()> {
     let Some(event_target) = stored_prototype(ctx, "EventTarget")? else {
         return Err(Exception::throw_type(
             ctx,

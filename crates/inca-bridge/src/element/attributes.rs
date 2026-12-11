@@ -144,21 +144,13 @@ pub(super) fn attribute_value_to_js<'js>(
 
 /// The attribute `name` of the node `id` as text, `None` when the node or the attribute is
 /// missing. The name is folded to the key the node gives it.
-fn read_attribute(
-    ctx: &Ctx<'_>,
-    host: &Shared,
-    id: NodeId,
-    name: &str,
-) -> JsResult<Option<String>> {
+fn read_attribute(host: &Shared, id: NodeId, name: &str) -> Option<String> {
     let host = host.document.borrow();
-    let Some(node) = host.tree().get(id) else {
-        return Ok(None);
-    };
+    let node = host.tree().get(id)?;
     let key = node.attribute_key(name);
     node.attributes()
         .get(key.as_ref())
-        .map(|value| text(ctx, &attribute_value_to_js(ctx, Some(value))?))
-        .transpose()
+        .map(AttributeValue::text)
 }
 
 /// Stores the text `value` under `name`; a freed node ignores it. The name is checked first.
@@ -191,7 +183,7 @@ fn define_reflected<'js>(
         host,
         key,
         &ELEMENT,
-        move |ctx, host, id, _| Ok(read_attribute(ctx, host, id, attribute)?.unwrap_or_default()),
+        move |_, host, id, _| Ok(read_attribute(host, id, attribute).unwrap_or_default()),
         move |ctx, host, id, _, value: Value<'js>| {
             write_attribute(ctx, host, id, attribute, text(ctx, &value)?)
         },
@@ -213,7 +205,7 @@ pub(super) fn install_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
         |ctx, host, id, _, args| {
             require(ctx, "getAttribute", args, 1)?;
             let name = text(ctx, &args[0])?;
-            or_null(ctx, read_attribute(ctx, host, id, &name)?)
+            or_null(ctx, read_attribute(host, id, &name))
         },
     )?;
     method(
@@ -240,7 +232,7 @@ pub(super) fn install_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
         |ctx, host, id, _, args| {
             require(ctx, "hasAttribute", args, 1)?;
             let name = text(ctx, &args[0])?;
-            Ok(read_attribute(ctx, host, id, &name)?.is_some())
+            Ok(read_attribute(host, id, &name).is_some())
         },
     )?;
     method(

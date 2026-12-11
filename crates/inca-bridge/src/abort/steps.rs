@@ -8,19 +8,9 @@ use std::rc::Rc;
 use inca_jsenv::callbacks;
 use rquickjs::{Class, Ctx, Exception, Result as JsResult, Value};
 
-use super::classes::install as install_classes;
 use super::{IncaSignal, Table};
 
 use crate::bindings::Host;
-
-/// Defines `AbortController` and `AbortSignal` and the signal table.
-///
-/// # Errors
-///
-/// Returns an error if the interfaces are not installed or a definition fails.
-pub(crate) fn install(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
-    install_classes(ctx, host)
-}
 
 /// The Rust id of `value` when it is an `AbortSignal` object, `None` for any other value.
 pub(crate) fn signal_id(value: &Value<'_>) -> Option<u32> {
@@ -142,7 +132,9 @@ pub(crate) fn release_signal(ctx: &Ctx<'_>, host: &Rc<Host>, id: u32) -> JsResul
         .try_for_each(|&dependent| table.unpin(dependent))?;
     table.forget(id)?;
     callbacks::release(ctx, &released.callbacks)?;
-    crate::script::notify_released(ctx, host, &[], &released.callbacks);
+    if !released.callbacks.is_empty() {
+        crate::script::notify_released(ctx, host, &[], &released.callbacks);
+    }
     Ok(())
 }
 
@@ -463,6 +455,25 @@ mod tests {
         drop(engine.run_jobs());
 
         assert_eq!(json_of(&engine, "[released, id]"), json!([[[[], [1]]], 1]));
+    }
+
+    #[test]
+    fn a_collected_signal_without_listeners_leaves_core_untold() {
+        let (engine, _host) = engine_with_bindings();
+        engine
+            .eval::<()>(
+                r"
+                globalThis.released = [];
+                globalThis.__inca_released__ = (nodes, ids) => released.push([nodes, ids]);
+                new AbortController();
+                ",
+            )
+            .unwrap();
+
+        engine.with(|ctx| ctx.run_gc());
+        drop(engine.run_jobs());
+
+        assert_eq!(json_of(&engine, "released"), json!([]));
     }
 
     #[test]

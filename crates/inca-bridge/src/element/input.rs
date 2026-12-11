@@ -5,9 +5,9 @@
 
 use std::rc::Rc;
 
-use rquickjs::convert::Coerced;
-use rquickjs::{Ctx, Exception, FromJs, Result as JsResult};
+use rquickjs::{Ctx, Exception, Result as JsResult};
 
+use inca_jsenv::class::text_or_empty;
 use inca_jsenv::required_prototype;
 use inca_node::NodeId;
 use inca_node::form::InputKind;
@@ -42,11 +42,7 @@ pub(crate) fn install_input_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<
             Ok(document.text_control_value(node))
         },
         |ctx, host, node, _, value| {
-            let text = if value.is_null() {
-                String::new()
-            } else {
-                Coerced::<String>::from_js(ctx, value)?.0
-            };
+            let text = text_or_empty(ctx, &value)?;
             let mut document = host.document.borrow_mut();
             let Some(element) = document.tree().get(node) else {
                 return Ok(());

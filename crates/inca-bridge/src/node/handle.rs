@@ -15,9 +15,9 @@ use std::rc::Rc;
 #[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
 use rquickjs::object::Property;
-use rquickjs::{Class, Ctx, Exception, IntoJs, Object, Result as JsResult, Value};
+use rquickjs::{Class, Ctx, IntoJs, Object, Result as JsResult, Value};
 
-use inca_jsenv::class::plain_class;
+use inca_jsenv::class::{plain_class, wrong_receiver};
 use inca_jsenv::required_prototype;
 use inca_node::{NodeId, NodeKind, VirtualNode};
 
@@ -127,15 +127,7 @@ pub(crate) fn receiver_of<'js>(
     this: &Value<'js>,
     rule: &Rule,
 ) -> JsResult<(NodeId, NodeKind, Space)> {
-    let wrong = || {
-        Exception::throw_type(
-            ctx,
-            &format!(
-                "the receiver is not {}. call the method on an instance",
-                rule.name
-            ),
-        )
-    };
+    let wrong = || wrong_receiver(ctx, rule.name);
     let handle = Class::<NodeHandle>::from_value(this).map_err(|_| wrong())?;
     let (node, kind, space) = {
         let handle = handle.borrow();

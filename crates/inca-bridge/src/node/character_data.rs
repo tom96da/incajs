@@ -9,7 +9,7 @@ use std::rc::Rc;
 use rquickjs::convert::Coerced;
 use rquickjs::{Ctx, FromJs, Result as JsResult, Value};
 
-use inca_jsenv::class::{require, text};
+use inca_jsenv::class::{require, text, text_or_empty};
 use inca_jsenv::required_prototype;
 use inca_node::{NodeId, NodeKind};
 
@@ -125,11 +125,7 @@ pub(super) fn install_character_data(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult
         &CHARACTER_DATA,
         |_, host, id, _| Ok(data_of(host, id)),
         |ctx, host, id, _, value| {
-            let data = if value.is_null() {
-                String::new()
-            } else {
-                text(ctx, &value)?
-            };
+            let data = text_or_empty(ctx, &value)?;
             write_data(ctx, host, id, data)
         },
     )?;

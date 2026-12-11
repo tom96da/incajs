@@ -14,9 +14,9 @@ mod statics;
 mod steps;
 mod table;
 
-pub(crate) use classes::IncaSignal;
+pub(crate) use classes::{IncaSignal, install};
 pub(crate) use steps::{
-    abort_signal, dom_exception, install, new_signal, pin, release_signal, signal_id,
-    signal_id_native, unpin,
+    abort_signal, dom_exception, new_signal, pin, release_signal, signal_id, signal_id_native,
+    unpin,
 };
 pub(crate) use table::Table;

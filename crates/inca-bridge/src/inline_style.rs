@@ -16,7 +16,7 @@ use rquickjs::{Class, Ctx, FromJs, Object, Result as JsResult, Value};
 
 use inca_jsenv::class::{
     define_this_accessor, define_this_getter, define_this_method, plain_class, receiver, require,
-    text,
+    text, text_or_empty,
 };
 use inca_node::{NodeId, VirtualNode};
 use inca_style::{
@@ -77,14 +77,6 @@ fn read<T: Default>(host: &Host, node: NodeId, read: impl Fn(&VirtualNode) -> T)
         .map_or_else(T::default, read)
 }
 
-/// The text of a written value: `null` is empty and a `Symbol` throws a `TypeError`.
-fn value_text<'js>(ctx: &Ctx<'js>, value: &Value<'js>) -> JsResult<String> {
-    if value.is_null() {
-        return Ok(String::new());
-    }
-    text(ctx, value)
-}
-
 fn define_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> JsResult<()> {
     let h = host.clone();
     define_this_getter(ctx, proto, "length", move |ctx, this| {
@@ -99,7 +91,7 @@ fn define_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> 
         move |ctx, this| Ok(read(&get, node_of(ctx, &this)?, css_text)),
         move |ctx, this, value: Value<'js>| {
             let node = node_of(ctx, &this)?;
-            let value = value_text(ctx, &value)?;
+            let value = text_or_empty(ctx, &value)?;
             // A freed node drops the write.
             let _ = set.document.borrow_mut().set_style_text(node, &value);
             Ok(())
@@ -117,7 +109,7 @@ fn define_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> 
         let node = node_of(ctx, &this)?;
         require(ctx, "setProperty", args, 2)?;
         let name = text(ctx, &args[0])?;
-        let value = value_text(ctx, &args[1])?;
+        let value = text_or_empty(ctx, &args[1])?;
         let priority = match args.get(2) {
             Some(priority) if !priority.is_undefined() && !priority.is_null() => {
                 text(ctx, priority)?
@@ -178,7 +170,7 @@ fn define_properties<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) 
             },
             move |ctx, this, value: Value<'js>| {
                 let node = node_of(ctx, &this)?;
-                let value = value_text(ctx, &value)?;
+                let value = text_or_empty(ctx, &value)?;
                 // A freed node drops the write.
                 let _ = set
                     .document

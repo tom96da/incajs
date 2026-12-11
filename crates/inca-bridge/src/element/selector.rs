@@ -10,9 +10,9 @@ use std::rc::Rc;
 use rquickjs::{Ctx, Exception, Result as JsResult, Value};
 
 use inca_jsenv::class::{require, text};
-use inca_node::NodeId;
+use inca_node::{NodeId, VirtualTree};
 use inca_style::{
-    SelectorError, check_selector, closest_selector, matches_selector, query_selector,
+    MatchFocus, SelectorError, check_selector, closest_selector, matches_selector, query_selector,
     query_selector_all,
 };
 
@@ -30,46 +30,45 @@ pub(crate) fn install_selector(n: &Natives<'_, '_>) -> JsResult<()> {
     n.set("querySelectorAll", query_all)
 }
 
+/// A search of the tree from a node with a selector.
+type Search<T> = fn(&VirtualTree, NodeId, &str, MatchFocus) -> Result<T, SelectorError>;
+
+/// `search` from the node `id`, or `freed` for a freed node once `selector` parses. A selector that
+/// does not parse throws a `SyntaxError`.
+fn select<T>(
+    ctx: &Ctx<'_>,
+    host: &Host,
+    id: NodeId,
+    selector: &str,
+    freed: T,
+    search: Search<T>,
+) -> JsResult<T> {
+    let host = host.document.borrow();
+    let found = if host.tree().get(id).is_none() {
+        check_selector(selector).map(|()| freed)
+    } else {
+        search(host.tree(), id, selector, host.query_focus())
+    };
+    found.map_err(|err| Exception::throw_dom(ctx, "SyntaxError", &err.to_string()))
+}
+
 fn closest<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId, String) -> JsResult<Value<'js>> {
-    move |ctx, JsNodeId(node_id), selector| {
-        let host = host.document.borrow();
-        let syntax =
-            |err: SelectorError| Exception::throw_dom(&ctx, "SyntaxError", &err.to_string());
-        if host.tree().get(node_id).is_none() {
-            check_selector(&selector).map_err(syntax)?;
-            return Ok(Value::new_null(ctx.clone()));
-        }
-        let found = closest_selector(host.tree(), node_id, &selector, host.query_focus())
-            .map_err(syntax)?;
+    move |ctx, JsNodeId(id), selector| {
+        let found = select(&ctx, &host, id, &selector, None, closest_selector)?;
         or_null(&ctx, found)
     }
 }
 
 fn query<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId, String) -> JsResult<Value<'js>> {
-    move |ctx, JsNodeId(node_id), selector| {
-        let host = host.document.borrow();
-        let syntax =
-            |err: SelectorError| Exception::throw_dom(&ctx, "SyntaxError", &err.to_string());
-        if host.tree().get(node_id).is_none() {
-            check_selector(&selector).map_err(syntax)?;
-            return Ok(Value::new_null(ctx.clone()));
-        }
-        let found =
-            query_selector(host.tree(), node_id, &selector, host.query_focus()).map_err(syntax)?;
+    move |ctx, JsNodeId(id), selector| {
+        let found = select(&ctx, &host, id, &selector, None, query_selector)?;
         or_null(&ctx, found)
     }
 }
 
 fn query_all<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId, String) -> JsResult<Vec<NodeId>> {
-    move |ctx, JsNodeId(node_id), selector| {
-        let host = host.document.borrow();
-        let syntax =
-            |err: SelectorError| Exception::throw_dom(&ctx, "SyntaxError", &err.to_string());
-        if host.tree().get(node_id).is_none() {
-            check_selector(&selector).map_err(syntax)?;
-            return Ok(Vec::new());
-        }
-        query_selector_all(host.tree(), node_id, &selector, host.query_focus()).map_err(syntax)
+    move |ctx, JsNodeId(id), selector| {
+        select(&ctx, &host, id, &selector, Vec::new(), query_selector_all)
     }
 }
 
@@ -89,15 +88,7 @@ pub(super) fn install_matches<'js>(
         |ctx, host, id, _, args| {
             require(ctx, "matches", args, 1)?;
             let selector = text(ctx, &args[0])?;
-            let host = host.document.borrow();
-            let syntax = |err: inca_style::SelectorError| {
-                Exception::throw_dom(ctx, "SyntaxError", &err.to_string())
-            };
-            if host.tree().get(id).is_none() {
-                check_selector(&selector).map_err(syntax)?;
-                return Ok(false);
-            }
-            matches_selector(host.tree(), id, &selector, host.query_focus()).map_err(syntax)
+            select(ctx, host, id, &selector, false, matches_selector)
         },
     )
 }

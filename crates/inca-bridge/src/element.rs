@@ -24,6 +24,7 @@ mod style_props;
 mod textarea;
 
 pub(crate) use capture::install_capture;
+pub(crate) use focus::install as install_focus_members;
 pub(crate) use focus::install_focus;
 pub(crate) use html::install_html;
 pub(crate) use input::install_input_members;

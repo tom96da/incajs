@@ -95,8 +95,8 @@ fn remove_event_listener<'js>(
         let Some(released) = released else {
             return Ok(false);
         };
-        callbacks::release(&ctx, &released.callbacks)?;
         crate::abort::unpin(&ctx, &released.unpin)?;
+        callbacks::release(&ctx, &released.callbacks)?;
         Ok(true)
     }
 }

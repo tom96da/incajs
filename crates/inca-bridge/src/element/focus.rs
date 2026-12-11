@@ -96,9 +96,10 @@ fn define_focus<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> Js
     )
 }
 
-/// Defines `click` on `proto`, the prototype of `HTMLElement`, and `focus` and `blur` on it and on
-/// the foreign element.
-pub(super) fn install<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> JsResult<()> {
+/// Defines `click` on the prototype of `HTMLElement`, and `focus` and `blur` on it and on the
+/// foreign element.
+pub(crate) fn install(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
+    let proto = &required_prototype(ctx, "HTMLElement")?;
     method(
         ctx,
         proto,

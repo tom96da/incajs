@@ -11,6 +11,7 @@ use rquickjs::convert::Coerced;
 use rquickjs::{Ctx, Exception, FromJs, IntoJs, Result as JsResult, Value};
 
 use inca_document::{ReflectError, ReflectKind, Reflected, TEXT_AREA_REFLECTIONS};
+use inca_jsenv::class::text_or_empty;
 use inca_jsenv::required_prototype;
 use inca_node::NodeId;
 
@@ -47,11 +48,7 @@ pub(crate) fn install_textarea_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResu
                 .map_or_else(String::new, |state| state.value().to_owned()))
         },
         |ctx, host, node, _, value| {
-            let text = if value.is_null() {
-                String::new()
-            } else {
-                Coerced::<String>::from_js(ctx, value)?.0
-            };
+            let text = text_or_empty(ctx, &value)?;
             if is_live(ctx, host, node)? {
                 host.document.borrow_mut().set_text_control_value(
                     node,

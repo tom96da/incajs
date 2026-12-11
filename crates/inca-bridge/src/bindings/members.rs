@@ -107,6 +107,7 @@ pub(super) fn install_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
     crate::element::install_members(ctx, host)?;
     crate::element::install_markup_members(ctx, host)?;
     crate::element::install_layout_members(ctx, host)?;
+    crate::element::install_focus_members(ctx, host)?;
     crate::element::install_semantics_members(ctx, host)?;
     crate::element::install_input_members(ctx, host)?;
     crate::element::install_textarea_members(ctx, host)?;

@@ -49,10 +49,14 @@ pub fn receiver_named<'js, T: JsClass<'js>>(
 
 /// The `TypeError` of a receiver that is no instance of the interface `name`.
 pub(crate) fn not_a(ctx: &Ctx<'_>, name: &str) -> rquickjs::Error {
-    let message = format!(
-        "the receiver is not {} {name}. call the method on an instance",
-        article(name)
-    );
+    wrong_receiver(ctx, &format!("{} {name}", article(name)))
+}
+
+/// The `TypeError` of a receiver that is not `wanted`, a noun phrase with its article such as
+/// "an Element".
+#[must_use]
+pub fn wrong_receiver(ctx: &Ctx<'_>, wanted: &str) -> rquickjs::Error {
+    let message = format!("the receiver is not {wanted}. call the method on an instance");
     Exception::throw_type(ctx, &message)
 }
 
@@ -90,6 +94,18 @@ pub(crate) fn options_of<'js>(
 /// Returns the error `ToString` throws, as for a `Symbol`.
 pub fn text<'js>(ctx: &Ctx<'js>, value: &Value<'js>) -> JsResult<String> {
     Ok(Coerced::<String>::from_js(ctx, value.clone())?.0)
+}
+
+/// `value` converted with `ToString`, with `null` as the empty string.
+///
+/// # Errors
+///
+/// Returns the error `ToString` throws, as for a `Symbol`.
+pub fn text_or_empty<'js>(ctx: &Ctx<'js>, value: &Value<'js>) -> JsResult<String> {
+    if value.is_null() {
+        return Ok(String::new());
+    }
+    text(ctx, value)
 }
 
 /// A `TypeError` unless `args` holds `count` arguments.
