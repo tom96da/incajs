@@ -6,9 +6,11 @@
 //! and `:read-only`. It also answers the form-state names that the tree evaluates, such as
 //! `:checked` and `:valid`. The tests of these sit in the same file.
 
+use std::borrow::Cow;
+
 use super::{Node, PseudoClass};
 use inca_node::form;
-use inca_node::tree::{AttributeValue, is_disabled_control, is_read_only_control};
+use inca_node::tree::{is_disabled_control, is_read_only_control};
 
 impl Node<'_> {
     /// An HTML `input` or `textarea` that has neither `readonly` nor `disabled`.
@@ -18,7 +20,7 @@ impl Node<'_> {
 
     /// The value of the attribute `name`. An element outside the HTML namespace finds the key
     /// without ASCII case.
-    pub(super) fn attribute(&self, name: &str) -> Option<String> {
+    pub(super) fn attribute(&self, name: &str) -> Option<Cow<'_, str>> {
         let attributes = self.node.attributes();
         let value = if self.node.in_html_namespace() {
             attributes.get(name)
@@ -27,7 +29,10 @@ impl Node<'_> {
                 .iter()
                 .find_map(|(key, value)| key.eq_ignore_ascii_case(name).then_some(value))
         };
-        value.map(AttributeValue::text)
+        value.map(|value| match value.as_str() {
+            Some(text) => Cow::Borrowed(text),
+            None => Cow::Owned(value.text()),
+        })
     }
 
     /// Whether the local name of the element is `name`. An element outside the HTML namespace

@@ -19,7 +19,7 @@ use inca_style::spec::{DisplaySpec, ElementSpec, ElementTag};
 pub(super) fn rendered_children(spec: &ElementSpec) -> impl Iterator<Item = &ElementSpec> {
     spec.children
         .iter()
-        .filter(|child| child.tag != ElementTag::Text(String::new()))
+        .filter(|child| !matches!(&child.tag, ElementTag::Text(text) if text.is_empty()))
 }
 
 /// A rendered child, with its border and gutter unless it has `display: none`.

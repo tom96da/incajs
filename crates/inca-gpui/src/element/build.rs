@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use gpui::prelude::*;
-use gpui::{AnyElement, App, Bounds, ElementId, Pixels, Point, ScrollHandle, Size, Window, div};
+use gpui::{
+    AnyElement, App, Bounds, ElementId, Pixels, Point, ScrollHandle, SharedString, Size, Window,
+    div,
+};
 
 use super::children::{has_bar, record_children, rendered_children};
 use super::input::InputElement;
@@ -49,7 +52,7 @@ fn build_element_inner<E: EventSink + Clone + 'static>(
     mode: Scrollbars,
 ) -> AnyElement {
     match &spec.tag {
-        ElementTag::Text(content) => content.clone().into_any_element(),
+        ElementTag::Text(content) => SharedString::from(content).into_any_element(),
         ElementTag::Container | ElementTag::TextControl { .. } => {
             let id = spec.id;
             let handle = dispatch

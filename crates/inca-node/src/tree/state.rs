@@ -18,6 +18,8 @@ pub(super) struct InteractionState {
     hover: HashSet<NodeId>,
     /// The ids on the pressed path.
     active: HashSet<NodeId>,
+    /// The number of changes of the fields above.
+    changes: u64,
 }
 
 /// Replaces `set` with `path`. Returns whether the set changed.
@@ -32,12 +34,23 @@ impl VirtualTree {
     /// Sets the hover path: the ids of the deepest hovered container and its ancestors. An empty
     /// path clears. Returns whether the set changed.
     pub fn set_hover_path(&mut self, path: &[NodeId]) -> bool {
-        replace(&mut self.interaction.hover, path)
+        let changed = replace(&mut self.interaction.hover, path);
+        self.interaction.changes += u64::from(changed);
+        changed
     }
 
     /// Sets the pressed path, like [`Self::set_hover_path`].
     pub fn set_active_path(&mut self, path: &[NodeId]) -> bool {
-        replace(&mut self.interaction.active, path)
+        let changed = replace(&mut self.interaction.active, path);
+        self.interaction.changes += u64::from(changed);
+        changed
+    }
+
+    /// The change counter of the interaction state. It grows with every change of the hover path,
+    /// the pressed path, the focused node and its indication. [`Self::generation`] leaves them out.
+    #[must_use]
+    pub fn interaction_generation(&self) -> u64 {
+        self.interaction.changes
     }
 
     /// Whether `id` is on the hover path and is connected.
@@ -60,6 +73,7 @@ impl VirtualTree {
             self.interaction.focus_indicated = false;
         }
         self.interaction.focus = node;
+        self.interaction.changes += u64::from(changed);
         changed
     }
 
@@ -69,6 +83,7 @@ impl VirtualTree {
         let indicated = indicated && self.interaction.focus.is_some();
         let changed = self.interaction.focus_indicated != indicated;
         self.interaction.focus_indicated = indicated;
+        self.interaction.changes += u64::from(changed);
         changed
     }
 
@@ -365,5 +380,27 @@ mod tests {
         set(&mut tree, before);
 
         assert_eq!(set(&mut tree, after), expected);
+    }
+
+    #[rstest]
+    #[case::a_hover_path(|tree: &mut VirtualTree| tree.set_hover_path(&[1]), true)]
+    #[case::the_same_hover_path(|tree: &mut VirtualTree| tree.set_hover_path(&[]), false)]
+    #[case::a_pressed_path(|tree: &mut VirtualTree| tree.set_active_path(&[1]), true)]
+    #[case::the_same_pressed_path(|tree: &mut VirtualTree| tree.set_active_path(&[]), false)]
+    #[case::another_focus(|tree: &mut VirtualTree| tree.set_focus(Some(1)), true)]
+    #[case::the_same_focus(|tree: &mut VirtualTree| tree.set_focus(Some(7)), false)]
+    #[case::an_indication(|tree: &mut VirtualTree| tree.set_focus_indicated(true), true)]
+    #[case::the_same_indication(|tree: &mut VirtualTree| tree.set_focus_indicated(false), false)]
+    fn the_interaction_generation_grows_only_with_a_change(
+        #[case] write: fn(&mut VirtualTree) -> bool,
+        #[case] grows: bool,
+    ) {
+        let mut tree = VirtualTree::new();
+        tree.set_focus(Some(7));
+        let before = tree.interaction_generation();
+
+        write(&mut tree);
+
+        assert_eq!(tree.interaction_generation() > before, grows);
     }
 }

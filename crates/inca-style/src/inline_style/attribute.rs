@@ -6,7 +6,9 @@
 
 use crate::shorthand::apply;
 use crate::spec::css_declaration;
-use inca_node::tree::{NodeId, TreeError, VirtualNode, VirtualTree, css_name, style_key};
+use inca_node::tree::{
+    AttributeValue, NodeId, TreeError, VirtualNode, VirtualTree, css_name, style_key,
+};
 
 /// The declarations of `node` as key and CSS text, in prop order. An unknown key and a value
 /// without a text are no declaration.
@@ -35,6 +37,18 @@ pub(super) fn sync_style_entry(node: &mut VirtualNode, create: bool) {
     if create || node.attributes.contains_key("style") {
         let text = css_text(node);
         node.attributes.insert("style".into(), text.into());
+    }
+}
+
+/// Adds `declaration`, the `name: value;` text of the prop that was just set last, to the `style`
+/// attribute of `node`. Without a `style` text to add to, the attribute is derived as a whole.
+pub(super) fn append_style_entry(node: &mut VirtualNode, declaration: &str) {
+    match node.attributes.get_mut("style") {
+        Some(AttributeValue::String(text)) if !text.is_empty() => {
+            text.push(' ');
+            text.push_str(declaration);
+        }
+        _ => sync_style_entry(node, true),
     }
 }
 
@@ -151,14 +165,14 @@ mod tests {
     fn the_style_attribute_keeps_the_position_of_the_entry() {
         let mut tree = VirtualTree::new();
         let div = node(&mut tree, "div");
-        for key in ["a", "style", "b"] {
-            tree.set_attribute(div, key, "1").unwrap();
-        }
+        tree.set_attribute(div, "a", "1").unwrap();
+        set_style_text(&mut tree, div, "height: 1px").unwrap();
+        tree.set_attribute(div, "b", "1").unwrap();
         set_style(&mut tree, div, "width", "5px").unwrap();
 
         assert_eq!(
             outer(&tree, div),
-            "<div a=\"1\" style=\"width: 5px;\" b=\"1\"></div>"
+            "<div a=\"1\" style=\"height: 1px; width: 5px;\" b=\"1\"></div>"
         );
     }
 

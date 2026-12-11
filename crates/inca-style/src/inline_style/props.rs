@@ -3,13 +3,13 @@
 
 //! The style props of a node set and removed by style key, in any spelling of the key.
 
-use super::attribute::sync_style_entry;
+use super::attribute::{append_style_entry, sync_style_entry};
 use crate::spec::css_declaration;
-use inca_node::tree::{AttributeValue, NodeId, TreeError, VirtualTree, style_key};
+use inca_node::tree::{AttributeValue, NodeId, TreeError, VirtualTree, css_name, style_key};
 
 /// Sets (inserting or overwriting) one style prop. `key` may be `camelCase`, `kebab-case` or
 /// `snake_case`, a style key or its CSS name, and all spellings of one prop share one slot. The
-/// `style` attribute is derived again, and created when the value has a declaration text.
+/// `style` attribute follows, and is created when the value has a declaration text.
 ///
 /// # Errors
 ///
@@ -24,9 +24,14 @@ pub fn set_style(
     let key: String = key.into();
     let stored = style_key(&key).into_owned();
     let value = value.into();
-    let declared = css_declaration(&stored, &value).is_some();
-    node.style_props.insert(stored, value);
-    sync_style_entry(node, declared);
+    let declaration =
+        css_declaration(&stored, &value).map(|text| format!("{}: {text};", css_name(&stored)));
+    let replaced = node.style_props.insert(stored, value).is_some();
+    match declaration {
+        // A new prop is the last declaration, so the text of the others stays.
+        Some(declaration) if !replaced => append_style_entry(node, &declaration),
+        declaration => sync_style_entry(node, declaration.is_some()),
+    }
     Ok(())
 }
 

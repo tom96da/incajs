@@ -11,22 +11,31 @@ use std::rc::Rc;
 
 use crate::selector::StateFlags;
 use crate::shorthand::{apply, shorthands_first};
+use crate::spec::{ElementSpec, build_spec};
 use crate::stylesheet::{Rule, StyleSheet};
 use inca_node::tree::{NodeId, NodeKind, StyleMap, VirtualNode, VirtualTree};
 
 /// The user agent sheet and the sheets of the connected `<style>` elements, kept until the tree
-/// changes. It lives beside the tree and every read takes the tree it was built from.
+/// changes, and the last element spec. It lives beside the tree and every read takes the tree it
+/// was built from.
 #[derive(Debug)]
 pub struct StyleCache {
     user_agent: StyleSheet,
     collected: RefCell<Collected>,
+    /// The spec [`Self::spec`] built last, with its root and the two change counters of the tree
+    /// it was built at.
+    spec: RefCell<Option<(SpecKey, Option<Rc<ElementSpec>>)>>,
 }
+
+/// The root of a kept spec, then the generation and the interaction generation of its tree.
+type SpecKey = (NodeId, u64, u64);
 
 impl Default for StyleCache {
     fn default() -> Self {
         Self {
             user_agent: StyleSheet::user_agent(),
             collected: RefCell::default(),
+            spec: RefCell::default(),
         }
     }
 }
@@ -109,6 +118,21 @@ impl StyleCache {
             });
         cache.sheets = sheets;
         cache.parsed = parsed;
+    }
+
+    /// The element spec of `root` and its subtree, as [`build_spec`] gives it. It is built once and
+    /// kept until the tree or its interaction state changes.
+    #[must_use]
+    pub fn spec(&self, tree: &VirtualTree, root: NodeId) -> Option<Rc<ElementSpec>> {
+        let key = (root, tree.generation(), tree.interaction_generation());
+        if let Some((kept, spec)) = &*self.spec.borrow()
+            && *kept == key
+        {
+            return spec.clone();
+        }
+        let spec = build_spec(tree, self, root).map(Rc::new);
+        *self.spec.borrow_mut() = Some((key, spec.clone()));
+        spec
     }
 
     /// Whether a connected `<style>` rule names `:hover` or `:active`.
@@ -650,5 +674,48 @@ mod tests {
         let target = f.boxed("target");
 
         assert_eq!(f.computed(target, "width"), Some(text("9px")));
+    }
+
+    #[test]
+    fn the_kept_spec_equals_the_built_spec() {
+        let mut f = Fixture::new();
+        f.add(f.root, "div", "child");
+
+        let kept = f.cache.spec(&f.tree, f.root).unwrap();
+
+        assert_eq!(*kept, build_spec(&f.tree, &f.cache, f.root).unwrap());
+    }
+
+    #[test]
+    fn the_kept_spec_of_an_unknown_root_is_none() {
+        let f = Fixture::new();
+
+        assert!(f.cache.spec(&f.tree, 999).is_none());
+    }
+
+    #[rstest]
+    #[case::nothing(|_: &mut Fixture| {}, true)]
+    #[case::the_tree(|f: &mut Fixture| f.tree.set_attribute(f.root, "class", "c").unwrap(), false)]
+    #[case::the_interaction_state(|f: &mut Fixture| { f.tree.set_hover_path(&[f.root]); }, false)]
+    fn the_spec_is_kept_until_the_tree_or_its_interaction_state_changes(
+        #[case] change: fn(&mut Fixture),
+        #[case] kept: bool,
+    ) {
+        let mut f = Fixture::new();
+        let first = f.cache.spec(&f.tree, f.root).unwrap();
+
+        change(&mut f);
+
+        let second = f.cache.spec(&f.tree, f.root).unwrap();
+        assert_eq!(Rc::ptr_eq(&first, &second), kept);
+    }
+
+    #[test]
+    fn the_kept_spec_follows_the_root_asked_for() {
+        let mut f = Fixture::new();
+        let child = f.add(f.root, "div", "child");
+        f.cache.spec(&f.tree, f.root).unwrap();
+
+        assert_eq!(f.cache.spec(&f.tree, child).unwrap().id, child);
     }
 }

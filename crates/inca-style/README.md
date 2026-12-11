@@ -44,7 +44,8 @@ style last. `StyleCache::take_style_warnings` returns the warnings that sheet pa
 ## The element spec
 
 `build_spec` reads a node and its subtree into an `ElementSpec`. Each node carries an element kind
-and a style of lengths, colors, edges and keyword values, all plain data.
+and a style of lengths, colors, edges and keyword values, all plain data. `StyleCache::spec` gives
+the same spec and keeps it until the tree or its interaction state changes.
 
 A style key may be `camelCase`, `kebab-case` or `snake_case`. `STYLE_KEYS` lists the keys the spec
 reads. An unknown key and a malformed value are ignored, because nothing on the render path can

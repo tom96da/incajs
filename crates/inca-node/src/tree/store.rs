@@ -7,6 +7,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::hash::{BuildHasherDefault, Hasher};
 
 use super::{NodeId, VirtualNode, state};
 use crate::form::ValidityMemo;
@@ -90,11 +91,32 @@ impl fmt::Display for TreeError {
 
 impl std::error::Error for TreeError {}
 
+/// The hasher of the node map. The tree hands out the ids itself, so one multiplication spreads
+/// them over the buckets.
+#[derive(Debug, Default)]
+pub(super) struct IdHasher(u64);
+
+impl Hasher for IdHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.write_u32(u32::from(byte));
+        }
+    }
+
+    fn write_u32(&mut self, id: u32) {
+        self.0 = (self.0 ^ u64::from(id)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+}
+
 /// Owns the whole retained tree. One instance per document.
 /// Ids from one `VirtualTree` are meaningless in another.
 #[derive(Debug, Default)]
 pub struct VirtualTree {
-    pub(super) nodes: HashMap<NodeId, VirtualNode>,
+    pub(super) nodes: HashMap<NodeId, VirtualNode, BuildHasherDefault<IdHasher>>,
     pub(super) next_id: NodeId,
     pub(super) document: Option<NodeId>,
     pub(super) held: HashSet<NodeId>,

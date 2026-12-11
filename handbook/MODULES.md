@@ -82,7 +82,8 @@ The duty of each crate and package, the layers they form and the edges allowed b
 - the interaction state that selectors read;
 - the text rules of form controls: typed text, pasted text and the stored value;
 - form control states, value sanitization and constraint validation;
-- a change counter that lets a cache built from the tree detect that it is stale.
+- the change counters of the tree and of its interaction state, which let a cache built from the
+  tree detect that it is stale.
 
 **Knows nothing of**: the cascade, events, layout, gpui and JS.
 

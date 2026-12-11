@@ -15,7 +15,6 @@ use gpui::{
 
 use inca_gpui::{EventSink, NodeLayout, Scrollbars, build_element_with_events, node_gutter};
 use inca_jsenv::{EngineError, ErrorReporter, PendingModule};
-use inca_style::build_spec;
 
 use super::session::{Failure, Session, clock_of};
 use super::size::{content_window_size, maybe_auto_resize_to_content};
@@ -81,15 +80,15 @@ impl Render for HostedApp {
         let mode = Scrollbars::of(cx);
         let host = session.cells.document.borrow();
         let top = host.tree().document_element();
-        let spec = top.and_then(|id| build_spec(host.tree(), host.style(), id));
-        let element = spec.as_ref().map_or_else(
+        let spec = top.and_then(|id| host.style().spec(host.tree(), id));
+        let element = spec.as_deref().map_or_else(
             || div().into_any_element(),
             |spec| build_element_with_events(spec, &session.dispatcher, mode),
         );
         // The element of the document fills the window; the walk records only its children.
         if let Some(id) = top {
             let gutter = spec
-                .as_ref()
+                .as_deref()
                 .map_or_default(|spec| node_gutter(spec, &session.dispatcher, mode));
             session.dispatcher.record_layout(
                 id,

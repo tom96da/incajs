@@ -4,6 +4,8 @@
 //! The element spec of a node and its subtree: the kind of each element, its style, its
 //! inertness and the hiding by the `hidden` attribute.
 
+use std::sync::Arc;
+
 use super::parse::style_spec_from_props;
 use super::scroll::apply_used_overflow;
 use super::{DisplaySpec, StyleSpec};
@@ -23,7 +25,7 @@ pub enum ElementTag {
     /// Any element tag name other than `"input"` and `"textarea"`: a generic styled box.
     Container,
     /// A `"#text"` tag: its data. Its children are not rendered.
-    Text(String),
+    Text(Arc<str>),
     /// An `"input"` or `"textarea"` tag: the text held per node, drawn over the box.
     /// `placeholder` is its `placeholder` attribute under the line-break rule of the control
     /// (missing or non-string → empty). `editable` is false with a `readonly` or `disabled`
@@ -117,7 +119,7 @@ fn build_spec_inner(
     let inert = inert_above || node.attributes().contains_key("inert");
 
     let tag = match node.kind() {
-        NodeKind::Text => ElementTag::Text(node.data().to_owned()),
+        NodeKind::Text => ElementTag::Text(node.data().into()),
         _ => match node.text_control() {
             Some(line_breaks) => {
                 let attributes = node.attributes();
@@ -519,7 +521,7 @@ mod tests {
         let id = tree.create_node("#text").unwrap();
 
         let spec = build_spec(&tree, &StyleCache::new(), id).unwrap();
-        assert_eq!(spec.tag, ElementTag::Text(String::new()));
+        assert_eq!(spec.tag, ElementTag::Text("".into()));
     }
 
     #[test]
