@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use inca_document::{EventPayload, Outcome, Walk, deliver, path_from};
-use inca_jsenv::{Engine, EngineError};
+use inca_jsenv::{Engine, EngineError, callbacks};
 use inca_node::NodeId;
 use rquickjs::{Ctx, Result as JsResult};
 
@@ -79,9 +79,11 @@ pub(super) fn script_walk<'a>(
 
 pub(super) fn run(ctx: &Ctx<'_>, host: &Rc<Host>, walk: &Walk<'_>, id: u64) -> Outcome {
     let path = path_from(host.document.borrow().tree(), walk.target);
-    let created = targets_of(ctx, &path).and_then(|targets| create(ctx, walk, id, targets));
-    let event = match created {
-        Ok(event) => event,
+    let created = targets_of(ctx, &path)
+        .and_then(|targets| create(ctx, walk, id, targets))
+        .and_then(|event| Ok((event, callbacks::table(ctx)?)));
+    let (event, callbacks) = match created {
+        Ok(created) => created,
         Err(err) => {
             note(ctx, host, Err(err));
             return Outcome::default();
@@ -94,6 +96,7 @@ pub(super) fn run(ctx: &Ctx<'_>, host: &Rc<Host>, walk: &Walk<'_>, id: u64) -> O
             ctx,
             host,
             event: &event,
+            callbacks,
         },
     );
     Outcome {

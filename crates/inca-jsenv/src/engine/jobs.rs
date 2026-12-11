@@ -3,7 +3,7 @@
 
 //! The promise jobs of an [`Engine`] and the modules that wait on them.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -70,7 +70,12 @@ impl Engine {
         self.watchdog.arm();
         let mut failures = self.startup_failures.take();
         while self.run_job(&mut failures) && !self.watchdog.tripped() {}
-        failures.extend(self.context.with(|ctx| take_rejections(&ctx)));
+        if self.rejected.replace(false) {
+            failures.extend(
+                self.context
+                    .with(|ctx| take_rejections(&ctx, &self.rejected)),
+            );
+        }
         failures
     }
 
@@ -197,16 +202,20 @@ impl Engine {
 }
 
 /// The reasons of the promises still rejected with no handler, which this
-/// forgets. A failed take reports what it collected.
-fn take_rejections<'js>(ctx: &Ctx<'js>) -> Vec<EngineError> {
+/// forgets. A failed take reports what it collected and sets `rejected`, so
+/// the next drain takes the rest.
+fn take_rejections<'js>(ctx: &Ctx<'js>, rejected: &Cell<bool>) -> Vec<EngineError> {
     let reasons = Rc::new(RefCell::new(Vec::new()));
     let sink = Rc::clone(&reasons);
-    let _ = Function::new(ctx.clone(), move |args: Rest<Value<'js>>| {
+    let taken = Function::new(ctx.clone(), move |args: Rest<Value<'js>>| {
         if let Some(reason) = args.0.into_iter().next() {
             sink.borrow_mut().push(reason);
         }
     })
     .and_then(|each| vault(ctx)?.get::<_, Function>(TAKE)?.call::<_, ()>((each,)));
+    if taken.is_err() {
+        rejected.set(true);
+    }
     reasons
         .take()
         .iter()

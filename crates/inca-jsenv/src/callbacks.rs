@@ -61,7 +61,25 @@ pub fn store<'js>(ctx: &Ctx<'js>, value: Value<'js>) -> JsResult<Option<u32>> {
 ///
 /// Returns an error if the realm has no vault.
 pub fn get<'js>(ctx: &Ctx<'js>, id: u32) -> JsResult<Option<Value<'js>>> {
-    let value: Value = vault(ctx)?.get::<_, Object>(TABLE)?.get(id)?;
+    get_in(&table(ctx)?, id)
+}
+
+/// The table itself, for a caller that reads several ids in one call with [`get_in`].
+///
+/// # Errors
+///
+/// Returns an error if the realm has no vault.
+pub fn table<'js>(ctx: &Ctx<'js>) -> JsResult<Object<'js>> {
+    vault(ctx)?.get(TABLE)
+}
+
+/// The value `table` holds under `id`, as [`get`] returns it.
+///
+/// # Errors
+///
+/// Returns an error if `table` throws on the read.
+pub fn get_in<'js>(table: &Object<'js>, id: u32) -> JsResult<Option<Value<'js>>> {
+    let value: Value = table.get(id)?;
     Ok((!value.is_undefined()).then_some(value))
 }
 
@@ -71,7 +89,7 @@ pub fn get<'js>(ctx: &Ctx<'js>, id: u32) -> JsResult<Option<Value<'js>>> {
 ///
 /// Returns an error if the realm has no vault.
 pub fn release(ctx: &Ctx<'_>, ids: &[u32]) -> JsResult<()> {
-    let table: Object = vault(ctx)?.get(TABLE)?;
+    let table = table(ctx)?;
     ids.iter().try_for_each(|&id| table.remove(id))
 }
 

@@ -3,7 +3,7 @@
 
 //! The engine with its builder, and the error and the reporter of its failures.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fmt;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -145,6 +145,9 @@ pub struct Engine {
     /// module's top-level `await`. The next [`run_jobs`](Self::run_jobs)
     /// returns them first.
     pub(super) startup_failures: RefCell<Vec<EngineError>>,
+    /// Whether a promise was rejected with no handler since the last take of
+    /// the rejections.
+    pub(super) rejected: Rc<Cell<bool>>,
     /// Stops the call that outlives the time limit.
     pub(super) watchdog: Rc<Watchdog>,
 }
@@ -175,6 +178,7 @@ impl Engine {
             runtime,
             context,
             startup_failures: RefCell::new(Vec::new()),
+            rejected: Rc::new(Cell::new(false)),
             watchdog: Rc::new(Watchdog::new(limits.time)),
         };
         engine
@@ -199,10 +203,14 @@ impl Engine {
                 record_limits(&ctx, limits)
             })
             .map_err(|err| EngineError::plain(&err))?;
+        let rejected = Rc::clone(&engine.rejected);
         engine
             .runtime
             .set_host_promise_rejection_tracker(Some(Box::new(
-                |ctx, promise, reason, is_handled| {
+                move |ctx, promise, reason, is_handled| {
+                    if !is_handled {
+                        rejected.set(true);
+                    }
                     if let Ok(track) = vault(&ctx).and_then(|vault| vault.get::<_, Function>(TRACK))
                     {
                         let _ = track.call::<_, ()>((promise, reason, is_handled));

@@ -6,7 +6,7 @@
 use std::rc::Rc;
 
 use inca_jsenv::callbacks;
-use rquickjs::{Class, Ctx, Value};
+use rquickjs::{Class, Ctx, Object, Value};
 
 use super::IncaEvent;
 use super::walk::note;
@@ -18,6 +18,8 @@ pub(super) struct JsInvoke<'a, 'js> {
     pub(super) ctx: &'a Ctx<'js>,
     pub(super) host: &'a Rc<Host>,
     pub(super) event: &'a Class<'js, IncaEvent<'js>>,
+    /// The callback table, read once per walk.
+    pub(super) callbacks: Object<'js>,
 }
 
 impl Invoke for JsInvoke<'_, '_> {
@@ -54,7 +56,7 @@ impl Invoke for JsInvoke<'_, '_> {
     }
 
     fn call(&self, listener: Listener) {
-        let called = callbacks::get(self.ctx, listener.callback).and_then(|stored| {
+        let called = callbacks::get_in(&self.callbacks, listener.callback).and_then(|stored| {
             let Some(callback) = stored.and_then(Value::into_function) else {
                 return Ok(());
             };

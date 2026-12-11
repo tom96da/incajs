@@ -6,6 +6,7 @@
 use std::rc::Rc;
 
 use inca_document::EventPayload;
+use inca_jsenv::callbacks;
 use inca_node::NodeId;
 use rquickjs::{Class, Ctx, Exception, Result as JsResult, Value};
 
@@ -63,6 +64,7 @@ pub(crate) fn dispatch_event<'js>(
         target,
         walk.cut,
     ) {
+        let callbacks = callbacks::table(ctx)?;
         state.event_id.set(Some(next_event_id(host)));
         drop(record.held.path.replace(targets));
         // Last, so a failure above leaves the event free to dispatch again.
@@ -74,6 +76,7 @@ pub(crate) fn dispatch_event<'js>(
                 ctx,
                 host,
                 event: &event,
+                callbacks,
             },
         );
     } else {
