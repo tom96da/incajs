@@ -2,7 +2,7 @@
   "name": "hello_world",
   "version": "0.0.0-0",
   "private": true,
-  "description": "An inca Vue port of crates/inca-gpui/examples/hello_world.rs — a static bordered box, a text label, and a row of six colored squares.",
+  "description": "A static bordered box, a text label, and a row of six colored squares, built with Vue.",
   "license": "(MIT OR Apache-2.0)",
   "repository": {
     "type": "git",

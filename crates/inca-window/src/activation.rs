@@ -66,6 +66,7 @@ impl EventDispatcher {
             let mut window = self.cells.window.borrow_mut();
             window.held_buttons = 0;
             window.capture_active = None;
+            // A `lostpointercapture` listener can request a capture again.
             self.cells.document.borrow_mut().cancel_capture_request();
         }
         self.clear_press(window);

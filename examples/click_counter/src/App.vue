@@ -4,8 +4,7 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 -->
 
 <!--
-  Vue port of crates/inca-host/examples/click_counter.rs: a clickable,
-  bordered box whose label counts up — the JS-side reactivity/event-dispatch
+  A clickable, bordered box whose label counts up — the JS-side reactivity/event-dispatch
   counterpart to hello_world's purely static tree.
 -->
 <script setup>

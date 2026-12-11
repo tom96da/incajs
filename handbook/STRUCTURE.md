@@ -80,8 +80,8 @@ incajs/
 │   ├── linux-arm64/
 │   └── linux-x64/
 ├── examples/
-│   ├── hello_world/         # Vue port of `crates/inca-gpui/examples/hello_world.rs`
-│   └── click_counter/       # Vue port of `crates/inca-host/examples/click_counter.rs`
+│   ├── hello_world/         # a static Vue app: a box, a label and six colored squares
+│   └── click_counter/       # a Vue app whose box counts its clicks
 ├── docs/                    # the public VitePress site, deployed by .github/workflows/docs.yml
 ├── specs/                   # pinned web standards, as git submodules — see its README
 └── third_party/             # pinned upstream sources, as git submodules — see its README

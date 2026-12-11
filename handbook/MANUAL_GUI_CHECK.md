@@ -21,10 +21,9 @@ cargo run -p inca-gpui --example gpui_hello_world
 ```
 
 A window with a gray background, the text "Hello, World!", and a row of six
-colored boxes. The other Cargo examples are `hello_world` and
-`click_counter`.
+colored boxes.
 
-### The Vue ports
+### The Vue apps
 
 ```sh
 pnpm install && pnpm build
@@ -32,8 +31,8 @@ cargo build -p inca-host
 INCA_HOST_BIN="$(pwd)/target/debug/inca-host" pnpm --filter hello_world dev
 ```
 
-Same look as above. `click_counter` shows a clickable box that
-counts up.
+A bordered box, a text label and a row of six colored squares. `click_counter` shows a clickable
+box that counts up.
 
 ### A packaged app
 
@@ -121,9 +120,9 @@ Exercises `gpui_linux` without leaving the container.
    `xhost +` also works, and `xhost -` reverts it.
 5. Inside the devcontainer:
    ```sh
-   DISPLAY=host.docker.internal:0 cargo run -p inca-gpui --example hello_world
+   DISPLAY=host.docker.internal:0 cargo run -p inca-gpui --example gpui_hello_world
    ```
-   or, for a Vue port (build `inca-host` first, as in Option A):
+   or, for a Vue app (build `inca-host` first, as in Option A):
    ```sh
    DISPLAY=host.docker.internal:0 pnpm --filter hello_world dev
    ```

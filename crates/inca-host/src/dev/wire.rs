@@ -185,15 +185,15 @@ impl Outgoing {
         }
     }
 
-    /// An error response carrying a thrown JS value, split the way
+    /// A `BundleFailed` error response carrying a thrown JS value, split the way
     /// `appError` splits one: the value as text, and its frames beside it.
     #[must_use]
-    pub fn thrown(id: Value, code: ErrorCode, thrown: &EngineError) -> Self {
+    pub fn thrown(id: Value, thrown: &EngineError) -> Self {
         Outgoing::Failure {
             jsonrpc: JSONRPC,
             id,
             error: RpcError {
-                code: code.code(),
+                code: ErrorCode::BundleFailed.code(),
                 message: thrown.message().to_owned(),
                 data: Some(ErrorData {
                     stack: thrown.stack().map(str::to_owned),
@@ -530,7 +530,7 @@ mod tests {
     fn a_thrown_value_keeps_its_stack_beside_its_message() {
         let err = thrown_by("throw new Error('bad edit');");
 
-        let encoded = encode(&Outgoing::thrown(json!(5), ErrorCode::BundleFailed, &err)).unwrap();
+        let encoded = encode(&Outgoing::thrown(json!(5), &err)).unwrap();
 
         let decoded: Value = serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded["error"]["code"], -32000);
@@ -547,12 +547,7 @@ mod tests {
     fn a_thrown_non_error_reports_a_null_stack() {
         let err = thrown_by("throw 'just a string';");
 
-        let encoded = encode(&Outgoing::thrown(
-            Value::Null,
-            ErrorCode::BundleFailed,
-            &err,
-        ))
-        .unwrap();
+        let encoded = encode(&Outgoing::thrown(Value::Null, &err)).unwrap();
 
         let decoded: Value = serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded["error"]["message"], "just a string");

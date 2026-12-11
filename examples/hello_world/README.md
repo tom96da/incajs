@@ -5,10 +5,8 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 # hello_world
 
-A Vue port of [`crates/inca-gpui/examples/hello_world.rs`](../../crates/inca-gpui/examples/hello_world.rs):
-a static tree — a bordered box, a text label, and a row of six colored
-squares — built as a real `.vue` SFC (`src/App.vue`) instead of Rust
-`VirtualTree` calls.
+A static tree of a bordered box, a text label and a row of six colored squares, built as a `.vue`
+SFC (`src/App.vue`).
 
 ```sh
 cargo build -p inca-host

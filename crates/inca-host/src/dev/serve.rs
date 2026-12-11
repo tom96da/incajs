@@ -39,7 +39,7 @@ pub(super) fn reply(id: Option<&Value>, outcome: Result<Value, &Failure>, writer
 pub(super) fn outgoing(id: Value, failure: &Failure) -> Outgoing {
     match failure {
         Failure::Message(code, message) => Outgoing::error(id, *code, message.clone()),
-        Failure::Thrown(err) => Outgoing::thrown(id, ErrorCode::BundleFailed, err),
+        Failure::Thrown(err) => Outgoing::thrown(id, err),
     }
 }
 
