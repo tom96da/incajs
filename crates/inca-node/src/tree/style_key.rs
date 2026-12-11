@@ -136,219 +136,68 @@ pub struct StyleKey {
     pub kind: ValueKind,
 }
 
+/// The style key `key` with its CSS names and the value it takes.
+const fn key(key: &'static str, aliases: &'static [&'static str], kind: ValueKind) -> StyleKey {
+    StyleKey { key, aliases, kind }
+}
+
 /// Every style key, in `snake_case`, with its CSS names and
 /// the value it takes.
 pub const STYLE_KEYS: &[StyleKey] = &[
-    StyleKey {
-        key: "display",
-        aliases: &[],
-        kind: ValueKind::Keyword(DisplaySpec::NAMES),
-    },
-    StyleKey {
-        key: "flex_direction",
-        aliases: &[],
-        kind: ValueKind::Keyword(FlexDirectionSpec::NAMES),
-    },
-    StyleKey {
-        key: "justify_content",
-        aliases: &[],
-        kind: ValueKind::Keyword(AlignSpec::NAMES),
-    },
-    StyleKey {
-        key: "align_items",
-        aliases: &[],
-        kind: ValueKind::Keyword(AlignSpec::NAMES),
-    },
-    StyleKey {
-        key: "gap",
-        aliases: &[],
-        kind: ValueKind::NonNegativePx,
-    },
-    StyleKey {
-        key: "width",
-        aliases: &[],
-        kind: ValueKind::NonNegativePxOrAuto,
-    },
-    StyleKey {
-        key: "height",
-        aliases: &[],
-        kind: ValueKind::NonNegativePxOrAuto,
-    },
-    StyleKey {
-        key: "border_width",
-        aliases: &[],
-        kind: ValueKind::NonNegativePx,
-    },
-    StyleKey {
-        key: "background",
-        aliases: &["background_color"],
-        kind: ValueKind::Color,
-    },
-    StyleKey {
-        key: "border_color",
-        aliases: &[],
-        kind: ValueKind::Color,
-    },
-    StyleKey {
-        key: "corner_radius",
-        aliases: &["border_radius"],
-        kind: ValueKind::NonNegativePx,
-    },
-    StyleKey {
-        key: "text_color",
-        aliases: &["color"],
-        kind: ValueKind::Color,
-    },
-    StyleKey {
-        key: "text_size",
-        aliases: &["font_size"],
-        kind: ValueKind::FontSizePx,
-    },
-    StyleKey {
-        key: "overflow",
-        aliases: &[],
-        kind: ValueKind::KeywordPair(OverflowSpec::NAMES),
-    },
-    StyleKey {
-        key: "overflow_x",
-        aliases: &[],
-        kind: ValueKind::Keyword(OverflowSpec::NAMES),
-    },
-    StyleKey {
-        key: "overflow_y",
-        aliases: &[],
-        kind: ValueKind::Keyword(OverflowSpec::NAMES),
-    },
-    StyleKey {
-        key: "flex_grow",
-        aliases: &[],
-        kind: ValueKind::NonNegativeNumber,
-    },
-    StyleKey {
-        key: "flex_shrink",
-        aliases: &[],
-        kind: ValueKind::NonNegativeNumber,
-    },
-    StyleKey {
-        key: "opacity",
-        aliases: &[],
-        kind: ValueKind::Opacity,
-    },
-    StyleKey {
-        key: "min_width",
-        aliases: &[],
-        kind: ValueKind::NonNegativePxOrAuto,
-    },
-    StyleKey {
-        key: "min_height",
-        aliases: &[],
-        kind: ValueKind::NonNegativePxOrAuto,
-    },
-    StyleKey {
-        key: "max_width",
-        aliases: &[],
-        kind: ValueKind::NonNegativePxOrAuto,
-    },
-    StyleKey {
-        key: "max_height",
-        aliases: &[],
-        kind: ValueKind::NonNegativePxOrAuto,
-    },
-    StyleKey {
-        key: "padding",
-        aliases: &[],
-        kind: ValueKind::NonNegativePx,
-    },
-    StyleKey {
-        key: "padding_x",
-        aliases: &[],
-        kind: ValueKind::NonNegativePx,
-    },
-    StyleKey {
-        key: "padding_y",
-        aliases: &[],
-        kind: ValueKind::NonNegativePx,
-    },
-    StyleKey {
-        key: "padding_top",
-        aliases: &[],
-        kind: ValueKind::NonNegativePx,
-    },
-    StyleKey {
-        key: "padding_right",
-        aliases: &[],
-        kind: ValueKind::NonNegativePx,
-    },
-    StyleKey {
-        key: "padding_bottom",
-        aliases: &[],
-        kind: ValueKind::NonNegativePx,
-    },
-    StyleKey {
-        key: "padding_left",
-        aliases: &[],
-        kind: ValueKind::NonNegativePx,
-    },
-    StyleKey {
-        key: "margin",
-        aliases: &[],
-        kind: ValueKind::PxOrAuto,
-    },
-    StyleKey {
-        key: "margin_x",
-        aliases: &[],
-        kind: ValueKind::PxOrAuto,
-    },
-    StyleKey {
-        key: "margin_y",
-        aliases: &[],
-        kind: ValueKind::PxOrAuto,
-    },
-    StyleKey {
-        key: "margin_top",
-        aliases: &[],
-        kind: ValueKind::PxOrAuto,
-    },
-    StyleKey {
-        key: "margin_right",
-        aliases: &[],
-        kind: ValueKind::PxOrAuto,
-    },
-    StyleKey {
-        key: "margin_bottom",
-        aliases: &[],
-        kind: ValueKind::PxOrAuto,
-    },
-    StyleKey {
-        key: "margin_left",
-        aliases: &[],
-        kind: ValueKind::PxOrAuto,
-    },
-    StyleKey {
-        key: "outline",
-        aliases: &[],
-        kind: ValueKind::Outline,
-    },
-    StyleKey {
-        key: "outline_style",
-        aliases: &[],
-        kind: ValueKind::Keyword(OutlineStyleSpec::NAMES),
-    },
-    StyleKey {
-        key: "outline_width",
-        aliases: &[],
-        kind: ValueKind::NonNegativePx,
-    },
-    StyleKey {
-        key: "outline_color",
-        aliases: &[],
-        kind: ValueKind::ColorOrAuto,
-    },
-    StyleKey {
-        key: "outline_offset",
-        aliases: &[],
-        kind: ValueKind::Px,
-    },
+    key("display", &[], ValueKind::Keyword(DisplaySpec::NAMES)),
+    key(
+        "flex_direction",
+        &[],
+        ValueKind::Keyword(FlexDirectionSpec::NAMES),
+    ),
+    key("justify_content", &[], ValueKind::Keyword(AlignSpec::NAMES)),
+    key("align_items", &[], ValueKind::Keyword(AlignSpec::NAMES)),
+    key("gap", &[], ValueKind::NonNegativePx),
+    key("width", &[], ValueKind::NonNegativePxOrAuto),
+    key("height", &[], ValueKind::NonNegativePxOrAuto),
+    key("border_width", &[], ValueKind::NonNegativePx),
+    key("background", &["background_color"], ValueKind::Color),
+    key("border_color", &[], ValueKind::Color),
+    key(
+        "corner_radius",
+        &["border_radius"],
+        ValueKind::NonNegativePx,
+    ),
+    key("text_color", &["color"], ValueKind::Color),
+    key("text_size", &["font_size"], ValueKind::FontSizePx),
+    key("overflow", &[], ValueKind::KeywordPair(OverflowSpec::NAMES)),
+    key("overflow_x", &[], ValueKind::Keyword(OverflowSpec::NAMES)),
+    key("overflow_y", &[], ValueKind::Keyword(OverflowSpec::NAMES)),
+    key("flex_grow", &[], ValueKind::NonNegativeNumber),
+    key("flex_shrink", &[], ValueKind::NonNegativeNumber),
+    key("opacity", &[], ValueKind::Opacity),
+    key("min_width", &[], ValueKind::NonNegativePxOrAuto),
+    key("min_height", &[], ValueKind::NonNegativePxOrAuto),
+    key("max_width", &[], ValueKind::NonNegativePxOrAuto),
+    key("max_height", &[], ValueKind::NonNegativePxOrAuto),
+    key("padding", &[], ValueKind::NonNegativePx),
+    key("padding_x", &[], ValueKind::NonNegativePx),
+    key("padding_y", &[], ValueKind::NonNegativePx),
+    key("padding_top", &[], ValueKind::NonNegativePx),
+    key("padding_right", &[], ValueKind::NonNegativePx),
+    key("padding_bottom", &[], ValueKind::NonNegativePx),
+    key("padding_left", &[], ValueKind::NonNegativePx),
+    key("margin", &[], ValueKind::PxOrAuto),
+    key("margin_x", &[], ValueKind::PxOrAuto),
+    key("margin_y", &[], ValueKind::PxOrAuto),
+    key("margin_top", &[], ValueKind::PxOrAuto),
+    key("margin_right", &[], ValueKind::PxOrAuto),
+    key("margin_bottom", &[], ValueKind::PxOrAuto),
+    key("margin_left", &[], ValueKind::PxOrAuto),
+    key("outline", &[], ValueKind::Outline),
+    key(
+        "outline_style",
+        &[],
+        ValueKind::Keyword(OutlineStyleSpec::NAMES),
+    ),
+    key("outline_width", &[], ValueKind::NonNegativePx),
+    key("outline_color", &[], ValueKind::ColorOrAuto),
+    key("outline_offset", &[], ValueKind::Px),
 ];
 
 /// The `snake_case` form of a style key. `key` may be `camelCase`, `kebab-case` or

@@ -34,7 +34,7 @@ use inca_node::OverflowSpec;
 use inca_node::tree::{STYLE_KEYS, StyleMap, ValueKind, shortest_number_text, style_key};
 
 /// Expands the style declaration below into `read_prop`, `read_edges` and one [`EdgeKeys`] const
-/// per box-edge family. [`STYLE_KEYS`] lists the same keys.
+/// per box-edge family. [`STYLE_KEYS`] lists the same keys with the same kinds.
 macro_rules! style_props {
     (@read NonNegativePx, $value:ident) => { non_negative_px($value) };
     (@read FontSizePx, $value:ident) => { font_size_px($value) };
@@ -125,6 +125,21 @@ macro_rules! style_props {
                 _ => Some(StyleFault::UnknownKey),
             }
         }
+
+        /// Each key the readers take, with the name of its kind.
+        #[cfg(test)]
+        const READ_KINDS: &[(&str, &str)] = &[
+            $(($key, stringify!($kind)),)*
+            $(
+                ($all, stringify!($edge_kind)),
+                ($x, stringify!($edge_kind)),
+                ($y, stringify!($edge_kind)),
+                ($top, stringify!($edge_kind)),
+                ($right, stringify!($edge_kind)),
+                ($bottom, stringify!($edge_kind)),
+                ($left, stringify!($edge_kind)),
+            )*
+        ];
 
         /// Resolves every box-edge family of `props` into `style`.
         pub(super) fn read_edges(props: &StyleMap, style: &mut StyleSpec) {
@@ -689,18 +704,22 @@ mod tests {
     }
 
     #[test]
-    fn the_key_list_names_the_keys_the_reader_knows() {
-        let source = include_str!("keys.rs");
-        let rows = source
-            .split_once("\nstyle_props! {\n")
-            .and_then(|(_, rest)| rest.split_once("\n}\n"))
-            .unwrap()
-            .0;
-        let keys: Vec<&str> = rows.split('"').skip(1).step_by(2).collect();
-        assert_ne!(keys, Vec::<&str>::new());
-        for key in keys {
-            assert!(STYLE_KEYS.iter().any(|entry| entry.key == key), "{key}");
-        }
+    fn the_readers_take_each_listed_key_with_its_listed_kind() {
+        let mut listed: Vec<(&str, String)> = STYLE_KEYS
+            .iter()
+            .map(|entry| {
+                let kind = format!("{:?}", entry.kind);
+                (entry.key, kind.split('(').next().unwrap().to_owned())
+            })
+            .collect();
+        listed.sort_unstable();
+        let mut read: Vec<(&str, String)> = READ_KINDS
+            .iter()
+            .map(|&(key, kind)| (key, kind.to_owned()))
+            .collect();
+        read.sort_unstable();
+
+        assert_eq!(read, listed);
     }
 
     #[test]
