@@ -23,6 +23,7 @@ mod semantics;
 mod style_props;
 mod textarea;
 
+#[cfg(any(test, feature = "test-support"))]
 pub(crate) use capture::install_capture;
 pub(crate) use focus::install as install_focus_members;
 pub(crate) use focus::install_focus;

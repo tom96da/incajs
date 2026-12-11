@@ -7,7 +7,6 @@ use rquickjs::convert::Coerced;
 use rquickjs::function::Opt;
 use rquickjs::{Ctx, Exception, Result as JsResult, Value};
 
-use inca_jsenv::callbacks;
 use inca_node::{NodeId, NodeKind, TreeError};
 
 use crate::bindings::convert::{
@@ -18,9 +17,9 @@ use crate::node::handle::{HTML, HandleParts, handle_result, prototype_of};
 
 /// The retained tree itself: the document and its `head` and `body`, allocating nodes, plus the
 /// collection reads `childCount`, `childAt`, `namedChild` and `childNames` (a freed node has no
-/// children), `templateContent`, `destroyNode`, `holdNode` and `releaseNode`. Freeing a subtree is
-/// a tree operation first, even though it also releases the listener/focus state that named its
-/// nodes.
+/// children), `templateContent`, `holdNode` and `releaseNode`, and with the `test-support` feature
+/// `destroyNode`. Freeing a subtree is a tree operation first, even though it also releases the
+/// listener/focus state that named its nodes.
 pub(crate) fn install_tree(n: &Natives<'_, '_>) -> JsResult<()> {
     n.set("documentNodeId", document_node_id)?;
     n.set("headElement", head_element)?;
@@ -31,6 +30,8 @@ pub(crate) fn install_tree(n: &Natives<'_, '_>) -> JsResult<()> {
     n.set("namedChild", named_child)?;
     n.set("childNames", child_names)?;
     n.set("templateContent", template_content)?;
+    // A free without the release hook leaves core with handles that look alive.
+    #[cfg(any(test, feature = "test-support"))]
     n.set("destroyNode", destroy_node)?;
     n.set("holdNode", hold_node)?;
     n.set("releaseNode", release_node)
@@ -142,6 +143,7 @@ fn template_content<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsRes
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 fn destroy_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Vec<u32>> {
     move |ctx, JsNodeId(node_id)| {
         let mut document = host.document.borrow_mut();
@@ -153,7 +155,7 @@ fn destroy_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<
         }
         let released = document.destroy_node(&mut *host.window.borrow_mut(), node_id);
         crate::abort::unpin(&ctx, &released.unpin)?;
-        callbacks::release(&ctx, &released.callbacks)?;
+        inca_jsenv::callbacks::release(&ctx, &released.callbacks)?;
         Ok(released.callbacks)
     }
 }

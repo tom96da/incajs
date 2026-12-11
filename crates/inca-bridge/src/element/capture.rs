@@ -1,9 +1,9 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The pointer capture of an element: the natives that set, release and read the capture of the
-//! mouse pointer, and the members `setPointerCapture`, `releasePointerCapture` and
-//! `hasPointerCapture`.
+//! The pointer capture of an element: the members `setPointerCapture`, `releasePointerCapture` and
+//! `hasPointerCapture` of the mouse pointer, and with the `test-support` feature the native
+//! `setPointerCapture`.
 
 use std::rc::Rc;
 
@@ -13,8 +13,6 @@ use rquickjs::{Ctx, Exception, FromJs, Result as JsResult, Value};
 use inca_node::NodeId;
 
 use crate::bindings::Host;
-use crate::bindings::Natives;
-use crate::bindings::convert::JsNodeId;
 use crate::bindings::members::method;
 use crate::node::handle::ELEMENT;
 use inca_document::DocumentState;
@@ -23,11 +21,10 @@ use inca_jsenv::class::require;
 /// The id of the one pointer the host has: the mouse.
 const MOUSE_POINTER: i32 = 1;
 
-/// Capturing the mouse pointer.
-pub(crate) fn install_capture(n: &Natives<'_, '_>) -> JsResult<()> {
-    n.set("setPointerCapture", set_pointer_capture)?;
-    n.set("releasePointerCapture", release_pointer_capture)?;
-    n.set("hasPointerCapture", has_pointer_capture)
+/// Capturing the mouse pointer by node id.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn install_capture(n: &crate::bindings::Natives<'_, '_>) -> JsResult<()> {
+    n.set("setPointerCapture", set_pointer_capture)
 }
 
 /// Throws a `NotFoundError` for an id other than the mouse pointer's.
@@ -72,22 +69,13 @@ fn release_capture(ctx: &Ctx<'_>, host: &Rc<Host>, node: NodeId, pointer_id: i32
     Ok(())
 }
 
+#[cfg(any(test, feature = "test-support"))]
 fn set_pointer_capture<'js>(
     host: Rc<Host>,
-) -> impl Fn(Ctx<'js>, JsNodeId, Coerced<i32>) -> JsResult<()> {
-    move |ctx, JsNodeId(node), Coerced(pointer_id)| set_capture(&ctx, &host, node, pointer_id)
-}
-
-fn has_pointer_capture(host: Rc<Host>) -> impl Fn(JsNodeId, Coerced<i32>) -> bool {
-    move |JsNodeId(node), Coerced(pointer_id)| {
-        has_capture(&host.document.borrow(), node, pointer_id)
+) -> impl Fn(Ctx<'js>, crate::bindings::convert::JsNodeId, Coerced<i32>) -> JsResult<()> {
+    move |ctx, crate::bindings::convert::JsNodeId(node), Coerced(pointer_id)| {
+        set_capture(&ctx, &host, node, pointer_id)
     }
-}
-
-fn release_pointer_capture<'js>(
-    host: Rc<Host>,
-) -> impl Fn(Ctx<'js>, JsNodeId, Coerced<i32>) -> JsResult<()> {
-    move |ctx, JsNodeId(node), Coerced(pointer_id)| release_capture(&ctx, &host, node, pointer_id)
 }
 
 /// The pointer id argument of a pointer capture member.
@@ -151,15 +139,15 @@ mod tests {
 
     use crate::test_support::{engine_with_view, error_name};
 
-    /// A mounted node `n` while the left button is held, and the engine it lives in.
+    /// A mounted element `el` while the left button is held, and the engine it lives in.
     fn mounted() -> inca_jsenv::Engine {
         let (engine, _host, view) = engine_with_view();
         view.borrow_mut().held = 1;
         engine
             .eval::<()>(
                 r"
-                globalThis.n = __inca_native__.createNode('div')[0].__node_id;
-                __inca_native__.appendChild(__inca_native__.bodyElement(__inca_native__.documentNodeId()), n);
+                globalThis.el = __inca_native__.createNode('div')[0];
+                __inca_native__.appendChild(__inca_native__.bodyElement(__inca_native__.documentNodeId()), el.__node_id);
                 ",
             )
             .unwrap();
@@ -172,21 +160,26 @@ mod tests {
     fn an_unknown_pointer_throws_not_found(#[case] method: &str) {
         let engine = mounted();
         assert_eq!(
-            error_name(&engine, &format!("__inca_native__.{method}(n, 2)")),
+            error_name(&engine, &format!("el.{method}(2)")),
             "NotFoundError"
         );
     }
 
     #[rstest]
-    #[case::detached("__inca_native__.createNode('div')[0].__node_id")]
-    #[case::destroyed("9999")]
+    #[case::detached("__inca_native__.createNode('div')[0]")]
+    #[case::destroyed(
+        r"
+        (() => {
+            const gone = __inca_native__.createNode('div')[0];
+            __inca_native__.destroyNode(gone.__node_id);
+            return gone;
+        })()
+        "
+    )]
     fn set_pointer_capture_throws_for_a_disconnected_node(#[case] node: &str) {
         let engine = mounted();
         assert_eq!(
-            error_name(
-                &engine,
-                &format!("__inca_native__.setPointerCapture({node}, 1)")
-            ),
+            error_name(&engine, &format!("{node}.setPointerCapture(1)")),
             "InvalidStateError"
         );
     }
@@ -197,11 +190,11 @@ mod tests {
         let flags: Vec<bool> = engine
             .eval(
                 r"
-                __inca_native__.setPointerCapture(n, 1);
-                const owner = __inca_native__.hasPointerCapture(n, 1);
-                const unsupported = __inca_native__.hasPointerCapture(n, 2);
-                __inca_native__.releasePointerCapture(n, 1);
-                [owner, unsupported, __inca_native__.hasPointerCapture(n, 1)];
+                el.setPointerCapture(1);
+                const owner = el.hasPointerCapture(1);
+                const unsupported = el.hasPointerCapture(2);
+                el.releasePointerCapture(1);
+                [owner, unsupported, el.hasPointerCapture(1)];
                 ",
             )
             .unwrap();

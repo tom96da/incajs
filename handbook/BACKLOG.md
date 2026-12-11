@@ -2291,14 +2291,6 @@ A fixed entry is deleted and its ID is never reused.
   stale error (`crates/inca-jsenv/src/engine/runtime.rs`). Fix: read the properties through
   `inspect::settled`, which clears what it catches.
 
-- **B-425 Any app can call `destroyNode`, which frees a node without the release hook**
-  `Units: bridge,core · Size: S · Impact: Low`
-
-  The native `destroyNode` is registered for every app, and no code of `incajs` calls it. A call
-  frees the node and its subtree without telling core, so the node table of core keeps handles
-  that look alive. Tests use it to free a node. Fix: register it only with the `test-support`
-  feature, or remove it and free through `releaseNode`.
-
 - **B-426 The window applies a blank `name` or `identifier` that `--print-config` refuses**
   `Units: host · Size: S · Impact: Low`
 

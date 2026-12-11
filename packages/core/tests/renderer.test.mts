@@ -283,8 +283,6 @@ function installFakeNative(): Map<NodeId, FakeNode> {
       insertAdjacentHtml: () => undefined,
       holdNode(): void {},
       releaseNode(): void {},
-      focusNode(): void {},
-      blurNode(_nodeId: number): void {},
       activeElement(id: NodeId): NodeId | null {
         return id === documentId ? (focused ?? bodyId) : null;
       },

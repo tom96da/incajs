@@ -86,11 +86,11 @@ The host keeps a retained tree of nodes. JS names each node by a `u32` id.
   fire nothing.
 - A `nodeId` that is not a finite whole number in the `u32` range throws a
   `TypeError`.
-- `destroyNode` frees a node and its subtree at once. It frees nothing for the content of a
-  template. At the start of each frame the host also frees every node that has no parent and is
-  neither the document, held with `holdNode` nor the content of a template, with its subtree. The
-  content of a template goes with the template. The document stays, detached, with everything
-  below it.
+- `destroyNode`, a native for tests only, frees a node and its subtree at once. It frees nothing for
+  the content of a template. At the start of each frame the host also frees every node that has no
+  parent and is neither the document, held with `holdNode` nor the content of a template, with its
+  subtree. The content of a template goes with the template. The document stays, detached, with
+  everything below it.
 
 ### Tag vocabulary
 
@@ -181,7 +181,8 @@ the nearest ancestor container.
 The functions live on `globalThis.__inca_native__`, a read-only,
 non-configurable global. A parameter marked `?` may be left out, and
 `undefined` or `null` there means its default. A parameter typed `| null` must
-be passed, and `undefined` there counts as `null`.
+be passed, and `undefined` there counts as `null`. A function marked "Test support only" exists
+only with the `test-support` feature of `inca-bridge`.
 
 | Function | Signature | Purpose |
 | --- | --- | --- |
@@ -242,18 +243,16 @@ be passed, and `undefined` there counts as `null`.
 | `removeEventListener` | `(target: number \| "$window" \| object, event: string, callbackId: number) => boolean` | Drop one registration and its table entry, and return whether it was there. An unknown node returns `false`. |
 | `dispatchEvent` | `(target: number \| "$window" \| object, event: Event) => boolean` | Walk a script-built event over the path of `target` and return `false` when a listener canceled it, see [Dispatching from script](#dispatching-from-script) and [Tagged targets](#tagged-targets). |
 | `click` | `(nodeId: number) => void` | Walk an untrusted `click` at `nodeId`, see [Dispatching from script](#dispatching-from-script). |
-| `setPointerCapture` | `(nodeId: number, pointerId: number) => void` | Make `nodeId` the pending pointer capture while a button is held, see [Pointer events](#pointer-events). Throws `NotFoundError` for a `pointerId` other than 1 and `InvalidStateError` for a node outside the mounted tree or that names no node. |
-| `releasePointerCapture` | `(nodeId: number, pointerId: number) => void` | Clear the pending capture when `nodeId` holds it. Throws `NotFoundError` for a `pointerId` other than 1. |
-| `hasPointerCapture` | `(nodeId: number, pointerId: number) => boolean` | Whether `nodeId` is the pending capture and still mounted. `false` for a `pointerId` other than 1. |
+| `setPointerCapture` | `(nodeId: number, pointerId: number) => void` | Test support only. Make `nodeId` the pending pointer capture while a button is held, see [Pointer events](#pointer-events). Throws `NotFoundError` for a `pointerId` other than 1 and `InvalidStateError` for a node outside the mounted tree or that names no node. |
 | `templateContent` | `(nodeId: number) => number \| null` | The id of the content fragment of the template `nodeId`, the same id on every call. `null` for a node that is no template. Throws a `TypeError` for an unknown node. |
-| `destroyNode` | `(nodeId: number) => number[]` | Free `nodeId` and its subtree, and the content of a template, release the table entries of every `callbackId` registered in it and return the ids. An unknown id returns `[]`. Destroying the document throws. Also drops the hold and the waiting `scrollIntoViewNode` calls of the destroyed nodes. |
+| `destroyNode` | `(nodeId: number) => number[]` | Test support only. Free `nodeId` and its subtree, and the content of a template, release the table entries of every `callbackId` registered in it and return the ids. An unknown id returns `[]`. Destroying the document throws. Also drops the hold and the waiting `scrollIntoViewNode` calls of the destroyed nodes. |
 | `removeNode` | `(nodeId: number) => [number[], number[]]` | Detach `nodeId` from its parent (see `removeChild`), hold it (see `holdNode`), drop every listener registered on it and on the nodes below it, release their table entries and return their `callbackId`s and the ids of `nodeId` and every node below it in pre-order. The content of a template and its nodes follow the template, before its children. The nodes stay readable until the host frees them. An unknown id returns `[[], []]`. |
 | `closest` | `(nodeId: number, selector: string) => number \| null` | The id of the nearest element at or above `nodeId` that matches. A `#text` node starts at its nearest element ancestor and a `#comment` start gives `null`. Throws a `SyntaxError` for an invalid selector, checked first. An unknown node gives `null`. |
 | `querySelector` | `(nodeId: number, selector: string) => number \| null` | The id of the first descendant of `nodeId` that matches the selector list, in document order. `nodeId` is never a result. `:scope` and a top-level `&` are `nodeId`, and the whole tree takes part in the match. The document has no scope element, so `:scope` selects the element of the document. A `#fragment` start finds its descendants, and `:scope` selects no element there, so a selector that starts with `:scope` finds nothing. Text and `#comment` nodes are never results, and a `#text` or `#comment` start finds nothing. Throws a `SyntaxError` for an invalid selector, also for a `#text` or `#comment` start, an unknown node gives `null` after the selector check. |
 | `querySelectorAll` | `(nodeId: number, selector: string) => number[]` | The ids of every descendant of `nodeId` that matches, each once, in document order. Follows the rules of `querySelector`; an unknown node gives `[]` after the selector check. |
-| `focusNode` | `(nodeId: number, preventScroll?: boolean) => void` | Request focus for `nodeId`, next frame. Only a connected node with a `tabindex` that is not hidden takes it, and a `button`, an `input`, a `textarea` or a link (an `a` with `href`, or an SVG `a` with `href` or `xlink:href`) defaults to `0`. Unless `preventScroll` is `true`, the scroll containers above the node then scroll it into view: a node that shows stays put, a node outside the client rectangle of a container centres, and a node that shows partly moves the least vertically and stays put horizontally. A node with no box yet is retried next frame. |
+| `focusNode` | `(nodeId: number, preventScroll?: boolean) => void` | Test support only. Request focus for `nodeId`, next frame. Only a connected node with a `tabindex` that is not hidden takes it, and a `button`, an `input`, a `textarea` or a link (an `a` with `href`, or an SVG `a` with `href` or `xlink:href`) defaults to `0`. Unless `preventScroll` is `true`, the scroll containers above the node then scroll it into view: a node that shows stays put, a node outside the client rectangle of a container centres, and a node that shows partly moves the least vertically and stays put horizontally. A node with no box yet is retried next frame. |
 | `activeElement` | `(documentId: number) => number \| null` | The id of the active element of a document node: the focused node of the live document, else its body element, else its document element. A copy has no focused node. `null` for a node that is no document or a document with none of the three. Throws a `TypeError` for an unknown node. |
-| `blurNode` | `(nodeId: number) => void` | Request that `nodeId` lose focus. Takes effect next frame, and does nothing if `nodeId` is not the focused node by then. |
+| `blurNode` | `(nodeId: number) => void` | Test support only. Request that `nodeId` lose focus. Takes effect next frame, and does nothing if `nodeId` is not the focused node by then. |
 | `layoutOf` | `(nodeId: number) => [x, y, width, height, border, scrollX, scrollY, gutterWidth, gutterHeight] \| null` | Read the border box of `nodeId` in window pixels as the last drawn frame placed it, with `border` the uniform border width. `scrollX` and `scrollY` are the positive scroll offset the parent applied to that box. `gutterWidth` and `gutterHeight` are the strips the vertical and the horizontal scrollbar reserve inside the border. `null` for a node with no recorded box, for a node that is not connected, whatever the last frame recorded, and for an id that names no node. |
 | `scrollOf` | `(nodeId: number) => [left, top, maxLeft, maxTop] \| null` | Read the scroll offset (positive) and its maximum as of the last drawn frame, with the offset clamped to that maximum. `null` for a node whose used `overflow` is `visible` or `clip` on both axes: the document element takes the overflow of the viewport, and a `body` whose overflow goes to the viewport counts as `visible`. |
 | `scrollIntoViewNode` | `(nodeId: number, block: string, inline: string) => void` | Scroll every scroll container above `nodeId` until the node shows in its client rectangle, innermost first. `block` is the vertical and `inline` the horizontal alignment: `"start"`, `"center"`, `"end"` or `"nearest"`. `"nearest"` keeps a node that shows in place. A node shorter than the client rectangle aligns the edge that lies outside it, and a longer node aligns its end when its start lies before the rectangle, and its start when its end lies after the rectangle. Uses the boxes of the last drawn frame. A node with no recorded box is retried once on the next frame. |
@@ -415,7 +414,7 @@ the string `"$window"`.
   script dispatch at the document reaches `"$window"`, and one at `"$window"`
   stays there.
 - A cut node silences `"$window"` for that walk.
-- Tags never reach `destroyNode`, the sweep or `__inca_released__`. The
+- Tags never reach the test native `destroyNode`, the sweep or `__inca_released__`. The
   registrations live in the host and end with it, and the callbacks of the
   tags end with the JS realm.
 
@@ -626,7 +625,7 @@ its number, or `null` for a value that is no signal.
 - A modifier change bubbles `keydown` or `keyup` named `Shift`, `Control`, `Alt` or `Meta`, in that
   order, from the focused node, else the document element, else the document. The host measures the
   change against the modifiers it reads from the window on the first frame and on every activation.
-- `focusNode`/`blurNode` queue and apply in order on the next frame. A request
+- `focus()` and `blur()` queue and apply in order on the next frame. A request
   queued by a listener of a focus change applies on the next frame. A focus
   change dispatches `blur`, `focusout`, `focus`, `focusin` in that order, and
   the `focusin`/`focusout` walk has `target` the node. Changes to `tabindex`

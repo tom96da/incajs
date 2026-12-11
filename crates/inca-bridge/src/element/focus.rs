@@ -1,12 +1,12 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Focus and the actions of an element: the natives that request, release and read focus, and the
-//! members `focus`, `blur` and `click`.
+//! Focus and the actions of an element: the natives that read focus and the box of a node, the
+//! test natives that request and release focus, and the members `focus`, `blur` and `click`.
 
 use crate::bindings::Host;
 use crate::bindings::Natives;
-use crate::bindings::convert::{Flag, JsNodeId, existing_node, option_of, or_null};
+use crate::bindings::convert::{JsNodeId, existing_node, option_of, or_null};
 use crate::bindings::members::method;
 use crate::node::handle::{HTML_ELEMENT, HTML_OR_SVG};
 use inca_jsenv::required_prototype;
@@ -14,15 +14,22 @@ use rquickjs::convert::Coerced;
 use rquickjs::{Ctx, FromJs, Object, Result as JsResult, Value};
 use std::rc::Rc;
 
-/// Requesting and releasing focus, and reading the active element and the box of a node.
+/// Reading the active element and the box of a node, and with the `test-support` feature
+/// requesting and releasing focus by id.
 pub(crate) fn install_focus(n: &Natives<'_, '_>) -> JsResult<()> {
-    n.set("focusNode", focus_node)?;
-    n.set("blurNode", blur_node)?;
+    #[cfg(any(test, feature = "test-support"))]
+    {
+        n.set("focusNode", focus_node)?;
+        n.set("blurNode", blur_node)?;
+    }
     n.set("activeElement", active_element)?;
     n.set("layoutOf", super::layout_boxes::layout_of)
 }
 
-fn focus_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId, Flag) -> JsResult<()> {
+#[cfg(any(test, feature = "test-support"))]
+fn focus_node<'js>(
+    host: Rc<Host>,
+) -> impl Fn(Ctx<'js>, JsNodeId, crate::bindings::convert::Flag) -> JsResult<()> {
     move |ctx, JsNodeId(node_id), prevent_scroll| {
         let mut host = host.document.borrow_mut();
         existing_node(&ctx, host.tree(), node_id)?;
@@ -31,6 +38,7 @@ fn focus_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId, Flag) -> JsRes
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 fn blur_node(host: Rc<Host>) -> impl Fn(JsNodeId) {
     move |JsNodeId(node_id)| host.document.borrow_mut().request_blur(node_id)
 }

@@ -165,8 +165,8 @@ send.
    propagation control through `stopPropagation`, `stopImmediatePropagation`
    and `preventDefault`. See [FFI.md](./FFI.md#event-dispatch).
 2. **Keyboard input**: key press and release with modifiers, and a focus
-   model that decides which node receives them: `focusNode` and `blurNode`,
-   a click on a focusable node, and the `focus` and `blur` events.
+   model that decides which node receives them: `focus()` and `blur()`, a
+   click on a focusable node, and the `focus` and `blur` events.
 3. **Text editing**: an editable text element, with selection, caret and IME
    composition. This is the largest item. A single-line `<input>` and a `<textarea>` with
    selection, the clipboard, IME composition, `v-model`, word-wise editing, undo and redo, and

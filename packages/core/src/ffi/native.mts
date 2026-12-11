@@ -204,8 +204,6 @@ interface NativeBindings {
   removeNode(nodeId: NodeId): [callbackIds: CallbackId[], nodeIds: NodeId[]];
   holdNode(nodeId: NodeId): void;
   releaseNode(nodeId: NodeId): void;
-  focusNode(nodeId: NodeId, preventScroll?: boolean): void;
-  blurNode(nodeId: NodeId): void;
   activeElement(documentId: NodeId): NodeId | null;
   layoutOf(nodeId: NodeId): NodeBox | null;
   scrollOf(nodeId: NodeId): NodeScroll | null;
