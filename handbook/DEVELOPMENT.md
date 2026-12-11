@@ -20,11 +20,6 @@ History is in [PLAN.md](./PLAN.md) and [CHANGELOG.md](../CHANGELOG.md).
 
 ### Recently done
 
-- **Accessibility, first step**: `role` and the `aria` properties reflect on elements, `tabIndex`
-  reads the default of each element kind, and Tab and Enter reach a link.
-- **Focus**: a focus request made in a focus listener applies on the next frame.
-- **HMR**: `dev.hmr` turns HMR off, the experimental flag is gone and a failed first load is
-  retried.
 - **Document structure**: `html`, `head` and `body` exist, style elements live in `head`, and an
   app mounts under `body`.
 - **Window**: `window` is an instance of a global `Window`.
@@ -32,6 +27,16 @@ History is in [PLAN.md](./PLAN.md) and [CHANGELOG.md](../CHANGELOG.md).
   the `scroll` event reach it.
 - **Accessible name**: elements have a role and an accessible name, and every node of the
   automation snapshot carries both.
+- **Text input**: an `input` stops at its `maxlength`, moves and deletes by word, undoes and
+  redoes, sanitizes its value by its type and fires `select` and `selectionchange`.
+  `HTMLInputElement` is available.
+- **Textarea**: a `textarea` wraps its rows, takes line breaks and binds with `v-model`.
+- **Focus ring**: `:focus-visible` matches an indicated focus, an element draws an `outline`, and
+  the state and validity pseudo-classes of form controls match.
+- **Blob**: `Blob` and its object URLs are available.
+- **Static content**: the renderer parses the static content of a Vue template once and copies it.
+- **Config**: an app sets its `frontend` and `bundler` in the config and installs the Vue plugin
+  for Vite.
 
 ### In progress
 

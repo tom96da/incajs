@@ -40,7 +40,7 @@ counts up.
 ```sh
 cargo build -p inca-host --release
 INCA_HOST_BIN="$(pwd)/target/release/inca-host" pnpm --filter click_counter package
-open examples/click_counter/dist/click_counter.app
+open "examples/click_counter/dist/Click Counter.app"
 ```
 
 Same look and click behavior as the dev run. Double-click it from Finder to

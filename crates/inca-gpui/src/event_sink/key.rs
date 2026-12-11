@@ -11,8 +11,8 @@ pub fn is_menu_key(key: &str) -> bool {
     matches!(key, "menu" | "\u{10}")
 }
 
-/// The name of gpui's named `key`, covering GPUI's special key names, grown as real usage needs
-/// more of them. `None` for a key that prints a character.
+/// The name of gpui's named `key`. `None` for a key that prints a character and for a named key
+/// outside the list.
 fn named_key(key: &str) -> Option<String> {
     if is_menu_key(key) {
         return Some("ContextMenu".to_string());

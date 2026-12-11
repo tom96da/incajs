@@ -89,6 +89,7 @@ incajs/
     ├── rquickjs/            # DelSkayn/rquickjs
     │   └── sys/quickjs/     # nested submodule: quickjs-ng
     ├── vue/                 # vuejs/core
+    ├── vapor/               # vuejs/core, Vapor Mode
     └── vite/                # vitejs/vite
 ```
 

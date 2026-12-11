@@ -179,7 +179,7 @@ send.
    `hover:` and `focus:` Tailwind variants build on this.
 6. **Event payloads**: a listener's callback receives
    `{ type, target, currentTarget, ...payload }`. Each input has a name and a
-   row in the event table of `crates/inca-bridge`, and a new input adds a row,
+   row in the event table of `crates/inca-document`, and a new input adds a row,
    a payload shape and, for a pointer input, a handler in the pointer tracker
    of `crates/inca-gpui`.
 

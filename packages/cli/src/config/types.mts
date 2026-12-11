@@ -73,14 +73,14 @@ export interface DevConfig {
 /** What an app declares about its window. See {@link IncaConfig.window}. */
 export interface WindowConfig {
   /**
-   * Initial width, in pixels. Falls back to the width the app's root
-   * element declares, then to this default.
+   * Initial width, in pixels. Falls back to the width that `html`
+   * declares, then to this default.
    * @default 800
    */
   width?: number;
   /**
-   * Initial height, in pixels. Falls back to the height the app's root
-   * element declares, then to this default.
+   * Initial height, in pixels. Falls back to the height that `html`
+   * declares, then to this default.
    * @default 600
    */
   height?: number;

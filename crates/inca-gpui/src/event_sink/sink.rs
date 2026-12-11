@@ -20,7 +20,8 @@ pub enum Reveal {
 
 /// What [`crate::element`] needs from something that can dispatch a native
 /// event.
-/// An implementor provides every method.
+/// An implementor provides every method but `text_control_layout`, which defaults to an empty
+/// layout.
 pub trait EventSink {
     /// Whether the containers report the pointer. The render path asks once
     /// per frame. With `true`, every container that is not inert becomes a

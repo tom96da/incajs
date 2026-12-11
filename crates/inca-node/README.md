@@ -47,7 +47,8 @@ text data. It also records the pointer and focus state that `:hover`, `:active`,
 
 ## Text filters
 
-Filters for typed and pasted text drop control characters. A pasted line break becomes one space.
+Filters for typed and pasted text drop control characters. In a one-line control a pasted line
+break becomes one space, and a multi-line control keeps it as LF.
 
 ## Scope
 

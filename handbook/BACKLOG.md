@@ -116,7 +116,11 @@ A fixed entry is deleted and its ID is never reused.
   as a plain object, `{}`, where Node prints `WeakMap { <items unknown> }`
   and `[Number: 1]`. `%o` leaves out the hidden fields of a typed array. A
   nested string, and an object key that is not an identifier, is always
-  single-quoted, where Node picks the quote that avoids escaping.
+  single-quoted, where Node picks the quote that avoids escaping. A class prints
+  `[Function: A]`, where Node prints `[class A]`. An async or generator function
+  loses its label. `ArrayBuffer` and `DataView` print `{}`. `Math`, `JSON`, an
+  iterator and `arguments` lose their tag, a `WeakSet` prints as a plain object,
+  and the own properties of a function are dropped.
 
 - **B-122 Colors take fewer notations than CSS**
   `Units: gpui,docs · Size: M · Impact: Medium`
@@ -146,6 +150,84 @@ A fixed entry is deleted and its ID is never reused.
   `decrypt()`, `deriveKey()`, `deriveBits()`, `wrapKey()` and `unwrapKey()`, and `CryptoKey`.
   Packages that import or generate a key fail. Fix: add `CryptoKey` and the algorithms one family
   at a time, each as a `SubtleCrypto` method in Rust, behind the same buffer rules as `digest()`.
+
+- **B-410 A hidden child makes a padded scroll container scroll by its padding**
+  `Units: gpui · Size: S · Impact: Medium`
+
+  A container of 100 by 100 with `padding: 20px` and `overflow: auto` whose content fits scrolls by
+  20 px on both axes, shows its scroll bars and reads `scrollHeight` and `scrollWidth` 20 px too
+  large when one child has `display: none` (`v-show="false"`, `hidden`). `gpui` starts the scroll
+  range at the smallest child origin, and the layout puts a hidden node at the corner of its
+  parent, before the anchor child the range relies on (`crates/inca-gpui/src/element/wheel.rs`).
+  Fix: leave a hidden child out of the scroll range.
+
+- **B-411 An element with `display: none` still draws its outline**
+  `Units: gpui · Size: S · Impact: Medium`
+
+  A hidden element with an `outline` draws a ring of 4 by 4 px at the corner of its parent. `gpui`
+  skips the children of a hidden element, but the parent paints the outline wrapper whatever the
+  display of the element (`crates/inca-gpui/src/element/outline.rs`). A border on the same element
+  draws nothing. Fix: skip the wrapper for an element with `display: none`.
+
+- **B-412 Moving or detaching a scrolled container fires `scroll` in the next frame**
+  `Units: window · Size: S · Impact: Medium`
+
+  Moving a scrolled element to another place, or detaching it, resets its offset to 0 but keeps the
+  offset last reported, so the next frame sees a movement and fires `scroll`. Chromium resets
+  `scrollTop` to 0 and fires nothing. A Vue list that reorders scrolled items meets it
+  (`crates/inca-window/src/view.rs`, `reset_scroll`). Fix: update the reported offset with the
+  reset.
+
+- **B-413 Typing after typing over a selection makes a second undo step**
+  `Units: document · Size: S · Impact: Medium`
+
+  With all of `hello` selected, typing `abc` and pressing Ctrl+Z once leaves `a`. Chromium goes
+  back to `hello` with the old selection. Typing over a selection opens a step, and the next typed
+  character starts a new one (`crates/inca-document/src/text/history.rs`). Fix: every `insertText`
+  is a typing edit, and only an edit over an empty range joins the open step.
+
+- **B-414 A falsy `:style` leaves `style=""` on the element**
+  `Units: core · Size: S · Impact: Medium`
+
+  `:style="null"` after a style keeps an empty `style` attribute, so `[style]` still matches. Vue
+  removes the attribute in that case (`packages/core/src/vue/patchProp.mts`). Fix: remove the
+  attribute for a falsy value.
+
+- **B-415 A hidden `input` takes focus and is a Tab stop**
+  `Units: node,document · Size: S · Impact: Medium`
+
+  `<input type="hidden">` takes focus, is the first Tab stop and stays in the accessibility tree.
+  In Chromium it takes no focus and Tab skips it. What takes focus without `tabindex` is written
+  three times with three lists: `is_focusable_by_default` in `inca-node` counts every `input`, the
+  role code of `inca-document` leaves a hidden `input` out, and the default `tabIndex` is a third
+  list. A write of `type` also queues no focus check. Fix: one predicate in `inca-node` that the
+  other two use, and a focus check after a `type` write.
+
+- **B-416 The `value` of a checkbox, radio, hidden or button `input` ignores its value mode**
+  `Units: node,document,bridge · Size: M · Impact: Medium`
+
+  A new checkbox reads `value` as `""` where Chromium reads `"on"`. Setting `value = "b"` on a
+  checkbox leaves the `value` attribute as it was, where Chromium writes `"b"` into it. Changing
+  `type` from text to checkbox does not move the typed value into the attribute. HTML gives these
+  types the value modes default and default/on, and the host reads and writes every `input` in the
+  value mode (`crates/inca-document/src/text_controls.rs`). Fix: a value mode per type in
+  `inca-node`, read and written by `inca-document`.
+
+- **B-417 A `capture` option that is not a boolean registers a bubble listener**
+  `Units: core · Size: S · Impact: Medium`
+
+  `addEventListener("x", f, { capture: 1 })` registers a listener for the bubble phase, and
+  `removeEventListener` with a truthy `capture` that is not `true` finds nothing. Web IDL converts
+  the option to a boolean (`packages/core/src/eventTarget.mts`). Fix: convert `capture` to a
+  boolean in both methods.
+
+- **B-418 `console` prints numbers in the float form of Rust**
+  `Units: jsenv · Size: S · Impact: Medium`
+
+  `console.log(1e21)` prints 22 digits and `5e-324` prints about 325 characters, where Node prints
+  `1e+21` and `5e-324`. The same text reaches typed arrays and the cells of `console.table`
+  (`crates/inca-jsenv/src/inspect/value.rs`). The `%d` and `%f` path already converts through the
+  JS `ToString` (`console/format_number.rs`). Fix: print every number through that conversion.
 
 ## P3
 
@@ -381,6 +463,9 @@ A fixed entry is deleted and its ID is never reused.
 
   `dev()` and `HostClient.start` each call `assertHostBin` on the same path.
 
+  With HMR, a host that cannot start ends `inca dev` with exit code 0, where the errors page says
+  it ends with a non-zero code.
+
   A possible fix: every start failure ends `inca dev` in both modes, which
   removes the retry path. Keep one check, and decide whether it should verify
   the execute permission.
@@ -441,7 +526,8 @@ A fixed entry is deleted and its ID is never reused.
   formats like `log`. `clear` closes the open groups and leaves the terminal
   as it is. `groupCollapsed` prints its lines like `group`, since a terminal
   cannot fold them. `table` ignores a `columns` argument that is not an array,
-  and drops properties keyed by a `Symbol` and a `Symbol` column name. `trace`
+  and drops properties keyed by a `Symbol` and a `Symbol` column name. `table`
+  prints a `Map` or a `Set` as `log` does, where Node and Chromium draw a table. `trace`
   reads its stack through the global `Error`, which a script can replace.
 
   Printed values differ from the standard in these ways:
@@ -964,8 +1050,7 @@ A fixed entry is deleted and its ID is never reused.
   It reads as an empty `value` and is bad input. `defaultValue`, `maxLength` and `size` are
   missing. The `value` attribute does not set the initial value, so an `input` made
   with `setAttribute("value", ...)` reads `""` until `value` is set or the user types, and an
-  element that holds it leaves its value out of its name. A Range or Color `input` without a
-  `value` attribute in markup reads `""` until its first write, not its default value.
+  element that holds it leaves its value out of its name.
   Fix: a masked display for `type="password"`, the `value` attribute as the initial value until
   the first edit, and a type-specific editor for the Number, Range, Color, date and time types.
 
@@ -1241,7 +1326,10 @@ A fixed entry is deleted and its ID is never reused.
   the host `localhost`, keeps the drive letter for `file:///c:/../x` and for
   `/x` against `file:///C:/a/b`, and drops `localhost` for the `hostname`
   setter. Chromium percent-encodes the `|`, rejects `file://C:/x`, keeps
-  `localhost` and drops the drive letter in the relative cases. Fix: an
+  `localhost` and drops the drive letter in the relative cases. Against
+  `file:///D:/y`, `C|/x` gives `file:///C:/x` where Chromium gives
+  `file:///D:/C%7C/x`, and `/..//x` gives `file:///D://x` where Chromium gives
+  `file:///.//x`. Fix: an
   upstream fix in the crate, or an own `file:` parser.
 
 - **B-275 A space in a host and the label `xn--a` are refused**
@@ -1361,12 +1449,14 @@ A fixed entry is deleted and its ID is never reused.
   step before the tree change that every mutation native calls, then drop the line about
   `removeChild()` and `replaceChild()` from `elements.md`.
 
-- **B-294 `v-html` sets an attribute named `innerHTML`**
+- **B-294 `v-html` and `v-text` set attributes named `innerHTML` and `textContent`**
   `Units: core · Size: S · Impact: Medium`
 
   `patchProp` sends the `innerHTML` prop of `v-html` to `setAttribute("innerHTML")`, so the markup
-  becomes a plain attribute and no child is created, although elements now have `innerHTML`. Fix:
-  set the `innerHTML` prop as a property in `patchProp`, as the `value` prop is.
+  becomes a plain attribute and no child is created, although elements now have `innerHTML`.
+  `v-text` compiles to the prop `textContent`, which goes the same way, so the element shows no
+  text. Fix: set the `innerHTML` and `textContent` props as properties in `patchProp`, as the
+  `value` prop is.
 
 - **B-296 `performance` lacks the observer, the navigation parts and the event target**
   `Units: jsenv · Size: M · Impact: Low`
@@ -1531,7 +1621,9 @@ A fixed entry is deleted and its ID is never reused.
   subtree until the kept handle is collected. Vue does not meet it: it holds every node it creates
   and the container it mounts into.
   A removed node whose top has no handle is in the same state as one whose top handle was
-  collected.
+  collected. A hold is a flag and not a count, so the finalizer of a collected handle can end the
+  hold that a new handle of the same node relies on (`packages/core/src/element/lifecycle.mts`).
+  Found by reading the code.
 
 - **B-322 The nodes of a copied document report `document` as their owner**
   `Units: core,node,bridge · Size: M · Impact: Low`
@@ -2159,3 +2251,110 @@ A fixed entry is deleted and its ID is never reused.
   records rows from the wrong offsets. A guard keeps the slices valid but the caret, the selection
   and the vertical motion land on the wrong row. Fix: map each wrap and each caret stop of a
   right-to-left run to its own byte range, as the segments of the glyph stream give them.
+
+- **B-419 The full-reload mode deletes the chunks the running app still needs when the reload fails**
+  `Units: cli,host · Size: S · Impact: Low · Status: needs repro`
+
+  With `dev.hmr: false`, `inca dev` removes the old chunks of the bundle before it reloads the app.
+  When the new bundle throws, the host keeps the old app on screen, and a lazy `import()` of that
+  app fails because its chunk is gone (`packages/cli/src/dev.mts`). Found by reading the code. Fix:
+  remove the old chunks after the new app has loaded.
+
+- **B-420 The Menu key gives a `keyCode` of 0**
+  `Units: document · Size: S · Impact: Low`
+
+  `keydown` and `keyup` of the `ContextMenu` key give `keyCode` and `which` 0. Chromium gives 93.
+  The table of `key_code` has no row for the key (`crates/inca-document/src/event/key_code.rs`).
+  Fix: add the row.
+
+- **B-421 `autocomplete` of a `textarea` keeps the case of the field name**
+  `Units: document · Size: S · Impact: Low`
+
+  `autocomplete="EMAIL"` reads `"EMAIL"` and `"username WEBAUTHN"` stays as written. Chromium
+  lowercases both (`crates/inca-document/src/autofill.rs`). Fix: lowercase the field name and the
+  `webauthn` token.
+
+- **B-422 `outline: 3px` reads back as `none`**
+  `Units: style · Size: S · Impact: Low`
+
+  The text form of `outline` leaves out a width equal to the default of 3 px and then has nothing
+  left, so `style.outline` and the `style` attribute read `none`. Chromium reads `3px`
+  (`crates/inca-style/src/spec/outline.rs`). Drawing is not affected. Fix: keep a width that was
+  written.
+
+- **B-423 A size of `" auto "` with spaces is dropped while `" 10px "` applies**
+  `Units: style · Size: S · Impact: Low · Status: needs repro`
+
+  A length trims spaces before it is read, but `auto` is compared before the trim
+  (`crates/inca-style/src/spec/number.rs`). Found by reading the code. Fix: trim before the
+  comparison, as for a length and a color.
+
+- **B-424 A thrown value whose `message` getter throws leaves an exception pending in the engine**
+  `Units: jsenv · Size: S · Impact: Low`
+
+  `EngineError::capture` reads `name`, `message` and `stack` of a thrown value and drops the error
+  of a getter that throws without clearing it, so the next `catch` of the context returns that
+  stale error (`crates/inca-jsenv/src/engine/runtime.rs`). Fix: read the properties through
+  `inspect::settled`, which clears what it catches.
+
+- **B-425 Any app can call `destroyNode`, which frees a node without the release hook**
+  `Units: bridge,core · Size: S · Impact: Low`
+
+  The native `destroyNode` is registered for every app, and no code of `incajs` calls it. A call
+  frees the node and its subtree without telling core, so the node table of core keeps handles
+  that look alive. Tests use it to free a node. Fix: register it only with the `test-support`
+  feature, or remove it and free through `releaseNode`.
+
+- **B-426 The window applies a blank `name` or `identifier` that `--print-config` refuses**
+  `Units: host · Size: S · Impact: Low`
+
+  `--print-config` refuses an `inca.json` whose `name` or `identifier` is blank, but the window
+  takes the blank value as its title, its menu name and its app id. Only a file edited by hand
+  reaches it, since the CLI writes the file. Fix: let the window read the file through the same
+  check.
+
+- **B-427 `inca dev` can report the exit of the host before the last lines of its output**
+  `Units: cli · Size: S · Impact: Low · Status: needs repro`
+
+  The development client acts on the `exit` event of the host process, which can come before the
+  last lines of standard output are read, so those lines arrive after the report or not at all
+  (`packages/cli/src/dev-client/client.mts`). Found by reading the code. Fix: act on `close`.
+
+- **B-428 The host panics on an argument that is not UTF-8, and `--dev --print-config` runs a bundle**
+  `Units: host · Size: S · Impact: Low`
+
+  `env::args()` panics on an argument that is not valid UTF-8. A bundle beside the executable in a
+  directory whose name is not UTF-8 is found and then fails with a "No such file" error.
+  `inca-host --dev --print-config` runs a bundle named `--print-config`
+  (`crates/inca-host/src/main.rs`). Fix: read the arguments with `args_os` and parse the flags in
+  any order.
+
+- **B-429 A panic is not logged once the lock of the run log is poisoned**
+  `Units: host · Size: S · Impact: Low`
+
+  `record_panic` gives up when the lock of the run log is poisoned, so the panic after the one that
+  poisoned it goes unlogged (`crates/inca-host/src/run_log/writer.rs`). Only the debug host keeps a
+  run log. Fix: take the guard out of the poisoned lock.
+
+- **B-430 `requestAnimationFrame` throws "timer ids are exhausted"**
+  `Units: jsenv · Size: S · Impact: Low`
+
+  When the frame handles run out, `requestAnimationFrame` throws an error that names timer ids
+  (`crates/inca-jsenv/src/frames.rs`). Fix: name the frame handles in the message.
+
+- **B-431 Three `URL` cases differ from Chromium**
+  `Units: jsenv · Size: S · Impact: Low`
+
+  Setting `protocol` to `"file"` on `http://h/p` changes nothing, where Chromium gives `file://h/p`;
+  the `url` crate refuses the switch whenever the URL has a host. The query of a non-special URL
+  keeps `'` as it is, where Chromium writes `%27` (`foo://h/?'`). `new URL("blob:ftp://a/x").origin`
+  is `"null"`, where Chromium gives `ftp://a`. Fix: an upstream fix in the crate, or handling in
+  `URL` for the three cases.
+
+- **B-432 `layerX`, `layerY` and the `wheelDelta` members are missing, and a `DOMException` has a `stack`**
+  `Units: bridge,jsenv · Size: S · Impact: Low`
+
+  `MouseEvent` has no `layerX` and `layerY`, and `WheelEvent` has no `wheelDelta`, `wheelDeltaX`
+  and `wheelDeltaY`. Chromium has all five; no standard defines them. A `DOMException` carries a
+  `stack` string, where Chromium has none. Fix: add the five members, and leave `stack` off a
+  `DOMException`.

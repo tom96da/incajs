@@ -16,9 +16,10 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 ## Elements are just boxes
 
 Every tag other than `"input"` and `"textarea"` (`<div>`, `<span>`, `<button>`, anything)
-renders as a generic styled container. Elements carry no default styles, so a
-`<button>` starts as the same plain box as a `<div>` and `:style` sets
-everything. `"input"` is a text field and `"textarea"` a multi-line one, described below.
+renders as a generic styled container. The only default styles are a 1px `auto` outline on an
+element whose focus is indicated and the overflow of a `textarea`, so a `<button>` starts as the
+same plain box as a `<div>` and `:style` sets everything. `"input"` is a text field and
+`"textarea"` a multi-line one, described below.
 
 ### `button`
 
@@ -291,7 +292,7 @@ with the differences below.
 
   `:lang()` and `:state()` never match. `:dir(ltr)` matches every
   element and any other `:dir()` value never matches. `:disabled` and
-  `:enabled` apply to HTML `button` and `input` only.
+  `:enabled` apply to HTML `button`, `input` and `textarea` only.
 - These members of `attributes` are missing:
   - `setNamedItem()` and `removeNamedItem()`
   - `getNamedItemNS()`, `setNamedItemNS()` and `removeNamedItemNS()`

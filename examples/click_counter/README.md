@@ -31,13 +31,13 @@ cargo run -p inca-host -- examples/click_counter/dist/bundle.js
 `pnpm --filter click_counter package` (see
 [`inca package`](../../packages/cli/README.md#commands)) pairs that
 same build with a prebuilt `inca-host` into a distributable application
-at `examples/click_counter/dist/click_counter.app` (macOS) or
-`examples/click_counter/dist/click_counter/` (Linux) — double-click it, or
+at `examples/click_counter/dist/Click Counter.app` (macOS) or
+`examples/click_counter/dist/click-counter/` (Linux) — double-click it, or
 launch it directly:
 
 ```sh
 cargo build -p inca-host --release
 INCA_HOST_BIN="$(pwd)/target/release/inca-host" pnpm --filter click_counter package
-./examples/click_counter/dist/click_counter/click_counter  # Linux
-open examples/click_counter/dist/click_counter.app          # macOS
+./examples/click_counter/dist/click-counter/click-counter  # Linux
+open "examples/click_counter/dist/Click Counter.app"       # macOS
 ```

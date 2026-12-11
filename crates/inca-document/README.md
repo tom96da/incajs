@@ -38,7 +38,7 @@ the steps its change needs: a node that moves or leaves drops the
 focus it held with the reveals a focus asked for, moves the Tab start, queues a focus re-check and
 resets the scroll offsets of its subtree in a `View`; a freed node drops its state in the `View` and
 in the document; an attribute or style write queues the focus re-check it needs and reports its
-warnings to the warning sink; a copy of an `input` takes its typed text. The document changes
+warnings to the warning sink; a copy of a text control takes its typed text. The document changes
 the focus only through its own methods. The tree holds the drawn focus, which the document publishes
 at each frame and at each change of the window's activation. A script query matches `:focus` against
 the focus once the queued requests apply. `DocumentState::set_warning_sink` sets the sink of the
@@ -55,8 +55,8 @@ operations, which hold the rules of the signal option: adding and removing a lis
 aborting and releasing a signal. `add_listener` returns the signals to hold strongly. An operation
 that drops registrations returns a `Released` with their callback ids and the signals whose strong
 hold ends. `EventTargetId` names a target, `Walk` describes one
-dispatch and `deliver` runs it through an `Invoke`. `key_code` and `keypress_code` give the `code`
-of a key.
+dispatch and `deliver` runs it through an `Invoke`. `key_code` gives the `keyCode` of a key
+and `keypress_code` the `charCode` of a `keypress`.
 
 ## View
 

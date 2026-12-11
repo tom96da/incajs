@@ -10,8 +10,8 @@ const EXTENSIONS = new Set(["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx"
 
 /**
  * Adds an import for each free name of `inject` that a module uses. Runs in the build and in the
- * development server, after the Vue and TypeScript transforms. The injected modules resolve from
- * the app root.
+ * development server, after the frontend's and the TypeScript transforms. The injected modules
+ * resolve from the app root.
  *
  * @param names - the names to bind, each with the module and the export it comes from
  */

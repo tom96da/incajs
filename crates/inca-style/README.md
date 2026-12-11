@@ -12,7 +12,7 @@ it.
 
 ```rust
 use inca_node::VirtualTree;
-use inca_style::{LengthSpec, StyleCache, build_spec, query_selector_all, set_style};
+use inca_style::{LengthSpec, MatchFocus, StyleCache, build_spec, query_selector_all, set_style};
 
 let mut tree = VirtualTree::new();
 let document = tree.create_node("#document")?;
@@ -25,7 +25,7 @@ tree.set_attribute(item, "class", "note")?;
 set_style(&mut tree, item, "width", 120.0)?;
 
 // Every `.note` below `root`: just `item`.
-assert_eq!(query_selector_all(&tree, root, ".note")?, [item]);
+assert_eq!(query_selector_all(&tree, root, ".note", MatchFocus::Drawn)?, [item]);
 // The style of `item` in plain data: a width of 120 px.
 let spec = build_spec(&tree, &StyleCache::default(), root).unwrap();
 assert_eq!(spec.children[0].style.width, Some(LengthSpec::Px(120.0)));

@@ -351,7 +351,7 @@ async function loadIncaConfig(
 
 /**
  * Loads just `entry`, `outDir`, `sourcemap`, `frontend`, `bundler` and `dev.hmr` from
- * `inca.config.ts`, with derived defaults. Never touches `package.json`.
+ * the app's config, with derived defaults. Needs no `package.json`.
  *
  * @param cwd - the app's root directory
  * @returns those settings, with the paths resolved to absolute paths

@@ -8,7 +8,8 @@ use crate::shorthand::apply;
 use crate::spec::css_declaration;
 use inca_node::tree::{NodeId, TreeError, VirtualNode, VirtualTree, css_name, style_key};
 
-/// unknown key and a value without a text are no declaration.
+/// The declarations of `node` as key and CSS text, in prop order. An unknown key and a value
+/// without a text are no declaration.
 pub(super) fn style_declarations(node: &VirtualNode) -> impl Iterator<Item = (&str, String)> {
     node.style_props()
         .iter()

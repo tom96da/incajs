@@ -94,13 +94,14 @@ The host keeps a retained tree of nodes. JS names each node by a `u32` id.
 
 ### Tag vocabulary
 
-The host knows eight kinds of node:
+The host knows nine kinds of node:
 
 | Tag | Maps to |
 | --- | --- |
 | `"#text"` | The tag core gives to text content. Its content is its data. Its children are not rendered. |
 | `"button"` | A styled container. The host reads its `tabindex` with a default of 0. [Elements](../docs/reference/elements.md#button) covers its key clicks. |
 | `"input"` | One line of editable text in a styled container. The host keeps its text behind `value` of `HTMLInputElement`, which also holds the selection members. Its children are not rendered. [Elements](../docs/reference/elements.md#input) covers the rest. |
+| `"textarea"` | Rows of editable text in a styled container. The host keeps its text behind `value` of `HTMLTextAreaElement`, which also holds the selection members. Its children are not rendered. [Elements](../docs/reference/elements.md#textarea) covers the rest. |
 | `"#document"` | The top of the tree. The host starts it as `#document > html > (head, body)`. It has no parent and holds at most one element and any number of comments. It is never laid out, painted or matched. |
 | `"#comment"` | A node that holds data, has no children and is never laid out, painted or matched. |
 | `"#fragment"` | A node that holds children and never has a parent. It is never connected, so layout, paint and focus skip it. Selector matching treats it as no element. The content of a template is a fragment that the template owns. |
@@ -213,10 +214,10 @@ be passed, and `undefined` there counts as `null`.
 | `setOuterHtml` | `(nodeId: number, html: string) => number[][]` | Parse `html` in the context of the parent of `nodeId` and replace the node with the result. Returns the removed subtrees, and none with no change for a node without a parent. Throws `NoModificationAllowedError` for a node whose parent is a document and a `TypeError` for an unknown node. |
 | `insertAdjacentHtml` | `(nodeId: number, position: string, html: string) => undefined` | Parse `html` and insert the nodes at `position` (`beforebegin`, `afterbegin`, `beforeend` or `afterend`, matched ignoring ASCII case) of `nodeId`. The context is the container the nodes enter, and `body` for an `html` element. Throws `SyntaxError` for another position, `NoModificationAllowedError` for `beforebegin` or `afterend` on a node without a parent or a node whose parent is a document, and a `TypeError` for an unknown node. |
 | `insertMarkup` | `(parentId: number, refId: number \| null, markup: string, namespace: "svg" \| "mathml" \| null) => [number, number] \| null` | Parse `markup` as the content of `namespace` (`null` for HTML) and insert the nodes into `parentId` before `refId`, or last for `null`. Returns the ids of the first and the last inserted node, or `null` when the markup holds no node. Throws `NotFoundError` for a `refId` that is no child of `parentId`, `HierarchyRequestError` for a parent that cannot have children, a `TypeError` for an unknown parent and for another namespace string. |
-| `insertCopies` | `(parentId: number, refId: number \| null, firstId: number, lastId: number) => [number, number] \| null` | Insert deep copies of the siblings from `firstId` along the next siblings to `lastId` into `parentId` before `refId`, or last for `null`. The walk stops at the last sibling when it does not reach `lastId`. Returns the ids of the first and the last copy, or `null` with no change when `firstId` is gone or has no next sibling and is not `lastId`. The copies keep the typed text of an `input`. Throws `NotFoundError` for a `refId` that is no child of `parentId`, `HierarchyRequestError` for a parent that cannot have children and a `TypeError` for an unknown parent. |
+| `insertCopies` | `(parentId: number, refId: number \| null, firstId: number, lastId: number) => [number, number] \| null` | Insert deep copies of the siblings from `firstId` along the next siblings to `lastId` into `parentId` before `refId`, or last for `null`. The walk stops at the last sibling when it does not reach `lastId`. Returns the ids of the first and the last copy, or `null` with no change when `firstId` is gone or has no next sibling and is not `lastId`. The copies keep the typed text of an `input` or `textarea`. Throws `NotFoundError` for a `refId` that is no child of `parentId`, `HierarchyRequestError` for a parent that cannot have children and a `TypeError` for an unknown parent. |
 | `compareNodePosition` | `(nodeId: number, otherId: number) => number` | The position of `otherId` relative to `nodeId` as a bit mask: `1` disconnected, `2` preceding, `4` following, `8` contains, `16` contained by, `32` implementation specific. Equal ids give `0`. Nodes of different trees give `1 \| 32` plus `2` or `4`. Throws a `TypeError` for an unknown node. |
 | `rootOf` | `(nodeId: number) => number` | The top of the parent chain of `nodeId`. A connected node gives the document. Throws a `TypeError` for an unknown node. |
-| `isEqualNode` | `(nodeId: number, otherId: number) => boolean` | Whether the two subtrees have the same namespace, prefix, local name, data, attributes, style props and children. The typed text of an `input` is not compared. Throws a `TypeError` for an unknown node. |
+| `isEqualNode` | `(nodeId: number, otherId: number) => boolean` | Whether the two subtrees have the same namespace, prefix, local name, data, attributes, style props and children. The typed text of an `input` or `textarea` is not compared. Throws a `TypeError` for an unknown node. |
 | `textContent` | `(nodeId: number) => string` | The data of a `#text` or `#comment` node. For any other node, the data of every descendant `#text` node in tree order. Throws a `TypeError` for an unknown node. |
 | `setCharacterData` | `(nodeId: number, data: string) => void` | Replace the data of a `#text` or `#comment` node. Throws a `TypeError` for a `data` that is not a string, for an unknown node and for a node that holds no data. |
 | `splitText` | `(nodeId: number, offset: number) => [object, boolean, "template" \| null]` | Cut the data at `offset`: `nodeId` keeps the head and a new `#text` node holds the tail. The new node follows `nodeId` when `nodeId` has a parent, and has none otherwise, so it is freed at the next frame unless held. Returns the handle of the new node, as `nodeHandle` gives it. `offset` converts to an unsigned 32-bit integer. Throws an `IndexSizeError` `DOMException` when `offset` is beyond the data and a `TypeError` for an unknown node and for a node that is no `#text` node. |
@@ -250,7 +251,7 @@ be passed, and `undefined` there counts as `null`.
 | `closest` | `(nodeId: number, selector: string) => number \| null` | The id of the nearest element at or above `nodeId` that matches. A `#text` node starts at its nearest element ancestor and a `#comment` start gives `null`. Throws a `SyntaxError` for an invalid selector, checked first. An unknown node gives `null`. |
 | `querySelector` | `(nodeId: number, selector: string) => number \| null` | The id of the first descendant of `nodeId` that matches the selector list, in document order. `nodeId` is never a result. `:scope` and a top-level `&` are `nodeId`, and the whole tree takes part in the match. The document has no scope element, so `:scope` selects the element of the document. A `#fragment` start finds its descendants, and `:scope` selects no element there, so a selector that starts with `:scope` finds nothing. Text and `#comment` nodes are never results, and a `#text` or `#comment` start finds nothing. Throws a `SyntaxError` for an invalid selector, also for a `#text` or `#comment` start, an unknown node gives `null` after the selector check. |
 | `querySelectorAll` | `(nodeId: number, selector: string) => number[]` | The ids of every descendant of `nodeId` that matches, each once, in document order. Follows the rules of `querySelector`; an unknown node gives `[]` after the selector check. |
-| `focusNode` | `(nodeId: number, preventScroll?: boolean) => void` | Request focus for `nodeId`, next frame. Only a connected node with a `tabindex` that is not hidden takes it, and a `button`, an `input` or a link (an `a` with `href`, or an SVG `a` with `href` or `xlink:href`) defaults to `0`. Unless `preventScroll` is `true`, the scroll containers above the node then scroll it into view: a node that shows stays put, a node outside the client rectangle of a container centres, and a node that shows partly moves the least vertically and stays put horizontally. A node with no box yet is retried next frame. |
+| `focusNode` | `(nodeId: number, preventScroll?: boolean) => void` | Request focus for `nodeId`, next frame. Only a connected node with a `tabindex` that is not hidden takes it, and a `button`, an `input`, a `textarea` or a link (an `a` with `href`, or an SVG `a` with `href` or `xlink:href`) defaults to `0`. Unless `preventScroll` is `true`, the scroll containers above the node then scroll it into view: a node that shows stays put, a node outside the client rectangle of a container centres, and a node that shows partly moves the least vertically and stays put horizontally. A node with no box yet is retried next frame. |
 | `activeElement` | `(documentId: number) => number \| null` | The id of the active element of a document node: the focused node of the live document, else its body element, else its document element. A copy has no focused node. `null` for a node that is no document or a document with none of the three. Throws a `TypeError` for an unknown node. |
 | `blurNode` | `(nodeId: number) => void` | Request that `nodeId` lose focus. Takes effect next frame, and does nothing if `nodeId` is not the focused node by then. |
 | `layoutOf` | `(nodeId: number) => [x, y, width, height, border, scrollX, scrollY, gutterWidth, gutterHeight] \| null` | Read the border box of `nodeId` in window pixels as the last drawn frame placed it, with `border` the uniform border width. `scrollX` and `scrollY` are the positive scroll offset the parent applied to that box. `gutterWidth` and `gutterHeight` are the strips the vertical and the horizontal scrollbar reserve inside the border. `null` for a node with no recorded box, for a node that is not connected, whatever the last frame recorded, and for an id that names no node. |
@@ -317,7 +318,7 @@ a failure changes nothing and creates no node.
 The natives `setInnerHtml`, `setOuterHtml` and `insertAdjacentHtml` return no node of the parsed
 markup, and `insertMarkup` returns the first and the last. A `style` attribute applies as style
 props and its warnings print through the warning sink. An `input` takes the typed text of its
-`value` attribute.
+`value` attribute, and a `textarea` the text of its children.
 
 ### Token lists
 
@@ -644,10 +645,15 @@ its number, or `null` for a value that is no signal.
 
 - While an input is focused, the platform's text input and input method read and edit it in UTF-16
   code units.
-- The default action of an uncanceled `keydown` at a focused input with no composition edits it: the
-  arrows, Home and End (Shift extends), Backspace by char and Delete by grapheme, and Secondary+A,
-  C, X and V (Secondary is Command on macOS and Control elsewhere). ArrowUp and ArrowDown go to the
-  start and the end. Typed characters arrive after the walk, without control characters.
+- The default action of an uncanceled `keydown` at a focused input or textarea with no composition
+  edits it: the arrows, Home and End (Shift extends), Backspace by char and Delete by grapheme,
+  Secondary+A, C, X and V (Secondary is Command on macOS and Control elsewhere), the word moves and
+  deletes with the arrows, Backspace and Delete (Alt on macOS, Control elsewhere), and undo with
+  Secondary+Z and redo with Secondary+Shift+Z, or Control+Y outside macOS. In an input ArrowUp and
+  ArrowDown go to the start and the end. In a textarea Enter inserts a line break, ArrowUp,
+  ArrowDown, PageUp and PageDown move across rows, Home and End go to the ends of the row, and
+  Command+ArrowUp and ArrowDown on macOS or Control+Home and End elsewhere go to the start and the
+  end. Typed characters arrive after the walk, without control characters.
 - An uncanceled left `mousedown` on an input puts the caret at the nearest
   stop, and Shift extends the selection. On macOS a Ctrl+click keeps a
   selection it lands in and starts no drag. A move with the left button held
