@@ -47,7 +47,7 @@ incajs/
 │   ├── dependabot.yml       # auto-updates the devcontainer image/features only, for now
 │   └── workflows/
 │       ├── ci.yml           # build, lint, test, Rust and e2e checks on push and PR
-│       ├── cd.yml           # tags/publishes to npm and GitHub Releases once CI passes on main
+│       ├── cd.yml           # publishes to npm and GitHub Releases when a version tag is pushed
 │       └── docs.yml         # builds docs/ and deploys it to GitHub Pages
 ├── Cargo.toml               # Rust workspace manifest
 ├── Cargo.lock               # locked Rust dependency graph, including git-pinned gpui

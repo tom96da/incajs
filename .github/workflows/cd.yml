@@ -6,13 +6,14 @@ name: CD
 permissions: {}
 
 on:
-  workflow_run:
-    workflows: ["CI"]
-    types: [completed]
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*"
   workflow_dispatch:
     inputs:
       commit:
-        description: "Commit/ref to rehearse a dry run against"
+        description: "Commit SHA to run the dry run against"
         required: false
         type: string
 
@@ -27,26 +28,36 @@ env:
 jobs:
   gate:
     name: Gate
-    if: >
-      github.repository == 'tom96da/incajs' &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.head_branch == 'main' &&
-        startsWith(github.event.workflow_run.head_commit.message, 'chore(release):')))
+    if: github.repository == 'tom96da/incajs'
     timeout-minutes: 5
     runs-on: ubuntu-latest
     permissions:
+      checks: read
       contents: read
     outputs:
-      should_release: ${{ steps.check.outputs.should_release }}
       version: ${{ steps.check.outputs.version }}
+      npm_tag: ${{ steps.check.outputs.npm_tag }}
       sha: ${{ steps.sha.outputs.sha }}
     steps:
       - name: Resolve the commit to release
         id: sha
+        env:
+          INPUT_COMMIT: ${{ inputs.commit }}
+        run: echo "sha=${INPUT_COMMIT:-$GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Check CI passed on the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.sha.outputs.sha }}
         run: |
-          sha="${{ github.event_name == 'workflow_dispatch' && (inputs.commit || github.sha) || github.event.workflow_run.head_sha }}"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          conclusion=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?check_name=CI%20Passed" \
+            --jq '[.check_runs[] | select(.app.slug == "github-actions" and .status == "completed")]
+              | sort_by(.completed_at) | last | .conclusion // "missing"')
+          if [ "$conclusion" != success ]; then
+            echo "::error::CI Passed on $SHA is $conclusion, expected success"
+            exit 1
+          fi
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -54,32 +65,53 @@ jobs:
           ref: ${{ steps.sha.outputs.sha }}
           persist-credentials: false
 
-      - name: Check whether this version is already tagged
+      - name: Check the release version and pick its dist-tag
         id: check
         run: |
           set -euo pipefail
           version=$(node -p "require('./packages/core/package.json').version")
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          if git ls-remote --tags origin "refs/tags/v$version" | grep -q .; then
-            echo "should_release=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          # npm drops build metadata, so a version with `+` is refused
+          semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+          if [[ ! "$version" =~ $semver ]]; then
+            echo "::error::the version $version is not a semantic version without build metadata"
+            exit 1
           fi
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::the tag $GITHUB_REF_NAME does not match the version $version"
+            exit 1
+          fi
+          # outside the checkout, where the devEngines field makes npm refuse to run
+          cd "$RUNNER_TEMP"
+          for pkg in @incajs/host-darwin-arm64 @incajs/host-darwin-x64 @incajs/host-linux-arm64 \
+            @incajs/host-linux-x64 incajs @incajs/cli; do
+            if [ -n "$(npm view "$pkg@$version" version 2>/dev/null)" ]; then
+              echo "::error::$pkg@$version is already published"
+              exit 1
+            fi
+          done
+          # 1.2.3 goes to latest, 1.2.3-beta.1 to beta
+          npm_tag=latest
+          if [[ "$version" == *-* ]]; then
+            pre=${version#*-}
+            npm_tag=${pre%%.*}
+            [[ "$npm_tag" =~ ^[a-z][a-z0-9-]*$ ]] || npm_tag=next
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "npm_tag=$npm_tag" >> "$GITHUB_OUTPUT"
 
   verify:
     name: Verify
     needs: gate
-    if: needs.gate.outputs.should_release == 'true'
     timeout-minutes: 10
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.gate.outputs.sha }}
-          persist-credentials: ${{ github.event_name != 'workflow_dispatch' }}
+          persist-credentials: false
 
       - name: Check every publish-set manifest matches the release version
         run: |
@@ -106,16 +138,6 @@ jobs:
             fi
           done
           exit $status
-
-      - name: Tag the release
-        if: github.event_name != 'workflow_dispatch'
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          version="${{ needs.gate.outputs.version }}"
-          git tag -a "v$version" -m "v$version"
-          git push origin "v$version"
 
   build-host:
     name: "Build host: ${{ matrix.pkg }}"
@@ -322,13 +344,25 @@ jobs:
         run: make check-licenses
 
       - name: Publish the host packages
-        run: pnpm publish -r --filter "@incajs/host-*" --no-git-checks ${{ env.DRY_RUN == 'true' && '--dry-run' || '' }}
+        env:
+          NPM_TAG: ${{ needs.gate.outputs.npm_tag }}
+        run: |
+          pnpm publish -r -F "@incajs/host-*" --fail-if-no-match --tag "$NPM_TAG" --no-git-checks \
+            ${{ env.DRY_RUN == 'true' && '--dry-run' || '' }}
 
       - name: Publish incajs
-        run: pnpm publish -r --filter incajs --no-git-checks ${{ env.DRY_RUN == 'true' && '--dry-run' || '' }}
+        env:
+          NPM_TAG: ${{ needs.gate.outputs.npm_tag }}
+        run: |
+          pnpm publish -F incajs --fail-if-no-match --tag "$NPM_TAG" --no-git-checks \
+            ${{ env.DRY_RUN == 'true' && '--dry-run' || '' }}
 
       - name: Publish @incajs/cli
-        run: pnpm publish -r --filter "@incajs/cli" --no-git-checks ${{ env.DRY_RUN == 'true' && '--dry-run' || '' }}
+        env:
+          NPM_TAG: ${{ needs.gate.outputs.npm_tag }}
+        run: |
+          pnpm publish -F @incajs/cli --fail-if-no-match --tag "$NPM_TAG" --no-git-checks \
+            ${{ env.DRY_RUN == 'true' && '--dry-run' || '' }}
 
   release:
     name: GitHub release
@@ -383,6 +417,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: v${{ needs.gate.outputs.version }}
+          NPM_TAG: ${{ needs.gate.outputs.npm_tag }}
         run: |
           set -euo pipefail
-          gh release create "$TAG" --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" artifacts/*/inca-host-*
+          args=(--verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md")
+          if [ "$NPM_TAG" != latest ]; then args+=(--prerelease --latest=false); fi
+          gh release create "$TAG" "${args[@]}" artifacts/*/inca-host-*

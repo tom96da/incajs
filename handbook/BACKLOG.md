@@ -2464,15 +2464,6 @@ A fixed entry is deleted and its ID is never reused.
   caller in `tests/tests/hmr-quickjs-state.test.mts` reports the first one's error
   (`tests/support/reloads.mts`). Found by reading the code. Fix: clear the list in `settleReloads`.
 
-- **B-447 A pending CD release run can be canceled by a later CI completion**
-  `Units: ci · Size: S · Impact: Low · Status: needs repro`
-
-  CD runs in one concurrency group and starts on every CI completion, pull requests included.
-  GitHub keeps one pending run per group and cancels the older one, so a release that waits behind
-  a running CD run is canceled when another CI run completes, and no release happens
-  (`.github/workflows/cd.yml`). Found by reading the workflow. Fix: limit the trigger to `main` and
-  key the concurrency group by the commit.
-
 - **B-448 The Rust state of a realm is kept in three different ways**
   `Units: jsenv,bridge · Size: M · Impact: Low`
 

@@ -15,7 +15,9 @@ branches, and urgent fixes through `hotfix/<name>` branches. Both branch from
 `main` and merge back via review. Never commit directly to `main`. A release
 is prepared on `release/<version>`.
 
-CD runs when a push to `main` ends with a release commit and CI passes.
+CD runs when a `vX.Y.Z` or `vX.Y.Z-<pre-release>` tag is pushed on a commit whose CI passed. The
+tag names the version of the packages, which carries no build metadata. A pre-release is published
+under the npm dist-tag of its first identifier, `next` when that is not a lowercase word.
 
 ## Commit message format
 
