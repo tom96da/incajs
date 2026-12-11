@@ -176,6 +176,7 @@ impl DocumentState {
     ) -> Result<(), TreeError> {
         let left = self.tree.remove_child(parent_id, child_id)?;
         self.sync_text_areas(&[parent_id]);
+        self.mark_children_dirty(&[parent_id]);
         settle(self, view, &left);
         Ok(())
     }

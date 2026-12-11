@@ -145,13 +145,6 @@ impl VirtualNode {
             || (self.is_svg("a") && (has("href") || has("xlink:href")))
     }
 
-    /// Whether the node is an HTML `button`, `input` or `textarea` or a link, which takes focus
-    /// without a `tabindex`.
-    #[must_use]
-    pub fn is_focusable_by_default(&self) -> bool {
-        self.is_form_control() || self.is_link()
-    }
-
     /// The namespace of the element, `None` for a node that has none.
     #[must_use]
     pub fn namespace_uri(&self) -> Option<&str> {
@@ -443,26 +436,25 @@ mod tests {
     }
 
     #[rstest]
-    #[case::html_a_href(Some(HTML), "a", &["href"], true, true, false)]
-    #[case::html_a_bare(Some(HTML), "a", &[], false, false, false)]
-    #[case::html_a_xlink_href(Some(HTML), "a", &["xlink:href"], false, false, false)]
-    #[case::svg_a_href(Some(SVG), "a", &["href"], true, true, false)]
-    #[case::svg_a_xlink_href(Some(SVG), "a", &["xlink:href"], true, true, false)]
-    #[case::svg_a_bare(Some(SVG), "a", &[], false, false, false)]
-    #[case::mathml_a_href(Some(MATHML), "a", &["href"], false, false, false)]
-    #[case::html_button(Some(HTML), "button", &[], false, true, true)]
-    #[case::html_input(Some(HTML), "input", &[], false, true, true)]
-    #[case::html_textarea(Some(HTML), "textarea", &[], false, true, true)]
-    #[case::svg_textarea(Some(SVG), "textarea", &[], false, false, false)]
-    #[case::html_div(Some(HTML), "div", &[], false, false, false)]
-    #[case::svg_button(Some(SVG), "button", &[], false, false, false)]
-    #[case::svg_input(Some(SVG), "input", &[], false, false, false)]
-    fn link_form_control_and_default_focus_follow_the_kind_and_href(
+    #[case::html_a_href(Some(HTML), "a", &["href"], true, false)]
+    #[case::html_a_bare(Some(HTML), "a", &[], false, false)]
+    #[case::html_a_xlink_href(Some(HTML), "a", &["xlink:href"], false, false)]
+    #[case::svg_a_href(Some(SVG), "a", &["href"], true, false)]
+    #[case::svg_a_xlink_href(Some(SVG), "a", &["xlink:href"], true, false)]
+    #[case::svg_a_bare(Some(SVG), "a", &[], false, false)]
+    #[case::mathml_a_href(Some(MATHML), "a", &["href"], false, false)]
+    #[case::html_button(Some(HTML), "button", &[], false, true)]
+    #[case::html_input(Some(HTML), "input", &[], false, true)]
+    #[case::html_textarea(Some(HTML), "textarea", &[], false, true)]
+    #[case::svg_textarea(Some(SVG), "textarea", &[], false, false)]
+    #[case::html_div(Some(HTML), "div", &[], false, false)]
+    #[case::svg_button(Some(SVG), "button", &[], false, false)]
+    #[case::svg_input(Some(SVG), "input", &[], false, false)]
+    fn link_and_form_control_follow_the_kind_and_href(
         #[case] namespace: Option<&str>,
         #[case] local_name: &str,
         #[case] attributes: &[&str],
         #[case] link: bool,
-        #[case] focusable: bool,
         #[case] form_control: bool,
     ) {
         let mut tree = VirtualTree::new();
@@ -473,12 +465,8 @@ mod tests {
         let node = tree.get(id).unwrap();
 
         assert_eq!(
-            (
-                node.is_link(),
-                node.is_focusable_by_default(),
-                node.is_form_control()
-            ),
-            (link, focusable, form_control)
+            (node.is_link(), node.is_form_control()),
+            (link, form_control)
         );
     }
 

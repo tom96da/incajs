@@ -4,19 +4,19 @@
 //! The focus re-check: the nodes whose focusability a change may have altered, and the tab index
 //! that decides whether a node can take focus.
 
-use inca_node::{NodeId, VirtualTree, is_disabled_control};
+use inca_node::{NodeId, VirtualTree};
 use inca_style::StyleCache;
 
 use super::FocusModel;
 use crate::TabIndex;
-use crate::semantics::hidden_from_rendering;
+use crate::semantics::{hidden_from_rendering, is_actually_disabled, takes_focus_by_default};
 
 impl FocusModel {
     /// Queues the focus re-check the change of the attribute `key` of `node_id` needs.
     pub fn mark_attribute_dirty(&mut self, tree: &VirtualTree, node_id: NodeId, key: &str) {
         match key {
-            "tabindex" | "disabled" | "href" | "xlink:href" => self.mark_tab_dirty(node_id),
-            "hidden" | "inert" | "style" => self.mark_subtree_dirty(tree, node_id),
+            "tabindex" | "href" | "xlink:href" | "type" => self.mark_tab_dirty(node_id),
+            "disabled" | "hidden" | "inert" | "style" => self.mark_subtree_dirty(tree, node_id),
             _ => {}
         }
     }
@@ -70,7 +70,7 @@ impl FocusModel {
         while let Some(id) = stack.pop() {
             let Some(node) = tree.get(id) else { continue };
             if self.tracked.contains(&id)
-                || node.is_focusable_by_default()
+                || takes_focus_by_default(tree, id, node)
                 || node.attributes().contains_key("tabindex")
             {
                 self.tab_dirty.insert(id);
@@ -81,23 +81,22 @@ impl FocusModel {
 
     /// The `tabindex` of `node_id`. A node not connected to the tree's document, a text node, a
     /// node that has an ancestor (or itself) that is not drawn or has `display: none`, `inert` or
-    /// a hiding `hidden`, and a `disabled` HTML button, input or textarea have none.
-    /// An HTML button, input or textarea, or a link, whose `tabindex` is missing or unparsable has
-    /// 0.
+    /// a hiding `hidden`, and an actually disabled form control have none. A node of a kind that
+    /// takes focus by default whose `tabindex` is missing or unparsable has 0.
     pub(super) fn tab_index_of(
         tree: &VirtualTree,
         cache: &StyleCache,
         node_id: NodeId,
     ) -> Option<i32> {
         let node = tree.get(node_id)?;
-        if !tree.is_connected(node_id) {
+        if !tree.is_connected(node_id)
+            || !node.is_element()
+            || hidden_from_rendering(tree, cache, node_id)
+            || is_actually_disabled(tree, node_id, node)
+        {
             return None;
         }
-        let hidden = hidden_from_rendering(tree, cache, node_id);
-        let by_default = node.is_focusable_by_default();
-        if !node.is_element() || hidden || is_disabled_control(node) {
-            return None;
-        }
+        let by_default = takes_focus_by_default(tree, node_id, node);
         tree.explicit_tab_index(node_id).or(by_default.then_some(0))
     }
 }
@@ -142,9 +141,10 @@ mod tests {
 
     #[rstest::rstest]
     #[case::tabindex("tabindex", true, false)]
-    #[case::disabled("disabled", true, false)]
+    #[case::disabled("disabled", false, true)]
     #[case::href("href", true, false)]
     #[case::xlink_href("xlink:href", true, false)]
+    #[case::type_("type", true, false)]
     #[case::hidden("hidden", false, true)]
     #[case::inert("inert", false, true)]
     #[case::style("style", false, true)]
@@ -470,18 +470,41 @@ mod tests {
         );
     }
 
-    #[test]
-    fn an_input_has_tab_index_0_without_a_tabindex() {
-        let (tree, id) = tree_with("input", None);
+    #[rstest]
+    #[case::text(None, Some(0))]
+    #[case::hidden(Some("hidden"), None)]
+    fn an_input_without_a_tabindex_has_tab_index_0_unless_hidden(
+        #[case] kind: Option<&str>,
+        #[case] want: Option<i32>,
+    ) {
+        let (mut tree, id) = tree_with("input", None);
+        if let Some(kind) = kind {
+            tree.set_attribute(id, "type", kind).unwrap();
+        }
         assert_eq!(
             FocusModel::tab_index_of(&tree, &StyleCache::new(), id),
-            Some(0)
+            want
+        );
+    }
+
+    #[test]
+    fn a_control_in_a_disabled_fieldset_has_no_tab_index() {
+        let (mut tree, _) = rooted_tree(0);
+        let fieldset = tree.create_node("fieldset").unwrap();
+        let button = tree.create_node("button").unwrap();
+        tree.append_child(BODY, fieldset).unwrap();
+        tree.append_child(fieldset, button).unwrap();
+        tree.set_attribute(fieldset, "disabled", true).unwrap();
+        assert_eq!(
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), button),
+            None
         );
     }
 
     #[rstest]
     #[case::button("button", None)]
     #[case::input("input", None)]
+    #[case::select("select", None)]
     #[case::div("div", Some(2))]
     fn a_disabled_attribute_drops_the_tab_index_of_a_control_only(
         #[case] tag: &str,

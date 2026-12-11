@@ -68,6 +68,17 @@ impl DocumentState {
         self.focus.mark_subtree_dirty(&self.tree, node_id);
     }
 
+    /// Queues the focus re-check of each `details` and `fieldset` of `parents`, whose children
+    /// changed. Their first `summary` or `legend` decides the focus of the nodes below them.
+    pub(crate) fn mark_children_dirty(&mut self, parents: &[NodeId]) {
+        for &parent in parents {
+            let node = self.tree.get(parent);
+            if node.is_some_and(|n| n.is_html("details") || n.is_html("fieldset")) {
+                self.mark_focus_dirty(parent);
+            }
+        }
+    }
+
     /// Queues the focus re-check the change of the attribute `key` of `node_id` needs.
     pub(crate) fn mark_attribute_dirty(&mut self, node_id: NodeId, key: &str) {
         self.focus.mark_attribute_dirty(&self.tree, node_id, key);
@@ -191,7 +202,7 @@ impl DocumentState {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use crate::tests::{RecordingView, html_document};
+    use crate::tests::{RecordingView, html_document, page};
     use inca_style::MatchFocus;
     use rstest::rstest;
 
@@ -330,5 +341,60 @@ mod tests {
             state.query_focus(),
             MatchFocus::Given(Some(node), true) if node == third
         ));
+    }
+
+    type Ids = std::collections::HashMap<String, inca_node::NodeId>;
+
+    /// Takes `x` out of `p`.
+    fn remove_x(state: &mut crate::DocumentState, ids: &Ids) {
+        let view = RecordingView::default();
+        state.remove_child(&view, ids["p"], ids["x"]).unwrap();
+    }
+
+    /// Puts a new `tag` element first in `p`.
+    fn insert_first(state: &mut crate::DocumentState, ids: &Ids, tag: &str) {
+        let view = RecordingView::default();
+        let node = state.create_node(tag).unwrap();
+        let first = state.tree().get(ids["p"]).unwrap().children()[0];
+        state
+            .insert_before(&view, ids["p"], node, Some(first))
+            .unwrap();
+    }
+
+    #[rstest]
+    #[case::the_next_summary_when_the_first_goes(
+        r#"<details id="p"><summary id="x"></summary><summary id="t"></summary></details>"#,
+        remove_x,
+        true
+    )]
+    #[case::a_summary_that_another_one_precedes(
+        r#"<details id="p"><summary id="t"></summary></details>"#,
+        |s: &mut crate::DocumentState, ids: &Ids| insert_first(s, ids, "summary"),
+        false
+    )]
+    #[case::a_control_in_the_next_legend_when_the_first_goes(
+        r#"<fieldset id="p" disabled><legend id="x"></legend><legend><input id="t"></legend></fieldset>"#,
+        remove_x,
+        true
+    )]
+    #[case::a_control_in_a_legend_that_another_one_precedes(
+        r#"<fieldset id="p" disabled><legend><input id="t"></legend></fieldset>"#,
+        |s: &mut crate::DocumentState, ids: &Ids| insert_first(s, ids, "legend"),
+        false
+    )]
+    fn focusability_follows_a_change_of_the_siblings_it_depends_on(
+        #[case] markup: &str,
+        #[case] change: fn(&mut crate::DocumentState, &Ids),
+        #[case] focusable: bool,
+    ) {
+        let (mut state, ids) = page(markup);
+        let _ = state.plan_focus_frame();
+        change(&mut state, &ids);
+        let _ = state.plan_focus_frame();
+
+        state.request_focus(ids["t"], false);
+
+        let document = state.document();
+        assert_eq!(state.active_element(document) == Some(ids["t"]), focusable);
     }
 }

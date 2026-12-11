@@ -250,7 +250,7 @@ only with the `test-support` feature of `inca-bridge`.
 | `closest` | `(nodeId: number, selector: string) => number \| null` | The id of the nearest element at or above `nodeId` that matches. A `#text` node starts at its nearest element ancestor and a `#comment` start gives `null`. Throws a `SyntaxError` for an invalid selector, checked first. An unknown node gives `null`. |
 | `querySelector` | `(nodeId: number, selector: string) => number \| null` | The id of the first descendant of `nodeId` that matches the selector list, in document order. `nodeId` is never a result. `:scope` and a top-level `&` are `nodeId`, and the whole tree takes part in the match. The document has no scope element, so `:scope` selects the element of the document. A `#fragment` start finds its descendants, and `:scope` selects no element there, so a selector that starts with `:scope` finds nothing. Text and `#comment` nodes are never results, and a `#text` or `#comment` start finds nothing. Throws a `SyntaxError` for an invalid selector, also for a `#text` or `#comment` start, an unknown node gives `null` after the selector check. |
 | `querySelectorAll` | `(nodeId: number, selector: string) => number[]` | The ids of every descendant of `nodeId` that matches, each once, in document order. Follows the rules of `querySelector`; an unknown node gives `[]` after the selector check. |
-| `focusNode` | `(nodeId: number, preventScroll?: boolean) => void` | Test support only. Request focus for `nodeId`, next frame. Only a connected node with a `tabindex` that is not hidden takes it, and a `button`, an `input`, a `textarea` or a link (an `a` with `href`, or an SVG `a` with `href` or `xlink:href`) defaults to `0`. Unless `preventScroll` is `true`, the scroll containers above the node then scroll it into view: a node that shows stays put, a node outside the client rectangle of a container centres, and a node that shows partly moves the least vertically and stays put horizontally. A node with no box yet is retried next frame. |
+| `focusNode` | `(nodeId: number, preventScroll?: boolean) => void` | Test support only. Request focus for `nodeId`, next frame. Only a connected node with a `tabindex` that is not hidden and is no actually disabled control takes it. A link (an `a` with `href`, or an SVG `a` with `href` or `xlink:href`), an `area` with `href`, a `button`, a `select`, a `textarea`, an `iframe`, an `input` that is not hidden and the first `summary` of a `details` default to `0`. Unless `preventScroll` is `true`, the scroll containers above the node then scroll it into view: a node that shows stays put, a node outside the client rectangle of a container centres, and a node that shows partly moves the least vertically and stays put horizontally. A node with no box yet is retried next frame. |
 | `activeElement` | `(documentId: number) => number \| null` | The id of the active element of a document node: the focused node of the live document, else its body element, else its document element. A copy has no focused node. `null` for a node that is no document or a document with none of the three. Throws a `TypeError` for an unknown node. |
 | `blurNode` | `(nodeId: number) => void` | Test support only. Request that `nodeId` lose focus. Takes effect next frame, and does nothing if `nodeId` is not the focused node by then. |
 | `layoutOf` | `(nodeId: number) => [x, y, width, height, border, scrollX, scrollY, gutterWidth, gutterHeight] \| null` | Read the border box of `nodeId` in window pixels as the last drawn frame placed it, with `border` the uniform border width. `scrollX` and `scrollY` are the positive scroll offset the parent applied to that box. `gutterWidth` and `gutterHeight` are the strips the vertical and the horizontal scrollbar reserve inside the border. `null` for a node with no recorded box, for a node that is not connected, whatever the last frame recorded, and for an id that names no node. |
@@ -625,13 +625,13 @@ its number, or `null` for a value that is no signal.
 - A modifier change bubbles `keydown` or `keyup` named `Shift`, `Control`, `Alt` or `Meta`, in that
   order, from the focused node, else the document element, else the document. The host measures the
   change against the modifiers it reads from the window on the first frame and on every activation.
-- `focus()` and `blur()` queue and apply in order on the next frame. A request
-  queued by a listener of a focus change applies on the next frame. A focus
-  change dispatches `blur`, `focusout`, `focus`, `focusin` in that order, and
-  the `focusin`/`focusout` walk has `target` the node. Changes to `tabindex`
-  (key compared case-insensitively), `disabled` on a button, input or textarea,
-  `href`, `xlink:href`, `hidden`, `inert` and `display`, and moving or removing a node, re-check
-  the node's subtree before that frame's queued focus requests.
+- `focus()` and `blur()` queue and apply in order on the next frame. A request queued by a listener
+  of a focus change applies on the next frame. A focus change dispatches `blur`, `focusout`,
+  `focus`, `focusin` in that order, and the `focusin`/`focusout` walk has `target` the node. A
+  change of `tabindex` (key compared case-insensitively), `type`, `href` or `xlink:href` re-checks
+  the node. A change of `disabled`, `hidden`, `inert` or `display`, moving or removing a node and a
+  change of the children of a `details` or a `fieldset` re-check the subtree. Both run before that
+  frame's queued focus requests.
 - An uncanceled `mousedown` focuses the nearest node on the target's path that can take focus, and
   blurs the window when there is none. A press on a scrollbar focuses nothing.
 - A window activation change dispatches `blur` and `focusout`, or `focus` and

@@ -23,3 +23,5 @@ pub use roles::{HtmlRole, Role};
 pub use tab_index::TabIndex;
 
 pub(crate) use hidden::hidden_from_rendering;
+pub(crate) use role::is_actually_disabled;
+pub(crate) use tab_index::takes_focus_by_default;

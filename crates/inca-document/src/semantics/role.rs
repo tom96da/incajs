@@ -6,14 +6,13 @@
 
 use std::collections::HashMap;
 
-use inca_node::form::{InputKind, input_kind};
 use inca_node::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree};
 
 use super::TabIndex;
 use super::hidden_from_rendering;
 use super::implicit_role::{Named, implicit_role};
 use super::roles::{GLOBAL_ARIA, Role};
-use super::tab_index::is_summary_of_details;
+use super::tab_index::takes_focus_by_default;
 use crate::DocumentState;
 
 /// The role of an element with the roles it was decided from.
@@ -224,20 +223,14 @@ pub(crate) fn first_child_named(
 /// of a kind that takes focus, nothing hides it from rendering, and it is not actually disabled.
 fn is_focusable(state: &DocumentState, id: NodeId, element: &VirtualNode) -> bool {
     let tree = state.tree();
-    let html = |names: &[&str]| names.iter().any(|&name| element.is_html(name));
-    let kind = tree.explicit_tab_index(id).is_some()
-        || element.is_link()
-        || (element.is_html("area") && element.attributes().contains_key("href"))
-        || html(&["button", "select", "textarea", "iframe"])
-        || (element.is_html("input") && input_kind(element) != InputKind::Hidden)
-        || (element.is_html("summary") && is_summary_of_details(tree, id, element));
+    let kind = tree.explicit_tab_index(id).is_some() || takes_focus_by_default(tree, id, element);
     kind && !hidden_from_rendering(tree, state.style(), id)
         && !is_actually_disabled(tree, id, element)
 }
 
 /// Whether the form control `element` is disabled by its own `disabled` or by a `fieldset` with
 /// `disabled` that holds it outside its first `legend` child.
-fn is_actually_disabled(tree: &VirtualTree, id: NodeId, element: &VirtualNode) -> bool {
+pub(crate) fn is_actually_disabled(tree: &VirtualTree, id: NodeId, element: &VirtualNode) -> bool {
     if !["button", "input", "select", "textarea"]
         .iter()
         .any(|&name| element.is_html(name))

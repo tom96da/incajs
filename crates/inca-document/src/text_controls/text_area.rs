@@ -78,6 +78,7 @@ impl DocumentState {
         }
         let touched: Vec<NodeId> = taken.parents.iter().chain(parents).copied().collect();
         self.sync_text_areas(&touched);
+        self.mark_children_dirty(&touched);
     }
 
     /// Gives the copy `node` of a text control the text state `state` and publishes its value, as

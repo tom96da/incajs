@@ -193,16 +193,6 @@ A fixed entry is deleted and its ID is never reused.
   removes the attribute in that case (`packages/core/src/vue/patchProp.mts`). Fix: remove the
   attribute for a falsy value.
 
-- **B-415 A hidden `input` takes focus and is a Tab stop**
-  `Units: node,document · Size: S · Impact: Medium`
-
-  `<input type="hidden">` takes focus, is the first Tab stop and stays in the accessibility tree.
-  In Chromium it takes no focus and Tab skips it. What takes focus without `tabindex` is written
-  three times with three lists: `is_focusable_by_default` in `inca-node` counts every `input`, the
-  role code of `inca-document` leaves a hidden `input` out, and the default `tabIndex` is a third
-  list. A write of `type` also queues no focus check. Fix: one predicate in `inca-node` that the
-  other two use, and a focus check after a `type` write.
-
 - **B-416 The `value` of a checkbox, radio, hidden or button `input` ignores its value mode**
   `Units: node,document,bridge · Size: M · Impact: Medium`
 
@@ -2200,14 +2190,15 @@ A fixed entry is deleted and its ID is never reused.
   box.
 
 - **B-405 A control in a disabled `fieldset` and a disabled `select` match `:enabled`**
-  `Units: node,style,document,window,bridge · Size: M · Impact: Low`
+  `Units: node,style,document,window · Size: M · Impact: Low`
 
-  `:disabled`, `:enabled`, focus, editing and clicks read the own `disabled` attribute of a
-  `button`, an `input` or a `textarea` only. An `input` in a `fieldset` with `disabled` matches `:enabled`, takes
-  focus and edits, while it is neither `:valid` nor `:invalid`. A `select` with `disabled` matches
-  neither `:disabled` nor `:enabled`. Fix: one check of a disabled control that takes the tree and
-  covers the `fieldset` and the `select`, used by the selectors, the focus, the
-  edit and the clicks.
+  `:disabled`, `:enabled`, editing, clicks and Space read the own `disabled` attribute of a
+  `button`, an `input` or a `textarea` only, and the focus reads whether the control is actually
+  disabled. An `input` in a `fieldset` with `disabled` matches `:enabled` and edits, while it is
+  neither `:valid` nor `:invalid`. A `button` there takes no focus and still clicks. A `select` with
+  `disabled` matches neither `:disabled` nor `:enabled`. Fix: move the check of an actually disabled
+  control from `inca-document` to `inca-node`, and read it in the selectors, the editing, Space and
+  the clicks.
 
 - **B-406 A `pattern` that backtracks without end stalls the validity of a control**
   `Units: node · Size: L · Impact: Low`

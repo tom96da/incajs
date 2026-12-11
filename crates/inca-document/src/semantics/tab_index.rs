@@ -3,6 +3,7 @@
 
 //! The `tabindex` of an element: the parsed attribute and the default of each element kind.
 
+use inca_node::form::{InputKind, input_kind};
 use inca_node::tree::{
     AttributeValue, NodeId, VirtualNode, VirtualTree, parse_integer, shortest_number_text,
 };
@@ -49,6 +50,22 @@ fn focusable_kind(tree: &VirtualTree, node: NodeId, element: &VirtualNode) -> bo
         || element.is_svg("a")
         || element.is_mathml("a")
         || element.is_html("summary") && is_summary_of_details(tree, node, element)
+}
+
+/// Whether `element` is of a kind that takes focus without a `tabindex`: a link, an HTML `area`
+/// with `href`, `button`, `select`, `textarea` or `iframe`, an HTML `input` that is not hidden, and
+/// the first `summary` of a `details`.
+pub(crate) fn takes_focus_by_default(
+    tree: &VirtualTree,
+    node: NodeId,
+    element: &VirtualNode,
+) -> bool {
+    let html = |names: &[&str]| names.iter().any(|&name| element.is_html(name));
+    element.is_link()
+        || (element.is_html("area") && element.attributes().contains_key("href"))
+        || html(&["button", "select", "textarea", "iframe"])
+        || (element.is_html("input") && input_kind(element) != InputKind::Hidden)
+        || (element.is_html("summary") && is_summary_of_details(tree, node, element))
 }
 
 /// Whether `element` is the first `summary` child of an HTML `details`.
