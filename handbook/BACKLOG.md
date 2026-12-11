@@ -2472,3 +2472,29 @@ A fixed entry is deleted and its ID is never reused.
   a running CD run is canceled when another CI run completes, and no release happens
   (`.github/workflows/cd.yml`). Found by reading the workflow. Fix: limit the trigger to `main` and
   key the concurrency group by the commit.
+
+- **B-448 The Rust state of a realm is kept in three different ways**
+  `Units: jsenv,bridge · Size: M · Impact: Low`
+
+  A realm keeps its Rust state as context userdata, as a native class stored in the vault, and as
+  an `Rc` captured by the closures of the natives. Each new piece of state picks one of the three,
+  and a reader has to know which. Moving everything to one place touches `inca-host`, which reads
+  the timers and the frames of the bindings, and would change the scope of the blob URL store from
+  one realm to the whole runtime. Fix: choose one home for per-realm state and move the others in
+  steps, keeping the blob URL store per realm.
+
+- **B-449 Reading the state of a text control copies it**
+  `Units: window · Size: S–M · Impact: Low`
+
+  `text_control_state` in `inca-window` clones the whole state of a text control, value and
+  history included, at each of its 19 call sites, so a key in a large `textarea` copies its text
+  several times. Several callers keep the state across a listener call, so a borrow cannot replace
+  every copy. Fix: read the state by borrow where no listener runs in between, and copy only the
+  fields a caller keeps.
+
+- **B-450 The cache of parsed event prop names never shrinks**
+  `Units: core · Size: S · Impact: Low`
+
+  `patchProp` keeps each event prop name it parsed in a module-level map for the life of the app.
+  The names of a template are few, but `v-on="obj"` with keys made at run time adds a new entry for
+  each new key. Fix: cap the map, or parse a key that is not cached without storing it.
