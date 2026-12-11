@@ -135,16 +135,11 @@ pub(crate) fn mark_target(cx: &mut App, id: NodeId) {
 
 /// Reports `id` as the target of the pointer move being handled, and to `sink` as the container
 /// under the pointer when no deeper container has reported.
-pub(crate) fn move_over(
-    sink: Option<&impl EventSink>,
-    id: NodeId,
-    window: &mut Window,
-    cx: &mut App,
-) {
+pub(crate) fn move_over(sink: &impl EventSink, id: NodeId, window: &mut Window, cx: &mut App) {
     // The first container to report is the deepest one.
     let deepest = mouse_target(cx).is_none();
     mark_target(cx, id);
-    if deepest && let Some(sink) = sink {
+    if deepest {
         sink.pointer_over(id, window, cx);
     }
 }
@@ -168,7 +163,7 @@ pub(crate) fn report_hover(
 pub(crate) fn mark_mouse_target<Elem: InteractiveElement + FluentBuilder>(
     element: Elem,
     id: NodeId,
-    sink: Option<impl EventSink + 'static>,
+    sink: impl EventSink + 'static,
 ) -> Elem {
     let mut element = element
         .on_any_mouse_down(move |event, _, cx| {
@@ -177,7 +172,7 @@ pub(crate) fn mark_mouse_target<Elem: InteractiveElement + FluentBuilder>(
             let slot = slot(event.button);
             cx.default_global::<MouseTarget>().pressed[slot].get_or_insert((id, event.click_count));
         })
-        .on_mouse_move(move |_, window, cx| move_over(sink.as_ref(), id, window, cx))
+        .on_mouse_move(move |_, window, cx| move_over(&sink, id, window, cx))
         .on_scroll(move |_, _, cx| mark_target(cx, id));
     element
         .interactivity()
@@ -217,12 +212,12 @@ where
 /// [`gpui::FocusHandle`]. `.track_focus` is an [`InteractiveElement`] method,
 /// so this applies the same way whether or not the container also got a
 /// `gpui` `ElementId`.
-pub(crate) fn wire_focus<Elem, E>(element: Elem, dispatch: Option<&E>, id: NodeId) -> Elem
+pub(crate) fn wire_focus<Elem, E>(element: Elem, dispatch: &E, id: NodeId) -> Elem
 where
     Elem: InteractiveElement + FluentBuilder,
     E: EventSink,
 {
-    element.when_some(dispatch.and_then(|d| d.focus_handle(id)), |el, handle| {
+    element.when_some(dispatch.focus_handle(id), |el, handle| {
         el.track_focus(&handle)
     })
 }

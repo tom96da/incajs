@@ -175,16 +175,11 @@ pub(super) struct InputElement<E> {
     node: NodeId,
     placeholder: SharedString,
     editable: bool,
-    sink: Option<E>,
+    sink: E,
 }
 
 impl<E> InputElement<E> {
-    pub(super) fn new(
-        node: NodeId,
-        placeholder: SharedString,
-        editable: bool,
-        sink: Option<E>,
-    ) -> Self {
+    pub(super) fn new(node: NodeId, placeholder: SharedString, editable: bool, sink: E) -> Self {
         Self {
             node,
             placeholder,
@@ -238,11 +233,7 @@ impl<E: EventSink + Clone + 'static> Element for InputElement<E> {
         window: &mut Window,
         _cx: &mut App,
     ) -> Self::PrepaintState {
-        let state = self
-            .sink
-            .as_ref()
-            .and_then(|sink| sink.text_control(self.node))
-            .unwrap_or_default();
+        let state = self.sink.text_control(self.node).unwrap_or_default();
         let style = window.text_style();
         let font_size = style.font_size.to_pixels(window.rem_size());
         let color = style.color;
@@ -264,17 +255,12 @@ impl<E: EventSink + Clone + 'static> Element for InputElement<E> {
             let xs = glyph_xs(&line, state.value().len());
             stops_of(state.value(), |at| xs[at])
         };
-        let focus = self
-            .sink
-            .as_ref()
-            .and_then(|sink| sink.focus_handle(self.node));
+        let focus = self.sink.focus_handle(self.node);
         let focused = focus
             .as_ref()
             .is_some_and(|handle| handle.is_focused(window));
         let scroll = scroll_to_caret(
-            self.sink
-                .as_ref()
-                .map_or(0.0, |sink| sink.text_control_layout(self.node).scroll),
+            self.sink.text_control_layout(self.node).scroll,
             x_at(&stops, state.caret()),
             f32::from(line.width()),
             f32::from(bounds.size.width),
@@ -322,8 +308,8 @@ impl<E: EventSink + Clone + 'static> Element for InputElement<E> {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if let (Some(sink), Some(focus)) = (&self.sink, &prepaint.focus) {
-            let handler = TextInputHandler::new(sink.clone(), self.node, self.editable);
+        if let Some(focus) = &prepaint.focus {
+            let handler = TextInputHandler::new(self.sink.clone(), self.node, self.editable);
             window.handle_input(focus, handler, cx);
         }
         let origin = prepaint.origin;
@@ -354,9 +340,8 @@ impl<E: EventSink + Clone + 'static> Element for InputElement<E> {
                 window.paint_quad(fill(bar, prepaint.color));
             }
         });
-        if let Some(sink) = &self.sink {
-            sink.record_text_control(self.node, std::mem::take(&mut prepaint.layout));
-        }
+        self.sink
+            .record_text_control(self.node, std::mem::take(&mut prepaint.layout));
     }
 }
 

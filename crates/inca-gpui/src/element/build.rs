@@ -14,7 +14,7 @@ use super::style::{apply_style, clip_scroll_axes, content_max_of, padding_of, re
 use super::textarea::TextAreaElement;
 use super::textarea_size::TextAreaSizer;
 use super::wheel::{scroll_anchor, wire_scroll};
-use crate::event_sink::{EventSink, noop_sink_methods};
+use crate::event_sink::EventSink;
 use crate::pointer::{
     mark_mouse_target, pointer_tracker, root_keys, wire_focus, wire_hover, wire_modifier_keys,
 };
@@ -42,11 +42,11 @@ fn debug_selector(id: NodeId) -> String {
 /// [`NodeId`].
 ///
 /// The top element (`root`) also carries the pointer tracker and the key
-/// listeners when there is a dispatcher. A scroll container with a handle reserves the
+/// listeners. A scroll container with a handle reserves the
 /// width of its bars as `mode` says and draws them.
 fn build_element_inner<E: EventSink + Clone + 'static>(
     spec: &ElementSpec,
-    dispatch: Option<&E>,
+    dispatch: &E,
     root: bool,
     track: bool,
     mode: Scrollbars,
@@ -55,28 +55,34 @@ fn build_element_inner<E: EventSink + Clone + 'static>(
         ElementTag::Text(content) => SharedString::from(content).into_any_element(),
         ElementTag::Container | ElementTag::TextControl { .. } => {
             let id = spec.id;
-            let handle = dispatch
-                .filter(|_| spec.style.is_scroll_container())
-                .and_then(|d| d.scroll_handle(id));
+            let handle = spec
+                .style
+                .is_scroll_container()
+                .then(|| dispatch.scroll_handle(id))
+                .flatten();
             let element = div().debug_selector(move || debug_selector(id));
             // Before `.id()`: only `Div` has the listener.
             let trailing = usize::from(has_bar(spec, handle.as_ref()));
-            let element = element.when_some(dispatch, |el, dispatch| {
-                record_children(el, spec, handle.clone(), dispatch.clone(), mode, trailing)
-            });
+            let element = record_children(
+                element,
+                spec,
+                handle.clone(),
+                dispatch.clone(),
+                mode,
+                trailing,
+            );
 
-            let element = element.when_some(dispatch.filter(|_| root), |el, dispatch| {
+            let element = element.when(root, |el| {
                 wire_modifier_keys(root_keys(el, dispatch.clone()), dispatch)
             });
 
             let hover = track && !spec.inert;
-            let built = if spec.style.is_scroll_container() || (dispatch.is_some() && hover) {
+            let built = if spec.style.is_scroll_container() || hover {
                 let element = element.id(ElementId::Integer(u64::from(id)));
                 let element = wire_focus(element, dispatch, id);
                 let element = wire_scroll(element, handle.clone(), spec, root, dispatch);
-                let element = wire_hover(element, dispatch.filter(|_| hover), id);
-                let element =
-                    element.when(hover, |el| mark_mouse_target(el, id, dispatch.cloned()));
+                let element = wire_hover(element, hover.then_some(dispatch), id);
+                let element = element.when(hover, |el| mark_mouse_target(el, id, dispatch.clone()));
                 finish_container(element, spec, dispatch, root, track, mode, handle)
             } else {
                 finish_container(
@@ -96,14 +102,14 @@ fn build_element_inner<E: EventSink + Clone + 'static>(
 
 /// Applies `spec`'s style and children to a container, whichever kind of
 /// element it turned out to be. The top element (`root`) also carries the
-/// pointer tracker, as its first child, when there is a dispatcher. A scroll
+/// pointer tracker, as its first child. A scroll
 /// container carries its scroll anchor after the tracker and before the
 /// children, and its bar element after the children when it has a `handle` and
 /// an axis that scrolls.
 fn finish_container<E>(
     mut element: E,
     spec: &ElementSpec,
-    dispatch: Option<&(impl EventSink + Clone + 'static)>,
+    dispatch: &(impl EventSink + Clone + 'static),
     root: bool,
     track: bool,
     mode: Scrollbars,
@@ -126,7 +132,7 @@ where
     if bar {
         reserve_gutter(element.style(), &spec.style, gutter);
     }
-    if let Some(dispatch) = dispatch.filter(|_| root) {
+    if root {
         element = element.child(pointer_tracker(spec.id, dispatch.clone()));
     }
     if spec.style.is_scroll_container() {
@@ -143,7 +149,7 @@ where
                 spec.id,
                 placeholder.clone().into(),
                 *editable,
-                dispatch.cloned(),
+                dispatch.clone(),
             )),
             Some(size) => {
                 let width_set = matches!(spec.style.width, Some(LengthSpec::Px(_)));
@@ -163,7 +169,7 @@ where
                         *editable,
                         padding,
                         gutter.height,
-                        dispatch.cloned(),
+                        dispatch.clone(),
                     ))
             }
         };
@@ -172,7 +178,7 @@ where
         element = element.child(build_element_inner(child, dispatch, false, track, mode));
     }
     if let Some(handle) = handle.filter(|_| bar) {
-        element = element.child(scrollbar(spec, handle, mode, dispatch.cloned(), track));
+        element = element.child(scrollbar(spec, handle, mode, dispatch.clone(), track));
     }
     element.into_any_element()
 }
@@ -197,10 +203,7 @@ pub struct NodeLayout {
     pub gutter: Size<Pixels>,
 }
 
-/// Type-only stand-in for [`build_element_inner`]'s `dispatch` parameter
-/// when there's no dispatcher at all. [`build_element`] always passes
-/// `None`, so no method here is reachable, but a concrete type is still needed
-/// to name in that `None`.
+/// The sink of [`build_element`]: it tracks no pointer, holds no handle and drops every report.
 #[derive(Clone)]
 struct NoSink;
 
@@ -231,26 +234,6 @@ impl EventSink for NoSink {
     fn wheel_axes(&self, _node_id: NodeId) -> Option<WheelAxes> {
         None
     }
-
-    noop_sink_methods!(
-        clear_layout,
-        record_layout,
-        pointer_moved,
-        pointer_left,
-        modifiers_changed,
-        hover_changed,
-        pointer_over,
-        pointer_input,
-        pointer_released,
-        key_input,
-        text_control,
-        record_text_control,
-        input_request,
-        take_caret_reveal,
-        bar_pressed,
-        bar_released,
-        bar_drag,
-    );
 }
 
 /// Recursively converts an [`ElementSpec`] into a real `gpui` [`AnyElement`],
@@ -258,7 +241,7 @@ impl EventSink for NoSink {
 /// whose containers dispatch input events through an [`EventSink`].
 #[must_use]
 pub fn build_element(spec: &ElementSpec) -> AnyElement {
-    build_element_inner::<NoSink>(spec, None, true, false, Scrollbars::Overlay)
+    build_element_inner(spec, &NoSink, true, false, Scrollbars::Overlay)
 }
 
 /// Like [`build_element`], but input on the containers dispatches
@@ -270,7 +253,7 @@ pub fn build_element_with_events<E: EventSink + Clone + 'static>(
     dispatch: &E,
     mode: Scrollbars,
 ) -> AnyElement {
-    build_element_inner(spec, Some(dispatch), true, dispatch.tracks_pointer(), mode)
+    build_element_inner(spec, dispatch, true, dispatch.tracks_pointer(), mode)
 }
 
 /// Composes [`build_spec`] and [`build_element`]: builds `root` and its

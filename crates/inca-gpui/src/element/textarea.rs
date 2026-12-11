@@ -27,7 +27,7 @@ pub(super) struct TextAreaElement<E> {
     padding: Edges<Pixels>,
     /// The height of the strip that the horizontal bar reserves at the bottom of the container.
     bottom_strip: Pixels,
-    sink: Option<E>,
+    sink: E,
 }
 
 impl<E> TextAreaElement<E> {
@@ -37,7 +37,7 @@ impl<E> TextAreaElement<E> {
         editable: bool,
         padding: Edges<Pixels>,
         bottom_strip: Pixels,
-        sink: Option<E>,
+        sink: E,
     ) -> Self {
         Self {
             node,
@@ -63,11 +63,7 @@ struct Content {
 impl<E: EventSink> TextAreaElement<E> {
     /// The value, or the placeholder while the value is empty, with the runs that cover it.
     fn content(&self, window: &Window) -> Content {
-        let state = self
-            .sink
-            .as_ref()
-            .and_then(|sink| sink.text_control(self.node))
-            .unwrap_or_default();
+        let state = self.sink.text_control(self.node).unwrap_or_default();
         let style = window.text_style();
         let font_size = style.font_size.to_pixels(window.rem_size());
         let placeholder = state.value().is_empty();
@@ -97,9 +93,7 @@ impl<E: EventSink> TextAreaElement<E> {
         state: &TextControlState,
         window: &mut Window,
     ) -> f32 {
-        let Some(sink) = &self.sink else {
-            return 0.0;
-        };
+        let sink = &self.sink;
         let Some(reveal) = sink.take_caret_reveal(self.node) else {
             return 0.0;
         };
@@ -248,10 +242,7 @@ impl<E: EventSink + Clone + 'static> Element for TextAreaElement<E> {
         let shift = self.reveal(&layout, &content.state, window);
         layout.y += shift;
         let origin = point(bounds.left(), bounds.top() + px(shift));
-        let focus = self
-            .sink
-            .as_ref()
-            .and_then(|sink| sink.focus_handle(self.node));
+        let focus = self.sink.focus_handle(self.node);
         let focused = focus
             .as_ref()
             .is_some_and(|handle| handle.is_focused(window));
@@ -301,8 +292,8 @@ impl<E: EventSink + Clone + 'static> Element for TextAreaElement<E> {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if let (Some(sink), Some(focus)) = (&self.sink, &prepaint.focus) {
-            let handler = TextInputHandler::new(sink.clone(), self.node, self.editable);
+        if let Some(focus) = &prepaint.focus {
+            let handler = TextInputHandler::new(self.sink.clone(), self.node, self.editable);
             window.handle_input(focus, handler, cx);
         }
         let (origin, line_height) = (prepaint.origin, prepaint.line_height);
@@ -325,9 +316,8 @@ impl<E: EventSink + Clone + 'static> Element for TextAreaElement<E> {
             );
             window.paint_quad(fill(bar, prepaint.color));
         }
-        if let Some(sink) = &self.sink {
-            sink.record_text_control(self.node, std::mem::take(&mut prepaint.layout));
-        }
+        self.sink
+            .record_text_control(self.node, std::mem::take(&mut prepaint.layout));
     }
 }
 
@@ -564,7 +554,7 @@ mod tests {
             true,
             Edges::default(),
             Pixels::ZERO,
-            Some(probe),
+            probe,
         );
         let content = cx
             .add_empty_window()

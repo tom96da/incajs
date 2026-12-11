@@ -20,8 +20,6 @@ const THUMB_INSET_PX: f32 = 3.;
 const THUMB_END_INSET_PX: f32 = 3.;
 /// The shortest thumb.
 const MIN_THUMB_PX: f32 = 17.;
-/// The length of an arrow button at each end of a track. None is drawn.
-const BUTTON_PX: f32 = 0.;
 /// The thickness of a thumb drawn over the content.
 const OVERLAY_THICKNESS_PX: f32 = 4.;
 /// The distance between a thumb drawn over the content and the edge of the padding box.
@@ -167,9 +165,9 @@ impl Lane {
         if track <= 0. {
             return None;
         }
-        let region = (track - 2. * (BUTTON_PX + THUMB_END_INSET_PX)).max(0.);
+        let region = (track - 2. * THUMB_END_INSET_PX).max(0.);
         let across = edge - self.border - GUTTER_PX;
-        let origin = start + self.border + BUTTON_PX + THUMB_END_INSET_PX;
+        let origin = start + self.border + THUMB_END_INSET_PX;
         let mut travel = 0.;
         let thumb = (self.max > 0. && region > 0.).then(|| {
             let length = (region * client / (client + self.max))
@@ -279,14 +277,10 @@ pub(super) fn thumb_color(hover: bool, strip: bool) -> Hsla {
     Hsla::from(rgb(color))
 }
 
-/// The areas that answer to the pointer, with the axis of each: the track of a bar that reserves
-/// its strip, the strip of an overlay bar whose thumb shows (`shown`), and the extent of the
-/// thumb of a classic bar that reserves nothing.
-pub(super) fn hit_rects(
-    parts: &Parts,
-    mode: Scrollbars,
-    shown: bool,
-) -> Vec<(Axis, Bounds<Pixels>)> {
+/// The areas that answer to the pointer: the track of a bar that reserves its strip, the strip of
+/// an overlay bar whose thumb shows (`shown`), and the extent of the thumb of a classic bar that
+/// reserves nothing.
+pub(super) fn hit_rects(parts: &Parts, mode: Scrollbars, shown: bool) -> Vec<Bounds<Pixels>> {
     parts
         .bars()
         .filter_map(|bar| {
@@ -300,7 +294,7 @@ pub(super) fn hit_rects(
                     Scrollbars::Classic => zone,
                 }
             };
-            Some((bar.axis, rect))
+            Some(rect)
         })
         .collect()
 }

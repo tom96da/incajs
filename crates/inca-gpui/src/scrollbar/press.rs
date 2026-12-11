@@ -147,7 +147,7 @@ fn movement<E: EventSink>(ctx: &Ctx<E>, event: &MouseMoveEvent, window: &mut Win
     if let Some(sink) = &ctx.sink
         && sync_over_bar(ctx, Some(event.position), window, cx)
     {
-        move_over(Some(sink), ctx.id, window, cx);
+        move_over(sink, ctx.id, window, cx);
     }
 }
 

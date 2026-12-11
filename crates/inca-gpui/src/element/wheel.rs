@@ -104,7 +104,7 @@ pub(super) fn wire_scroll<Elem, E>(
     handle: Option<ScrollHandle>,
     spec: &ElementSpec,
     root: bool,
-    dispatch: Option<&E>,
+    dispatch: &E,
 ) -> Elem
 where
     Elem: StatefulInteractiveElement + ParentElement + FluentBuilder,
@@ -120,20 +120,19 @@ where
                     .push((id, handle.clone()));
             });
         }
-        el.when_some(dispatch.cloned(), |el, sink| {
-            el.on_scroll(move |_, window, cx| {
-                if let Some(delta) = cx.default_global::<RootStep>().0.take() {
-                    cx.default_global::<WheelScrolled>().0.insert(id);
-                    let axes = sink.wheel_axes(id);
-                    if let Some(next) = axes.and_then(|axes| next_offset(axes, &handle, delta)) {
-                        handle.set_offset(next);
-                    }
-                    // A step that moves nothing still shows a thumb drawn over the content.
-                    if axes.is_some_and(|axes| axes.x || axes.y) {
-                        window.refresh();
-                    }
+        let sink = dispatch.clone();
+        el.on_scroll(move |_, window, cx| {
+            if let Some(delta) = cx.default_global::<RootStep>().0.take() {
+                cx.default_global::<WheelScrolled>().0.insert(id);
+                let axes = sink.wheel_axes(id);
+                if let Some(next) = axes.and_then(|axes| next_offset(axes, &handle, delta)) {
+                    handle.set_offset(next);
                 }
-            })
+                // A step that moves nothing still shows a thumb drawn over the content.
+                if axes.is_some_and(|axes| axes.x || axes.y) {
+                    window.refresh();
+                }
+            }
         })
     })
 }

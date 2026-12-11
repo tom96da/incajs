@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used)]
 
 use crate::element::*;
-use crate::event_sink::{EventSink, Reveal, noop_sink_methods};
+use crate::event_sink::{EventSink, Reveal};
 use crate::input::{InputRequest, TextControlLayout};
 use crate::pointer::{mouse_target, pressed_target};
 use crate::scrollbar::Scrollbars;
@@ -203,14 +203,6 @@ impl EventSink for Probe {
     fn take_caret_reveal(&self, id: NodeId) -> Option<Reveal> {
         self.reveals.borrow_mut().remove(&id)
     }
-
-    noop_sink_methods!(
-        pointer_moved,
-        pointer_left,
-        modifiers_changed,
-        pointer_over,
-        key_input,
-    );
 }
 
 pub(crate) struct ProbeView(pub(crate) Probe);

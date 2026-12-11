@@ -135,7 +135,7 @@ pub(crate) fn scrollbar<E: EventSink + Clone + 'static>(
     spec: &ElementSpec,
     handle: ScrollHandle,
     mode: Scrollbars,
-    sink: Option<E>,
+    sink: E,
     track: bool,
 ) -> impl IntoElement {
     let id = spec.id;
@@ -143,7 +143,7 @@ pub(crate) fn scrollbar<E: EventSink + Clone + 'static>(
     let axes = spec.style.scroll_axes();
     let gutter = gutter_of(spec.style.scroll_keyword_axes(), mode);
     let border = px(spec.style.border_width.unwrap_or(0.0) as f32);
-    let sink = sink.filter(|_| track && !inert);
+    let sink = (track && !inert).then_some(sink);
     let (top, left) = anchor_insets(&spec.style);
     canvas(
         move |_, window, cx| {
@@ -197,9 +197,7 @@ pub(crate) fn scrollbar<E: EventSink + Clone + 'static>(
             } else {
                 rects
                     .iter()
-                    .map(|(_, rect)| {
-                        window.insert_hitbox(*rect, HitboxBehavior::BlockMouseExceptScroll)
-                    })
+                    .map(|rect| window.insert_hitbox(*rect, HitboxBehavior::BlockMouseExceptScroll))
                     .collect()
             };
             let ctx = Rc::new(Ctx {
@@ -209,7 +207,7 @@ pub(crate) fn scrollbar<E: EventSink + Clone + 'static>(
                 parts,
                 mode,
                 frame,
-                rects: rects.into_iter().map(|(_, rect)| rect).collect(),
+                rects,
                 hitboxes,
                 sink,
             });

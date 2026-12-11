@@ -145,7 +145,6 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use crate::event_sink::noop_sink_methods;
     use crate::tests::*;
     use gpui::{Bounds, TestAppContext, point};
     use inca_node::VirtualTree;
@@ -322,26 +321,6 @@ mod tests {
         fn wheel_axes(&self, _: NodeId) -> Option<inca_style::WheelAxes> {
             None
         }
-
-        noop_sink_methods!(
-            clear_layout,
-            record_layout,
-            pointer_moved,
-            pointer_left,
-            modifiers_changed,
-            hover_changed,
-            pointer_over,
-            pointer_input,
-            pointer_released,
-            key_input,
-            text_control,
-            record_text_control,
-            input_request,
-            take_caret_reveal,
-            bar_pressed,
-            bar_released,
-            bar_drag,
-        );
     }
 
     fn classic_probe(tree: VirtualTree) -> Probe {
