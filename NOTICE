@@ -197,18 +197,18 @@ License: CC0-1.0
 Authors: debris
 
 ------- tiny-skia --------
-Version: 0.11.4
+Version: 0.12.0
 License: BSD-3-Clause
 Copyright: Copyright (c) 2011 Google Inc. All rights reserved.
 Authors: Yevhenii Reizner
-Source: https://github.com/RazrFalcon/tiny-skia
+Source: https://github.com/linebender/tiny-skia
 
 ------- tiny-skia-path --------
-Version: 0.11.4
+Version: 0.12.0
 License: BSD-3-Clause
 Copyright: Copyright (c) 2011 Google Inc. All rights reserved.
 Authors: Yevhenii Reizner
-Source: https://github.com/RazrFalcon/tiny-skia/tree/master/path
+Source: https://github.com/linebender/tiny-skia/tree/master/path
 
 ------- tinystr --------
 Version: 0.8.5
@@ -691,7 +691,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ------- BSD-3-Clause: Copyright (c) 2011 Google Inc. All rights reserved. --------
-Used by: tiny-skia 0.11.4, tiny-skia-path 0.11.4
+Used by: tiny-skia 0.12.0, tiny-skia-path 0.12.0
 
 Copyright (c) 2011 Google Inc. All rights reserved.
 Copyright (c) 2020 Yevhenii Reizner All rights reserved.

@@ -23,8 +23,8 @@ base64 = { version = "0.23", default-features = false, features = ["std"] }
 encoding_rs = "0.8.42"
 env_logger = "0.11"
 getrandom = "0.4"
-gpui = { git = "https://github.com/zed-industries/zed", tag = "v1.29.3" }
-gpui_platform = { git = "https://github.com/zed-industries/zed", tag = "v1.29.3" }
+gpui = { git = "https://github.com/zed-industries/zed", tag = "v1.32.0" }
+gpui_platform = { git = "https://github.com/zed-industries/zed", tag = "v1.32.0" }
 html5ever = "0.40"
 icu_segmenter = { version = "2.4", default-features = false, features = ["compiled_data"] }
 indexmap = "2.14"
@@ -62,8 +62,3 @@ strip = "symbols"
 codegen-units = 1
 lto = "thin"
 panic = "abort"
-
-# See patches/README.md.
-[patch."https://github.com/zed-industries/zed"]
-ztracing = { path = "patches/ztracing" }
-ztracing_macro = { path = "patches/ztracing_macro" }

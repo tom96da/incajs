@@ -77,7 +77,6 @@ jobs:
               - 'oxlint.config.ts'
               - 'oxfmt.config.ts'
               - 'vitest.config.ts'
-              - 'patches/**'
               - '.github/workflows/ci.yml'
 
   build:

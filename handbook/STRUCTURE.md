@@ -52,7 +52,6 @@ incajs/
 ├── Cargo.toml               # Rust workspace manifest
 ├── Cargo.lock               # locked Rust dependency graph, including git-pinned gpui
 ├── rust-toolchain.toml      # pins the Rust toolchain
-├── patches/                 # no-op stand-ins for zed's tracing crates, `[patch]`ed into the build
 ├── crates/
 │   ├── inca-node/           # retained tree, node data, markup and input text
 │   ├── inca-style/          # selectors, style sheets, cascade, inline style and element spec

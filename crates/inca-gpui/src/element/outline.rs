@@ -195,8 +195,20 @@ mod tests {
         scene.cx.update(|window, _| window.scale_factor())
     }
 
+    /// Whether `quad` is a strip of a square solid band, which `gpui` paints filled with the
+    /// border color and masked to the strip.
+    fn is_plain_strip(quad: &Quad) -> bool {
+        quad.border_widths.top.0 == 0.0 && quad.background.as_solid() == Some(quad.border_color)
+    }
+
     fn band_of(quad: &Quad, scale: f32) -> Band {
         let bounds = quad.bounds;
+        let mask = quad.content_mask.bounds.size;
+        let width = if is_plain_strip(quad) {
+            mask.width.min(mask.height).0
+        } else {
+            quad.border_widths.top.0
+        };
         Band {
             bounds: (
                 bounds.origin.x.0 / scale,
@@ -204,18 +216,30 @@ mod tests {
                 bounds.size.width.0 / scale,
                 bounds.size.height.0 / scale,
             ),
-            width: quad.border_widths.top.0 / scale,
+            width: width / scale,
             radius: quad.corner_radii.top_left.0 / scale,
             dashed: quad.border_style == BorderStyle::Dashed,
             color: quad.border_color,
         }
     }
 
-    fn band_quads(scene: &mut BarScene) -> Vec<Quad> {
+    /// The band strips with their place in the paint sequence.
+    fn indexed_band_quads(scene: &mut BarScene) -> Vec<(usize, Quad)> {
         let quads = scene.cx.update(|window, _| window.painted_quads());
         quads
             .into_iter()
-            .filter(|quad| quad.background.is_transparent() && quad.border_widths.top.0 > 0.0)
+            .enumerate()
+            .filter(|(_, quad)| {
+                (quad.background.is_transparent() && quad.border_widths.top.0 > 0.0)
+                    || is_plain_strip(quad)
+            })
+            .collect()
+    }
+
+    fn band_quads(scene: &mut BarScene) -> Vec<Quad> {
+        indexed_band_quads(scene)
+            .into_iter()
+            .map(|(_, quad)| quad)
             .collect()
     }
 
@@ -532,8 +556,9 @@ mod tests {
     }
 
     /// A row of a blue box, a ringed box and a green box, the last two pulled 2px over their
-    /// neighbor. Returns the paint order of the blue and the green box and the band strips.
-    fn ring_between_siblings(cx: &mut TestAppContext) -> (u32, u32, Vec<Quad>) {
+    /// neighbor. Returns the place in the paint sequence of the blue and the green box and the
+    /// band strips with theirs.
+    fn ring_between_siblings(cx: &mut TestAppContext) -> (usize, usize, Vec<(usize, Quad)>) {
         let mut tree = VirtualTree::new();
         let root = boxed(&mut tree, None, 200., 100.);
         set_style(&mut tree, root, "display", "flex").unwrap();
@@ -551,18 +576,17 @@ mod tests {
         let mut scene = scene_of(cx, tree);
 
         let quads = scene.cx.update(|window, _| window.painted_quads());
-        let order_of = |rgb: u32| {
+        let place_of = |rgb: u32| {
             let wanted = Hsla::from(rgba((rgb << 8) | 0xff));
             quads
                 .iter()
-                .find(|quad| quad.background.as_solid() == Some(wanted))
+                .position(|quad| quad.background.as_solid() == Some(wanted))
                 .unwrap()
-                .order
         };
         (
-            order_of(0x0000ff),
-            order_of(0x00ff00),
-            band_quads(&mut scene),
+            place_of(0x0000ff),
+            place_of(0x00ff00),
+            indexed_band_quads(&mut scene),
         )
     }
 
@@ -570,7 +594,7 @@ mod tests {
     fn a_later_sibling_paints_over_the_ring(cx: &mut TestAppContext) {
         let (_, after, strips) = ring_between_siblings(cx);
 
-        let right = strips.iter().max_by(|a, b| {
+        let right = strips.iter().max_by(|(_, a), (_, b)| {
             a.content_mask
                 .bounds
                 .right()
@@ -578,14 +602,14 @@ mod tests {
                 .total_cmp(&b.content_mask.bounds.right().0)
         });
 
-        assert!(right.unwrap().order < after);
+        assert!(right.unwrap().0 < after);
     }
 
     #[gpui::test]
     fn an_earlier_sibling_does_not_paint_over_the_ring(cx: &mut TestAppContext) {
         let (before, _, strips) = ring_between_siblings(cx);
 
-        let left = strips.iter().min_by(|a, b| {
+        let left = strips.iter().min_by(|(_, a), (_, b)| {
             a.content_mask
                 .bounds
                 .left()
@@ -593,6 +617,6 @@ mod tests {
                 .total_cmp(&b.content_mask.bounds.left().0)
         });
 
-        assert!(before < left.unwrap().order);
+        assert!(before < left.unwrap().0);
     }
 }
