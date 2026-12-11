@@ -78,6 +78,8 @@ struct Slots {
     current: usize,
     /// The cells with `rowspan="0"` that grow to the end of their row group.
     growing: Vec<usize>,
+    /// The cells of the earlier rows that reach the current row.
+    open: Vec<usize>,
 }
 
 /// The slots of `table`, from its `tr` children and the rows of its `thead`, `tbody` and `tfoot`,
@@ -121,14 +123,20 @@ impl Slots {
             self.height += 1;
         }
         self.grow(self.current);
+        let (cells, current) = (&self.cells, self.current);
+        self.open
+            .retain(|&cell| cells[cell].y + cells[cell].height > current);
+        let first = self.cells.len();
         let mut x = 0;
         for cell in
             html_children(tree, tr.id()).filter(|cell| cell.is_html("td") || cell.is_html("th"))
         {
             while x < self.width
+                // A cell of this row lies before `x`, so only the open cells can cover the slot.
                 && let Some(covering) = self
-                    .cells
+                    .open
                     .iter()
+                    .map(|&cell| &self.cells[cell])
                     .find(|covering| covering.covers(x, self.current))
             {
                 x = covering.x + covering.width;
@@ -158,6 +166,7 @@ impl Slots {
             });
             x += width;
         }
+        self.open.extend(first..self.cells.len());
         self.current += 1;
     }
 
