@@ -55,8 +55,9 @@ mod tests {
 
     #[test]
     fn assert_is_silent_when_the_condition_holds() {
-        assert!(
-            texts("console.assert(true, 'no'); console.assert(1); console.assert('x');").is_empty()
+        assert_eq!(
+            texts("console.assert(true, 'no'); console.assert(1); console.assert('x');"),
+            Vec::<String>::new()
         );
     }
 
@@ -112,8 +113,9 @@ mod tests {
 
     #[test]
     fn assert_does_not_format_when_the_condition_holds() {
-        assert!(
-            texts("console.assert(true, '%s', { toString() { console.log('ran'); } });").is_empty()
+        assert_eq!(
+            texts("console.assert(true, '%s', { toString() { console.log('ran'); } });"),
+            Vec::<String>::new()
         );
     }
 }

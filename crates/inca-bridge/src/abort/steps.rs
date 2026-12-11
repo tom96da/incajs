@@ -499,7 +499,7 @@ mod tests {
 
         f.engine.eval::<()>("c.abort();").unwrap();
 
-        assert!(clicks(&f).is_empty());
+        assert_eq!(clicks(&f), Vec::<u32>::new());
     }
 
     #[test]
@@ -537,7 +537,7 @@ mod tests {
 
         f.engine.eval::<()>("c.abort();").unwrap();
 
-        assert!(clicks(&f).is_empty());
+        assert_eq!(clicks(&f), Vec::<u32>::new());
     }
 
     #[test]
@@ -634,7 +634,7 @@ mod tests {
             )
             .unwrap();
 
-        assert!(clicks(&f).is_empty());
+        assert_eq!(clicks(&f), Vec::<u32>::new());
     }
 
     #[test]
@@ -712,7 +712,7 @@ mod tests {
 
         f.advance(5);
 
-        assert!(clicks(&f).is_empty());
+        assert_eq!(clicks(&f), Vec::<u32>::new());
     }
 
     #[test]

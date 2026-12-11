@@ -419,13 +419,13 @@ mod tests {
             .unwrap();
 
         assert!(removed);
-        assert!(
+        assert_eq!(
             callback_ids(
                 host.document.borrow().listeners(),
                 EventTargetId::Node(4),
                 "click"
-            )
-            .is_empty()
+            ),
+            Vec::<u32>::new()
         );
     }
 
@@ -639,7 +639,7 @@ mod tests {
         }
         f.engine.eval::<()>("c.abort();").unwrap();
 
-        assert!(clicks(&f).is_empty());
+        assert_eq!(clicks(&f), Vec::<u32>::new());
     }
 
     #[test]

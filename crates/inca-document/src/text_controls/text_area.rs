@@ -140,8 +140,7 @@ impl DocumentState {
     fn reset_text_area_value(&mut self, node: NodeId, value: &str) {
         let old = self
             .text_control(node)
-            .map(|state| state.value().to_owned())
-            .unwrap_or_default();
+            .map_or_default(|state| state.value().to_owned());
         let macos = self.macos;
         let replaced =
             self.changed_text(node, Source::Write, macos, |state| state.reset_value(value));

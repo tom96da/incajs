@@ -305,7 +305,7 @@ mod tests {
 
         engine.eval::<()>("el.scrollIntoView()").unwrap();
 
-        assert!(queued(&host).is_empty());
+        assert_eq!(queued(&host), []);
     }
 
     #[test]
@@ -383,7 +383,7 @@ mod tests {
 
         engine.eval::<()>("el.scrollIntoView()").unwrap();
 
-        assert!(queued(&host).is_empty());
+        assert_eq!(queued(&host), []);
     }
 
     #[test]
@@ -525,7 +525,7 @@ mod tests {
         view.borrow_mut().boxes.remove(&id);
 
         assert_eq!(settled(&engine, call), "rejected: TypeError");
-        assert!(queued(&host).is_empty());
+        assert_eq!(queued(&host), []);
     }
 
     #[rstest]

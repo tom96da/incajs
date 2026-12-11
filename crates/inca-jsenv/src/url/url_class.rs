@@ -154,7 +154,7 @@ fn getter<'js>(ctx: &Ctx<'js>, read: Read) -> JsResult<Function<'js>> {
         move |ctx: Ctx<'js>, This(this): This<Value<'js>>| -> JsResult<String> {
             let state = url_state(&ctx, &this)?;
             let state = state.borrow();
-            Ok(state.url.as_ref().map(read).unwrap_or_default())
+            Ok(state.url.as_ref().map_or_default(read))
         },
     )
 }

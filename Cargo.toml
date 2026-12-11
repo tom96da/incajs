@@ -11,12 +11,11 @@ default-members = ["crates/inca-host"]
 [workspace.package]
 version = "0.0.37"
 edition = "2024"
-rust-version = "1.98"
+rust-version = "1.100"
 license = "MIT OR Apache-2.0"
 authors = ["tom96da"]
 repository = "https://github.com/tom96da/incajs"
 homepage = "https://incajs.tom96da.com/"
-readme = "README.md"
 keywords = ["gpui", "quickjs", "desktop-app", "gui", "webview-free"]
 
 [workspace.dependencies]

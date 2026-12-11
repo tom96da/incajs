@@ -121,7 +121,7 @@ mod tests {
         let held = focus_events(&fake);
         set_active(cx, window, &dispatcher, true);
 
-        assert!(held.is_empty());
+        assert_eq!(held, Vec::<String>::new());
         assert_eq!(
             focus_events(&fake),
             [

@@ -125,8 +125,7 @@ fn build_spec_inner(
                     placeholder: attributes
                         .get("placeholder")
                         .and_then(AttributeValue::as_str)
-                        .map(|text| line_breaks.value(text))
-                        .unwrap_or_default(),
+                        .map_or_default(|text| line_breaks.value(text)),
                     editable: !is_read_only_control(node),
                     size: node.character_size(),
                 }
@@ -349,11 +348,9 @@ mod tests {
         let id = tree.create_node("textarea").unwrap();
         let child = tree.create_node("#text").unwrap();
         tree.append_child(id, child).unwrap();
-        assert!(
-            build_spec(&tree, &StyleCache::new(), id)
-                .unwrap()
-                .children
-                .is_empty()
+        assert_eq!(
+            build_spec(&tree, &StyleCache::new(), id).unwrap().children,
+            []
         );
     }
 
@@ -363,11 +360,9 @@ mod tests {
         let id = tree.create_node("input").unwrap();
         let child = tree.create_node("div").unwrap();
         tree.append_child(id, child).unwrap();
-        assert!(
-            build_spec(&tree, &StyleCache::new(), id)
-                .unwrap()
-                .children
-                .is_empty()
+        assert_eq!(
+            build_spec(&tree, &StyleCache::new(), id).unwrap().children,
+            []
         );
     }
 

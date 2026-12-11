@@ -440,7 +440,10 @@ mod tests {
 
         let host = host.document.borrow();
         for id in ids {
-            assert!(callback_ids(host.listeners(), EventTargetId::Node(id), "click").is_empty());
+            assert_eq!(
+                callback_ids(host.listeners(), EventTargetId::Node(id), "click"),
+                Vec::<u32>::new()
+            );
         }
     }
 

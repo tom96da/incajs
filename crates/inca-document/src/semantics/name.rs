@@ -227,8 +227,7 @@ impl<'a> Walk<'a> {
         let children = state
             .tree
             .get(id)
-            .map(|node| node.children().to_vec())
-            .unwrap_or_default();
+            .map_or_default(|node| node.children().to_vec());
         let mut text = String::new();
         let mut gap = false;
         for child in children {

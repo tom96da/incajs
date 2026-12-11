@@ -141,7 +141,7 @@ fn insert(ctx: &Ctx<'_>, key: String, display: String, source: &str, raw: Option
 /// Takes the next id from `counter`.
 fn next_compile_id(counter: &AtomicU64) -> JsResult<u64> {
     counter
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
         .map_err(|_| Error::Unknown)
 }
 

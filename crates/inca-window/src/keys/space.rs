@@ -125,7 +125,7 @@ mod tests {
         let s = scene(cx);
         s.focus(cx, s.first);
         s.key(cx, "space", true, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]
@@ -168,7 +168,7 @@ mod tests {
         s.focus(cx, s.first);
         s.set_pending(Some((other_id, s.first)));
         s.key(cx, "space", true, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]
@@ -179,7 +179,7 @@ mod tests {
         s.key(cx, "space", false, false);
         s.enable(s.first);
         s.key(cx, "space", true, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]
@@ -189,7 +189,7 @@ mod tests {
         s.key(cx, "space", false, false);
         s.disable(s.first);
         s.key(cx, "space", true, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui_cases]
@@ -201,7 +201,7 @@ mod tests {
         s.focus(cx, s.field);
         s.key(cx, key, false, false);
         s.key(cx, key, true, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]
@@ -225,7 +225,7 @@ mod tests {
         assert_eq!(s.focused(cx), Some(button));
         s.key(cx, "space", false, false);
         s.key(cx, "space", true, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]
@@ -241,7 +241,7 @@ mod tests {
         let s = scene(cx);
         s.focus(cx, s.first);
         s.key(cx, "enter", true, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui_cases]
@@ -253,7 +253,7 @@ mod tests {
         let s = scene(cx);
         s.focus(cx, s.first);
         s.key(cx, key, false, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]
@@ -349,7 +349,7 @@ mod tests {
         s.blur(cx, s.first);
         s.key(cx, key, false, false);
         s.key(cx, key, true, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]
@@ -359,7 +359,7 @@ mod tests {
         s.focus(cx, s.first);
         s.set_pending(Some((window_id, s.second)));
         s.key(cx, "space", true, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui_cases]
@@ -370,7 +370,7 @@ mod tests {
         let s = scene(cx);
         s.focus(cx, s.first);
         s.key(cx, key, false, true);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]
@@ -390,7 +390,7 @@ mod tests {
         s.key(cx, "space", false, false);
         s.key(cx, "space", false, true);
         s.key(cx, "space", true, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]
@@ -399,7 +399,7 @@ mod tests {
         s.focus(cx, s.first);
         s.key(cx, "space", false, false);
         s.key(cx, "space", true, true);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]
@@ -409,7 +409,7 @@ mod tests {
         s.key(cx, "space", false, false);
         s.key(cx, "space", true, true);
         s.key(cx, "space", true, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]
@@ -453,7 +453,7 @@ mod tests {
         });
         s.focus(cx, s.first);
         s.key(cx, key, false, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
         assert_eq!(s.focused(cx), focused.map(|index| nodes[index]));
     }
 
@@ -468,7 +468,7 @@ mod tests {
         s.key(cx, key, false, false);
         s.cancel_at_parent(false);
         s.key(cx, key, true, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]
@@ -522,7 +522,7 @@ mod tests {
         s.focus(cx, s.second);
         s.focus(cx, s.first);
         s.key(cx, "space", true, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]
@@ -544,7 +544,7 @@ mod tests {
         s.mouse_down(cx, s.plain);
         s.focus(cx, s.first);
         s.key(cx, "space", true, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]
@@ -562,7 +562,7 @@ mod tests {
         s.mouse_down(cx, s.first);
         s.mouse_up(cx, s.second);
         s.key(cx, "space", true, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]
@@ -572,7 +572,7 @@ mod tests {
         s.focus(cx, s.first);
         s.mouse_down(cx, s.second);
         s.key(cx, "space", true, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]
@@ -581,7 +581,7 @@ mod tests {
         s.focus(cx, s.first);
         s.disable(s.first);
         s.key(cx, "enter", false, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]
@@ -592,7 +592,7 @@ mod tests {
         s.blur(cx, s.first);
         s.focus(cx, s.first);
         s.key(cx, "space", true, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]
@@ -655,7 +655,7 @@ mod tests {
         assert_eq!(s.focused(cx), Some(inner));
         s.key(cx, key, false, false);
         s.key(cx, key, true, false);
-        assert!(s.clicks().is_empty());
+        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]

@@ -104,8 +104,7 @@ fn dataset_keys<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<
             .borrow()
             .tree()
             .get(node_id)
-            .map(VirtualNode::dataset_keys)
-            .unwrap_or_default())
+            .map_or_default(VirtualNode::dataset_keys))
     }
 }
 

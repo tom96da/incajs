@@ -86,8 +86,7 @@ impl Walk<'_> {
                         .is_some_and(|value| value.text().trim_ascii().eq_ignore_ascii_case("true"))
                 }) && state.role_with(option, Named::Without) == Some(Role::Option)
             })
-            .map(|option| self.option_text(option, cx))
-            .unwrap_or_default()
+            .map_or_default(|option| self.option_text(option, cx))
     }
 
     /// The text alternative of the chosen `option`, reached from its control.

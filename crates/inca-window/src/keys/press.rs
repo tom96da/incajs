@@ -366,7 +366,7 @@ mod tests {
         s.focus(cx, s.field);
         s.press(cx, "x");
         assert_eq!(at_field(&s, &["keypress"]), ["keypress"]);
-        assert!(s.types(s.first, &["keypress"]).is_empty());
+        assert_eq!(s.types(s.first, &["keypress"]), Vec::<String>::new());
     }
 
     #[gpui::test]

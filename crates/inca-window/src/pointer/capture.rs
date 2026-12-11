@@ -141,12 +141,12 @@ mod tests {
         s.moved(b, (5.0, 5.0));
         s.moved(b, (6.0, 6.0));
         let got = s.take();
-        assert!(
+        assert_eq!(
             only(
                 &got,
                 &["pointerover", "pointerout", "mouseover", "mouseout"]
-            )
-            .is_empty()
+            ),
+            Vec::<&String>::new()
         );
     }
 
@@ -169,7 +169,7 @@ mod tests {
         s.up(b, a, 2);
         s.moved(b, (5.0, 5.0));
         let got = s.take();
-        assert!(only(&got, &["lostpointercapture"]).is_empty());
+        assert_eq!(only(&got, &["lostpointercapture"]), Vec::<&String>::new());
         assert!(got.contains(&format!("pointermove@{a}")));
     }
 
@@ -269,7 +269,7 @@ mod tests {
         s.moved(b, (5.0, 5.0));
         s.take();
         s.release_capture(a);
-        assert!(s.take().is_empty());
+        assert_eq!(s.take(), Vec::<String>::new());
         s.moved(b, (6.0, 6.0));
         let got = s.take();
         assert_eq!(
@@ -297,7 +297,7 @@ mod tests {
         s.take();
         s.moved(b, (5.0, 5.0));
         let got = s.take();
-        assert!(only(&got, &["lostpointercapture"]).is_empty());
+        assert_eq!(only(&got, &["lostpointercapture"]), Vec::<&String>::new());
         assert!(got.contains(&format!("pointermove@{a}")));
     }
 

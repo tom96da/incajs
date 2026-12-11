@@ -42,8 +42,7 @@ impl EventDispatcher {
                 .document
                 .borrow()
                 .text_control(target)
-                .map(TextControlState::selection)
-                .unwrap_or_default();
+                .map_or_default(TextControlState::selection);
             (false, !(selection.start..=selection.end).contains(&offset))
         } else {
             (mouse.modifiers.shift(), true)

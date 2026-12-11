@@ -264,7 +264,7 @@ mod tests {
         assert_eq!(failures.len(), 1);
         assert_eq!(failures[0].message(), "Error: lost");
         assert!(failures[0].stack().is_some());
-        assert!(engine.run_jobs().is_empty());
+        assert_eq!(engine.run_jobs(), []);
     }
 
     #[test]
@@ -279,7 +279,7 @@ mod tests {
             )
             .unwrap();
 
-        assert!(engine.run_jobs().is_empty());
+        assert_eq!(engine.run_jobs(), []);
     }
 
     #[rstest]
@@ -336,7 +336,7 @@ mod tests {
         let failures = engine.run_jobs();
         assert_eq!(failures.len(), 1);
         assert!(failures[0].message().contains("startup job"));
-        assert!(engine.run_jobs().is_empty());
+        assert_eq!(engine.run_jobs(), []);
     }
 
     #[test]
@@ -351,7 +351,7 @@ mod tests {
 
         let seen: i32 = engine.eval("globalThis.seen").unwrap();
         assert_eq!(seen, 42);
-        assert!(engine.run_jobs().is_empty());
+        assert_eq!(engine.run_jobs(), []);
     }
 
     #[test]
@@ -374,7 +374,7 @@ mod tests {
             .eval_module("stuck.mjs", "await new Promise(() => {});")
             .unwrap_err();
 
-        assert!(!err.message().is_empty());
+        assert_ne!(err.message(), "");
         assert_eq!(err.stack(), None);
     }
 
@@ -456,7 +456,7 @@ mod tests {
         let failures = engine.run_jobs();
         assert_eq!(failures.len(), 1);
         assert_eq!(failures[0].message(), "Error: poll job");
-        assert!(engine.run_jobs().is_empty());
+        assert_eq!(engine.run_jobs(), []);
 
         engine.eval::<()>("release();").unwrap();
         assert_eq!(engine.poll_module(&module), Some(Ok(())));
@@ -524,7 +524,7 @@ mod tests {
             .unwrap();
 
         let err = engine.poll_module(&module).unwrap().unwrap_err();
-        assert!(!err.message().is_empty());
+        assert_ne!(err.message(), "");
         assert_eq!(err.stack(), None);
     }
 
@@ -555,7 +555,7 @@ mod tests {
         let err = engine.poll_module(&module).unwrap().unwrap_err();
         let failures = engine.run_jobs();
         assert_eq!(failures, vec![err]);
-        assert!(engine.run_jobs().is_empty());
+        assert_eq!(engine.run_jobs(), []);
     }
 
     #[test]
@@ -577,7 +577,7 @@ mod tests {
         assert_eq!(failures.len(), 2);
         assert_eq!(failures[0].message(), "Error: side");
         assert_eq!(failures[1], entry);
-        assert!(engine.run_jobs().is_empty());
+        assert_eq!(engine.run_jobs(), []);
     }
 
     #[test]

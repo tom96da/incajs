@@ -79,13 +79,13 @@ impl EventDispatcher {
         cx: &mut App,
     ) {
         let physical = self.state.bar_drag.get().or(physical);
-        let path = physical.map(|id| self.path_from(id)).unwrap_or_default();
+        let path = physical.map_or_default(|id| self.path_from(id));
         let changed = self.cells.document.borrow_mut().set_hover_path(&path);
         self.restyle(changed, true, window);
         let mouse = mouse_at(window.mouse_position(), window.modifiers());
         self.process_capture(&EventPayload::Mouse(mouse), button, window, cx);
         let next = self.hover_target(physical);
-        let next_path = next.map(|id| self.path_from(id)).unwrap_or_default();
+        let next_path = next.map_or_default(|id| self.path_from(id));
         // A removed container is replaced by its nearest live ancestor.
         let old_path = self.state.hover_prev.replace(next_path.clone());
         // A container is live while it still hangs below the old path's top.

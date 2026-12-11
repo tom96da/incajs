@@ -56,7 +56,7 @@ mod tests {
         assert_eq!(fragment.local_name(), FRAGMENT_TAG);
         assert_eq!(fragment.parent(), None);
         assert_eq!(fragment.owner, Some(template));
-        assert!(fragment.children().is_empty());
+        assert_eq!(fragment.children(), []);
     }
 
     #[rstest]
@@ -124,7 +124,7 @@ mod tests {
 
         assert_eq!(children(&tree, template), [child]);
         let content = tree.template_content(template).unwrap();
-        assert!(children(&tree, content).is_empty());
+        assert_eq!(children(&tree, content), []);
     }
 
     #[test]
@@ -140,7 +140,7 @@ mod tests {
         tree.append_child(parent, content).unwrap();
 
         assert_eq!(children(&tree, parent), [child]);
-        assert!(children(&tree, content).is_empty());
+        assert_eq!(children(&tree, content), []);
         assert_eq!(tree.get(content).unwrap().parent(), None);
         assert_eq!(tree.template_content(template), Some(content));
     }
@@ -155,7 +155,7 @@ mod tests {
         tree.hold(template).unwrap();
 
         assert!(!tree.orphans.contains(&content));
-        assert!(tree.sweep().is_empty());
+        assert_eq!(tree.sweep(), []);
         assert!(tree.get(child).is_some());
     }
 

@@ -207,7 +207,7 @@ mod tests {
         let mut surface = FakeWindow::default();
         model.mark_tab_dirty(ids[0]);
         model.mark_tab_dirty(ids[1]);
-        assert!(applied(&mut model, &tree, &mut surface).is_empty());
+        assert_eq!(applied(&mut model, &tree, &mut surface), []);
         (tree, [ids[0], ids[1]], model, surface)
     }
 
@@ -258,7 +258,7 @@ mod tests {
         let plain = tree.create_node("div").unwrap();
         model.request_focus(plain, true);
 
-        assert!(applied(&mut model, &tree, &mut surface).is_empty());
+        assert_eq!(applied(&mut model, &tree, &mut surface), []);
         assert_eq!(surface.focus, None);
         assert_eq!(surface.take_reveals(), (vec![], vec![]));
     }
@@ -335,7 +335,7 @@ mod tests {
         let _ = applied(&mut model, &tree, &mut surface);
         model.request_blur(second);
 
-        assert!(applied(&mut model, &tree, &mut surface).is_empty());
+        assert_eq!(applied(&mut model, &tree, &mut surface), []);
         assert_eq!(surface.focus, Some(first));
     }
 
@@ -356,7 +356,7 @@ mod tests {
         model.set_window_blurred(true);
         model.request_focus(first, false);
 
-        assert!(applied(&mut model, &tree, &mut surface).is_empty());
+        assert_eq!(applied(&mut model, &tree, &mut surface), []);
         assert_eq!(surface.focus, Some(first));
     }
 
@@ -370,7 +370,7 @@ mod tests {
         let transitions = applied(&mut model, &tree, &mut surface);
 
         assert_eq!(surface.focus, None);
-        assert!(transitions.is_empty());
+        assert_eq!(transitions, []);
     }
 
     #[test]
@@ -423,7 +423,7 @@ mod tests {
 
         let transitions = applied(&mut model, &tree, &mut surface);
 
-        assert!(transitions.is_empty());
+        assert_eq!(transitions, []);
         assert_eq!(surface.focus, None);
         assert!(!surface.handles.contains(&first));
     }

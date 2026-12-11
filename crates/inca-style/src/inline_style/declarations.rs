@@ -226,7 +226,7 @@ mod tests {
 
         let lines = set_style_property(&mut tree, id, "WIDTH", " 4px ").unwrap();
 
-        assert!(lines.is_empty());
+        assert_eq!(lines, Vec::<String>::new());
         assert_eq!(entry(&tree, id).as_deref(), Some("width: 4px;"));
     }
 
@@ -318,7 +318,7 @@ mod tests {
 
         let lines = set_style_property(&mut tree, id, "foo", "").unwrap();
 
-        assert!(lines.is_empty());
+        assert_eq!(lines, Vec::<String>::new());
         assert_eq!(css_text(tree.get(id).unwrap()), "width: 1px;");
     }
 

@@ -289,7 +289,7 @@ mod tests {
 
         let template = entry(&html, "template").id;
         let content = tree.template_content(template).unwrap();
-        assert!(tree.get(content).unwrap().children().is_empty());
+        assert_eq!(tree.get(content).unwrap().children(), []);
     }
 
     #[test]

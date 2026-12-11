@@ -42,7 +42,6 @@ use crate::run_log;
 /// An error the running app raises and a panic of a packaged app are written to
 /// the log file of the run in the log directory of the app. With `dev` set, a
 /// panic goes to the parent process as a `-32603` error.
-#[must_use]
 pub fn run_bundle(entry_path: &str, dev: bool) -> ExitCode {
     let writer: Option<SharedWriter> = if dev {
         let stdout_writer = StdoutWriter::spawn();
@@ -162,7 +161,6 @@ fn config_report(entry_path: &str) -> Result<String, String> {
 /// parsed, or a value in it that no window can use; the line on stderr then
 /// names the file, and for a value of the wrong type, broken JSON or an
 /// unusable value the path to it.
-#[must_use]
 pub fn print_config(entry_path: &str) -> ExitCode {
     match config_report(entry_path) {
         Ok(report) => {

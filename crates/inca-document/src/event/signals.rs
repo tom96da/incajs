@@ -268,7 +268,7 @@ mod tests {
         assert_eq!(links.unlink(4), Some(1));
         assert_eq!(links.unlink(4), None);
         assert_eq!(links.take_freed(), [1]);
-        assert!(links.take_freed().is_empty());
+        assert_eq!(links.take_freed(), []);
         assert!(!links.has(1));
     }
 
@@ -291,7 +291,7 @@ mod tests {
         links.forget(1);
 
         assert_eq!(links.len(), 0);
-        assert!(links.take_freed().is_empty());
+        assert_eq!(links.take_freed(), []);
     }
 
     #[test]

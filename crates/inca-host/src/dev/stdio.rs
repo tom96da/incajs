@@ -263,7 +263,7 @@ mod tests {
         report_panic(&sender, None, "boom", &mut stderr, Duration::from_secs(5));
 
         assert!(sink.flushed.lock().unwrap().contains("boom"));
-        assert!(stderr.is_empty());
+        assert_eq!(stderr, b"");
         drop(sender);
         handle.join().unwrap();
     }

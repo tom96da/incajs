@@ -171,6 +171,6 @@ mod tests {
         script.report_pending();
 
         assert_eq!(*reported.borrow(), vec![failure]);
-        assert!(host.js.borrow().failures.is_empty());
+        assert_eq!(host.js.borrow().failures, []);
     }
 }

@@ -168,8 +168,7 @@ pub(crate) fn role_tokens(element: &VirtualNode) -> impl Iterator<Item = Role> {
     let value = element
         .attributes()
         .get("role")
-        .map(AttributeValue::text)
-        .unwrap_or_default();
+        .map_or_default(AttributeValue::text);
     value
         .split_ascii_whitespace()
         .filter_map(Role::from_token)

@@ -409,7 +409,7 @@ mod tests {
 
         assert_eq!(lines.next(), Some("Error: boom"));
         let frames: Vec<&str> = lines.collect();
-        assert!(!frames.is_empty());
+        assert_ne!(frames, Vec::<&str>::new());
         for frame in frames {
             assert!(frame.starts_with("\x1b[90m"), "{frame:?}");
             assert!(frame.ends_with("\x1b[39m"), "{frame:?}");

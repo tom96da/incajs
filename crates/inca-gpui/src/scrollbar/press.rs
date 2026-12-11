@@ -207,7 +207,7 @@ mod tests {
         let mut scene = classic(cx, &BOTH);
         scene.press(CONTENT, LEFT);
         assert_eq!(scene.events(), [("mousedown".to_owned(), 2)]);
-        assert!(bars(&scene).is_empty());
+        assert_eq!(bars(&scene), []);
     }
 
     #[gpui::test]
@@ -219,8 +219,8 @@ mod tests {
         };
         let mut scene = BarScene::with_probe(cx, probe);
         scene.press(TRACK, LEFT);
-        assert!(bars(&scene).is_empty());
-        assert!(scene.events().is_empty());
+        assert_eq!(bars(&scene), []);
+        assert_eq!(scene.events(), []);
     }
 
     #[gpui::test]
@@ -257,7 +257,7 @@ mod tests {
         let mut scene = classic(cx, &BOTH);
         scene.press(CORNER, LEFT);
         assert_eq!(scene.events(), [("mousedown".to_owned(), 2)]);
-        assert!(bars(&scene).is_empty());
+        assert_eq!(bars(&scene), []);
     }
 
     #[gpui::test]
@@ -286,7 +286,7 @@ mod tests {
                 ("bar_released".to_owned(), 1)
             ]
         );
-        assert!(scene.events().is_empty());
+        assert_eq!(scene.events(), []);
     }
 
     #[gpui::test]
@@ -318,7 +318,7 @@ mod tests {
         let mut scene = classic(cx, &Y_AUTO);
         scene.press(OVERLAY_THUMB, LEFT);
         assert_eq!(bars(&scene)[0], ("bar_pressed".to_owned(), 1));
-        assert!(scene.events().is_empty());
+        assert_eq!(scene.events(), []);
     }
 
     #[gpui::test]
@@ -328,7 +328,7 @@ mod tests {
         let mut scene = classic(cx, &Y_AUTO);
         scene.press((95., 60.), LEFT);
         assert_eq!(scene.events(), [("mousedown".to_owned(), 2)]);
-        assert!(bars(&scene).is_empty());
+        assert_eq!(bars(&scene), []);
     }
 
     #[gpui::test]
@@ -395,7 +395,7 @@ mod tests {
             },
         );
         scene.press(TRACK, LEFT);
-        assert!(bars(&scene).is_empty());
+        assert_eq!(bars(&scene), []);
         assert_eq!(scene.events(), [("mousedown".to_owned(), 0)]);
         let state = states.borrow()[0].clone();
         assert!(!scene.cx.update(|_, cx| state.read(cx).pressed_on_bar));

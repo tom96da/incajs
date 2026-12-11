@@ -376,7 +376,7 @@ mod tests {
         let mut scene = scene_of(cx, tree_of(&props));
 
         let opacities: Vec<f32> = bands(&mut scene).iter().map(|band| band.color.a).collect();
-        assert!(!opacities.is_empty());
+        assert_ne!(opacities, Vec::<f32>::new());
         assert!(opacities.iter().all(|&opacity| opacity == 0.5));
     }
 

@@ -423,7 +423,7 @@ mod tests {
         set_maxlength(&s, "4");
         record(&s, s.input, &["beforeinput", "input"]);
         s.write_value("abcdef");
-        assert!(log(&s).is_empty());
+        assert_eq!(log(&s), Vec::<serde_json::Value>::new());
         assert_eq!(s.state().value(), "abcdef");
     }
 

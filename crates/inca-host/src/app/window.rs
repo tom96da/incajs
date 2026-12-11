@@ -90,8 +90,7 @@ impl Render for HostedApp {
         if let Some(id) = top {
             let gutter = spec
                 .as_ref()
-                .map(|spec| node_gutter(spec, &session.dispatcher, mode))
-                .unwrap_or_default();
+                .map_or_default(|spec| node_gutter(spec, &session.dispatcher, mode));
             session.dispatcher.record_layout(
                 id,
                 NodeLayout {

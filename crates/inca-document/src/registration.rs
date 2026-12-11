@@ -508,7 +508,7 @@ mod tests {
 
         let added = state.add_plain_listener(EventTargetId::Signal(signal), "abort", 1);
 
-        assert!(added.pin.is_empty());
+        assert_eq!(added.pin, []);
     }
 
     #[rstest::rstest]
@@ -542,7 +542,7 @@ mod tests {
         let second = state.remove_listener(NODE, "click", 2).unwrap();
 
         assert_eq!(first.callbacks, [1]);
-        assert!(first.unpin.is_empty());
+        assert_eq!(first.unpin, []);
         assert_eq!(second.unpin, [dependent]);
     }
 
@@ -556,7 +556,7 @@ mod tests {
         let first = state.remove_listener(target, "abort", 1).unwrap();
         let second = state.remove_listener(target, "abort", 2).unwrap();
 
-        assert!(first.unpin.is_empty());
+        assert_eq!(first.unpin, []);
         assert_eq!(second.unpin, [dependent]);
     }
 

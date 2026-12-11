@@ -551,7 +551,7 @@ mod tests {
         let callbacks = free_ids(&mut state, &mut view, &[3, 4]);
 
         assert_eq!(view.forgotten, [3, 4]);
-        assert!(callbacks.is_empty());
+        assert_eq!(callbacks, []);
     }
 
     #[test]
@@ -583,18 +583,8 @@ mod tests {
         callbacks.sort_unstable();
 
         assert_eq!(callbacks, [1, 2]);
-        assert!(
-            state
-                .listeners()
-                .listeners_for(target(3), "click")
-                .is_empty()
-        );
-        assert!(
-            state
-                .listeners()
-                .listeners_for(target(4), "click")
-                .is_empty()
-        );
+        assert_eq!(state.listeners().listeners_for(target(3), "click"), []);
+        assert_eq!(state.listeners().listeners_for(target(4), "click"), []);
         assert_eq!(state.listeners().listeners_for(target(5), "click").len(), 1);
     }
 

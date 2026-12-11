@@ -172,7 +172,7 @@ mod tests {
         s.focus(cx, s.button);
         record(&s, s.input, &EVENTS);
         s.key(cx, "shift-tab");
-        assert_eq!(types(&s), [] as [&str; 0]);
+        assert_eq!(types(&s), Vec::<&str>::new());
     }
 
     #[gpui::test]

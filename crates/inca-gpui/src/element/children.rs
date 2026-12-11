@@ -87,10 +87,7 @@ where
                 Some(handle) => (0..).map_while(|ix| handle.bounds_for_item(ix)).collect(),
                 None => listed,
             };
-            let offset = handle
-                .as_ref()
-                .map(ScrollHandle::offset)
-                .unwrap_or_default();
+            let offset = handle.as_ref().map_or_default(ScrollHandle::offset);
             // `gpui` snaps the whole accumulated offset, and the raw bounds
             // already hold the snapped offset of the ancestors.
             let outer = window.element_offset();

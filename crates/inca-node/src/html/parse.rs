@@ -179,16 +179,13 @@ impl VirtualTree {
     /// Every node below `fragment` in pre-order, with its parent.
     fn entries(&self, fragment: NodeId) -> Vec<ParsedNode> {
         let mut entries = Vec::new();
-        let mut pending: Vec<(NodeId, NodeId)> = self
-            .get(fragment)
-            .map(|node| {
-                node.children()
-                    .iter()
-                    .rev()
-                    .map(|&c| (c, fragment))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let mut pending: Vec<(NodeId, NodeId)> = self.get(fragment).map_or_default(|node| {
+            node.children()
+                .iter()
+                .rev()
+                .map(|&c| (c, fragment))
+                .collect()
+        });
         while let Some((id, parent)) = pending.pop() {
             let Some(node) = self.get(id) else { continue };
             pending.extend(node.children().iter().rev().map(|&child| (child, id)));
@@ -391,7 +388,7 @@ mod tests {
             Some(&"COLOR: #f00; bogus:1".into())
         );
         assert!(p.style_props().is_empty());
-        assert!(html.warnings.is_empty());
+        assert_eq!(html.warnings, []);
     }
 
     /// Parses with a hook that records each call and returns the line `warn <text>`.

@@ -76,7 +76,7 @@ mod tests {
                 "
             ))
             .unwrap();
-        assert!(engine.run_jobs().is_empty());
+        assert_eq!(engine.run_jobs(), []);
         let out: String = engine.eval("globalThis.out").unwrap();
         engine.with(|ctx| crate::sourcemap::remap_stack(&ctx, &out))
     }

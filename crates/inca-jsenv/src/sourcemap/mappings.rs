@@ -165,7 +165,7 @@ mod tests {
     fn empty_lines_between_semicolons_have_no_segments() {
         let lines = decode("AAAA;;AAAA");
         assert_eq!(lines.len(), 3);
-        assert!(lines[1].is_empty());
+        assert_eq!(lines[1], []);
         assert_eq!(lines[2].len(), 1);
     }
 

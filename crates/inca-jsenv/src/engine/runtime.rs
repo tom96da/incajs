@@ -491,7 +491,7 @@ mod tests {
         let engine = Engine::new().unwrap();
         let err = engine.eval::<i32>("'not a number'").unwrap_err();
 
-        assert!(!err.message().is_empty());
+        assert_ne!(err.message(), "");
         assert_eq!(err.stack(), None);
     }
 

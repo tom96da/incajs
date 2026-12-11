@@ -367,7 +367,7 @@ mod tests {
     fn load_reports_a_pending_entry_as_an_error() {
         let err = load("await new Promise(() => {});").err().unwrap();
 
-        assert!(!err.message().is_empty());
+        assert_ne!(err.message(), "");
     }
 
     #[test]

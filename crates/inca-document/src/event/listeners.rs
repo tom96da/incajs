@@ -112,8 +112,7 @@ impl EventListeners {
         let ids: Vec<u32> = self
             .by_target
             .remove(&target)
-            .map(|events| events.into_values().flatten().map(|l| l.callback).collect())
-            .unwrap_or_default();
+            .map_or_default(|events| events.into_values().flatten().map(|l| l.callback).collect());
         for &id in &ids {
             self.links.unlink(id);
         }
@@ -206,7 +205,10 @@ mod tests {
         listeners.insert(EventTargetId::Node(1), "click", 7, false, false);
 
         assert!(listeners.remove(EventTargetId::Node(1), "click", 7));
-        assert!(callback_ids(&listeners, EventTargetId::Node(1), "click").is_empty());
+        assert_eq!(
+            callback_ids(&listeners, EventTargetId::Node(1), "click"),
+            []
+        );
         assert!(!listeners.remove(EventTargetId::Node(1), "click", 7));
         assert!(!listeners.remove(EventTargetId::Node(99), "click", 7));
     }
@@ -222,7 +224,10 @@ mod tests {
         released.sort_unstable();
 
         assert_eq!(released, vec![7, 8]);
-        assert!(callback_ids(&listeners, EventTargetId::Node(1), "click").is_empty());
+        assert_eq!(
+            callback_ids(&listeners, EventTargetId::Node(1), "click"),
+            []
+        );
         assert_eq!(
             callback_ids(&listeners, EventTargetId::Node(2), "click"),
             &[9],

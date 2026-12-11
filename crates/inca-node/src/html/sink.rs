@@ -720,6 +720,6 @@ mod tests {
         tree.parse_html(None, "<table><tr><td>x</td></tr></table>")
             .unwrap_err();
 
-        assert!(tree.sweep().is_empty());
+        assert_eq!(tree.sweep(), []);
     }
 }

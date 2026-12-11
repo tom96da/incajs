@@ -84,8 +84,7 @@ impl VirtualTree {
         Ok(node
             .attributes()
             .get(CLASS)
-            .map(AttributeValue::text)
-            .unwrap_or_default())
+            .map_or_default(AttributeValue::text))
     }
 
     /// The token set of the `class` attribute.

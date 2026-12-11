@@ -580,7 +580,10 @@ mod tests {
     fn a_wheel_step_over_no_container_records_nothing(cx: &mut TestAppContext) {
         let (mut cx, seen) = seen_scene(cx, nested_scrollers("scroll"));
         cx.update(|_, cx| cx.default_global::<WheelScrolled>().0.insert(99));
-        assert!(wheel_then_seen(&mut cx, &seen, (150., 150.), -40.).is_empty());
+        assert_eq!(
+            wheel_then_seen(&mut cx, &seen, (150., 150.), -40.),
+            Vec::<u32>::new()
+        );
     }
 
     #[gpui::test]

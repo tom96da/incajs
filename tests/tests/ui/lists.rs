@@ -91,7 +91,7 @@ fn removing_every_item_leaves_an_empty_list(cx: &mut TestAppContext) {
     }
     click(&mut h, "remove");
 
-    assert!(items(&mut h).is_empty());
+    assert_eq!(items(&mut h), Vec::<String>::new());
 }
 
 #[gpui::test]

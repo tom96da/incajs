@@ -237,7 +237,7 @@ mod tests {
             stderr_reporter(),
         )
         .unwrap();
-        assert!(session.engine.run_jobs().is_empty());
+        assert_eq!(session.engine.run_jobs(), []);
 
         let evaluations: i32 = session.engine.eval("globalThis.evaluations").unwrap();
         assert_eq!(evaluations, 1);

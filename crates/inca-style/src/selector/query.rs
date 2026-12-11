@@ -193,10 +193,9 @@ mod tests {
     fn an_unknown_text_or_comment_start_gives_an_empty_result(#[case] start: NodeId) {
         let m = mixed();
 
-        assert!(
-            query_selector_all(&m.f.tree, start, "*", MatchFocus::Drawn)
-                .unwrap()
-                .is_empty()
+        assert_eq!(
+            query_selector_all(&m.f.tree, start, "*", MatchFocus::Drawn).unwrap(),
+            []
         );
         assert_eq!(
             query_selector(&m.f.tree, start, "*", MatchFocus::Drawn).unwrap(),

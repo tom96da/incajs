@@ -501,7 +501,7 @@ mod tests {
         engine
             .eval::<()>("f().catch((e) => { globalThis.caught = e; });")
             .unwrap();
-        assert!(engine.run_jobs().is_empty());
+        assert_eq!(engine.run_jobs(), []);
 
         let out = engine.with(|ctx| {
             let value: Value<'_> = ctx.globals().get("caught").unwrap();

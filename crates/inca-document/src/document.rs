@@ -101,8 +101,7 @@ impl DocumentState {
     pub fn from_tree(tree: VirtualTree) -> Self {
         let mut ids = tree
             .document()
-            .map(|document| tree.subtree_with_content(document))
-            .unwrap_or_default();
+            .map_or_default(|document| tree.subtree_with_content(document));
         let attached: HashSet<NodeId> = ids.iter().copied().collect();
         let mut detached: Vec<NodeId> = tree
             .node_ids()
@@ -259,8 +258,8 @@ mod tests {
         for id in [html, head, body] {
             assert!(tree.get(id).unwrap().attributes().is_empty());
         }
-        assert!(child_tags(&tree, head).is_empty());
-        assert!(child_tags(&tree, body).is_empty());
+        assert_eq!(child_tags(&tree, head), Vec::<String>::new());
+        assert_eq!(child_tags(&tree, body), Vec::<String>::new());
     }
 
     /// How the document of a [`focus_fallback`] case looks.

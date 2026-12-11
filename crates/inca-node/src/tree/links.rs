@@ -263,7 +263,7 @@ mod tests {
 
         tree.append_child(second, kids[0]).unwrap();
 
-        assert!(children(&tree, first).is_empty());
+        assert_eq!(children(&tree, first), []);
         assert_eq!(children(&tree, second), kids);
         assert_eq!(tree.get(kids[0]).unwrap().parent(), Some(second));
     }
@@ -306,7 +306,7 @@ mod tests {
 
         assert_eq!(position, 0);
         assert_eq!(children(&tree, parent), [a, b, kids[0]]);
-        assert!(children(&tree, fragment).is_empty());
+        assert_eq!(children(&tree, fragment), []);
         assert_eq!(tree.get(a).unwrap().parent(), Some(parent));
         assert_eq!(tree.get(fragment).unwrap().parent(), None);
     }
@@ -424,7 +424,7 @@ mod tests {
         tree.remove_child(parent, kids[0]).unwrap();
 
         assert_eq!(tree.get(kids[0]).unwrap().parent(), None);
-        assert!(children(&tree, parent).is_empty());
+        assert_eq!(children(&tree, parent), []);
     }
 
     #[test]
@@ -567,7 +567,7 @@ mod tests {
 
         assert_eq!(position, 0);
         assert_eq!(children(&tree, parent), [a, b, kids[1]]);
-        assert!(children(&tree, fragment).is_empty());
+        assert_eq!(children(&tree, fragment), []);
     }
 
     #[test]
@@ -581,7 +581,7 @@ mod tests {
 
         assert_eq!(position, 0);
         assert_eq!(children(&tree, parent), [inner, kids[1]]);
-        assert!(children(&tree, kids[0]).is_empty());
+        assert_eq!(children(&tree, kids[0]), []);
         assert!(tree.orphans.contains(&kids[0]));
     }
 

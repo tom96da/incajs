@@ -277,7 +277,7 @@ mod tests {
         ]);
         assert_eq!(style.background, Some(ColorSpec::opaque(0x00ab_cdef)));
         assert_eq!(style.border_color, Some(ColorSpec::opaque(0x00ff_ffff)));
-        assert!(warnings.is_empty());
+        assert_eq!(warnings, Vec::<String>::new());
     }
 
     #[rstest]

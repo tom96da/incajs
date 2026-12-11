@@ -697,7 +697,7 @@ mod tests {
             .unwrap()
             .0;
         let keys: Vec<&str> = rows.split('"').skip(1).step_by(2).collect();
-        assert!(!keys.is_empty());
+        assert_ne!(keys, Vec::<&str>::new());
         for key in keys {
             assert!(STYLE_KEYS.iter().any(|entry| entry.key == key), "{key}");
         }

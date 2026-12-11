@@ -427,7 +427,7 @@ mod tests {
     fn the_place_of_a_hidden_overlay_thumb_starts_no_drag(cx: &mut TestAppContext) {
         let (mut scene, _states) = hidden_overlay(cx);
         scene.press((95., 10.), LEFT);
-        assert!(bars(&scene).is_empty());
+        assert_eq!(bars(&scene), []);
     }
 
     #[gpui::test]

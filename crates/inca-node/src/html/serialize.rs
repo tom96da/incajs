@@ -72,8 +72,7 @@ impl Subtree<'_> {
         let source = self.tree.template_content(id).unwrap_or(id);
         self.tree
             .get(source)
-            .map(|node| node.children().to_vec())
-            .unwrap_or_default()
+            .map_or_default(|node| node.children().to_vec())
     }
 }
 

@@ -483,7 +483,7 @@ pub(crate) fn settled(engine: &Engine, call: &str) -> String {
             "
         ))
         .unwrap();
-    assert!(engine.run_jobs().is_empty());
+    assert_eq!(engine.run_jobs(), []);
     engine.eval("out").unwrap()
 }
 

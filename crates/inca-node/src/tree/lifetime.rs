@@ -250,7 +250,7 @@ mod tests {
         );
         assert!(tree.get(branch).is_none());
         assert!(tree.get(leaf).is_none());
-        assert!(tree.get(root).unwrap().children().is_empty());
+        assert_eq!(tree.get(root).unwrap().children(), []);
     }
 
     #[test]
@@ -259,8 +259,8 @@ mod tests {
         let node = tree.create_node("div").unwrap();
 
         assert_eq!(tree.destroy_node(node), vec![node]);
-        assert!(tree.destroy_node(node).is_empty());
-        assert!(tree.destroy_node(9999).is_empty());
+        assert_eq!(tree.destroy_node(node), []);
+        assert_eq!(tree.destroy_node(9999), []);
     }
 
     #[test]
@@ -309,7 +309,7 @@ mod tests {
         let (parent, child) = orphan_pair(&mut f.tree);
         f.tree.append_child(f.root, parent).unwrap();
 
-        assert!(f.tree.sweep().is_empty());
+        assert_eq!(f.tree.sweep(), []);
         assert!(f.tree.get(parent).is_some());
         assert!(f.tree.get(child).is_some());
     }
@@ -320,7 +320,7 @@ mod tests {
         let (parent, child) = orphan_pair(&mut tree);
         tree.hold(parent).unwrap();
 
-        assert!(tree.sweep().is_empty());
+        assert_eq!(tree.sweep(), []);
         assert!(tree.get(child).is_some());
 
         tree.release(parent);
@@ -335,7 +335,7 @@ mod tests {
         f.tree.hold(node).unwrap();
         f.tree.remove_child(f.root, node).unwrap();
 
-        assert!(f.tree.sweep().is_empty());
+        assert_eq!(f.tree.sweep(), []);
         assert!(f.tree.get(node).is_some());
     }
 
@@ -350,7 +350,7 @@ mod tests {
         assert_eq!(tree.destroy_node(loose), [loose]);
 
         assert!(!tree.has_orphans());
-        assert!(tree.sweep().is_empty());
+        assert_eq!(tree.sweep(), []);
         assert!(!tree.held.contains(&held));
     }
 
@@ -358,7 +358,7 @@ mod tests {
     fn an_empty_orphan_set_sweeps_nothing() {
         let mut tree = VirtualTree::new();
         assert!(!tree.has_orphans());
-        assert!(tree.sweep().is_empty());
+        assert_eq!(tree.sweep(), []);
     }
 
     #[test]
@@ -379,7 +379,7 @@ mod tests {
         f.tree.release(document);
 
         assert!(!f.tree.has_orphans());
-        assert!(f.tree.sweep().is_empty());
+        assert_eq!(f.tree.sweep(), []);
         assert!(f.tree.get(document).is_some());
     }
 
@@ -447,7 +447,7 @@ mod tests {
         let template = node(&mut tree, "template");
         let content = tree.template_content(template).unwrap();
 
-        assert!(tree.destroy_node(content).is_empty());
+        assert_eq!(tree.destroy_node(content), []);
         assert!(tree.get(content).is_some());
     }
 
@@ -494,7 +494,7 @@ mod tests {
 
         let freed = f.tree.destroy_node(document);
 
-        assert!(freed.is_empty());
+        assert_eq!(freed, []);
         assert!(f.tree.get(document).is_some());
     }
 

@@ -318,14 +318,14 @@ mod tests {
 
         let host = host.document.borrow();
         let body = host.tree().body_element(host.document()).unwrap();
-        assert!(host.tree().get(body).unwrap().children().is_empty());
-        assert!(
+        assert_eq!(host.tree().get(body).unwrap().children(), Vec::<u32>::new());
+        assert_eq!(
             callback_ids(
                 host.listeners(),
                 inca_document::EventTargetId::Node(branch),
                 "click"
-            )
-            .is_empty()
+            ),
+            Vec::<u32>::new()
         );
     }
 
@@ -382,7 +382,7 @@ mod tests {
             )
             .unwrap();
 
-        assert!(second_pass.is_empty());
+        assert_eq!(second_pass, Vec::<u32>::new());
     }
 
     #[test]

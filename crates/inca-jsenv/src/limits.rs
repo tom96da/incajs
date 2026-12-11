@@ -483,7 +483,7 @@ mod tests {
             )
             .unwrap();
 
-        assert!(engine.run_jobs().is_empty());
+        assert_eq!(engine.run_jobs(), []);
 
         assert_eq!(engine.eval::<u32>("ran").unwrap(), 3);
     }

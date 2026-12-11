@@ -46,7 +46,7 @@ pub(crate) fn run_async(body: &str) -> String {
             "
         ))
         .unwrap();
-    assert!(engine.run_jobs().is_empty());
+    assert_eq!(engine.run_jobs(), []);
     engine.eval("out").unwrap()
 }
 

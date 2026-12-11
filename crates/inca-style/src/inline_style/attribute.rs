@@ -227,7 +227,7 @@ mod tests {
 
         let lines = set_style_text(&mut tree, id, "width: 3px !important").unwrap();
 
-        assert!(lines.is_empty());
+        assert_eq!(lines, Vec::<String>::new());
         assert_eq!(css_text(tree.get(id).unwrap()), "width: 3px;");
     }
 

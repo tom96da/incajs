@@ -476,7 +476,7 @@ mod tests {
         cx.run_until_parked();
 
         assert_eq!(log_of(cx, window), CLICKED_AT_THE_CENTER);
-        assert!(written(&capturing).is_empty());
+        assert_eq!(written(&capturing), Vec::<Value>::new());
     }
 
     #[gpui::test]

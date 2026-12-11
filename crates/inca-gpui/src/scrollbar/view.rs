@@ -489,7 +489,10 @@ mod tests {
         let mut tree = bar_tree(&Y_ONLY);
         set_style(&mut tree, 1, "height", 50.0).unwrap();
         let mut scene = BarScene::new(cx, Scrollbars::Overlay, tree);
-        assert!(plan(&mut scene, &states, Scrollbars::Overlay, Size::default()).is_empty());
+        assert_eq!(
+            plan(&mut scene, &states, Scrollbars::Overlay, Size::default()),
+            []
+        );
     }
 
     #[gpui::test]

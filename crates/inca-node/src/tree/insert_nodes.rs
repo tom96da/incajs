@@ -770,7 +770,7 @@ mod tests {
         s.run("b", Placement::ReplaceWith, &[n(y)]).unwrap();
 
         assert_eq!(s.names("p"), ["a", "y", "c", "d"]);
-        assert!(s.names("b").is_empty());
+        assert_eq!(s.names("b"), Vec::<String>::new());
         let freed = s.tree.sweep();
         assert!(freed.contains(&b) && !freed.contains(&y));
     }
@@ -785,6 +785,6 @@ mod tests {
         s.run("p", Placement::ReplaceChildren, &nodes).unwrap();
 
         assert_eq!(s.names("p"), ["y", "a"]);
-        assert!(s.names("c").is_empty());
+        assert_eq!(s.names("c"), Vec::<String>::new());
     }
 }

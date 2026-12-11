@@ -285,7 +285,7 @@ mod tests {
         f.sheet(".a { width: ; height: 2px }");
         let a = f.boxed("a");
 
-        assert!(f.cache.take_style_warnings(&f.tree).is_empty());
+        assert_eq!(f.cache.take_style_warnings(&f.tree), Vec::<String>::new());
         assert_eq!(f.computed(a, "width"), None);
     }
 

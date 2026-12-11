@@ -104,7 +104,7 @@ mod tests {
         let made = tree.clone_subtree(parent, false).unwrap();
 
         assert_eq!(made.len(), 1);
-        assert!(children(&tree, made[0].1).is_empty());
+        assert_eq!(children(&tree, made[0].1), []);
     }
 
     #[test]
@@ -308,7 +308,7 @@ mod tests {
         let copy = made[0].1;
         assert_eq!(tree.template_content(copy), Some(made[1].1));
         assert_ne!(made[1].1, content);
-        assert!(children(&tree, made[1].1).is_empty());
+        assert_eq!(children(&tree, made[1].1), []);
     }
 
     #[test]

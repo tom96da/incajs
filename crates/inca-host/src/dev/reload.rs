@@ -69,11 +69,7 @@ impl Serve {
             Ok(loading) => loading,
             Err(failure) => return respond(id.as_ref(), &Err(failure), &self.writer),
         };
-        let mut ids = self
-            .pending
-            .take()
-            .map(|pending| pending.ids)
-            .unwrap_or_default();
+        let mut ids = self.pending.take().map_or_default(|pending| pending.ids);
         ids.extend(id);
         self.pending = Some(Pending { loading, ids });
         self.track_hold(cx);
