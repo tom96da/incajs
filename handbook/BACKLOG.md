@@ -211,6 +211,52 @@ A fixed entry is deleted and its ID is never reused.
   the option to a boolean (`packages/core/src/eventTarget.mts`). Fix: convert `capture` to a
   boolean in both methods.
 
+- **B-433 A setter on `Object.prototype` or `Array.prototype` changes the results of natives**
+  `Units: bridge,jsenv · Size: M · Impact: Medium`
+
+  Many natives build their results with [[Set]], which runs a setter inherited by the object. After
+  `Object.defineProperty(Array.prototype, 0, { set() {}, configurable: true })`, `insertMarkup`
+  returns `[null, 11]`, `insertNodes` and `removeNode` return `[null, []]`, and `childNodeIds` of a
+  parent with one child returns `[]`, so core sees no children and no inserted range. `getAll` of
+  `URLSearchParams` returns an empty array. A `done` getter on `Object.prototype` ends the iterators
+  of `URLSearchParams` at once, a `value` setter makes `[...el.classList]` read `[null, null]`, and
+  a `name` or `timeOrigin` setter drops the key from the `toJSON` of a mark and of `performance`.
+  Chromium keeps every result. The places are `crates/inca-bridge/src/node/mutation.rs`,
+  `node/insert_nodes.rs`, `node/insert_markup.rs`, `abort/statics.rs`, `token_list/iterator.rs`,
+  every native that returns a `Vec<NodeId>`, and in `inca-jsenv` `url/iterator.rs`,
+  `url/params.rs`, `timeline/entries.rs`, `time.rs` and `structured_clone/buffer.rs`. `array_of`
+  (`crates/inca-bridge/src/event/object.rs`) and `geometry.rs` already define their properties.
+  Fix: one helper that defines an own data property and one that builds an array of own elements,
+  used by every place.
+
+- **B-434 `tooltip`, `term` and `definition` never have an accessible name**
+  `Units: document · Size: S · Impact: Medium`
+
+  `<div role="tooltip">hello</div>` and `<dt>hello</dt>` get the name `""`, and so do they with
+  `aria-label`. Chromium names a `tooltip` and a `term` (`dt`, `dfn`) from their contents and from
+  `aria-label`, and a `definition` (`dd`) from `aria-label`. The three roles are marked as
+  prohibiting a name (`crates/inca-document/src/semantics/roles.rs`), and the name is `""` before
+  `aria-label` is read. Fix: name `tooltip` and `term` from contents and author, and `definition`
+  from author.
+
+- **B-435 The wiring tests pass when a JS listener throws**
+  `Units: host · Size: S · Impact: Medium`
+
+  The wiring scenes collect the errors that a listener reports into a list that no test reads, and
+  print nothing, so a test that asserts that nothing happened passes with every listener throwing.
+  With the focus recorder made to throw, four focus tests still pass. Some scenes print the errors
+  and never fail, and the scroll scene hands the list to the test
+  (`crates/inca-host/tests/wiring/support/`). Fix: one reporter in the rig that fails the test on
+  the first error, and an explicit list for the tests that expect one.
+
+- **B-436 CI does not lint or type-check `examples/`, `scripts/`, `docs/` and the root configs**
+  `Units: ci · Size: S · Impact: Medium`
+
+  The lint job runs `oxlint`, `oxfmt` and `tsc` on `packages` only, while its path filter fires on
+  `examples/**` and the root configs, so a type error in an example, in a script or in
+  `vitest.config.ts` passes CI (`.github/workflows/ci.yml`). The areas are clean today. Fix: run the
+  root `pnpm lint`, `pnpm format` and `pnpm typecheck`.
+
 ## P3
 
 - **B-001 Vue template type-checking**
@@ -511,7 +557,11 @@ A fixed entry is deleted and its ID is never reused.
   as it is. `groupCollapsed` prints its lines like `group`, since a terminal
   cannot fold them. `table` ignores a `columns` argument that is not an array,
   and drops properties keyed by a `Symbol` and a `Symbol` column name. `table`
-  prints a `Map` or a `Set` as `log` does, where Node and Chromium draw a table. `trace`
+  prints a `Map` or a `Set` as `log` does, where Node and Chromium draw a table. A row that is an
+  object without own enumerable keys, or a function, adds a `Values` column holding `{}` or
+  `[Function: f]`, where Node 26 draws only the other columns and an empty row. `console.table({})`
+  prints `{}`, where Node draws an empty table (`crates/inca-jsenv/src/console/table.rs`). Fix:
+  decide that a row is tabular by its type, object or function, and not by its key count. `trace`
   reads its stack through the global `Error`, which a script can replace.
 
   Printed values differ from the standard in these ways:
@@ -2198,7 +2248,8 @@ A fixed entry is deleted and its ID is never reused.
   neither `:valid` nor `:invalid`. A `button` there takes no focus and still clicks. A `select` with
   `disabled` matches neither `:disabled` nor `:enabled`. Fix: move the check of an actually disabled
   control from `inca-document` to `inca-node`, and read it in the selectors, the editing, Space and
-  the clicks.
+  the clicks. The check of constraint validation (`crates/inca-node/src/form/candidate.rs`) already
+  covers the `fieldset` and its first `legend`, and can be lifted for this.
 
 - **B-406 A `pattern` that backtracks without end stalls the validity of a control**
   `Units: node · Size: L · Impact: Low`
@@ -2335,3 +2386,89 @@ A fixed entry is deleted and its ID is never reused.
   and `wheelDeltaY`. Chromium has all five; no standard defines them. A `DOMException` carries a
   `stack` string, where Chromium has none. Fix: add the five members, and leave `stack` off a
   `DOMException`.
+
+- **B-437 `new URLSearchParams(sequence)` checks each pair while it iterates and closes the iterator**
+  `Units: jsenv · Size: S · Impact: Low`
+
+  A pair of the wrong length throws during the iteration and calls the iterator's `return()`, and
+  a generator that throws after a short pair reports the length error. Chromium converts the whole
+  sequence first, closes nothing and reports the generator's own error
+  (`crates/inca-jsenv/src/url/params_init.rs`, `class/iterate.rs`). Fix: collect every pair without
+  closing, then check the lengths; the `close` parameter of the iteration then has no user.
+
+- **B-438 A `TypeError` from an iteration carries the wording of rquickjs**
+  `Units: jsenv · Size: S · Impact: Low`
+
+  `new Blob({ [Symbol.iterator]() { return 1; } })` throws `Error converting from js 'int' into type
+  'object'`, which breaks the form of the host's messages (`crates/inca-jsenv/src/class/iterate.rs`,
+  `vault.rs`). Fix: read the iterator and its `next` as values and throw a message of the house
+  form.
+
+- **B-439 `Object.prototype.toString.call(console)` gives `[object Object]`**
+  `Units: jsenv · Size: S · Impact: Low`
+
+  A namespace gets no `Symbol.toStringTag`, and Chromium gives `[object console]`
+  (`crates/inca-jsenv/src/class/define.rs`). Fix: define the tag in `define_namespace`.
+
+- **B-440 A constructed `InputEvent` keeps an unknown `inputType`**
+  `Units: bridge · Size: S · Impact: Low`
+
+  `new InputEvent("i", { inputType: 5 }).inputType` reads `"5"`, where Chromium reads `""`
+  (`crates/inca-bridge/src/event/construct_init.rs`). Fix: read a value outside the host's input
+  types as `""`.
+
+- **B-441 Two entry-monitor tests of `inca dev` pass without a monitor**
+  `Units: cli · Size: S · Impact: Low`
+
+  `allClosed()` of the test watches is true for an empty list, and two tests of the entry monitor
+  assert only that, so they pass with the monitor removed
+  (`packages/cli/tests/support/watches.mts`). Fix: let `allClosed()` require a watch.
+
+- **B-442 The e2e tests run the host binary under `target/` whatever `CARGO_TARGET_DIR` says**
+  `Units: ci · Size: S · Impact: Low`
+
+  The tests look for the host under `<repo>/target` only and take `debug` over `release` whichever
+  is newer, so with `CARGO_TARGET_DIR` set a local run tests a binary of other code, or one without
+  `automation` (`tests/support/hostBin.mts`). `tests/tests/js_core_integration.rs` reads a built
+  `rendererCore.js` the same way, so a stale build passes or fails on old code. CI builds first.
+  Fix: read the target directory from `CARGO_TARGET_DIR` or `cargo metadata`, and build or check
+  the age of the core bundle.
+
+- **B-443 The CI path filters miss files that change what the checks check**
+  `Units: ci · Size: S · Impact: Low · Status: needs repro`
+
+  The `rust` filter leaves out `clippy.toml` and `.cargo/config.toml`, so a change to only those
+  runs no clippy and no build. The `lock` filter leaves out `npm/*/package.json`, whose `license`
+  the notice check reads, so a license edit there is checked only in CD
+  (`.github/workflows/ci.yml`). Found by reading the code. Fix: add the three paths.
+
+- **B-444 `make check-licenses` rewrites the tracked `package.json` files**
+  `Units: ci · Size: S · Impact: Low`
+
+  `pnpm pack` runs `prepack`, which rewrites `package.json` in place, so a local run removes the
+  `scripts` of six packages until they are restored (`Makefile`). CD throws its checkout away. Fix:
+  pack from a copy, or restore the files after the pack.
+
+- **B-445 The config contract test does not require a new `dev` member**
+  `Units: cli,host · Size: S · Impact: Low · Status: needs repro`
+
+  `tests/emit-config.mts` types its config as `Required<RuntimeConfig>`, which reaches one level
+  only, and `dev` is a `Pick` with an optional member, so a member added to it type-checks without a
+  value and the contract test passes without it. Found by reading the code. Fix: type `dev` as a
+  required copy of its own type, as `window` is.
+
+- **B-446 A failed `reload` in one test fails every later test of the file**
+  `Units: cli · Size: S · Impact: Low · Status: needs repro`
+
+  The failures of `reload` calls are module state that `settleReloads` never clears, so the second
+  caller in `tests/tests/hmr-quickjs-state.test.mts` reports the first one's error
+  (`tests/support/reloads.mts`). Found by reading the code. Fix: clear the list in `settleReloads`.
+
+- **B-447 A pending CD release run can be canceled by a later CI completion**
+  `Units: ci · Size: S · Impact: Low · Status: needs repro`
+
+  CD runs in one concurrency group and starts on every CI completion, pull requests included.
+  GitHub keeps one pending run per group and cancels the older one, so a release that waits behind
+  a running CD run is canceled when another CI run completes, and no release happens
+  (`.github/workflows/cd.yml`). Found by reading the workflow. Fix: limit the trigger to `main` and
+  key the concurrency group by the commit.
