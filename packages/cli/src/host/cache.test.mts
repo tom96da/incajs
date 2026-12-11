@@ -12,10 +12,10 @@ import {
   readdirSync,
   rmSync,
   statSync,
-  truncateSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { mkdir, readFile, readdir, rm, truncate, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { styleText } from "node:util";
@@ -49,6 +49,17 @@ function oldEntry(root: string, name: string, age: number): string {
   const time = new Date(Date.now() - age * 1000);
   utimesSync(dir, time, time);
   return dir;
+}
+
+/** A whole second in the past, so `utimes` sets the same mtime every time. */
+const CHECKED_AT = new Date(Math.floor(Date.now() / 1000 - 60) * 1000);
+
+/** Unpacks `host`, sets the entry's mtime to {@link CHECKED_AT} and uses it, so its record holds it. */
+async function recordedAt(host: HostPackage, roots: readonly CacheRoot[]): Promise<string> {
+  const file = await unpack(host, KEY, roots);
+  await utimes(file, CHECKED_AT, CHECKED_AT);
+  await unpack(host, KEY, roots);
+  return file;
 }
 
 /** The mount that forbids running files, when this machine has one. */
@@ -194,7 +205,7 @@ describe("unpackHost", () => {
   it("leaves no temporary file behind", async () => {
     const file = await unpack(pkg(), KEY, [{ dir: temp() }]);
 
-    expect(readdirSync(path.dirname(file))).toEqual(["inca-host"]);
+    expect(readdirSync(path.dirname(file)).sort()).toEqual(["inca-host", "inca-host.checked"]);
   });
 
   it("returns a usable entry without reading the package", async () => {
@@ -237,15 +248,88 @@ describe("unpackHost", () => {
     expect(existsSync(b)).toBe(false);
   });
 
-  it("unpacks again over a truncated entry", async () => {
+  it("unpacks again over a truncated entry with the recorded mtime", async () => {
     const host = pkg();
     const roots = [{ dir: temp() }];
-    const file = await unpack(host, KEY, roots);
-    truncateSync(file, 3);
+    const file = await recordedAt(host, roots);
+    await truncate(file, 3);
+    await utimes(file, CHECKED_AT, CHECKED_AT);
 
     await unpack(host, KEY, roots);
 
-    expect(readFileSync(file)).toEqual(binary);
+    expect(await readFile(file)).toEqual(binary);
+  });
+
+  it("trusts an entry whose size and mtime match its record", async () => {
+    const host = pkg();
+    const roots = [{ dir: temp() }];
+    const file = await recordedAt(host, roots);
+    const other = randomBytes(binary.length);
+    await writeFile(file, other);
+    await utimes(file, CHECKED_AT, CHECKED_AT);
+
+    await unpack(host, KEY, roots);
+
+    expect(await readFile(file)).toEqual(other);
+  });
+
+  it("unpacks again over an entry changed in place with the same size", async () => {
+    const host = pkg();
+    const roots = [{ dir: temp() }];
+    const file = await unpack(host, KEY, roots);
+    await writeFile(file, randomBytes(binary.length));
+    await utimes(file, CHECKED_AT, CHECKED_AT);
+
+    await unpack(host, KEY, roots);
+
+    expect(await readFile(file)).toEqual(binary);
+  });
+
+  it("hashes an entry whose record is broken", async () => {
+    const host = pkg();
+    const roots = [{ dir: temp() }];
+    const file = await recordedAt(host, roots);
+    await writeFile(file, randomBytes(binary.length));
+    await utimes(file, CHECKED_AT, CHECKED_AT);
+    await writeFile(`${file}.checked`, "x");
+
+    await unpack(host, KEY, roots);
+
+    expect(await readFile(file)).toEqual(binary);
+  });
+
+  it("keeps an entry without a record when its hash matches", async () => {
+    const host = pkg();
+    const roots = [{ dir: temp() }];
+    const file = await unpack(host, KEY, roots);
+    await rm(`${file}.checked`);
+    const stderr = new PassThrough();
+
+    await unpack(host, KEY, roots, stderr);
+
+    expect(stderr.read()).toBeNull();
+  });
+
+  it("unpacks again when the package's hash differs from the entry's record", async () => {
+    const roots = [{ dir: temp() }];
+    const file = await unpack(pkg(), KEY, roots);
+    binary = Buffer.concat([binary.subarray(0, 17), randomBytes(64)]);
+
+    await unpack(pkg(), KEY, roots);
+
+    expect(await readFile(file)).toEqual(binary);
+  });
+
+  it("returns the entry when its record can't be written", async () => {
+    const root = temp();
+    const record = path.join(root, ENTRY, "inca-host.checked");
+    await mkdir(record, { recursive: true });
+    await writeFile(path.join(record, "keep"), "x");
+
+    const file = await unpack(pkg(), KEY, [{ dir: root }]);
+
+    expect(await readFile(file)).toEqual(binary);
+    expect((await readdir(path.dirname(file))).sort()).toEqual(["inca-host", "inca-host.checked"]);
   });
 
   it("unpacks again over an entry that isn't executable", async () => {

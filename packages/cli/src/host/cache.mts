@@ -33,6 +33,12 @@ const KEPT_ENTRIES = 3;
 const UNPACKED_NAME = "inca-host";
 
 /**
+ * The suffix of the file beside the binary that records the hash, size and mtime it had when its
+ * full hash was last checked.
+ */
+const RECORD_SUFFIX = ".checked";
+
+/**
  * A directory that can hold unpacked host binaries. {@link cacheRoots} lists them in the order they
  * are tried.
  */
@@ -96,11 +102,41 @@ export function cacheRoots(
   );
 }
 
-/** True when `file` holds the binary with this hash and the process may run it. */
+/** A unique temporary name beside `file`, for a write that ends in a rename. */
+function tempOf(file: string): string {
+  return `${file}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`;
+}
+
+/** The hash, size and mtime of `file`, as its record holds them. */
+async function stampOf(file: string, sha256: string): Promise<string> {
+  const { size, mtimeNs } = await stat(file, { bigint: true });
+  return `${sha256} ${size} ${mtimeNs}`;
+}
+
+/** Records `stamp` beside `file`. A record that can't be written leaves the next use to hash. */
+async function writeRecord(file: string, stamp: string): Promise<void> {
+  const temp = tempOf(file + RECORD_SUFFIX);
+  try {
+    await writeFile(temp, stamp);
+    await rename(temp, file + RECORD_SUFFIX);
+  } catch {
+    await rm(temp, { force: true });
+  }
+}
+
+/**
+ * True when `file` holds the binary with this hash and the process may run it. A file whose hash,
+ * size and mtime match its record is trusted. Any other file is hashed in full and, when it
+ * matches, recorded.
+ */
 async function isUsable(file: string, sha256: string): Promise<boolean> {
   try {
-    if (sha256Of(await readFile(file)) !== sha256) return false;
     await access(file, constants.X_OK);
+    const stamp = await stampOf(file, sha256);
+    const record = await readFile(file + RECORD_SUFFIX, "utf8").catch(() => undefined);
+    if (record === stamp) return true;
+    if (sha256Of(await readFile(file)) !== sha256) return false;
+    await writeRecord(file, stamp);
     return true;
   } catch {
     return false;
@@ -124,19 +160,25 @@ async function unpack(pkg: HostPackage): Promise<Buffer> {
   return binary;
 }
 
-/** Writes `binary` to `file` through a temporary file in the same directory, then renames it. */
-async function writeEntry(file: string, binary: Buffer): Promise<void> {
-  const temp = `${file}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`;
+/**
+ * Writes `binary` to `file` through a temporary file in the same directory, renames it and records
+ * it as checked against `sha256`.
+ */
+async function writeEntry(file: string, binary: Buffer, sha256: string): Promise<void> {
+  const temp = tempOf(file);
+  let stamp: string;
   try {
     await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
     await writeFile(temp, binary);
     await chmod(temp, 0o755);
     await access(temp, constants.X_OK);
+    stamp = await stampOf(temp, sha256);
     await rename(temp, file);
   } catch (error) {
     await rm(temp, { force: true });
     throw error;
   }
+  await writeRecord(file, stamp);
 }
 
 /**
@@ -199,7 +241,7 @@ export async function unpackHost(
     binary ??= await unpack(pkg);
     const file = path.join(root.dir, entry, UNPACKED_NAME);
     try {
-      await writeEntry(file, binary);
+      await writeEntry(file, binary, pkg.sha256);
     } catch {
       continue;
     }
