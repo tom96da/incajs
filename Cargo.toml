@@ -9,7 +9,7 @@ members = ["crates/*", "tests"]
 default-members = ["crates/inca-host"]
 
 [workspace.package]
-version = "0.0.37"
+version = "0.0.38"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT OR Apache-2.0"
