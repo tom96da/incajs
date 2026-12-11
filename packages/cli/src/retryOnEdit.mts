@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { existsSync } from "node:fs";
+import { access } from "node:fs/promises";
 
 import { IncaError } from "./error.mts";
 import { STAMPED, log, printFault, toFault } from "./log.mts";
@@ -82,7 +82,13 @@ export async function retryOnEdit<T>(options: RetryOnEditOptions<T>): Promise<T 
           throw addError;
         }
       }
-      if (!signal.aborted && !silentRetry && file && existsSync(file)) {
+      const exists =
+        file !== undefined &&
+        (await access(file).then(
+          () => true,
+          () => false,
+        ));
+      if (!signal.aborted && !silentRetry && exists) {
         silentRetry = true;
         continue;
       }

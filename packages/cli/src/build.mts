@@ -50,7 +50,7 @@ export async function build(options: BuildAppOptions = {}): Promise<BuildOutput>
   const { frontend, bundler } = requireStack(config, options);
 
   const entry = options.entry ?? config.entry ?? (await resolveEntry(cwd, frontend));
-  assertOutDir(cwd, outDir, entry);
+  await assertOutDir(cwd, outDir, entry);
   const runtimeConfig = options.runtimeConfig ?? (await resolveRuntimeConfig(cwd));
 
   return bundler.build({

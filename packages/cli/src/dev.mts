@@ -23,6 +23,7 @@ import { writeMacosApp } from "./macosApp.mts";
 import { checkConfig } from "./printConfig.mts";
 import { retryOnEdit } from "./retryOnEdit.mts";
 import { watchForEdit } from "./watchForEdit.mts";
+import { workDirOf } from "./workDir.mts";
 import type { ResolvedAppConfig } from "./config/loader.mts";
 import type { Bundler, BuildOutput, Frontend, HmrChannel } from "./types.mts";
 import type { EditWatch } from "./watchForEdit.mts";
@@ -111,7 +112,7 @@ async function bundleExecutable(
 
   try {
     const app = await writeMacosApp({
-      appPath: path.join(cwd, "node_modules/.inca", `${metadata.productName}.app`),
+      appPath: workDirOf(cwd, `${metadata.productName}.app`),
       metadata,
       hostBin,
       link: true,
@@ -130,7 +131,7 @@ async function bundleExecutable(
  * @returns the absolute path under `node_modules/.inca`
  */
 function devDirOf(cwd: string): string {
-  return path.join(cwd, "node_modules/.inca/dev");
+  return workDirOf(cwd, "dev");
 }
 
 /**
@@ -307,7 +308,7 @@ export async function dev(options: DevOptions): Promise<void> {
     ): Promise<void> {
       if (stopping) return;
       try {
-        checkConfig(hostBin, entryFile);
+        await checkConfig(hostBin, entryFile);
       } catch (error) {
         if (error instanceof IncaError && error.code === "ERR_INCA_CONFIG_INVALID") {
           configFault = error;
@@ -317,6 +318,7 @@ export async function dev(options: DevOptions): Promise<void> {
         }
         return;
       }
+      if (stopping) return;
       const next = new HostClient({
         entryFile,
         hostBin,
@@ -477,7 +479,7 @@ export async function dev(options: DevOptions): Promise<void> {
      */
     async function reselect(): Promise<void> {
       if (stopping) return;
-      const selected = selectEntry(cwd, frontend);
+      const selected = await selectEntry(cwd, frontend);
       if (selected !== undefined && selected === session?.entry) return;
       try {
         // Closing the session stops repeat build errors. The host stays.

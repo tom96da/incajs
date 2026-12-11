@@ -199,14 +199,14 @@ const WIDTH_FAULT =
 it("checkConfig passes an entry the host accepts", async () => {
   const { entry } = await appWithEntry({});
 
-  expect(() => checkConfig(hostBin, entry)).not.toThrow();
+  await expect(checkConfig(hostBin, entry)).resolves.toBeUndefined();
 });
 
 it("checkConfig reports a host ended by a signal as a start failure", async () => {
   hostAnswers("SIGTERM");
   const { entry } = await appWithEntry({});
 
-  expect(() => checkConfig(hostBin, entry)).toThrow(
+  await expect(checkConfig(hostBin, entry)).rejects.toThrow(
     expect.objectContaining({
       code: "ERR_INCA_HOST_EXITED_EARLY",
       message: "the host exited with signal SIGTERM before it read the config",
@@ -218,7 +218,7 @@ it("checkConfig propagates the spawn error of a host that cannot be started", as
   const { app, entry } = await appWithEntry({});
   const unspawnableHost = await makeUnspawnableHost(app);
 
-  expect(() => checkConfig(unspawnableHost, entry)).toThrow(
+  await expect(checkConfig(unspawnableHost, entry)).rejects.toThrow(
     expect.objectContaining({ code: "EACCES" }),
   );
 });
@@ -227,7 +227,7 @@ it("checkConfig throws the setting the host cannot use", async () => {
   hostAnswers("1", WIDTH_FAULT);
   const { entry } = await appWithEntry({ window: { width: -100 } });
 
-  expect(() => checkConfig(hostBin, entry)).toThrow(
+  await expect(checkConfig(hostBin, entry)).rejects.toThrow(
     expect.objectContaining({
       code: "ERR_INCA_CONFIG_INVALID",
       message: "window.width in inca.config.ts is -100. the host can't use it",
@@ -238,7 +238,7 @@ it("checkConfig throws the setting the host cannot use", async () => {
 it("checkConfig reads an empty config when no inca.json is beside the entry", async () => {
   const { entry } = await appWithEntry();
 
-  expect(() => checkConfig(hostBin, entry)).not.toThrow();
+  await expect(checkConfig(hostBin, entry)).resolves.toBeUndefined();
 });
 
 it("checkConfig reports a corrupt inca.json as the host's report", async () => {
@@ -247,7 +247,7 @@ it("checkConfig reports a corrupt inca.json as the host's report", async () => {
   const file = path.join(app, "inca.json");
   await writeFile(file, "not json");
 
-  expect(() => checkConfig(hostBin, entry)).toThrow(
+  await expect(checkConfig(hostBin, entry)).rejects.toThrow(
     expect.objectContaining({
       code: "ERR_INCA_CONFIG_INVALID",
       message:

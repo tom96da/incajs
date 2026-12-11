@@ -27,7 +27,6 @@ describe("integrationPlugins", () => {
       "inca:style-collect",
       "inca:style-apply",
       "inca:require-peers",
-      "inca:reject-unsupported",
       "inca:inject",
     ]);
   });

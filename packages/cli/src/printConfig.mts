@@ -1,17 +1,18 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { SpawnSyncReturns } from "node:child_process";
+import { promisify } from "node:util";
+import type { ExecFileException } from "node:child_process";
 
 import { withAppRoot } from "./config/appRoot.mts";
 import { resolveRuntimeConfig } from "./config/loader.mts";
 import { IncaError } from "./error.mts";
 import { assertHostBin, resolveHostBin } from "./host/index.mts";
 import { warn } from "./log.mts";
+import { workDirOf } from "./workDir.mts";
 import type { RuntimeConfig } from "./config/loader.mts";
 import type { WindowConfig } from "./config/types.mts";
 
@@ -24,6 +25,17 @@ export interface PrintConfigOptions {
   stdout?: NodeJS.WritableStream;
   /** Receives the host's own report when it names no setting. Defaults to `process.stderr`. */
   stderr?: NodeJS.WritableStream;
+}
+
+const execHost = promisify(execFile);
+
+/** What the host printed and how it ended. */
+interface HostAnswer {
+  stdout: string;
+  stderr: string;
+  /** The exit code, or `null` when a signal ended the host. */
+  status: number | null;
+  signal: NodeJS.Signals | null;
 }
 
 /** How a message names the type of a setting's value. */
@@ -122,14 +134,23 @@ function settingFault(stderr: string, file: string, config: object): IncaError |
  * @returns the host's answer
  * @throws if the host can't be started, or reports a setting it can't use
  */
-function runPrintConfig(
+async function runPrintConfig(
   hostBin: string,
   entry: string,
   file: string,
   config: object,
-): SpawnSyncReturns<string> {
-  const result = spawnSync(hostBin, ["--print-config", entry], { encoding: "utf8" });
-  if (result.error) throw result.error;
+): Promise<HostAnswer> {
+  let result: HostAnswer;
+  try {
+    const { stdout, stderr } = await execHost(hostBin, ["--print-config", entry]);
+    result = { stdout, stderr, status: 0, signal: null };
+  } catch (error) {
+    const ended = error as ExecFileException & { stdout: string; stderr: string };
+    // A host that could not start has a text code, such as `EACCES`, and no signal.
+    if (typeof ended.code !== "number" && !ended.signal) throw error;
+    const status = typeof ended.code === "number" ? ended.code : null;
+    result = { stdout: ended.stdout, stderr: ended.stderr, status, signal: ended.signal ?? null };
+  }
   if (result.status !== 0) {
     const fault = settingFault(result.stderr, file, config);
     if (fault) throw fault;
@@ -147,13 +168,13 @@ function runPrintConfig(
  * @throws if the host can't be started or a signal ends it, or it reports a setting it can't use,
  * or a config file it can't read
  */
-export function checkConfig(hostBin: string, entry: string): void {
+export async function checkConfig(hostBin: string, entry: string): Promise<void> {
   const file = path.join(path.dirname(entry), "inca.json");
   let config: object = {};
   try {
-    config = JSON.parse(readFileSync(file, "utf8"));
+    config = JSON.parse(await readFile(file, "utf8"));
   } catch {}
-  const result = runPrintConfig(hostBin, entry, file, config);
+  const result = await runPrintConfig(hostBin, entry, file, config);
   if (result.status === null) {
     throw new IncaError(
       "ERR_INCA_HOST_EXITED_EARLY",
@@ -200,7 +221,7 @@ export async function checkBuiltConfig(
     }
     throw error;
   }
-  checkConfig(hostBin, entry);
+  await checkConfig(hostBin, entry);
 }
 
 /**
@@ -218,14 +239,14 @@ export async function printConfig(options: PrintConfigOptions = {}): Promise<num
   await assertHostBin(hostBin);
   const config = await resolveRuntimeConfig(cwd, { dev: true });
 
-  const dir = path.join(cwd, "node_modules/.inca/config");
+  const dir = workDirOf(cwd, "config");
   const entry = path.join(dir, "bundle.js");
   const file = path.join(dir, "inca.json");
   await mkdir(dir, { recursive: true });
   await writeFile(entry, "");
   await writeFile(file, JSON.stringify(withAppRoot(config, cwd, dir), undefined, 2));
 
-  const result = runPrintConfig(hostBin, entry, file, config);
+  const result = await runPrintConfig(hostBin, entry, file, config);
   (options.stdout ?? process.stdout).write(result.stdout);
   (options.stderr ?? process.stderr).write(result.stderr);
   return result.status ?? 1;

@@ -24,9 +24,6 @@ and then to 800 × 600.
 `inca dev` with a bundler that has no HMR reloads the whole app on every edit and prints one
 warning.
 
-An integration can refuse input the engine cannot run yet. The build then
-fails and names the file.
-
 ## Where a failure is reported
 
 | Raised by | Carried as |

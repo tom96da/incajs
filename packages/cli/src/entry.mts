@@ -1,11 +1,11 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { access, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { IncaError } from "./error.mts";
+import { workDirOf } from "./workDir.mts";
 import type { Frontend } from "./types.mts";
 
 export const MAIN_FILES = ["main.mts", "main.ts", "main.js"];
@@ -16,7 +16,7 @@ export const MAIN_FILES = ["main.mts", "main.ts", "main.js"];
  * @returns the path of the entry file
  */
 function synthesizedEntryPath(cwd: string): string {
-  return path.join(cwd, "node_modules/.inca/entry.mts");
+  return workDirOf(cwd, "entry.mts");
 }
 
 /**
@@ -37,14 +37,14 @@ export function entryRoot(cwd: string, entry: string): string {
  * @param frontend - the frontend whose app file may stand for a whole app
  * @returns the path of the entry file, or `undefined` when no entry exists
  */
-export function selectEntry(cwd: string, frontend: Frontend): string | undefined {
-  const mainPaths = MAIN_FILES.map((file) => path.join(cwd, "src", file));
-  const mainPath = mainPaths.find((candidate) => existsSync(candidate));
-  if (mainPath) return mainPath;
-
-  return existsSync(path.join(cwd, "src", frontend.appFile))
-    ? synthesizedEntryPath(cwd)
-    : undefined;
+export async function selectEntry(cwd: string, frontend: Frontend): Promise<string | undefined> {
+  const exists = (file: string): Promise<boolean> =>
+    access(path.join(cwd, "src", file)).then(
+      () => true,
+      () => false,
+    );
+  for (const file of MAIN_FILES) if (await exists(file)) return path.join(cwd, "src", file);
+  return (await exists(frontend.appFile)) ? synthesizedEntryPath(cwd) : undefined;
 }
 
 /**
@@ -61,7 +61,7 @@ export function selectEntry(cwd: string, frontend: Frontend): string | undefined
  */
 export async function resolveEntry(cwd: string, frontend: Frontend): Promise<string> {
   const appPath = path.join(cwd, "src", frontend.appFile);
-  const selected = selectEntry(cwd, frontend);
+  const selected = await selectEntry(cwd, frontend);
   if (selected === synthesizedEntryPath(cwd)) return synthesizeEntry(appPath, cwd, frontend);
   if (selected) return selected;
 

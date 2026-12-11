@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -49,19 +48,19 @@ export function faultOfUpdate(core: AdapterCore, error: UpdateError): BuildFailu
   return { ...core.bundlerFault(error.message), stack: stack || null };
 }
 
-/** The directory a session's synthesized entry and config are written to. */
-function hmrDirOf(cwd: string): string {
-  return path.join(cwd, "node_modules/.inca/hmr");
-}
-
 /**
  * `dist/vite-runtime.js`, resolved relative to this package's own root. This
  * is correct whether this file is running from `src/` (tests, the workspace)
  * or a built `dist/`.
  */
-function resolveHmrRuntimePath(): string {
+async function resolveHmrRuntimePath(): Promise<string> {
   let dir = path.dirname(fileURLToPath(import.meta.url));
-  while (!existsSync(path.join(dir, "package.json"))) {
+  while (
+    !(await access(path.join(dir, "package.json")).then(
+      () => true,
+      () => false,
+    ))
+  ) {
     const parent = path.dirname(dir);
     if (parent === dir) throw new Error("could not locate @incajs/cli's own package.json");
     dir = parent;
@@ -115,22 +114,20 @@ function entryIdOf(entry: string): string {
  * the bundled module runner's import of the app, so the host opens the
  * development window once the app has mounted. `start` sets `globals` on
  * `globalThis` before the app loads.
- * @param cwd - the directory whose `node_modules/.inca/hmr` holds the entry
+ * @param dir - the directory that holds the entry
  * @param entry - the app's entry file
  * @param globals - the values the entry passes to `start`
  * @param runtimePath - the built `vite-runtime.js`, by default the package's own
  * @returns the path of the written entry
  */
 export async function writeHmrEntry(
-  cwd: string,
+  dir: string,
   entry: string,
   globals: Record<string, unknown>,
   runtimePath?: string,
 ): Promise<string> {
-  const dir = hmrDirOf(cwd);
-
   const entryPath = path.join(dir, "entry.js");
-  const runtimeImport = importSpecifierTo(dir, runtimePath ?? resolveHmrRuntimePath());
+  const runtimeImport = importSpecifierTo(dir, runtimePath ?? (await resolveHmrRuntimePath()));
   const entryId = entryIdOf(entry);
   await writeFile(
     entryPath,
@@ -384,13 +381,11 @@ export async function hmr(
     onUpdate = () => {},
   }: HmrOptions,
 ): Promise<HmrChannel> {
-  await mkdir(hmrDirOf(cwd), { recursive: true });
+  const dir = core.workDirOf(cwd, "hmr");
+  await mkdir(dir, { recursive: true });
 
-  const config = core.withAppRoot(runtimeConfig, cwd, hmrDirOf(cwd));
-  await writeFile(
-    path.join(hmrDirOf(cwd), CONFIG_FILE_NAME),
-    `${JSON.stringify(config, undefined, 2)}\n`,
-  );
+  const config = core.withAppRoot(runtimeConfig, cwd, dir);
+  await writeFile(path.join(dir, CONFIG_FILE_NAME), `${JSON.stringify(config, undefined, 2)}\n`);
 
   const changed: { current: { file: string; at: number } | undefined } = { current: undefined };
   const { channel, dispatch } = createIncaHotChannel(
@@ -442,7 +437,7 @@ export async function hmr(
   let entryFile: string;
   try {
     entryFile = await writeHmrEntry(
-      cwd,
+      dir,
       entry,
       globalsOfDefine(server.environments.client.config.define),
       runtimePath,

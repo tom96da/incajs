@@ -19,6 +19,7 @@ import { brotliDecompressSync } from "node:zlib";
 
 import { IncaError } from "../error.mts";
 import { log } from "../log.mts";
+import { workDirOf } from "../workDir.mts";
 import { HOST_VERSION, PACKED_HOST_FILE, hostPackageCorrupt } from "./package.mts";
 import type { HostPackage, TargetKey } from "./package.mts";
 
@@ -87,8 +88,8 @@ export function cacheRoots(
   const userCache = userCacheRoot(env, platform, home);
   if (userCache) roots.push(userCache);
   roots.push({
-    dir: path.join(cwd, "node_modules/.inca/host"),
-    mustExist: path.join(cwd, "node_modules"),
+    dir: workDirOf(cwd, "host"),
+    mustExist: path.dirname(workDirOf(cwd)),
   });
   return roots.filter(
     (root, index) => roots.findIndex((other) => other.dir === root.dir) === index,

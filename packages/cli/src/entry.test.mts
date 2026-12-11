@@ -96,7 +96,9 @@ describe("selectEntry", () => {
     const app = await makeApp();
     await writeFile(path.join(app, "src/App.alpha"), "alpha\n");
 
-    expect(selectEntry(app, ALPHA)).toBe(path.join(app, "node_modules/.inca/entry.mts"));
+    await expect(selectEntry(app, ALPHA)).resolves.toBe(
+      path.join(app, "node_modules/.inca/entry.mts"),
+    );
     await expect(access(path.join(app, "node_modules/.inca/entry.mts"))).rejects.toMatchObject({
       code: "ENOENT",
     });

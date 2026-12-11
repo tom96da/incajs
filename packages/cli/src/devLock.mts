@@ -6,10 +6,11 @@ import { link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { IncaError } from "./error.mts";
+import { workDirOf } from "./workDir.mts";
 
 /** Where a running `inca dev` records its pid, for the next one to find. */
 function lockPath(cwd: string): string {
-  return path.join(cwd, "node_modules/.inca/dev.pid");
+  return workDirOf(cwd, "dev.pid");
 }
 
 /** Signal 0 checks for a process without touching it; `EPERM` means someone else owns it. */

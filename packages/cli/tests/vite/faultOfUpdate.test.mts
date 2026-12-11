@@ -68,9 +68,9 @@ describe("faultOfUpdate", () => {
   it("lifts an ERR_INCA code out of the message, as a failed rebuild does", () => {
     const message = "Error: ERR_INCA_X: a.vue uses a thing";
 
-    expect(plain({ message })).toEqual({
+    expect(plain({ message, stack: "at x" })).toEqual({
       message: "a.vue uses a thing",
-      stack: null,
+      stack: "at x",
       code: "ERR_INCA_X",
     });
     expect(plain({ message })).toMatchObject(adapterCore.bundlerFault(message));
@@ -86,16 +86,5 @@ describe("faultOfUpdate", () => {
 
   it("keeps a message with neither prefix nor code as it is", () => {
     expect(plain({ message: "just text" }).message).toBe("just text");
-  });
-
-  it("reports the failure unsupported.mts raises the way a rebuild does", () => {
-    const code = "ERR_INCA_TEST_ALPHA";
-    const message = `${code}: App.vue uses an alpha block, unsupported for now: use a beta block`;
-    const fault = plain({ message, stack: "at x" });
-
-    expect(fault.code).toBe(code);
-    expect(fault.message).toBe(adapterCore.bundlerFault(message).message);
-    expect(fault.message).not.toContain("ERR_INCA");
-    expect(fault.stack).toBe("at x");
   });
 });

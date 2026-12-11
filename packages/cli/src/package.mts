@@ -227,7 +227,7 @@ export async function packageApp(options: PackageAppOptions = {}): Promise<Packa
 
   const hostBin = options.hostBin ?? (await resolveHostBin(cwd, options.stderr));
   await assertHostBin(hostBin);
-  checkConfig(hostBin, output.entryFile);
+  await checkConfig(hostBin, output.entryFile);
 
   const licenseFiles = await hostLicenseFiles(options.hostBin);
   assertNoReservedFile(output, licenseFiles);

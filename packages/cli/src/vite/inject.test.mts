@@ -4,8 +4,12 @@
 import { describe, expect, it } from "vitest";
 
 import { injectNames } from "./inject.mts";
+import type { Frontend } from "../adapterCore.mts";
 
-const plugin = injectNames({ document: ["alpha-pkg", "document"] });
+const plugin = injectNames({
+  appFile: "App.alpha",
+  inject: { document: ["alpha-pkg", "document"] },
+} as unknown as Frontend);
 type Transform = (code: string, id: string) => Promise<{ code: string } | null>;
 const transform = plugin.transform as Transform;
 type Config = () => { resolve: { dedupe: string[] } };
@@ -31,7 +35,7 @@ describe("injectNames", () => {
     expect(await transform("export const a = 1;", "/app/a.js")).toBeNull();
   });
 
-  it.each(["mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "vue"])(
+  it.each(["mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx", "alpha"])(
     "transforms a .%s module",
     async (extension) => {
       const result = await transform("export const a = document.title;", `/app/a.${extension}`);
@@ -44,7 +48,7 @@ describe("injectNames", () => {
     expect((plugin.config as Config)().resolve.dedupe).toEqual(["alpha-pkg"]);
   });
 
-  it("runs after the Vue and TypeScript transforms", () => {
+  it("runs after the frontend's and the TypeScript transforms", () => {
     expect(plugin.enforce).toBe("post");
   });
 

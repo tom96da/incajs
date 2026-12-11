@@ -23,7 +23,8 @@ afterAll(async () => {
 /** The text of the entry written for an app at `/app/src/main.ts` with a width of 300. */
 async function writtenEntry(): Promise<string> {
   const runtime = path.join(cwd, "dist/vite-runtime.js");
-  const file = await writeHmrEntry(cwd, "/app/src/main.ts", { width: 300 }, runtime);
+  const dir = path.join(cwd, "node_modules/.inca/hmr");
+  const file = await writeHmrEntry(dir, "/app/src/main.ts", { width: 300 }, runtime);
   return readFile(file, "utf8");
 }
 

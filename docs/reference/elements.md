@@ -89,7 +89,8 @@ drawn. You can also render one with `h("style", css)` or `<component is="style">
   resolve, have no effect.
 - Native CSS nesting, custom properties, `var()` and `url()` values have no
   effect.
-- `v-bind()` in a `<style>` block fails the build.
+- `v-bind()` in a `<style>` block throws `ReferenceError: MutationObserver is not defined` when
+  the app mounts.
 - The `media`, `type` and `disabled` attributes are ignored.
 - The host draws no look for `:hover` or `:active`.
 - `:hover` and `:active` change only while the app has an event listener, a
@@ -334,17 +335,13 @@ with the differences below.
 
 ## Vue features that don't work yet
 
-A few common Vue features depend on DOM concepts this renderer doesn't
-have, and using them fails the build:
+These Vue features read DOM members the host lacks and throw a `TypeError` when they run:
 
-- **`v-show`** and **`<Transition>`** fail to build with a Rollup
-  `MISSING_EXPORT` error (`"vShow"`/`"Transition"` is not exported by the
-  runtime). So does **`v-model`** on a `<select>`, a checkbox, a radio button
-  or an `<input>` with a bound `:type` (`"vModelSelect"`, `"vModelCheckbox"`,
-  `"vModelRadio"`, `"vModelDynamic"`). On any other element `v-model`
-  fails at the template-compiler stage.
-- **No `fetch`**: `fetch` isn't provided as a global by the JS runtime
-  Incarnative.js embeds.
+- **`<Transition>`** and **`<TransitionGroup>`** read `window.getComputedStyle` on each enter and
+  leave, and the element keeps its transition classes. After each update `<TransitionGroup>` leaves
+  a copy of an element in its list.
+- **`v-model`** on a `<select>` reads `options` of the `select` when the app mounts and when the
+  selection changes.
 
 Event modifiers such as `.stop`, `.once` and `@keydown.enter` are documented
 in [Events: Event modifiers](./events#event-modifiers).

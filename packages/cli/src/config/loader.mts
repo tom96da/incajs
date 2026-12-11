@@ -1,8 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { existsSync, lstatSync, realpathSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { access, lstat, readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 
@@ -134,17 +133,21 @@ function isWithin(dir: string, target: string): boolean {
  * @returns an absolute path with every existing symlink followed
  * @throws if a symlink on the way is dangling or loops
  */
-function realpathThroughAncestor(target: string): string {
+async function realpathThroughAncestor(target: string): Promise<string> {
   const full = path.resolve(target);
   let existing = full;
+  const missing = (error: NodeJS.ErrnoException): boolean => {
+    if (error.code === "ENOENT") return true;
+    throw error;
+  };
   for (
     let parent;
-    !lstatSync(existing, { throwIfNoEntry: false }) &&
+    (await lstat(existing).then(() => false, missing)) &&
     (parent = path.dirname(existing)) !== existing;
   ) {
     existing = parent;
   }
-  return path.join(realpathSync.native(existing), path.relative(existing, full));
+  return path.join(await realpath(existing), path.relative(existing, full));
 }
 
 /**
@@ -158,17 +161,18 @@ function realpathThroughAncestor(target: string): string {
  * @throws if it is, or contains, the app's root, `src/`, `node_modules/`, or
  * the entry, or if a symlink on the way can't be resolved
  */
-export function assertOutDir(cwd: string, outDir: string, entry?: string): void {
+export async function assertOutDir(cwd: string, outDir: string, entry?: string): Promise<void> {
   const resolved = path.resolve(cwd, outDir);
   let held: boolean;
   try {
-    const real = realpathThroughAncestor(resolved);
-    held = [
+    const real = await realpathThroughAncestor(resolved);
+    const owned = [
       cwd,
       path.join(cwd, "src"),
       path.join(cwd, "node_modules"),
       ...(entry ? [entry] : []),
-    ].some((p) => isWithin(real, realpathThroughAncestor(p)));
+    ];
+    held = (await Promise.all(owned.map(realpathThroughAncestor))).some((p) => isWithin(real, p));
   } catch {
     held = true;
   }
@@ -191,9 +195,13 @@ export function assertOutDir(cwd: string, outDir: string, entry?: string): void 
  * @throws if it is, or contains, the app's root, `src/`, `node_modules/`, or
  * the entry
  */
-function resolveOutDir(cwd: string, outDir: string | undefined, entry: string | undefined): string {
+async function resolveOutDir(
+  cwd: string,
+  outDir: string | undefined,
+  entry: string | undefined,
+): Promise<string> {
   const resolved = path.resolve(cwd, outDir ?? defaultConfig.outDir);
-  assertOutDir(cwd, resolved, entry);
+  await assertOutDir(cwd, resolved, entry);
   return resolved;
 }
 
@@ -364,7 +372,7 @@ export async function resolveBuildConfig(cwd: string): Promise<ResolvedDevConfig
   const entry = config.entry ? path.resolve(cwd, config.entry) : undefined;
   return {
     entry,
-    outDir: resolveOutDir(cwd, config.outDir, entry),
+    outDir: await resolveOutDir(cwd, config.outDir, entry),
     sourcemap: config.sourcemap ?? defaultConfig.sourcemap,
     ...(await stackOf(config, cwd)),
     dev: { hmr: hmrOf(config) },
@@ -418,7 +426,11 @@ export async function resolveAppConfig(cwd: string): Promise<ResolvedAppConfig> 
   let icon: string | undefined;
   if (config.icon) {
     icon = path.resolve(cwd, config.icon);
-    if (!existsSync(icon)) {
+    const found = await access(icon).then(
+      () => true,
+      () => false,
+    );
+    if (!found) {
       throw new IncaError(
         "ERR_INCA_ICON_NOT_FOUND",
         `"icon" points to ${icon}, which doesn't exist`,
@@ -428,7 +440,7 @@ export async function resolveAppConfig(cwd: string): Promise<ResolvedAppConfig> 
   }
 
   const entry = config.entry ? path.resolve(cwd, config.entry) : undefined;
-  const outDir = resolveOutDir(cwd, config.outDir, entry);
+  const outDir = await resolveOutDir(cwd, config.outDir, entry);
 
   return {
     productName,
