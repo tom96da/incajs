@@ -4,7 +4,7 @@
 import { vi } from "vitest";
 
 import { KINDS, declareNode, nativeStub, standInNodeHandle } from "./setup.mts";
-import type { HostCallback } from "../src/ffi/index.mts";
+import type { HostCallback, Placed } from "../src/ffi/index.mts";
 import type { StubNatives } from "./setup.mts";
 
 /** The host object core calls. */
@@ -163,7 +163,22 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
     siblings.splice(siblings.indexOf(id), 1);
     node.parent = null;
   };
-  const place = (parentId: number, nodeId: number, refId: number | null): number => {
+  const connected = (id: number): boolean => {
+    for (let at: number | null = id; at !== null; at = nodes.get(at)?.parent ?? null) {
+      if (at === DOCUMENT) return true;
+    }
+    return false;
+  };
+  /** The top of the tree of `id`: `null` when connected, else the root of its parent chain. */
+  const topOf = (id: number): number | null => {
+    if (connected(id)) return null;
+    let at = id;
+    while (nodeOf(at).parent !== null) at = nodeOf(at).parent!;
+    return at;
+  };
+  /** `id` and the nodes below it in pre-order, the content of a template left out. */
+  const below = (id: number): number[] => [id, ...nodeOf(id).children.flatMap(below)];
+  const place = (parentId: number, nodeId: number, refId: number | null): Placed => {
     const parent = nodeOf(parentId);
     const node = nodeOf(nodeId);
     if (refId !== null && nodeOf(refId).parent !== parentId) {
@@ -171,11 +186,17 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
     }
     const ref = refId === nodeId ? nextOf(nodeId) : refId;
     const moved = node.tag === "#fragment" ? [...node.children] : [nodeId];
+    const wasConnected = new Map(
+      moved.map((id) => [id, node.tag !== "#fragment" && connected(id)]),
+    );
     for (const id of moved) detach(id);
     const at = ref === null ? parent.children.length : parent.children.indexOf(ref);
     parent.children.splice(at, 0, ...moved);
     for (const id of moved) nodeOf(id).parent = parentId;
-    return at;
+    return [
+      topOf(parentId),
+      moved.filter((id) => !(wasConnected.get(id) && connected(id))).flatMap(below),
+    ];
   };
   const subtree = (id: number): number[] => {
     const node = nodes.get(id);
@@ -262,10 +283,10 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
       let ref = nextOf(childId);
       if (ref === nodeId) ref = nextOf(nodeId);
       detach(childId);
-      place(parentId, nodeId, ref);
-      return nodeOf(childId).parent === null ? [subtree(childId)] : [];
+      const placed = place(parentId, nodeId, ref);
+      return [placed, nodeOf(childId).parent === null ? [subtree(childId)] : []];
     }),
-    cloneNode: vi.fn<Native["cloneNode"]>((id, deep) => standInNodeHandle(copyOf(id, deep), false)),
+    cloneNode: vi.fn<Native["cloneNode"]>((id, deep) => standInNodeHandle(copyOf(id, deep))),
     linkedNode: vi.fn<Native["linkedNode"]>((id, link, elementOnly) =>
       linked(id, link, elementOnly === true),
     ),
@@ -329,7 +350,7 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
     createElementNS: (namespace, name) => [create(name), name, namespace, null, name],
     // An id the test never created gets a handle too, as a test adopts a handle by any id.
     nodeHandle: (id) =>
-      freed.has(id) ? null : standInNodeHandle(id, (nodes.get(id)?.parent ?? null) !== null),
+      freed.has(id) ? null : standInNodeHandle(id, nodes.has(id) ? topOf(id) : id),
     templateContent: (id) => nodeOf(id).content,
     appendChild: spies.appendChild,
     removeChild: spies.removeChild,
@@ -387,7 +408,7 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
       const tail = create("#text");
       const node = nodeOf(id);
       if (node.parent !== null) place(node.parent, tail, nextOf(id));
-      return standInNodeHandle(tail, node.parent !== null);
+      return standInNodeHandle(tail, topOf(tail));
     },
     cloneNode: spies.cloneNode,
     linkedNode: spies.linkedNode,

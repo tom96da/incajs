@@ -12,7 +12,7 @@ pub use html::{HtmlScope, MarkupNamespace, ParsedHtml, ParsedNode};
 pub use input_text::{LineBreaks, normalized, pasted, sanitized, typed};
 pub use tree::{
     AlignSpec, AttributeValue, ClassListError, ControlState, DisplaySpec, FlexDirectionSpec,
-    InsertArg, Inserted, Insertion, Link, NodeId, NodeKind, OutlineStyleSpec, OverflowSpec,
+    InsertArg, Inserted, Insertion, Link, NodeId, NodeKind, OutlineStyleSpec, OverflowSpec, Placed,
     Placement, Removal, STYLE_KEYS, StyleKey, StyleMap, TreeError, ValueKind, VirtualNode,
     VirtualTree, is_disabled_control, is_read_only_control, valid_attribute_name,
 };

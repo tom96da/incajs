@@ -87,7 +87,7 @@ fn create_node<'js>(
             }
         }
         .map_err(|err| throw_tree_error(&ctx, err))?;
-        handle_result(&ctx, proto, &parts, id, false)
+        handle_result(&ctx, proto, &parts, id, Some(id))
     }
 }
 
@@ -734,7 +734,7 @@ mod tests {
     fn create_node_defines_its_result_past_an_index_setter() {
         assert_eq!(
             result_past_index_setters("", "n.createNode('input')", "next"),
-            json!([0, "INPUT", false, null])
+            json!([0, "INPUT", "own", null])
         );
     }
 }

@@ -56,7 +56,7 @@ describe("errors thrown by an event handler", () => {
         "__inca_native__",
         nativeStub({
           createNode: () => ++id,
-          insertBefore: () => {},
+          insertBefore: () => [null, []],
           linkedNode: () => null,
         } as never),
       );

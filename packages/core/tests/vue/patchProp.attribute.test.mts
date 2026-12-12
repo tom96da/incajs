@@ -36,7 +36,7 @@ describe("everything else", () => {
       "__inca_native__",
       nativeStub({
         createNode: () => ++id,
-        insertBefore: () => {},
+        insertBefore: () => [null, []],
         linkedNode: () => null,
       } as never),
     );

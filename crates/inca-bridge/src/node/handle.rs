@@ -200,14 +200,15 @@ pub(crate) fn prototype_of<'js>(ctx: &Ctx<'js>, parts: &HandleParts) -> JsResult
     required_prototype(ctx, parts.prototype)
 }
 
-/// A new handle of the node `id` on `proto`: `[handle, parented, special]`. Each entry is
-/// defined, so no index setter of a prototype runs.
+/// A new handle of the node `id` on `proto`: `[handle, top, special]`. `top` is `null` for a
+/// connected node and otherwise the id of the top of its tree. Each entry is defined, so no index
+/// setter of a prototype runs.
 pub(crate) fn handle_result<'js>(
     ctx: &Ctx<'js>,
     proto: Object<'js>,
     parts: &HandleParts,
     id: NodeId,
-    parented: bool,
+    top: Option<NodeId>,
 ) -> JsResult<Value<'js>> {
     let handle = Class::instance_proto(
         NodeHandle {
@@ -221,7 +222,7 @@ pub(crate) fn handle_result<'js>(
     object.prop("__node_id", Property::from(id))?;
     let entries = [
         object.into_value(),
-        Value::new_bool(ctx.clone(), parented),
+        or_null(ctx, top)?,
         or_null(ctx, parts.special)?,
     ];
     array_of(ctx, entries)?.into_js(ctx)
@@ -233,8 +234,9 @@ pub(crate) fn install_handle(n: &Natives<'_, '_>) -> JsResult<()> {
 }
 
 /// A new handle of the node `id`, on the stored prototype of the node's interface:
-/// `[handle, parented, special]`, where `parented` tells whether the node has a parent and
-/// `special` is `"template"` or `null`. An id the tree does not have gives `null`.
+/// `[handle, top, special]`, where `top` is `null` for a connected node and otherwise the id of
+/// the top of its tree, the node's own id when it has no parent, and `special` is `"template"` or
+/// `null`. An id the tree does not have gives `null`.
 fn node_handle<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id)| {
         let found = {
@@ -242,13 +244,13 @@ fn node_handle<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<V
             document
                 .tree()
                 .get(node_id)
-                .map(|node| (HandleParts::of(node), node.parent().is_some()))
+                .map(|node| (HandleParts::of(node), document.tree().top_of(node_id)))
         };
-        let Some((parts, parented)) = found else {
+        let Some((parts, top)) = found else {
             return Ok(Value::new_null(ctx));
         };
         let proto = prototype_of(&ctx, &parts)?;
-        handle_result(&ctx, proto, &parts, node_id, parented)
+        handle_result(&ctx, proto, &parts, node_id, top)
     }
 }
 
@@ -337,7 +339,7 @@ mod tests {
                 "n.nodeHandle(id)",
                 "id"
             ),
-            json!([0, "INPUT", true, null])
+            json!([0, "INPUT", null, null])
         );
     }
 
@@ -375,14 +377,14 @@ mod tests {
         r"
         const id = n.createNode('div')[0].__node_id;
         ",
-        false
+        "own"
     )]
-    #[case::child(
+    #[case::child_of_the_body(
         r"
         const id = n.createNode('div')[0].__node_id;
         n.appendChild(n.bodyElement(n.documentNodeId()), id);
         ",
-        true
+        "null"
     )]
     #[case::removed(
         r"
@@ -390,17 +392,38 @@ mod tests {
         n.appendChild(n.bodyElement(n.documentNodeId()), id);
         n.removeChild(n.bodyElement(n.documentNodeId()), id);
         ",
-        false
+        "own"
     )]
-    fn a_handle_reports_whether_its_node_has_a_parent(#[case] setup: &str, #[case] expected: bool) {
+    #[case::below_a_detached_node(
+        r"
+        top = n.createNode('div')[0].__node_id;
+        const mid = n.createNode('div')[0].__node_id;
+        const id = n.createNode('div')[0].__node_id;
+        n.appendChild(top, mid);
+        n.appendChild(mid, id);
+        ",
+        "top"
+    )]
+    #[case::in_the_content_of_a_template(
+        r"
+        const template = n.createNode('template')[0].__node_id;
+        top = n.templateContent(template);
+        const id = n.createNode('div')[0].__node_id;
+        n.appendChild(top, id);
+        ",
+        "top"
+    )]
+    fn a_handle_gives_the_top_of_its_tree(#[case] setup: &str, #[case] expected: &str) {
         let (engine, _host) = engine_with_bindings();
 
-        let got: bool = engine
+        let got: String = engine
             .eval(&format!(
                 r"
                 const n = __inca_native__;
+                let top = -1;
                 {setup}
-                n.nodeHandle(id)[1];
+                const top_id = n.nodeHandle(id)[1];
+                top_id === null ? 'null' : top_id === id ? 'own' : top_id === top ? 'top' : 'other';
                 "
             ))
             .unwrap();
@@ -408,16 +431,30 @@ mod tests {
         assert_eq!(got, expected);
     }
 
+    #[test]
+    fn a_created_handle_result_gives_its_own_id_as_top() {
+        let (engine, _host) = engine_with_bindings();
+
+        let got: bool = engine
+            .eval(
+                r"
+                const n = __inca_native__;
+                const [handle, top] = n.createNode('div');
+                top === handle.__node_id;
+                ",
+            )
+            .unwrap();
+
+        assert!(got);
+    }
+
     #[rstest]
-    #[case::input("n.createNode('input')", "[false,null]")]
-    #[case::template("n.createNode('template')", r#"[false,"template"]"#)]
-    #[case::html_namespace_input(
-        &format!("n.createElementNS('{HTML}', 'input')"),
-        "[false,null]"
-    )]
-    #[case::svg_template(&format!("n.createElementNS('{SVG}', 'template')"), "[false,null]")]
-    #[case::div("n.createNode('div')", "[false,null]")]
-    fn a_created_handle_result_describes_the_new_unparented_node(
+    #[case::input("n.createNode('input')", "null")]
+    #[case::template("n.createNode('template')", r#""template""#)]
+    #[case::html_namespace_input(&format!("n.createElementNS('{HTML}', 'input')"), "null")]
+    #[case::svg_template(&format!("n.createElementNS('{SVG}', 'template')"), "null")]
+    #[case::div("n.createNode('div')", "null")]
+    fn a_created_handle_result_names_the_special_element(
         #[case] create: &str,
         #[case] expected: &str,
     ) {
@@ -427,8 +464,8 @@ mod tests {
             .eval(&format!(
                 r"
                 const n = __inca_native__;
-                const [, parented, special] = {create};
-                JSON.stringify([parented, special]);
+                const [, , special] = {create};
+                JSON.stringify(special);
                 "
             ))
             .unwrap();

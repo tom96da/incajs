@@ -7,7 +7,7 @@
 import { appendChild, insertBefore, removeChild, replaceChild } from "../ffi/index.mts";
 import { nodeArgument, requireArguments } from "./arguments.mts";
 import { cloneNode } from "./clone.mts";
-import { entered, isDestroyed, leftSubtrees, NODE_RULE, receiverNode } from "./lifecycle.mts";
+import { isDestroyed, leftSubtrees, NODE_RULE, placed, receiverNode } from "./lifecycle.mts";
 import type { HandleNode } from "./handleNode.mts";
 import type { HandleBuilders } from "./lifecycle.mts";
 import type { Node } from "./nodeTypes.mts";
@@ -40,8 +40,7 @@ export function nodeMutationMembers(builders: HandleBuilders): NodeMutationMembe
       const self = receiverNode(this, NODE_RULE);
       requireArguments(arguments, 1, "appendChild");
       const child = nodeArgument(node, 1);
-      appendChild(self.__node_id, child.__node_id);
-      entered(child);
+      placed(appendChild(self.__node_id, child.__node_id));
       return child;
     },
     insertBefore(node: HandleNode, child: HandleNode | null | undefined) {
@@ -50,8 +49,7 @@ export function nodeMutationMembers(builders: HandleBuilders): NodeMutationMembe
       const inserted = nodeArgument(node, 1);
       const reference = child === null || child === undefined ? null : nodeArgument(child, 2);
       if (reference && isDestroyed(reference)) throw notFound();
-      insertBefore(self.__node_id, inserted.__node_id, reference?.__node_id ?? null);
-      entered(inserted);
+      placed(insertBefore(self.__node_id, inserted.__node_id, reference?.__node_id ?? null));
       return inserted;
     },
     removeChild(child: HandleNode) {
@@ -68,8 +66,8 @@ export function nodeMutationMembers(builders: HandleBuilders): NodeMutationMembe
       const inserted = nodeArgument(node, 1);
       const old = nodeArgument(child, 2);
       if (isDestroyed(old)) throw notFound();
-      const removed = replaceChild(self.__node_id, inserted.__node_id, old.__node_id);
-      entered(inserted);
+      const [entered, removed] = replaceChild(self.__node_id, inserted.__node_id, old.__node_id);
+      placed(entered);
       leftSubtrees(removed);
       return old;
     },

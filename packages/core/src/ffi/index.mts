@@ -86,6 +86,7 @@ export type {
   NodeId,
   NodeLink,
   NodeScroll,
+  Placed,
   ScrollLogicalPosition,
   SignalTarget,
   WindowTargetId,

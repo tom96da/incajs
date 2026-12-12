@@ -35,7 +35,13 @@ import {
   textContent,
   windowHandle,
 } from "./nodes.mts";
-import type { InsertionPlace, InterfacePrototypes, NodeHandleResult, NodeLink } from "./native.mts";
+import type {
+  InsertionPlace,
+  InterfacePrototypes,
+  NodeHandleResult,
+  NodeLink,
+  Placed,
+} from "./native.mts";
 
 type Native = typeof globalThis.__inca_native__;
 
@@ -75,12 +81,17 @@ const native: Pick<
   interfacePrototypes: vi.fn<() => InterfacePrototypes>(),
   windowHandle: vi.fn<() => object>(),
   createElementNS: vi.fn<(namespace: string | null, qualifiedName: string) => NodeHandleResult>(
-    () => [{}, false, null],
+    () => [{}, 1, null],
   ),
-  appendChild: vi.fn<(parentId: number, childId: number) => number>(() => 0),
-  insertBefore: vi.fn<(parentId: number, childId: number, refId: number | null) => number>(() => 0),
+  appendChild: vi.fn<(parentId: number, childId: number) => Placed>(() => [null, []]),
+  insertBefore: vi.fn<(parentId: number, childId: number, refId: number | null) => Placed>(() => [
+    null,
+    [],
+  ]),
   removeChild: vi.fn<(parentId: number, childId: number) => number[][]>(() => []),
-  replaceChild: vi.fn<(parentId: number, nodeId: number, childId: number) => number[][]>(() => []),
+  replaceChild: vi.fn<(parentId: number, nodeId: number, childId: number) => [Placed, number[][]]>(
+    () => [[null, []], []],
+  ),
   replaceWithText: vi.fn<(nodeId: number, text: string) => [number | null, number[][]]>(() => [
     null,
     [],
@@ -90,9 +101,9 @@ const native: Pick<
       nodeId: number,
       place: InsertionPlace,
       nodes: (number | string)[],
-    ) => [number[], number[][]] | null
+    ) => [number[], number[][], Placed] | null
   >(() => null),
-  cloneNode: vi.fn<(nodeId: number, deep: boolean) => NodeHandleResult>(() => [{}, false, null]),
+  cloneNode: vi.fn<(nodeId: number, deep: boolean) => NodeHandleResult>(() => [{}, 1, null]),
   nodeHandle: vi.fn<(nodeId: number) => ReturnType<typeof nodeHandle>>(() => null),
   rootOf: vi.fn<(nodeId: number) => number>((nodeId) => nodeId),
   compareNodePosition: vi.fn<(nodeId: number, otherId: number) => number>(() => 0),
@@ -116,7 +127,7 @@ const native: Pick<
   childNames: vi.fn<(nodeId: number) => string[]>(() => []),
   textContent: vi.fn<(nodeId: number) => string>(() => ""),
   setCharacterData: vi.fn<(nodeId: number, data: string) => void>(),
-  splitText: vi.fn<(nodeId: number, offset: number) => NodeHandleResult>(() => [{}, false, null]),
+  splitText: vi.fn<(nodeId: number, offset: number) => NodeHandleResult>(() => [{}, 1, null]),
 };
 
 beforeEach(() => {
@@ -126,20 +137,20 @@ beforeEach(() => {
 
 describe("wrapper functions forward to __inca_native__", () => {
   it("appendChild", () => {
-    vi.mocked(native.appendChild).mockReturnValueOnce(4);
-    expect(appendChild(1, 2)).toBe(4);
+    vi.mocked(native.appendChild).mockReturnValueOnce([4, [2]]);
+    expect(appendChild(1, 2)).toEqual([4, [2]]);
     expect(native.appendChild).toHaveBeenCalledWith(1, 2);
   });
 
   it("insertBefore", () => {
-    vi.mocked(native.insertBefore).mockReturnValueOnce(5);
-    expect(insertBefore(1, 2, 3)).toBe(5);
+    vi.mocked(native.insertBefore).mockReturnValueOnce([null, [2]]);
+    expect(insertBefore(1, 2, 3)).toEqual([null, [2]]);
     expect(native.insertBefore).toHaveBeenCalledWith(1, 2, 3);
   });
 
   it("replaceChild", () => {
-    vi.mocked(native.replaceChild).mockReturnValueOnce([[3, 4]]);
-    expect(replaceChild(1, 2, 3)).toEqual([[3, 4]]);
+    vi.mocked(native.replaceChild).mockReturnValueOnce([[null, [2]], [[3, 4]]]);
+    expect(replaceChild(1, 2, 3)).toEqual([[null, [2]], [[3, 4]]]);
     expect(native.replaceChild).toHaveBeenCalledWith(1, 2, 3);
   });
 
@@ -164,21 +175,21 @@ describe("wrapper functions forward to __inca_native__", () => {
   });
 
   it("createElementNS", () => {
-    const result: NodeHandleResult = [{}, false, null];
+    const result: NodeHandleResult = [{}, 1, null];
     vi.mocked(native.createElementNS).mockReturnValueOnce(result);
     expect(createElementNS("urn:x", "x:Y")).toBe(result);
     expect(native.createElementNS).toHaveBeenCalledWith("urn:x", "x:Y");
   });
 
   it("nodeHandle", () => {
-    const result: ReturnType<typeof nodeHandle> = [{}, true, "template"];
+    const result: ReturnType<typeof nodeHandle> = [{}, null, "template"];
     vi.mocked(native.nodeHandle).mockReturnValueOnce(result);
     expect(nodeHandle(7)).toBe(result);
     expect(native.nodeHandle).toHaveBeenCalledWith(7);
   });
 
   it("cloneNode", () => {
-    const result: NodeHandleResult = [{}, false, null];
+    const result: NodeHandleResult = [{}, 1, null];
     vi.mocked(native.cloneNode).mockReturnValueOnce(result);
     expect(cloneNode(1, true)).toBe(result);
     expect(native.cloneNode).toHaveBeenCalledWith(1, true);
@@ -286,7 +297,7 @@ describe("wrapper functions forward to __inca_native__", () => {
   });
 
   it("splitText", () => {
-    const result: NodeHandleResult = [{}, true, null];
+    const result: NodeHandleResult = [{}, null, null];
     vi.mocked(native.splitText).mockReturnValueOnce(result);
     expect(splitText(1, 2)).toBe(result);
     expect(native.splitText).toHaveBeenCalledWith(1, 2);
@@ -313,9 +324,9 @@ describe("wrapper functions forward to __inca_native__", () => {
   });
 
   it("insertNodes forwards its arguments and gives the lists the host returns", () => {
-    vi.mocked(native.insertNodes).mockReturnValueOnce([[7], [[8, 9]]]);
+    vi.mocked(native.insertNodes).mockReturnValueOnce([[7], [[8, 9]], [1, [2]]]);
 
-    expect(insertNodes(1, "before", [2, "s"])).toEqual([[7], [[8, 9]]]);
+    expect(insertNodes(1, "before", [2, "s"])).toEqual([[7], [[8, 9]], [1, [2]]]);
     expect(native.insertNodes).toHaveBeenCalledWith(1, "before", [2, "s"]);
   });
 

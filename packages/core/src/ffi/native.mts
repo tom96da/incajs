@@ -82,10 +82,18 @@ export type NodeBox = readonly [
 export type NodeScroll = readonly [left: number, top: number, maxLeft: number, maxTop: number];
 
 /**
- * What a native `nodeHandle` and the natives that make a node return for a node: the handle,
- * whether the node has a parent and the special element it is.
+ * What a native `nodeHandle` and the natives that make a node return for a node: the handle, the
+ * top of its tree and the special element it is. `top` is `null` for a connected node and
+ * otherwise the id of the top of its tree, the node's own id when it has no parent.
  */
-export type NodeHandleResult = [handle: object, parented: boolean, special: "template" | null];
+export type NodeHandleResult = [handle: object, top: NodeId | null, special: "template" | null];
+
+/**
+ * Where an insertion left its nodes. `top` is `null` when the parent is connected and otherwise the
+ * top of the parent's tree. `ids` lists the nodes whose handles change keeper, every node of each
+ * inserted subtree in pre-order.
+ */
+export type Placed = [top: NodeId | null, ids: NodeId[]];
 
 /** The target that names `window`, as the host gives it. */
 export type WindowTargetId = string & { readonly __windowTarget: unique symbol };
@@ -133,16 +141,20 @@ interface NativeBindings {
   createElement(localName: string): NodeHandleResult;
   createElementNS(namespace: string | null, qualifiedName: string): NodeHandleResult;
   attributeKey(nodeId: NodeId, name: string): string;
-  appendChild(parentId: NodeId, nodeId: NodeId): number;
-  insertBefore(parentId: NodeId, nodeId: NodeId, refId: NodeId | null): number;
+  appendChild(parentId: NodeId, nodeId: NodeId): Placed;
+  insertBefore(parentId: NodeId, nodeId: NodeId, refId: NodeId | null): Placed;
   removeChild(parentId: NodeId, childId: NodeId): RemovedSubtrees;
-  replaceChild(parentId: NodeId, nodeId: NodeId, childId: NodeId): RemovedSubtrees;
+  replaceChild(
+    parentId: NodeId,
+    nodeId: NodeId,
+    childId: NodeId,
+  ): [placed: Placed, removed: RemovedSubtrees];
   replaceWithText(nodeId: NodeId, text: string): [textId: NodeId | null, removed: RemovedSubtrees];
   insertNodes(
     nodeId: NodeId,
     place: InsertionPlace,
     nodes: (NodeId | string)[],
-  ): [textIds: NodeId[], removed: RemovedSubtrees] | null;
+  ): [textIds: NodeId[], removed: RemovedSubtrees, placed: Placed] | null;
   cloneNode(nodeId: NodeId, deep: boolean): NodeHandleResult;
   nodeHandle(nodeId: NodeId): NodeHandleResult | null;
   windowHandle(): object;

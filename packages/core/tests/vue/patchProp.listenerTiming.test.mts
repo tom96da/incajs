@@ -60,7 +60,7 @@ describe("a listener attached while an event is handled", () => {
       "__inca_native__",
       nativeStub({
         createNode: () => ++id,
-        insertBefore: () => {},
+        insertBefore: () => [null, []],
         linkedNode: () => null,
       } as never),
     );

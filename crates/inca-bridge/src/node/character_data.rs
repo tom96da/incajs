@@ -40,18 +40,14 @@ pub(super) fn split_text<'js>(
     move |ctx, JsNodeId(node_id), offset| {
         let parts = HandleParts::created(NodeKind::Text, None, "#text");
         let proto = prototype_of(&ctx, &parts)?;
-        let (tail, parented) = {
+        let (tail, top) = {
             let mut document = host.document.borrow_mut();
-            let parented = document
-                .tree()
-                .get(node_id)
-                .is_some_and(|node| node.parent().is_some());
             let tail = document
                 .split_text(node_id, unsigned(offset))
                 .map_err(|err| throw_tree_error(&ctx, err))?;
-            (tail, parented)
+            (tail, document.tree().top_of(tail))
         };
-        handle_result(&ctx, proto, &parts, tail, parented)
+        handle_result(&ctx, proto, &parts, tail, top)
     }
 }
 
@@ -507,11 +503,18 @@ mod tests {
     }
 
     #[rstest]
-    #[case::under_a_parent("n.appendChild(n.createNode('div')[0].__node_id, t);", true)]
-    #[case::without_a_parent("", false)]
-    fn split_text_returns_a_text_handle_of_the_tail_that_tells_whether_it_has_a_parent(
+    #[case::under_a_connected_parent(
+        "const parent = n.bodyElement(n.documentNodeId()); n.appendChild(parent, t);",
+        "null"
+    )]
+    #[case::under_a_detached_parent(
+        "const parent = n.createNode('div')[0].__node_id; n.appendChild(parent, t);",
+        "parent"
+    )]
+    #[case::without_a_parent("const parent = -1;", "tail")]
+    fn split_text_returns_a_text_handle_of_the_tail_with_the_top_of_its_tree(
         #[case] setup: &str,
-        #[case] parented: bool,
+        #[case] expected: &str,
     ) {
         let (engine, _host) = engine_with_bindings();
 
@@ -523,15 +526,16 @@ mod tests {
                     const n = __inca_native__;
                     const t = n.createNode('#text', 'abcd')[0].__node_id;
                     {setup}
-                    const [tail, parented, special] = n.splitText(t, 2);
+                    const [tail, top, special] = n.splitText(t, 2);
                     const text = Object.getPrototypeOf(tail) === n.interfacePrototypes().Text;
-                    return [text, parented, special];
+                    const name = top === null ? 'null' : top === tail.__node_id ? 'tail' : top === parent ? 'parent' : 'other';
+                    return [text, name, special];
                 }})()
                 "
             ),
         );
 
-        assert_eq!(got, json!([true, parented, null]));
+        assert_eq!(got, json!([true, expected, null]));
     }
 
     #[test]
@@ -571,7 +575,7 @@ mod tests {
                 "n.splitText(t, 2)",
                 "next"
             ),
-            json!([0, "#text", true, null])
+            json!([0, "#text", "other", null])
         );
     }
 }

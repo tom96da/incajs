@@ -386,7 +386,7 @@ pub(crate) fn result_past_index_setters(setup: &str, call: &str, id: &str) -> se
             }}
             JSON.stringify([
                 [result[0].__node_id, {id}],
-                [calls, result[0].nodeName, result[1], result[2]],
+                [calls, result[0].nodeName, result[1] === null ? null : result[1] === result[0].__node_id ? 'own' : 'other', result[2]],
             ]);
             "
         ))

@@ -8,10 +8,10 @@ import { attributeText } from "./arguments.mts";
 import {
   NON_DOCUMENT_CHILD_RULE,
   PARENT_NODE_RULE,
-  entered,
   isDestroyed,
   isNode,
   leftSubtrees,
+  placed,
   receiverNode,
 } from "./lifecycle.mts";
 import type { InsertionPlace } from "../ffi/index.mts";
@@ -47,8 +47,8 @@ function insertConverted(
     converted.map((value) => (typeof value === "string" ? value : value.__node_id)),
   );
   if (result === null) return;
-  const [, removed] = result;
-  for (const value of converted) if (typeof value !== "string") entered(value);
+  const [, removed, entered] = result;
+  placed(entered);
   leftSubtrees(removed);
 }
 

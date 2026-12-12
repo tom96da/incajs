@@ -9,7 +9,7 @@ import {
   createTextNode,
   documentHandle,
 } from "./element/handle.mts";
-import { entered, nodeOf } from "./element/lifecycle.mts";
+import { nodeOf, settle } from "./element/lifecycle.mts";
 import { insert, remove } from "./element/treeOps.mts";
 import {
   childNodeIds,
@@ -29,8 +29,8 @@ let scanned = false;
 /** Gives a style element an earlier evaluation left a handle, and makes it strong with its text. */
 function adopt(id: NodeId): Element {
   const el = adoptHandle(id) as Element;
-  for (const child of childNodeIds(id)) entered(adoptHandle(child));
-  entered(el);
+  settle(el, null);
+  for (const child of childNodeIds(id)) settle(adoptHandle(child), null);
   return el;
 }
 

@@ -53,7 +53,7 @@ fn create_element<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, String) -> JsResult<
             .borrow_mut()
             .create_node(tag)
             .map_err(|err| throw_tree_error(&ctx, err))?;
-        handle_result(&ctx, proto, &parts, id, false)
+        handle_result(&ctx, proto, &parts, id, Some(id))
     }
 }
 
@@ -74,7 +74,7 @@ fn create_element_ns<'js>(
             .borrow_mut()
             .create_element_ns(namespace.as_deref(), prefix, local_name)
             .map_err(|err| throw_tree_error(&ctx, err))?;
-        handle_result(&ctx, proto, &parts, id, false)
+        handle_result(&ctx, proto, &parts, id, Some(id))
     }
 }
 
@@ -369,10 +369,10 @@ mod tests {
     }
 
     #[rstest]
-    #[case::create_element("n.createElement('INPUT')", json!([0, "INPUT", false, null]))]
+    #[case::create_element("n.createElement('INPUT')", json!([0, "INPUT", "own", null]))]
     #[case::create_element_ns(
         &format!("n.createElementNS('{HTML}', 'template')"),
-        json!([0, "TEMPLATE", false, "template"])
+        json!([0, "TEMPLATE", "own", "template"])
     )]
     fn a_create_native_defines_its_result_past_an_index_setter(
         #[case] call: &str,

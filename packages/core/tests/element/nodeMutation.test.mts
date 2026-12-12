@@ -137,7 +137,7 @@ describe("replaceChild", () => {
 
   it("holds nothing when the host reports no removed node", () => {
     const { parent, children } = family(1);
-    host.spies.replaceChild.mockReturnValueOnce([]);
+    host.spies.replaceChild.mockReturnValueOnce([[null, []], []]);
 
     parent.replaceChild(div(), children[0]!);
 

@@ -302,10 +302,10 @@ function defineHostMembers(chain: InterfaceChain): void {
  * The stand-in for the native `nodeHandle`: an object of the stand-in prototype that the
  * declaration of `id` names, with the own property `__node_id`.
  * @param id - the node id
- * @param parented - whether the node has a parent
+ * @param top - the top of the node's tree, `null` for a connected node, the node itself by default
  * @returns the result of the native
  */
-export function standInNodeHandle(id: number, parented = false): NodeHandleResult {
+export function standInNodeHandle(id: number, top: number | null = id): NodeHandleResult {
   const declared = declaredOf(id);
   const chain = interfaceChain();
   let proto: object;
@@ -333,7 +333,7 @@ export function standInNodeHandle(id: number, parented = false): NodeHandleResul
   }
   const handle = Object.create(proto) as object;
   Object.defineProperty(handle, "__node_id", { value: id });
-  return [handle, parented, special];
+  return [handle, top, special];
 }
 
 /**

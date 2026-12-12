@@ -319,6 +319,7 @@ describe("the handles after a markup member", () => {
     await collectSentinel();
 
     expect(nodeOf(made)).toBeDefined();
+    expect(el.childNodes).toHaveLength(1);
   });
 
   it("lets the element of outerHTML be collected", async () => {
