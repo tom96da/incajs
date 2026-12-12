@@ -166,7 +166,6 @@ mod tests {
     };
     use gpui::TestAppContext;
     use inca_document::{EventPayload, MousePayload};
-    use inca_gpui::EventSink as _;
     use inca_node::NodeId;
     use inca_test_macros::gpui_cases;
 
@@ -326,69 +325,6 @@ mod tests {
                 &format!("mouseover@{html}/{left}"),
             ]
         );
-    }
-
-    #[test]
-    fn a_click_targets_the_nearest_common_ancestor_of_press_and_release() {
-        let (dispatcher, cells, _fake) = fake_dispatcher();
-        let [outer, parent, child] = tree_of_three(&cells);
-        let other = {
-            let mut h = cells.document.borrow_mut();
-            let other = h.create_node("div").unwrap();
-            h.append_child(&*cells.window.borrow(), parent, other)
-                .unwrap();
-            other
-        };
-        assert_eq!(dispatcher.common_ancestor(child, other), Some(parent));
-        assert_eq!(dispatcher.common_ancestor(child, parent), Some(parent));
-        assert_eq!(dispatcher.common_ancestor(child, child), Some(child));
-        assert_eq!(dispatcher.common_ancestor(child, outer), Some(outer));
-    }
-
-    #[gpui::test]
-    fn a_release_clicks_only_when_both_containers_share_an_ancestor(cx: &mut TestAppContext) {
-        let (dispatcher, cells, fake) = fake_dispatcher();
-        let [_, parent, a] = tree_of_three(&cells);
-        let (b, apart) = {
-            let mut h = cells.document.borrow_mut();
-            let b = h.create_node("div").unwrap();
-            h.append_child(&*cells.window.borrow(), parent, b).unwrap();
-            (b, h.create_node("div").unwrap())
-        };
-        let release = gpui::MouseUpEvent {
-            button: gpui::MouseButton::Left,
-            click_count: 1,
-            ..Default::default()
-        };
-        let cx = cx.add_empty_window();
-        let mut clicked = |pressed, released| {
-            cx.update(|window, cx| {
-                dispatcher.pointer_released(&release, pressed, released, window, cx);
-            });
-            let walks = fake.take();
-            walks
-                .iter()
-                .filter(|walked| walked.name == "click")
-                .map(Walked::target_text)
-                .collect::<Vec<_>>()
-        };
-
-        assert_eq!(
-            clicked(Some(a), b),
-            [parent.to_string()],
-            "siblings share the parent"
-        );
-        assert!(clicked(Some(a), apart).is_empty(), "no common ancestor");
-        assert!(clicked(None, a).is_empty(), "no press container");
-
-        drop(
-            cells
-                .document
-                .borrow_mut()
-                .destroy_node(&mut *cells.window.borrow_mut(), b),
-        );
-        assert!(clicked(Some(a), b).is_empty(), "the release node is gone");
-        assert!(clicked(Some(b), a).is_empty(), "the press node is gone");
     }
 
     #[gpui::test]

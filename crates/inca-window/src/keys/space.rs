@@ -1,10 +1,9 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The clicks that Space, Enter and a mouse release make on a button.
+//! The clicks that Space and Enter make on a button, and the mouse press they wait on.
 
-use gpui::{App, MouseButton, MouseUpEvent, Window};
-use inca_gpui::click_payload;
+use gpui::{App, Window};
 use inca_node::NodeId;
 
 use crate::dispatch::EventDispatcher;
@@ -31,39 +30,6 @@ impl EventDispatcher {
         self.state
             .mouse_held
             .set(held.map(|button| (window_id, button)));
-    }
-
-    /// Fires the `click`, `auxclick` and `dblclick` the release of `event` completes, at the
-    /// nearest common ancestor of `pressed` and `released`, or at `captured` when a capture ended.
-    pub(crate) fn fire_clicks(
-        &self,
-        event: &MouseUpEvent,
-        pressed: Option<NodeId>,
-        released: NodeId,
-        captured: Option<NodeId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let Some(pressed) = pressed else {
-            return;
-        };
-        let Some(start) = captured.or_else(|| self.common_ancestor(pressed, released)) else {
-            return;
-        };
-        let mut payload = click_payload(event);
-        if event.button != MouseButton::Left {
-            self.fire(start, "auxclick", &payload, window, cx);
-            return;
-        }
-        self.fire(start, "click", &payload, window, cx);
-        if event.click_count == 2 {
-            // `dblclick` carries the mouse fields only.
-            payload
-                .mouse_mut()
-                .into_iter()
-                .for_each(|mouse| mouse.pointer = None);
-            self.fire(start, "dblclick", &payload, window, cx);
-        }
     }
 }
 
