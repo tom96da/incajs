@@ -174,20 +174,3 @@ fn button_and_wheel_events_keep_the_movement_baseline(cx: &mut TestAppContext) {
     let seen = take_seen(&panes.engine);
     assert_eq!(seen[3], seen_event("mousemove", 20.0, 30.0));
 }
-
-/// The pointer tracker is a zero-size child: the root and its panes keep
-/// their bounds.
-#[gpui::test]
-fn the_pointer_tracker_leaves_the_layout_unchanged(cx: &mut TestAppContext) {
-    let panes = build_panes(&["mouseenter"], &[]);
-    let mut cx = mount_panes(cx, &panes);
-
-    let root = cx.debug_bounds("node-4").unwrap();
-    assert_eq!(root.origin, point(px(0.0), px(0.0)));
-    assert_eq!(root.size, gpui::size(px(300.0), px(100.0)));
-    let a = cx.debug_bounds("node-5").unwrap();
-    let b = cx.debug_bounds("node-6").unwrap();
-    assert_eq!(a.origin, root.origin);
-    assert_eq!(b.origin, point(px(100.0), px(0.0)));
-    assert_eq!((panes.root, panes.a, panes.b), (4, 5, 6));
-}

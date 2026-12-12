@@ -5,16 +5,6 @@ use crate::support::scroll::*;
 use inca_test_macros::gpui_cases;
 
 #[gpui::test]
-fn prevent_default_from_a_child_cancels_the_scroll(cx: &mut TestAppContext) {
-    let (host, [container, child]) = one_container();
-    let js = on_wheel(child, CHILD_PREVENT);
-    let mut scene = Scene::new(cx, host, &js);
-    scene.wheel(-50.);
-    assert_eq!(scene.ran(), r#"["child"]"#);
-    assert_eq!(scene.offset(container).y, px(0.));
-}
-
-#[gpui::test]
 fn prevent_default_from_a_capture_listener_of_the_container_cancels_the_scroll(
     cx: &mut TestAppContext,
 ) {

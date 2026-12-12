@@ -277,21 +277,6 @@ pub fn listen_with(
         .unwrap();
 }
 
-/// Registers `f` on the global target `tag`, `"$window"`, in the capture phase when `capture` is
-/// set.
-///
-/// # Panics
-///
-/// Panics when the test setup fails.
-pub fn listen_global(wired: &Wired, tag: &str, event: &str, capture: bool, f: &str) {
-    wired
-        .engine
-        .eval::<()>(&format!(
-            "__inca_test_listen__('{tag}', '{event}', {f}, {capture}, false);"
-        ))
-        .unwrap();
-}
-
 /// Returns `globalThis.out` as JSON.
 #[must_use]
 pub fn read_out(wired: &Wired) -> serde_json::Value {

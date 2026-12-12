@@ -88,6 +88,7 @@ mod tests {
     use crate::tests::input::{InputScene, input_scene, mouse_of};
     use crate::tests::input::{cancel, cut_of, set_attributes};
     use gpui::{MouseButton, TestAppContext, VisualTestContext};
+    use inca_node::NodeId;
     use inca_test_macros::gpui_cases;
 
     impl InputScene {
@@ -261,6 +262,20 @@ mod tests {
         visual.simulate_mouse_down(at(13.0, 5.0), MouseButton::Left, gpui::Modifiers::none());
         let cut = cut_of(&s, "mousedown");
         assert!(cut.contains(&s.input) && cut.contains(&s.parent));
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::contextmenu("contextmenu")]
+    #[case::auxclick("auxclick")]
+    fn a_right_press_on_a_disabled_input_cuts_no_ancestor(cx: &mut TestAppContext, event: &str) {
+        let s = input_scene(cx, "abcd");
+        s.set_attribute("disabled");
+        s.draw(cx);
+        let mut visual = VisualTestContext::from_window(s.window.into(), cx);
+        visual.simulate_mouse_down(at(13.0, 5.0), MouseButton::Right, gpui::Modifiers::none());
+        visual.simulate_mouse_up(at(13.0, 5.0), MouseButton::Right, gpui::Modifiers::none());
+        assert_eq!(cut_of(&s, event), Vec::<NodeId>::new());
     }
 
     use crate::tests::input::{mouse_at, textarea_scene};
