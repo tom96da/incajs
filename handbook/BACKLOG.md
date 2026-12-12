@@ -2216,18 +2216,6 @@ A fixed entry is deleted and its ID is never reused.
   `auto` ring of a `button` and an `input` 1px further in, with the corner radius of the border
   box.
 
-- **B-405 A control in a disabled `fieldset` and a disabled `select` match `:enabled`**
-  `Units: node,style,document,window · Size: M · Impact: Low`
-
-  `:disabled`, `:enabled`, editing, clicks and Space read the own `disabled` attribute of a
-  `button`, an `input` or a `textarea` only, and the focus reads whether the control is actually
-  disabled. An `input` in a `fieldset` with `disabled` matches `:enabled` and edits, while it is
-  neither `:valid` nor `:invalid`. A `button` there takes no focus and still clicks. A `select` with
-  `disabled` matches neither `:disabled` nor `:enabled`. Fix: move the check of an actually disabled
-  control from `inca-document` to `inca-node`, and read it in the selectors, the editing, Space and
-  the clicks. The check of constraint validation (`crates/inca-node/src/form/candidate.rs`) already
-  covers the `fieldset` and its first `legend`, and can be lifted for this.
-
 - **B-406 A `pattern` that backtracks without end stalls the validity of a control**
   `Units: node · Size: L · Impact: Low`
 

@@ -10,9 +10,8 @@ use super::parse::style_spec_from_props;
 use super::scroll::apply_used_overflow;
 use super::{DisplaySpec, StyleSpec, VisibilitySpec};
 use crate::StyleCache;
-use inca_node::tree::{
-    AttributeValue, NodeId, NodeKind, StyleMap, VirtualNode, VirtualTree, is_read_only_control,
-};
+use inca_node::form::is_read_only_control;
+use inca_node::tree::{AttributeValue, NodeId, NodeKind, StyleMap, VirtualNode, VirtualTree};
 
 /// What kind of element a [`VirtualNode`] maps to.
 ///
@@ -153,7 +152,7 @@ fn build_spec_inner(
                         .get("placeholder")
                         .and_then(AttributeValue::as_str)
                         .map_or_default(|text| line_breaks.value(text)),
-                    editable: !is_read_only_control(node),
+                    editable: !is_read_only_control(tree, root),
                     size: node.character_size(),
                 }
             }

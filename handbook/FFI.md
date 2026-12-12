@@ -255,7 +255,7 @@ only with the `test-support` feature of `inca-bridge`.
 | `closest` | `(nodeId: number, selector: string) => number \| null` | The id of the nearest element at or above `nodeId` that matches. A `#text` node starts at its nearest element ancestor and a `#comment` start gives `null`. Throws a `SyntaxError` for an invalid selector, checked first. An unknown node gives `null`. |
 | `querySelector` | `(nodeId: number, selector: string) => number \| null` | The id of the first descendant of `nodeId` that matches the selector list, in document order. `nodeId` is never a result. `:scope` and a top-level `&` are `nodeId`, and the whole tree takes part in the match. The document has no scope element, so `:scope` selects the element of the document. A `#fragment` start finds its descendants, and `:scope` selects no element there, so a selector that starts with `:scope` finds nothing. Text and `#comment` nodes are never results, and a `#text` or `#comment` start finds nothing. Throws a `SyntaxError` for an invalid selector, also for a `#text` or `#comment` start, an unknown node gives `null` after the selector check. |
 | `querySelectorAll` | `(nodeId: number, selector: string) => number[]` | The ids of every descendant of `nodeId` that matches, each once, in document order. Follows the rules of `querySelector`; an unknown node gives `[]` after the selector check. |
-| `focusNode` | `(nodeId: number, preventScroll?: boolean) => void` | Test support only. Request focus for `nodeId`, next frame. A connected, visible node with a `tabindex` that is not hidden and is no actually disabled control takes it. A link (an `a` with `href`, or an SVG `a` with `href` or `xlink:href`), an `area` with `href`, a `button`, a `select`, a `textarea`, an `iframe`, an `input` that is not hidden and the first `summary` of a `details` default to `0`. Unless `preventScroll` is `true`, the scroll containers above the node then scroll it into view: a node that shows stays put, a node outside the client rectangle of a container centres, and a node that shows partly moves the least vertically and stays put horizontally. A node with no box yet is retried next frame. |
+| `focusNode` | `(nodeId: number, preventScroll?: boolean) => void` | Test support only. Request focus for `nodeId`, next frame. A connected, visible node with a `tabindex` that is not hidden and is no actually disabled element takes it. A link (an `a` with `href`, or an SVG `a` with `href` or `xlink:href`), an `area` with `href`, a `button`, a `select`, a `textarea`, an `iframe`, an `input` that is not hidden and the first `summary` of a `details` default to `0`. Unless `preventScroll` is `true`, the scroll containers above the node then scroll it into view: a node that shows stays put, a node outside the client rectangle of a container centres, and a node that shows partly moves the least vertically and stays put horizontally. A node with no box yet is retried next frame. |
 | `activeElement` | `(documentId: number) => number \| null` | The id of the active element of a document node: the focused node of the live document, else its body element, else its document element. A copy has no focused node. `null` for a node that is no document or a document with none of the three. Throws a `TypeError` for an unknown node. |
 | `blurNode` | `(nodeId: number) => void` | Test support only. Request that `nodeId` lose focus. Takes effect next frame, and does nothing if `nodeId` is not the focused node by then. |
 | `layoutOf` | `(nodeId: number) => [x, y, width, height, border, scrollX, scrollY, gutterWidth, gutterHeight] \| null` | Read the border box of `nodeId` in window pixels as the last drawn frame placed it, with `border` the uniform border width. `scrollX` and `scrollY` are the positive scroll offset the parent applied to that box. `gutterWidth` and `gutterHeight` are the strips the vertical and the horizontal scrollbar reserve inside the border. `null` for a node with no recorded box, for a node that is not connected, whatever the last frame recorded, and for an id that names no node. |
@@ -528,8 +528,9 @@ its number, or `null` for a value that is no signal.
   them. A script's write stays, and an uncanceled step adds to it.
 - Each mouse input fires its events once, and the click events fire after the `mouseup`.
 - The host skips the callbacks of `mousedown`, `mouseup`, a mouse `click` and `dblclick` for a
-  disabled button, input or textarea and its ancestors. Listeners below it run, and a key click
-  always runs.
+  disabled form control (a `button`, `input`, `select` or `textarea` with `disabled`, or inside a
+  `fieldset` with `disabled` outside its first `legend`) and its ancestors. Listeners below it run,
+  and a key click always runs.
 - `click` fires at the nearest common ancestor of the container pressed with that button and the
   release container. A release with no press of its button fires no `click`, and a press of another
   button keeps the press. Window deactivation clears every press. A release over no container uses
@@ -719,8 +720,7 @@ its number, or `null` for a value that is no signal.
   walk writes no property of the event object, so a frozen event dispatches
   again.
 - `click()` walks a `click` event with the payload of the click of a key. A `click()` at a node
-  whose click is running returns at once, and so does one at a disabled `button`, `input` or
-  `textarea`.
+  whose click is running returns at once, and so does one at a disabled form control.
 
 #### Event table
 

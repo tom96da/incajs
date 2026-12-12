@@ -6,7 +6,8 @@
 use gpui::{App, ClipboardItem, Keystroke, Window};
 use inca_document::{EventPayload, InputPayload, InputType, Motion, TextControlState, Unit};
 use inca_gpui::{Reveal, TextControlLayout, TextInputHandler};
-use inca_node::{LineBreaks, NodeId, is_disabled_control, is_read_only_control};
+use inca_node::form::{is_disabled, is_read_only_control};
+use inca_node::{LineBreaks, NodeId};
 
 use crate::dispatch::EventDispatcher;
 
@@ -59,11 +60,12 @@ impl EventDispatcher {
     /// takes no edits, and whether it is a disabled control.
     pub(super) fn input_flags(&self, node: NodeId) -> Option<(Option<LineBreaks>, bool, bool)> {
         let document = self.cells.document.borrow();
-        document.tree().get(node).map(|node| {
+        let tree = document.tree();
+        tree.get(node).map(|element| {
             (
-                node.text_control(),
-                is_read_only_control(node),
-                is_disabled_control(node),
+                element.text_control(),
+                is_read_only_control(tree, node),
+                is_disabled(tree, node),
             )
         })
     }
@@ -287,6 +289,15 @@ mod tests {
     ) {
         let s = input_scene(cx, "abcd");
         s.set_attribute(attribute);
+        let before = s.state();
+        s.request(cx, replace("x"));
+        assert_eq!(s.state(), before);
+    }
+
+    #[gpui::test]
+    fn a_write_to_an_input_in_a_disabled_fieldset_changes_nothing(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "abcd");
+        s.disable_by_fieldset();
         let before = s.state();
         s.request(cx, replace("x"));
         assert_eq!(s.state(), before);

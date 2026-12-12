@@ -290,8 +290,7 @@ with the differences below.
   - `:picture-in-picture`
 
   `:lang()` and `:state()` never match. `:dir(ltr)` matches every
-  element and any other `:dir()` value never matches. `:disabled` and
-  `:enabled` apply to HTML `button`, `input` and `textarea` only.
+  element and any other `:dir()` value never matches.
 - These members of `attributes` are missing:
   - `setNamedItem()` and `removeNamedItem()`
   - `getNamedItemNS()`, `setNamedItemNS()` and `removeNamedItemNS()`

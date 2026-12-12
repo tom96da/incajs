@@ -248,6 +248,18 @@ impl InputScene {
         let mut document = self.cells.document.borrow_mut();
         document.set_attribute(self.input, name, true).unwrap();
     }
+
+    /// Moves the input into a `fieldset` with `disabled`.
+    pub(crate) fn disable_by_fieldset(&self) {
+        let view = self.cells.window.borrow();
+        let mut document = self.cells.document.borrow_mut();
+        let fieldset = document.create_node("fieldset").unwrap();
+        document.set_attribute(fieldset, "disabled", true).unwrap();
+        document
+            .append_child(&*view, self.parent, fieldset)
+            .unwrap();
+        document.append_child(&*view, fieldset, self.input).unwrap();
+    }
 }
 
 /// Starts the log and records `events` at `node`.

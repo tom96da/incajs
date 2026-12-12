@@ -3,7 +3,8 @@
 
 //! The undo and redo of the text controls: the next step of the history and its application.
 
-use inca_node::{NodeId, is_read_only_control};
+use inca_node::NodeId;
+use inca_node::form::is_read_only_control;
 
 use crate::text::{Effect, StepId, unchanged};
 use crate::{DocumentState, Edit};
@@ -27,7 +28,7 @@ impl DocumentState {
 
     /// Whether `node` is `readonly` or a disabled control, so a user cannot change its text.
     fn read_only(&self, node: NodeId) -> bool {
-        self.tree.get(node).is_some_and(is_read_only_control)
+        is_read_only_control(&self.tree, node)
     }
 
     /// The edit of the next undo or redo step, with its node and id.
