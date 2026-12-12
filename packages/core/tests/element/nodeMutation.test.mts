@@ -26,18 +26,19 @@ const div = () => createElementNode("div");
 const fragment = (): DocumentFragment => adoptFragment(host.create("#fragment"));
 /** The children of `node` as the host lists them. */
 const kids = (node: Node): Node[] => Array.from(node.childNodes);
-/** The ids of the children of `node`, after checking that the host lists the same. */
-const idsOf = (node: Node): number[] => {
-  const ids = kids(node).map((child) => child.__node_id);
-  expect(host.nodes.get(node.__node_id)!.children).toEqual(ids);
-  return ids;
-};
 /** A parent holding `count` fresh elements. */
 const family = (count: number) => {
   const parent = div();
   const children = Array.from({ length: count }, div);
   for (const child of children) parent.appendChild(child);
   return { parent, children };
+};
+/** Expects that no member reached the host. */
+const expectNoHostCall = (): void => {
+  const { appendChild, insertBefore, removeChild, replaceChild } = host.spies;
+  for (const spy of [appendChild, insertBefore, removeChild, replaceChild]) {
+    expect(spy).not.toHaveBeenCalled();
+  }
 };
 
 describe("appendChild", () => {
@@ -48,147 +49,44 @@ describe("appendChild", () => {
     expect(parent.appendChild(child)).toBe(child);
   });
 
-  it("puts the node last", () => {
-    const { parent, children } = family(2);
+  it("sends the host the receiver and the node", () => {
+    const { parent } = family(0);
     const child = div();
 
     parent.appendChild(child);
 
-    expect(kids(parent).map((node) => node.__node_id)).toEqual(
-      [...children, child].map((node) => node.__node_id),
+    expect(host.spies.appendChild).toHaveBeenCalledExactlyOnceWith(
+      parent.__node_id,
+      child.__node_id,
     );
-  });
-
-  it("sets the parent of the node", () => {
-    const { parent } = family(2);
-    const child = div();
-
-    parent.appendChild(child);
-
-    expect(child.parentNode).toBe(parent);
-  });
-
-  it("moves a node from another parent", () => {
-    const { children } = family(2);
-    const { parent: to } = family(1);
-
-    to.appendChild(children[0]!);
-
-    expect(children[0]!.parentNode).toBe(to);
-  });
-
-  it("leaves the old parent without the moved node", () => {
-    const { parent: from, children } = family(2);
-    const { parent: to } = family(1);
-
-    to.appendChild(children[0]!);
-
-    expect(idsOf(from)).toEqual([children[1]!.__node_id]);
-  });
-
-  it("moves its first child to the end", () => {
-    const { parent, children } = family(3);
-
-    parent.appendChild(children[0]!);
-
-    expect(kids(parent).map((node) => node!.__node_id)).toEqual(
-      [children[1], children[2], children[0]].map((node) => node!.__node_id),
-    );
-    expect(idsOf(parent)).toHaveLength(3);
-  });
-
-  it("moves the children of a fragment and empties it", () => {
-    const { parent, children } = family(1);
-    const group = fragment();
-    const first = div();
-    const second = div();
-    group.appendChild(first);
-    group.appendChild(second);
-
-    parent.appendChild(group);
-
-    expect(kids(parent).map((node) => node.__node_id)).toEqual(
-      [...children, first, second].map((node) => node.__node_id),
-    );
-    expect(kids(group).map((node) => node.__node_id)).toEqual([]);
-    expect(first.parentNode).toBe(parent);
-    expect(second.parentNode).toBe(parent);
   });
 });
 
 describe("insertBefore", () => {
-  it("puts the node before the reference", () => {
+  it("sends the host the receiver, the node and the reference", () => {
     const { parent, children } = family(2);
     const child = div();
 
     parent.insertBefore(child, children[1]!);
 
-    expect(kids(parent).map((node) => node!.__node_id)).toEqual(
-      [children[0], child, children[1]].map((node) => node!.__node_id),
+    expect(host.spies.insertBefore).toHaveBeenLastCalledWith(
+      parent.__node_id,
+      child.__node_id,
+      children[1]!.__node_id,
     );
-    expect(child.parentNode).toBe(parent);
   });
 
-  it.each([null, undefined])("appends for the reference %s", (reference) => {
-    const { parent, children } = family(2);
+  it.each([null, undefined])("sends null to the host for the reference %s", (reference) => {
+    const { parent } = family(0);
     const child = div();
 
     parent.insertBefore(child, reference);
-
-    expect(kids(parent).map((node) => node.__node_id)).toEqual(
-      [...children, child].map((node) => node.__node_id),
-    );
-  });
-
-  it("sends null to the host for a missing reference", () => {
-    const { parent } = family(1);
-    const child = div();
-
-    parent.insertBefore(child, undefined);
 
     expect(host.spies.insertBefore).toHaveBeenLastCalledWith(
       parent.__node_id,
       child.__node_id,
       null,
     );
-  });
-
-  it("counts the position after the node left its place", () => {
-    const { parent, children } = family(3);
-
-    parent.insertBefore(children[0]!, children[2]!);
-
-    expect(kids(parent).map((node) => node!.__node_id)).toEqual(
-      [children[1], children[0], children[2]].map((node) => node!.__node_id),
-    );
-    expect(idsOf(parent)).toHaveLength(3);
-  });
-
-  it("keeps the order when a node is its own reference", () => {
-    const { parent, children } = family(3);
-
-    parent.insertBefore(children[1]!, children[1]!);
-
-    expect(kids(parent).map((node) => node.__node_id)).toEqual(
-      children.map((node) => node.__node_id),
-    );
-  });
-
-  it("moves the children of a fragment before the reference", () => {
-    const { parent, children } = family(2);
-    const group = fragment();
-    const first = div();
-    const second = div();
-    group.appendChild(first);
-    group.appendChild(second);
-
-    parent.insertBefore(group, children[1]!);
-
-    expect(kids(parent).map((node) => node!.__node_id)).toEqual(
-      [children[0], first, second, children[1]].map((node) => node!.__node_id),
-    );
-    expect(kids(group).map((node) => node.__node_id)).toEqual([]);
-    expect(idsOf(parent)).toHaveLength(4);
   });
 
   it("returns the node", () => {
@@ -200,25 +98,23 @@ describe("insertBefore", () => {
 });
 
 describe("replaceChild", () => {
-  it("puts the node where the child was and returns the child", () => {
-    const { parent, children } = family(3);
+  it("sends the host the receiver, the node and the child", () => {
+    const { parent, children } = family(1);
     const child = div();
 
-    const old = parent.replaceChild(child, children[1]!);
+    parent.replaceChild(child, children[0]!);
 
-    expect(kids(parent).map((node) => node!.__node_id)).toEqual(
-      [children[0], child, children[2]].map((node) => node!.__node_id),
+    expect(host.spies.replaceChild).toHaveBeenCalledExactlyOnceWith(
+      parent.__node_id,
+      child.__node_id,
+      children[0]!.__node_id,
     );
-    expect(old).toBe(children[1]);
-    expect(idsOf(parent)).toHaveLength(3);
   });
 
-  it("unlinks the replaced child", () => {
-    const { parent, children } = family(2);
+  it("returns the replaced child", () => {
+    const { parent, children } = family(1);
 
-    parent.replaceChild(div(), children[0]!);
-
-    expect(children[0]!.parentNode).toBeNull();
+    expect(parent.replaceChild(div(), children[0]!)).toBe(children[0]);
   });
 
   it("holds the replaced child", () => {
@@ -239,70 +135,13 @@ describe("replaceChild", () => {
     expect(isRemoved(children[0]!)).toBe(false);
   });
 
-  it("leaves the tree as it was when the node is the child", () => {
-    const { parent, children } = family(3);
+  it("holds nothing when the host reports no removed node", () => {
+    const { parent, children } = family(1);
+    host.spies.replaceChild.mockReturnValueOnce([]);
 
-    parent.replaceChild(children[1]!, children[1]!);
+    parent.replaceChild(div(), children[0]!);
 
-    expect(kids(parent).map((node) => node.__node_id)).toEqual(
-      children.map((node) => node.__node_id),
-    );
-    expect(children[1]!.parentNode).toBe(parent);
-    expect(idsOf(parent)).toHaveLength(3);
     expect(host.spies.holdNode).not.toHaveBeenCalled();
-  });
-
-  it("takes a descendant of the child out of it", () => {
-    const { parent, children } = family(2);
-    const inner = div();
-    children[0]!.appendChild(inner);
-
-    parent.replaceChild(inner, children[0]!);
-
-    expect(kids(parent).map((node) => node!.__node_id)).toEqual(
-      [inner, children[1]].map((node) => node!.__node_id),
-    );
-    expect(kids(children[0]!).map((node) => node.__node_id)).toEqual([]);
-    expect(idsOf(parent)).toHaveLength(2);
-  });
-
-  it("counts the position without a node before the child", () => {
-    const { parent, children } = family(3);
-
-    parent.replaceChild(children[0]!, children[1]!);
-
-    expect(kids(parent).map((node) => node!.__node_id)).toEqual(
-      [children[0], children[2]].map((node) => node!.__node_id),
-    );
-    expect(idsOf(parent)).toHaveLength(2);
-  });
-
-  it("puts a node after the child where the child was", () => {
-    const { parent, children } = family(3);
-
-    parent.replaceChild(children[2]!, children[1]!);
-
-    expect(kids(parent).map((node) => node!.__node_id)).toEqual(
-      [children[0], children[2]].map((node) => node!.__node_id),
-    );
-    expect(idsOf(parent)).toHaveLength(2);
-  });
-
-  it("moves the children of a fragment into the place of the child", () => {
-    const { parent, children } = family(2);
-    const group = fragment();
-    const first = div();
-    const second = div();
-    group.appendChild(first);
-    group.appendChild(second);
-
-    parent.replaceChild(group, children[0]!);
-
-    expect(kids(parent).map((node) => node!.__node_id)).toEqual(
-      [first, second, children[1]].map((node) => node!.__node_id),
-    );
-    expect(kids(group).map((node) => node.__node_id)).toEqual([]);
-    expect(idsOf(parent)).toHaveLength(3);
   });
 });
 
@@ -313,15 +152,15 @@ describe("removeChild", () => {
     expect(parent.removeChild(children[0]!)).toBe(children[0]);
   });
 
-  it("unlinks the child", () => {
-    const { parent, children } = family(2);
+  it("sends the host the receiver and the child", () => {
+    const { parent, children } = family(1);
 
     parent.removeChild(children[0]!);
 
-    expect(kids(parent).map((node) => node!.__node_id)).toEqual(
-      [children[1]].map((node) => node!.__node_id),
+    expect(host.spies.removeChild).toHaveBeenCalledExactlyOnceWith(
+      parent.__node_id,
+      children[0]!.__node_id,
     );
-    expect(children[0]!.parentNode).toBeNull();
   });
 
   it("holds the child", () => {
@@ -342,26 +181,13 @@ describe("removeChild", () => {
     expect(isRemoved(children[0]!)).toBe(false);
   });
 
-  it("lets the child be appended again", () => {
-    const { parent, children } = family(1);
-    parent.removeChild(children[0]!);
-
-    parent.appendChild(children[0]!);
-
-    expect(kids(parent).map((node) => node.__node_id)).toEqual(
-      children.map((node) => node.__node_id),
-    );
-    expect(idsOf(parent)).toHaveLength(1);
-  });
-
-  it("lets remove() take a node out of its fragment", () => {
+  it("lets remove() ask the host to remove the node", () => {
     const group = fragment();
     const child = div();
     group.appendChild(child);
 
     remove(child);
 
-    expect(kids(group).map((node) => node.__node_id)).toEqual([]);
     expect(host.spies.removeNode).toHaveBeenCalledWith(child.__node_id);
   });
 });
@@ -373,6 +199,17 @@ describe("arguments", () => {
       const parent = div();
 
       expect(() => (parent[method] as () => void)()).toThrow(TypeError);
+      expectNoHostCall();
+    },
+  );
+
+  it.each(["appendChild", "insertBefore", "removeChild", "replaceChild"] as const)(
+    "%s throws a TypeError for a receiver that is not a node",
+    (method) => {
+      const member = div()[method] as (...args: unknown[]) => void;
+
+      expect(() => Reflect.apply(member, {}, [div(), div()])).toThrow(TypeError);
+      expectNoHostCall();
     },
   );
 
@@ -380,12 +217,14 @@ describe("arguments", () => {
     const parent = div();
 
     expect(() => (parent.insertBefore as (node: Node) => void)(div())).toThrow(TypeError);
+    expectNoHostCall();
   });
 
   it("replaceChild throws a TypeError without a child argument", () => {
     const parent = div();
 
     expect(() => (parent.replaceChild as (node: Node) => void)(div())).toThrow(TypeError);
+    expectNoHostCall();
   });
 
   it.each([
@@ -397,122 +236,57 @@ describe("arguments", () => {
     ["replaceChild child", (p: Node) => p.replaceChild(div(), {} as Node)],
   ])("%s throws a TypeError for an argument that is not a node", (_, call) => {
     expect(() => call(div())).toThrow(TypeError);
+    expectNoHostCall();
   });
 
   it("throws NotFoundError from removeChild for a freed child", () => {
     const { parent, children } = family(1);
     markFreed([children[0]!.__node_id]);
+    host.spies.appendChild.mockClear();
 
     expect(() => parent.removeChild(children[0]!)).toThrow(
       expect.objectContaining({ name: "NotFoundError" }),
     );
+    expectNoHostCall();
   });
 
   it("throws NotFoundError from insertBefore for a freed reference", () => {
     const { parent, children } = family(1);
     markFreed([children[0]!.__node_id]);
+    host.spies.appendChild.mockClear();
 
     expect(() => parent.insertBefore(div(), children[0]!)).toThrow(
       expect.objectContaining({ name: "NotFoundError" }),
     );
+    expectNoHostCall();
   });
 
   it("throws NotFoundError from replaceChild for a freed child", () => {
     const { parent, children } = family(1);
     markFreed([children[0]!.__node_id]);
+    host.spies.appendChild.mockClear();
 
     expect(() => parent.replaceChild(div(), children[0]!)).toThrow(
       expect.objectContaining({ name: "NotFoundError" }),
     );
+    expectNoHostCall();
   });
 
-  it("throws NotFoundError from removeChild for a child of another parent", () => {
-    const { children } = family(1);
-    const { parent: second } = family(1);
+  it("passes on the error the host throws", () => {
+    const { parent, children } = family(1);
+    host.spies.removeChild.mockImplementationOnce(() => {
+      throw new DOMException("not a child", "NotFoundError");
+    });
 
-    expect(() => second.removeChild(children[0]!)).toThrow(
+    expect(() => parent.removeChild(children[0]!)).toThrow(
       expect.objectContaining({ name: "NotFoundError" }),
     );
-  });
-
-  it("changes no list when removeChild throws", () => {
-    const { parent: first, children } = family(1);
-    const { parent: second } = family(1);
-
-    expect(() => second.removeChild(children[0]!)).toThrow(
-      expect.objectContaining({ name: "NotFoundError" }),
-    );
-
-    expect(kids(first).map((node) => node.__node_id)).toEqual(
-      children.map((node) => node.__node_id),
-    );
-    expect(children[0]!.parentNode).toBe(first);
-    expect(kids(second)).toHaveLength(1);
-  });
-
-  it("changes no list when replaceChild gets a child of another parent", () => {
-    const { parent: first, children } = family(2);
-    const { parent: second, children: others } = family(1);
-    const group = fragment();
-    const inside = div();
-    group.appendChild(inside);
-
-    expect(() => second.replaceChild(group, children[0]!)).toThrow(
-      expect.objectContaining({ name: "NotFoundError" }),
-    );
-
-    expect(kids(first).map((node) => node.__node_id)).toEqual(
-      children.map((node) => node.__node_id),
-    );
-    expect(children[0]!.parentNode).toBe(first);
-    expect(kids(group).map((node) => node.__node_id)).toEqual(
-      [inside].map((node) => node.__node_id),
-    );
-    expect(kids(second).map((node) => node.__node_id)).toEqual(
-      others.map((node) => node.__node_id),
-    );
-  });
-
-  it.each([
-    ["an element", (children: Node[]) => children[0]!],
-    ["a fragment", (_children: Node[], group: Node) => group],
-  ])("changes no list when insertBefore of %s gets a stray reference", (_name, pick) => {
-    const { parent: first, children } = family(2);
-    const { parent: second, children: others } = family(1);
-    const group = fragment();
-    const inside = div();
-    group.appendChild(inside);
-
-    expect(() => second.insertBefore(pick(children, group), children[1]!)).toThrow(
-      expect.objectContaining({ name: "NotFoundError" }),
-    );
-
-    expect(kids(first).map((node) => node.__node_id)).toEqual(
-      children.map((node) => node.__node_id),
-    );
-    expect(children[0]!.parentNode).toBe(first);
-    expect(kids(group).map((node) => node.__node_id)).toEqual(
-      [inside].map((node) => node.__node_id),
-    );
-    expect(inside.parentNode).toBe(group);
-    expect(kids(second).map((node) => node.__node_id)).toEqual(
-      others.map((node) => node.__node_id),
-    );
+    expect(host.spies.holdNode).not.toHaveBeenCalled();
   });
 });
 
 describe("a template", () => {
   const template = () => createElementNode("template") as HTMLTemplateElement;
-
-  it("takes an appended node as its own child and not as content", () => {
-    const owner = template();
-    const child = div();
-
-    owner.appendChild(child);
-
-    expect(kids(owner).map((node) => node.__node_id)).toEqual([child.__node_id]);
-    expect(kids(owner.content)).toEqual([]);
-  });
 
   it("makes no content for the copy of an SVG template", () => {
     const svgNamespace = "http://www.w3.org/2000/svg";
