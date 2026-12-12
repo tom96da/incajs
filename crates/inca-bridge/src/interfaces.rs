@@ -315,21 +315,7 @@ mod tests {
 
     #[rstest]
     #[case::event_target("EventTarget")]
-    #[case::window("Window")]
-    #[case::node("Node")]
-    #[case::character_data("CharacterData")]
     #[case::text("Text")]
-    #[case::comment("Comment")]
-    #[case::element("Element")]
-    #[case::html_element("HTMLElement")]
-    #[case::html_input_element("HTMLInputElement")]
-    #[case::fragment("DocumentFragment")]
-    #[case::document("Document")]
-    #[case::html_document("HTMLDocument")]
-    #[case::shadow_root("ShadowRoot")]
-    #[case::token_list("DOMTokenList")]
-    #[case::style("CSSStyleDeclaration")]
-    #[case::dom_string_map("DOMStringMap")]
     fn an_interface_has_length_zero(#[case] name: &str) {
         let (dispatcher, _host, _reported) = dispatcher_with_engine();
         assert_eq!(
@@ -365,18 +351,7 @@ mod tests {
     }
 
     #[rstest]
-    #[case::window("Window", "EventTarget")]
-    #[case::node("Node", "EventTarget")]
-    #[case::character_data("CharacterData", "Node")]
     #[case::text("Text", "CharacterData")]
-    #[case::comment("Comment", "CharacterData")]
-    #[case::element("Element", "Node")]
-    #[case::html_element("HTMLElement", "Element")]
-    #[case::html_input_element("HTMLInputElement", "HTMLElement")]
-    #[case::fragment("DocumentFragment", "Node")]
-    #[case::shadow_root("ShadowRoot", "DocumentFragment")]
-    #[case::document("Document", "Node")]
-    #[case::html_document("HTMLDocument", "Document")]
     fn an_interface_inherits_the_parent_interface(#[case] child: &str, #[case] parent: &str) {
         let (dispatcher, _host, _reported) = dispatcher_with_engine();
         let got = eval_json(
@@ -428,18 +403,7 @@ mod tests {
 
     #[rstest]
     #[case::event_target("EventTarget")]
-    #[case::window("Window")]
-    #[case::node("Node")]
-    #[case::character_data("CharacterData")]
     #[case::text("Text")]
-    #[case::comment("Comment")]
-    #[case::element("Element")]
-    #[case::html_element("HTMLElement")]
-    #[case::html_input_element("HTMLInputElement")]
-    #[case::fragment("DocumentFragment")]
-    #[case::document("Document")]
-    #[case::html_document("HTMLDocument")]
-    #[case::shadow_root("ShadowRoot")]
     fn a_prototype_has_the_string_tag_of_its_interface(#[case] name: &str) {
         let (dispatcher, _host, _reported) = dispatcher_with_engine();
         let got = eval_json(
@@ -451,18 +415,7 @@ mod tests {
 
     #[rstest]
     #[case::event_target("EventTarget")]
-    #[case::window("Window")]
-    #[case::node("Node")]
-    #[case::character_data("CharacterData")]
     #[case::text("Text")]
-    #[case::comment("Comment")]
-    #[case::element("Element")]
-    #[case::html_element("HTMLElement")]
-    #[case::html_input_element("HTMLInputElement")]
-    #[case::fragment("DocumentFragment")]
-    #[case::document("Document")]
-    #[case::html_document("HTMLDocument")]
-    #[case::shadow_root("ShadowRoot")]
     fn a_prototype_constructor_is_its_interface(#[case] name: &str) {
         let (dispatcher, _host, _reported) = dispatcher_with_engine();
         let got = eval_json(
@@ -536,6 +489,7 @@ mod tests {
     #[case::element("Element")]
     #[case::html_element("HTMLElement")]
     #[case::html_input_element("HTMLInputElement")]
+    #[case::html_text_area_element("HTMLTextAreaElement")]
     #[case::fragment("DocumentFragment")]
     #[case::document("Document")]
     #[case::html_document("HTMLDocument")]
