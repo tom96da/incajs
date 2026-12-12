@@ -137,6 +137,22 @@ mod tests {
         assert_eq!(edited(&s), (value.to_owned(), selection, false));
     }
 
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::backspace("backspace")]
+    #[case::paste("secondary-v")]
+    fn a_readonly_input_fires_only_the_keydown_of_an_edit_key(cx: &mut TestAppContext, keys: &str) {
+        let s = input_scene(cx, "abcd");
+        s.set_attribute("readonly");
+        write_clipboard(cx, "x");
+        s.focus(cx, s.input);
+        record(&s, s.input, &["keydown", "beforeinput", "input"]);
+
+        s.key(cx, keys);
+
+        assert_eq!(types(&s), ["keydown"]);
+    }
+
     #[gpui::test]
     fn a_key_while_composing_is_left_to_the_platform(cx: &mut TestAppContext) {
         let s = input_scene(cx, "ab");

@@ -21,7 +21,11 @@ change is done, for Rust and TypeScript.
   compiles each against the crate's public API only.
 - **Overlapping tests**: the branch is pinned once, where the code lives. When a unit test and an
   integration test pin the same branch, the unit test stays. An integration test pins one contract,
-  such as what JS observes or how layers connect.
+  such as what JS observes or how layers connect. The crate that owns a branch pins it. The wiring
+  tests of `inca-host` keep what only JS observes: payload fields, ids, the order along a path, the
+  state a listener reads. `tests/tests/ui` keeps what needs Vue: components, reactivity, lists,
+  listener modifiers, templates, static content, refs and the members of the core wrapper. Core
+  tests pin the arguments sent to the host and the handle table.
 
 ### Test names
 

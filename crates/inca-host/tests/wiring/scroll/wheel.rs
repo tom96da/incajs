@@ -550,3 +550,17 @@ fn the_viewport_takes_the_wheel_once_an_inner_container_is_at_its_end(cx: &mut T
         (px(-200.), px(-30.))
     );
 }
+
+#[gpui::test]
+fn a_horizontal_wheel_step_reports_delta_x_with_pixel_mode(cx: &mut TestAppContext) {
+    let (host, [_, child]) = one_container();
+    let js = on_wheel(
+        child,
+        "(e) => ran.push(`${e.deltaX}:${e.deltaY}:${e.deltaMode}`)",
+    );
+    let mut scene = Scene::new(cx, host, &js);
+
+    scene.wheel_delta(10., ScrollDelta::Pixels(point(px(-25.), px(0.))));
+
+    assert_eq!(scene.ran(), r#"["25:0:0"]"#);
+}

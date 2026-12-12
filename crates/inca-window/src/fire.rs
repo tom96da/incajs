@@ -274,9 +274,9 @@ mod tests {
     use super::with_screen;
     use crate::Cells;
     use crate::test_support::body;
-    use crate::tests::{FakeScript, Walked, fake_dispatcher, tree_of_three, wheel_at};
+    use crate::tests::{FakeScript, Walked, at, fake_dispatcher, tree_of_three, wheel_at};
     use gpui::{AppContext as _, TestAppContext, point, px};
-    use inca_document::{EventPayload, MousePayload};
+    use inca_document::{EventPayload, EventTargetId, MousePayload};
     use inca_gpui::mouse_at;
     use inca_node::NodeId;
 
@@ -496,5 +496,94 @@ mod tests {
 
         assert_eq!(screen.screen_x, 42.0);
         assert_eq!(screen.screen_y, 74.0);
+    }
+
+    /// A 200x200 `root` holding a disabled 100x50 `button`, drawn in a window, with a listener at
+    /// both for each of `events`.
+    fn disabled_button(
+        cx: &mut TestAppContext,
+        events: &[&str],
+    ) -> (gpui::VisualTestContext, Rc<FakeScript>, [NodeId; 2]) {
+        let (dispatcher, cells, fake) = fake_dispatcher();
+        let [root, button] = {
+            let view = cells.window.borrow();
+            let mut document = cells.document.borrow_mut();
+            let [root, button] = ["div", "button"].map(|tag| document.create_node(tag).unwrap());
+            for (node, size) in [(root, (200.0, 200.0)), (button, (100.0, 50.0))] {
+                document.set_style_prop(node, "width", size.0).unwrap();
+                document.set_style_prop(node, "height", size.1).unwrap();
+            }
+            document.set_attribute(button, "disabled", true).unwrap();
+            document.append_child(&*view, root, button).unwrap();
+            let html = body(&document);
+            document.append_child(&*view, html, root).unwrap();
+            let mut id = 0;
+            for node in [root, button] {
+                for event in events {
+                    id += 1;
+                    document.add_plain_listener(EventTargetId::Node(node), event, id);
+                }
+            }
+            [root, button]
+        };
+        let window = crate::test_support::mount_root(cx, &dispatcher, root);
+        (
+            gpui::VisualTestContext::from_window(window.into(), cx),
+            fake,
+            [root, button],
+        )
+    }
+
+    #[gpui::test]
+    fn a_double_click_on_a_disabled_button_cuts_the_walk_at_the_button(cx: &mut TestAppContext) {
+        let (mut visual, fake, [root, button]) = disabled_button(cx, &["dblclick"]);
+        for click_count in [1, 2] {
+            visual.simulate_event(gpui::MouseDownEvent {
+                click_count,
+                ..press_at_10()
+            });
+            visual.simulate_event(gpui::MouseUpEvent {
+                position: at(10.0, 10.0),
+                button: gpui::MouseButton::Left,
+                modifiers: gpui::Modifiers::none(),
+                click_count,
+            });
+        }
+
+        let cut: Vec<_> = fake
+            .take()
+            .into_iter()
+            .filter(|walked| walked.name == "dblclick")
+            .map(|walked| walked.cut)
+            .collect();
+        assert_eq!(cut.len(), 1);
+        assert!(cut[0].contains(&button) && cut[0].contains(&root));
+    }
+
+    #[gpui::test]
+    fn a_disabled_button_cuts_no_hover_walk(cx: &mut TestAppContext) {
+        let events = ["mouseover", "mouseenter", "mousemove"];
+        let (mut visual, fake, _) = disabled_button(cx, &events);
+
+        visual.simulate_mouse_move(at(250.0, 250.0), None, gpui::Modifiers::none());
+        visual.simulate_mouse_move(at(10.0, 10.0), None, gpui::Modifiers::none());
+
+        let walks: Vec<_> = fake
+            .take()
+            .into_iter()
+            .filter(|walked| events.contains(&walked.name.as_str()))
+            .collect();
+        assert!(!walks.is_empty());
+        assert!(walks.iter().all(|walked| walked.cut.is_empty()));
+    }
+
+    fn press_at_10() -> gpui::MouseDownEvent {
+        gpui::MouseDownEvent {
+            position: at(10.0, 10.0),
+            button: gpui::MouseButton::Left,
+            modifiers: gpui::Modifiers::none(),
+            click_count: 1,
+            first_mouse: false,
+        }
     }
 }

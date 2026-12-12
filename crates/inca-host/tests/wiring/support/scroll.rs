@@ -112,7 +112,7 @@ impl Scene {
     }
 
     /// One wheel event with `delta`, then a draw so offsets are clamped.
-    fn wheel_delta(&mut self, pointer_y: f32, delta: ScrollDelta) {
+    pub fn wheel_delta(&mut self, pointer_y: f32, delta: ScrollDelta) {
         self.cx.simulate_event(ScrollEvent {
             position: point(px(10.), px(pointer_y)),
             delta,

@@ -704,4 +704,66 @@ mod tests {
 
         assert!(pressed(&s, s.a));
     }
+
+    /// The pointer rests over `a`, which is removed, and `b` takes its place under the pointer.
+    /// Returns the mouse boundary events of the move to `b` as `type@target<related`.
+    fn shift_under_pointer(s: &mut Scene) -> Vec<String> {
+        s.hover(s.a);
+        {
+            let view = s.cells.window.borrow();
+            let mut document = s.cells.document.borrow_mut();
+            let root = body(&document);
+            document.remove_child(&*view, root, s.a).unwrap();
+        }
+        s.take_walks();
+        s.hover(s.b);
+        mouse_boundary_events(s)
+    }
+
+    fn mouse_boundary_events(s: &Scene) -> Vec<String> {
+        s.take_walks()
+            .iter()
+            .filter(|walked| walked.name.starts_with("mouse"))
+            .map(|walked| format!("{}<{}", walked.label(), walked.related().unwrap()))
+            .collect()
+    }
+
+    #[gpui::test]
+    fn a_node_shifted_under_a_still_pointer_gets_over_and_enter(cx: &mut TestAppContext) {
+        let mut s = scene(cx);
+        let root = body(&s.cells.document.borrow());
+
+        let got = shift_under_pointer(&mut s);
+
+        let b = s.b;
+        assert_eq!(
+            got,
+            [
+                format!("mouseover@{b}<{root}"),
+                format!("mouseenter@{b}<{root}")
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn a_move_after_the_shift_leaves_from_the_node_that_took_the_removed_place(
+        cx: &mut TestAppContext,
+    ) {
+        let mut s = scene(cx);
+        shift_under_pointer(&mut s);
+        let c = crate::tests::node_under_body(&s.cells);
+
+        s.hover(c);
+
+        let b = s.b;
+        assert_eq!(
+            mouse_boundary_events(&s),
+            [
+                format!("mouseout@{b}<{c}"),
+                format!("mouseleave@{b}<{c}"),
+                format!("mouseover@{c}<{b}"),
+                format!("mouseenter@{c}<{b}"),
+            ]
+        );
+    }
 }

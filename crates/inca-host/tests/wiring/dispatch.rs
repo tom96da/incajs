@@ -388,3 +388,103 @@ fn a_press_with_an_empty_body_reaches_only_html(cx: &mut TestAppContext) {
         [format!("pointerover:{html}"), format!("pointerdown:{html}")]
     );
 }
+
+#[gpui::test]
+fn a_listener_with_a_signal_stops_hearing_events_after_the_abort(cx: &mut TestAppContext) {
+    let (dispatcher, cells, _reported) = dispatcher_with_engine();
+    let node = cells.document.borrow_mut().create_node("div").unwrap();
+    dispatcher
+        .engine
+        .eval::<()>(&format!(
+            r"
+            globalThis.count = 0;
+            globalThis.controller = new AbortController();
+            const listener = () => {{
+                count += 1;
+            }};
+            __inca_native__.addEventListener(
+                {node}, 'click', listener, false, false, controller.signal
+            );
+            "
+        ))
+        .unwrap();
+    let cx = cx.add_empty_window();
+    let fire = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|window, cx| {
+            dispatcher.fire(node, "click", &EventPayload::None, window, cx);
+        });
+    };
+
+    fire(cx);
+    dispatcher.engine.eval::<()>("controller.abort();").unwrap();
+    fire(cx);
+
+    assert_eq!(dispatcher.engine.eval::<u32>("count;").unwrap(), 1);
+}
+
+#[gpui::test]
+fn target_and_current_target_read_the_id_attributes_of_their_nodes(cx: &mut TestAppContext) {
+    let (dispatcher, cells, _reported) = dispatcher_with_engine();
+    let [_, parent, child] = tree_of_three(&cells);
+    dispatcher
+        .engine
+        .eval::<()>(&format!(
+            r"
+            const n = __inca_native__;
+            globalThis.__inca_targets__ = (ids) => ids.map((id) => n.nodeHandle(id)[0]);
+            n.setAttribute({child}, 'id', 'leaf');
+            n.setAttribute({parent}, 'id', 'branch');
+            globalThis.read = [];
+            "
+        ))
+        .unwrap();
+    listen(
+        &dispatcher,
+        parent,
+        "click",
+        "(e) => read.push(e.target.id + '>' + e.currentTarget.id)",
+    );
+    let cx = cx.add_empty_window();
+
+    cx.update(|window, cx| {
+        dispatcher.fire(child, "click", &EventPayload::None, window, cx);
+    });
+
+    assert_eq!(
+        dispatcher.engine.eval::<String>("read.join();").unwrap(),
+        "leaf>branch"
+    );
+}
+
+#[gpui::test]
+fn the_focus_events_of_an_activation_carry_no_related_target(cx: &mut TestAppContext) {
+    let s = crate::support::js_scene(cx);
+    s.focus(cx, s.first);
+    s.dispatcher
+        .engine
+        .eval::<()>("globalThis.seen = [];")
+        .unwrap();
+    for event in ["focusout", "focusin"] {
+        listen(
+            &s.dispatcher,
+            s.first,
+            event,
+            "(e) => seen.push(e.type + ':' + e.relatedTarget)",
+        );
+    }
+
+    s.in_window(cx, |s, window, cx| {
+        s.dispatcher
+            .dispatcher()
+            .window_activated(false, window, cx);
+        s.dispatcher.dispatcher().window_activated(true, window, cx);
+    });
+
+    assert_eq!(
+        s.dispatcher
+            .engine
+            .eval::<String>("seen.join(' ');")
+            .unwrap(),
+        "focusout:null focusin:null"
+    );
+}
