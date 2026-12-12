@@ -599,4 +599,15 @@ mod tests {
         });
         assert_eq!(seen.borrow().len(), renders);
     }
+
+    #[gpui::test]
+    fn a_wheel_step_whose_wheel_event_was_canceled_moves_no_container(cx: &mut TestAppContext) {
+        let probe = Probe {
+            cancels: Some("wheel"),
+            ..probe_of(nested_bar_tree(&[("overflow", "scroll")]))
+        };
+        let mut scene = BarScene::with_probe(cx, probe);
+        scene.wheel((10., 10.), -40.);
+        assert_eq!(scene.handle(1).offset(), point(px(0.), px(0.)));
+    }
 }

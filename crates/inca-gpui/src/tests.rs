@@ -46,6 +46,8 @@ pub(crate) struct Probe {
     pub(crate) calls: Calls,
     /// `(event, Window::default_prevented)` at each `pointer_input`.
     pub(crate) prevented: Rc<RefCell<Vec<(String, bool)>>>,
+    /// The event whose `pointer_input` calls `Window::prevent_default`, as a canceled listener does.
+    pub(crate) cancels: Option<&'static str>,
     /// `(event, payload)` of each `pointer_input` and `fire`.
     pub(crate) payloads: Rc<RefCell<Vec<(String, EventPayload)>>>,
     pub(crate) layouts: Rc<RefCell<HashMap<NodeId, NodeLayout>>>,
@@ -142,6 +144,9 @@ impl EventSink for Probe {
         self.payloads
             .borrow_mut()
             .push((event.to_owned(), payload.clone()));
+        if self.cancels == Some(event) {
+            window.prevent_default();
+        }
     }
 
     fn pointer_released(
@@ -228,6 +233,7 @@ pub(crate) fn probe() -> Probe {
         tracks: true,
         calls: Calls::default(),
         prevented: Rc::default(),
+        cancels: None,
         payloads: Rc::default(),
         layouts: Rc::default(),
         handles: Rc::default(),
