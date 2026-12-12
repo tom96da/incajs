@@ -22,6 +22,7 @@ mod scroll;
 
 pub use build::{
     ElementSpec, ElementTag, build_spec, computed_display, is_display_none, is_drawn_kind,
+    is_invisible,
 };
 pub use color::color_input_value;
 pub use keys::style_warning;
@@ -32,5 +33,5 @@ pub use scroll::{WheelAxes, is_scroll_container, wheel_axes};
 
 pub use inca_node::tree::{
     AlignSpec, DisplaySpec, FlexDirectionSpec, OutlineStyleSpec, OverflowSpec, STYLE_KEYS,
-    StyleKey, ValueKind,
+    StyleKey, ValueKind, VisibilitySpec,
 };

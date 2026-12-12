@@ -15,5 +15,6 @@ mod keys;
 mod pointer;
 mod scroll;
 mod sink;
+mod style;
 mod support;
 mod timers;

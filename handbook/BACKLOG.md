@@ -2472,3 +2472,11 @@ A fixed entry is deleted and its ID is never reused.
   `patchProp` keeps each event prop name it parsed in a module-level map for the life of the app.
   The names of a template are few, but `v-on="obj"` with keys made at run time adds a new entry for
   each new key. Fix: cap the map, or parse a key that is not cached without storing it.
+
+- **B-454 A collapsed flex item keeps its space**
+  `Units: gpui · Size: M · Impact: Low`
+
+  `visibility: collapse` hides an element like `hidden`. The flexbox strut of a collapsed flex item
+  (zero main size, line cross size kept) is not drawn, because taffy 0.15.0 leaves step 10 of the
+  flex algorithm unimplemented and gpui's `Visibility` has no collapse. Fix: wait for taffy and
+  gpui, then give a collapsed flex item the strut.

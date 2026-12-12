@@ -31,6 +31,7 @@ use inca_node::DisplaySpec;
 use inca_node::FlexDirectionSpec;
 use inca_node::OutlineStyleSpec;
 use inca_node::OverflowSpec;
+use inca_node::VisibilitySpec;
 use inca_node::tree::{STYLE_KEYS, StyleMap, ValueKind, shortest_number_text, style_key};
 
 /// Expands the style declaration below into `read_prop`, `read_edges` and one [`EdgeKeys`] const
@@ -154,6 +155,7 @@ macro_rules! style_props {
 style_props! {
     props {
         "display": Keyword(DisplaySpec) => style.display;
+        "visibility": Keyword(VisibilitySpec) => style.visibility;
         "flex_direction": Keyword(FlexDirectionSpec) => style.flex_direction;
         "justify_content": Keyword(AlignSpec) => style.justify_content;
         "align_items": Keyword(AlignSpec) => style.align_items;
@@ -571,6 +573,7 @@ mod tests {
 
     #[rstest]
     #[case::display("display", text("nope"))]
+    #[case::visibility("visibility", text("nope"))]
     #[case::flex_direction("flex_direction", text("nope"))]
     #[case::justify_content("justify_content", text("nope"))]
     #[case::align_items("align_items", num(1.0))]

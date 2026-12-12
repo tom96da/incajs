@@ -7,7 +7,7 @@ use super::outline::{OutlineSpec, Outlines};
 use crate::StyleCache;
 use inca_node::tree::{
     AlignSpec, AttributeValue, DisplaySpec, FlexDirectionSpec, NodeId, OverflowSpec, StyleMap,
-    VirtualTree,
+    VirtualTree, VisibilitySpec,
 };
 
 /// A length in pixels, or `"auto"`.
@@ -59,6 +59,8 @@ impl<T> Default for EdgesSpec<T> {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct StyleSpec {
     pub display: Option<DisplaySpec>,
+    /// The node's own valid `visibility`. The `visible` field of `ElementSpec` has the used value.
+    pub visibility: Option<VisibilitySpec>,
     pub flex_direction: Option<FlexDirectionSpec>,
     pub justify_content: Option<AlignSpec>,
     pub align_items: Option<AlignSpec>,
@@ -236,6 +238,17 @@ mod tests {
     use crate::tests::*;
     use inca_node::{AlignSpec, FlexDirectionSpec, VirtualTree};
     use rstest::rstest;
+
+    #[rstest]
+    #[case::visible(text("visible"), Some(VisibilitySpec::Visible))]
+    #[case::hidden(text("hidden"), Some(VisibilitySpec::Hidden))]
+    #[case::collapse(text("collapse"), Some(VisibilitySpec::Collapse))]
+    fn visibility_reads_each_name_into_the_spec(
+        #[case] value: AttributeValue,
+        #[case] want: Option<VisibilitySpec>,
+    ) {
+        assert_eq!(style_of(&[("visibility", value)]).visibility, want);
+    }
 
     #[test]
     fn a_side_beats_its_axis_which_beats_the_shorthand() {
