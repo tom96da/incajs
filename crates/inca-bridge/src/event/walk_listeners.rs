@@ -6,7 +6,7 @@
 use std::rc::Rc;
 
 use inca_jsenv::callbacks;
-use rquickjs::{Class, Ctx, Object, Value};
+use rquickjs::{Class, Ctx, Value};
 
 use super::IncaEvent;
 use super::walk::note;
@@ -19,7 +19,7 @@ pub(super) struct JsInvoke<'a, 'js> {
     pub(super) host: &'a Rc<Host>,
     pub(super) event: &'a Class<'js, IncaEvent<'js>>,
     /// The callback table, read once per walk.
-    pub(super) callbacks: Object<'js>,
+    pub(super) callbacks: callbacks::Table<'js>,
 }
 
 impl Invoke for JsInvoke<'_, '_> {
@@ -96,7 +96,10 @@ pub(super) fn end_dispatch(event: &IncaEvent<'_>) {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::tests::{dispatcher_with_engine, listen, listen_with, tree_of_three};
-    use inca_document::EventPayload;
+    use inca_document::{EventPayload, EventTargetId};
+    use inca_jsenv::callbacks;
+    use rquickjs::Object;
+    use std::convert::Infallible;
 
     #[test]
     fn a_passive_listener_cannot_cancel_and_an_active_one_after_it_can() {
@@ -161,5 +164,37 @@ mod tests {
         let canceled = dispatcher.fire(child, "click", &EventPayload::None);
 
         assert!(!canceled);
+    }
+
+    #[test]
+    fn a_collected_listener_is_skipped_and_the_next_one_still_runs() {
+        let (dispatcher, host, _reported) = dispatcher_with_engine();
+        let [_, parent, child] = tree_of_three(&host);
+        let weak = dispatcher.engine.with(|ctx| {
+            let dropped: Object = ctx.eval("() => { out.push('dropped'); }").unwrap();
+            callbacks::store_weak(&ctx, dropped).unwrap().unwrap()
+        });
+        host.document
+            .borrow_mut()
+            .add_listener(
+                EventTargetId::Node(child),
+                "click".into(),
+                false,
+                None,
+                None,
+                || Ok::<_, Infallible>(weak),
+            )
+            .unwrap();
+        listen(&dispatcher, child, "click", "() => { out.push('same'); }");
+        listen(&dispatcher, parent, "click", "() => { out.push('path'); }");
+        dispatcher.engine.with(|ctx| ctx.run_gc());
+
+        dispatcher.fire(child, "click", &EventPayload::None);
+
+        let out = dispatcher
+            .engine
+            .eval::<String>("JSON.stringify(out)")
+            .unwrap();
+        assert_eq!(out, r#"["same","path"]"#);
     }
 }
