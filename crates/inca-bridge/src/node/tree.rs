@@ -146,14 +146,16 @@ fn template_content<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsRes
 #[cfg(any(test, feature = "test-support"))]
 fn destroy_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Vec<u32>> {
     move |ctx, JsNodeId(node_id)| {
-        let mut document = host.document.borrow_mut();
-        if node_id == document.document() {
-            return Err(Exception::throw_type(
-                &ctx,
-                "the document belongs to the host. it cannot be destroyed",
-            ));
-        }
-        let released = document.destroy_node(&mut *host.window.borrow_mut(), node_id);
+        let released = {
+            let mut document = host.document.borrow_mut();
+            if node_id == document.document() {
+                return Err(Exception::throw_type(
+                    &ctx,
+                    "the document belongs to the host. it cannot be destroyed",
+                ));
+            }
+            document.destroy_node(&mut *host.window.borrow_mut(), node_id)
+        };
         crate::abort::unpin(&ctx, &released.unpin)?;
         inca_jsenv::callbacks::release(&ctx, &released.callbacks)?;
         Ok(released.callbacks)

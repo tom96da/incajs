@@ -12,8 +12,6 @@ use crate::{DocumentState, EventListeners, EventTargetId, Link, Signals};
 /// The registration [`DocumentState::add_listener`] made.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Added {
-    /// The callback id of the registration.
-    pub callback: u32,
     /// The signals the signal table holds strongly from now on.
     pub pin: Vec<u32>,
 }
@@ -61,27 +59,23 @@ impl DocumentState {
 
     /// Registers a listener for `event` on `target`, in the capture phase with `capture`, passive
     /// with `passive` or else by the default passive value, and removed when `signal` aborts.
-    /// Returns `None` and calls nothing when `signal` is aborted already. Otherwise `callback`
-    /// gives the callback id, and the result names the signals to hold strongly: `target` for an
-    /// `abort` listener on a signal that pins, and `signal` when it pins.
-    ///
-    /// # Errors
-    ///
-    /// The error of `callback`, which leaves the document unchanged.
-    pub fn add_listener<E>(
+    /// `callback` is the id the caller stored the function under. Returns `None` and registers
+    /// nothing when `signal` is aborted already, and the caller then releases `callback`.
+    /// Otherwise the result names the signals to hold strongly: `target` for an `abort` listener
+    /// on a signal that pins, and `signal` when it pins.
+    pub fn add_listener(
         &mut self,
         target: EventTargetId,
         event: String,
         capture: bool,
         passive: Option<bool>,
         signal: Option<u32>,
-        callback: impl FnOnce() -> Result<u32, E>,
-    ) -> Result<Option<Added>, E> {
+        callback: u32,
+    ) -> Option<Added> {
         if signal.is_some_and(|signal| self.signals.is_aborted(signal)) {
-            return Ok(None);
+            return None;
         }
         let passive = passive.unwrap_or_else(|| self.default_passive(target, &event));
-        let callback = callback()?;
         let mut pin = Vec::new();
         if let EventTargetId::Signal(own) = target
             && event == "abort"
@@ -102,7 +96,7 @@ impl DocumentState {
                 pin.push(signal);
             }
         }
-        Ok(Some(Added { callback, pin }))
+        Some(Added { pin })
     }
 
     /// The default passive value of a listener for `event` on `target`: true for a touch or wheel
@@ -252,14 +246,11 @@ impl DocumentState {
         event: &str,
         callback: u32,
     ) -> Added {
-        let added = self.add_listener(target, event.to_owned(), false, None, None, || {
-            Ok::<_, std::convert::Infallible>(callback)
-        });
-        match added {
-            Ok(Some(added)) => added,
-            Ok(None) => unreachable!("a listener with no signal is always added"),
-            Err(never) => match never {},
-        }
+        let Some(added) = self.add_listener(target, event.to_owned(), false, None, None, callback)
+        else {
+            unreachable!("a listener with no signal is always added")
+        };
+        added
     }
 
     /// Drops every registration through [`Self::remove_listener`].
@@ -286,8 +277,6 @@ impl DocumentState {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use std::convert::Infallible;
-
     use super::*;
     use crate::tests::{HtmlDocument, html_document};
 
@@ -295,11 +284,14 @@ mod tests {
 
     /// Adds a `click` listener on [`NODE`] with `signal`, its callback id `callback`.
     fn add(state: &mut DocumentState, callback: u32, signal: Option<u32>) -> Option<Added> {
-        state
-            .add_listener(NODE, "click".to_owned(), false, Some(false), signal, || {
-                Ok::<_, Infallible>(callback)
-            })
-            .unwrap()
+        state.add_listener(
+            NODE,
+            "click".to_owned(),
+            false,
+            Some(false),
+            signal,
+            callback,
+        )
     }
 
     /// A document with a source signal and a signal that depends on it.
@@ -311,29 +303,9 @@ mod tests {
     }
 
     #[test]
-    fn a_listener_with_an_aborted_signal_is_refused_before_its_callback_is_made() {
+    fn a_listener_with_an_aborted_signal_is_refused() {
         let mut state = DocumentState::default();
         let signal = state.create_aborted_signal().unwrap();
-
-        let added = state
-            .add_listener(
-                NODE,
-                "click".to_owned(),
-                false,
-                Some(false),
-                Some(signal),
-                || Err::<u32, &str>("called"),
-            )
-            .unwrap();
-
-        assert_eq!(added, None);
-        assert!(state.listeners().is_empty());
-    }
-
-    #[test]
-    fn a_failed_callback_registers_nothing() {
-        let mut state = DocumentState::default();
-        let signal = state.create_signal().unwrap();
 
         let added = state.add_listener(
             NODE,
@@ -341,12 +313,11 @@ mod tests {
             false,
             Some(false),
             Some(signal),
-            || Err::<u32, &str>("full"),
+            1,
         );
 
-        assert_eq!(added, Err("full"));
+        assert_eq!(added, None);
         assert!(state.listeners().is_empty());
-        assert!(state.listeners().links().is_empty());
     }
 
     #[test]
@@ -354,16 +325,7 @@ mod tests {
         let mut state = DocumentState::default();
         let signal = state.create_signal().unwrap();
 
-        state
-            .add_listener(
-                NODE,
-                "click".to_owned(),
-                true,
-                Some(true),
-                Some(signal),
-                || Ok::<_, Infallible>(7),
-            )
-            .unwrap();
+        state.add_listener(NODE, "click".to_owned(), true, Some(true), Some(signal), 7);
 
         assert_eq!(
             state.listeners().listeners_for(NODE, "click"),
@@ -383,11 +345,7 @@ mod tests {
         event: &str,
         passive: Option<bool>,
     ) -> bool {
-        state
-            .add_listener(target, event.to_owned(), false, passive, None, || {
-                Ok::<_, Infallible>(1)
-            })
-            .unwrap();
+        state.add_listener(target, event.to_owned(), false, passive, None, 1);
         state.listeners().listeners_for(target, event)[0].passive
     }
 
@@ -609,16 +567,14 @@ mod tests {
     fn the_abort_removal_unpins_a_signal_whose_last_abort_listener_it_dropped() {
         let (mut state, _, dependent) = dependent_pair();
         let signal = state.create_signal().unwrap();
-        state
-            .add_listener(
-                EventTargetId::Signal(dependent),
-                "abort".to_owned(),
-                false,
-                Some(false),
-                Some(signal),
-                || Ok::<_, Infallible>(1),
-            )
-            .unwrap();
+        state.add_listener(
+            EventTargetId::Signal(dependent),
+            "abort".to_owned(),
+            false,
+            Some(false),
+            Some(signal),
+            1,
+        );
         state.abort_signal(signal);
 
         let released = state.remove_abort_registrations(signal);

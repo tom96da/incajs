@@ -34,8 +34,8 @@ const NOT_A_SIGNAL: &str =
     "the signal option is not an AbortSignal. pass the signal of an AbortController";
 
 /// `addEventListener(target, event, callback, capture, passive, signal)`: registers `callback`
-/// and returns its id, or `null` when `signal` is aborted already, which stores nothing. A
-/// registration with a signal is removed when the signal aborts.
+/// and returns its id, or `null` when `signal` is aborted already, which releases the stored id
+/// and leaves no table entry. A registration with a signal is removed when the signal aborts.
 fn add_event_listener<'js>(
     host: Rc<Host>,
 ) -> impl Fn(
@@ -48,9 +48,8 @@ fn add_event_listener<'js>(
     Opt<Value<'js>>,
 ) -> JsResult<Value<'js>> {
     move |ctx, JsEventTargetId(target), event, callback, capture, passive, signal| {
-        let mut host = host.document.borrow_mut();
         if let EventTargetId::Node(node_id) = target {
-            existing_node(&ctx, host.tree(), node_id)?;
+            existing_node(&ctx, host.document.borrow().tree(), node_id)?;
         }
         if !callback.is_function() {
             return Err(Exception::throw_type(
@@ -65,23 +64,23 @@ fn add_event_listener<'js>(
             ),
             None => None,
         };
-        let added = host.add_listener(
+        let id = callbacks::store(&ctx, callback)?.ok_or_else(|| {
+            Exception::throw_range(&ctx, "callback ids are exhausted. restart the app")
+        })?;
+        let added = host.document.borrow_mut().add_listener(
             target,
             event,
             capture.0.flatten().unwrap_or(false),
             passive.0.flatten(),
             signal,
-            || {
-                callbacks::store(&ctx, callback)?.ok_or_else(|| {
-                    Exception::throw_range(&ctx, "callback ids are exhausted. restart the app")
-                })
-            },
-        )?;
+            id,
+        );
         let Some(added) = added else {
+            callbacks::release(&ctx, &[id])?;
             return or_null::<u32>(&ctx, None);
         };
         crate::abort::pin(&ctx, &added.pin)?;
-        or_null(&ctx, Some(added.callback))
+        or_null(&ctx, Some(id))
     }
 }
 
@@ -576,7 +575,8 @@ mod tests {
 
         let got = f.json("(c.abort(), [add(node, () => {}, s), add(node, () => {})])");
 
-        assert_eq!(got, json!([null, 1]));
+        assert_eq!(got, json!([null, 2]));
+        assert!(!callback_stored(&f.engine, 1));
     }
 
     #[rstest]

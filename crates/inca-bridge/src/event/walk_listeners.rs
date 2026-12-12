@@ -99,7 +99,6 @@ mod tests {
     use inca_document::{EventPayload, EventTargetId};
     use inca_jsenv::callbacks;
     use rquickjs::Object;
-    use std::convert::Infallible;
 
     #[test]
     fn a_passive_listener_cannot_cancel_and_an_active_one_after_it_can() {
@@ -182,7 +181,7 @@ mod tests {
                 false,
                 None,
                 None,
-                || Ok::<_, Infallible>(weak),
+                weak,
             )
             .unwrap();
         listen(&dispatcher, child, "click", "() => { out.push('same'); }");
