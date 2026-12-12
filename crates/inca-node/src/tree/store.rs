@@ -54,7 +54,7 @@ impl fmt::Display for TreeError {
                     "node {id} cannot be attached there. it would become its own ancestor"
                 )
             }
-            TreeError::IdsExhausted => write!(f, "node id space exhausted"),
+            TreeError::IdsExhausted => write!(f, "node ids are exhausted. restart the app"),
             TreeError::IndexSize => write!(f, "the offset is beyond the length of the data"),
             TreeError::LeafParent(id) => write!(
                 f,
@@ -311,7 +311,7 @@ mod tests {
     fn ids_exhausted_has_a_message() {
         assert_eq!(
             TreeError::IdsExhausted.to_string(),
-            "node id space exhausted"
+            "node ids are exhausted. restart the app"
         );
     }
 
