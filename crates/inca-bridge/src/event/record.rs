@@ -379,7 +379,7 @@ mod tests {
                     try {
                         return 'ran ' + getterOf(event, key).call(receiver);
                     } catch (err) {
-                        return err instanceof TypeError;
+                        return err.name + ': ' + err.message;
                     }
                 };
                 return [
@@ -397,10 +397,26 @@ mod tests {
             ",
         );
 
-        assert_eq!(
-            got,
-            serde_json::json!([true, true, true, true, true, true, true, true, true])
-        );
+        let members = [
+            "clientX",
+            "pointerId",
+            "deltaX",
+            "key",
+            "relatedTarget",
+            "relatedTarget",
+            "which",
+            "relatedTarget",
+            "detail",
+        ];
+        let want: Vec<String> = members
+            .iter()
+            .map(|member| {
+                format!(
+                    "TypeError: {member} belongs to another kind of event. use it on an event of that kind"
+                )
+            })
+            .collect();
+        assert_eq!(got, serde_json::json!(want));
     }
 
     #[test]
@@ -706,13 +722,18 @@ mod tests {
                     try {{
                         return 'ran ' + getter.call({receiver});
                     }} catch (err) {{
-                        return err instanceof TypeError;
+                        return err.name + ': ' + err.message;
                     }}
                 }})()
                 "
             ),
         );
 
-        assert_eq!(got, serde_json::json!(true));
+        assert_eq!(
+            got,
+            serde_json::json!(format!(
+                "TypeError: {key} belongs to another kind of event. use it on an event of that kind"
+            ))
+        );
     }
 }

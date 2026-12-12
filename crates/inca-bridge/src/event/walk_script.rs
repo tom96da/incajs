@@ -34,8 +34,8 @@ pub(crate) fn dispatch_event<'js>(
         Exception::throw_type(
             ctx,
             concat!(
-                "dispatchEvent needs an event object, ",
-                "so pass one made with new Event(type)"
+                "dispatchEvent needs an event object. ",
+                "pass one made with new Event(type)"
             ),
         )
     })?;
@@ -46,8 +46,8 @@ pub(crate) fn dispatch_event<'js>(
             ctx,
             "InvalidStateError",
             concat!(
-                "the event is already being dispatched, ",
-                "so dispatch it again after its listeners return"
+                "the event is already being dispatched. ",
+                "dispatch it again after its listeners return"
             ),
         ));
     }
@@ -303,7 +303,7 @@ mod tests {
             &format!(
                 r"
                 (e) => {{ try {{ __inca_native__.dispatchEvent({node}, e); out.push('ran'); }}
-                catch (err) {{ out.push([err.name, e.eventPhase]); }} }}
+                catch (err) {{ out.push([err.name, err.message, e.eventPhase]); }} }}
                 "
             ),
         );
@@ -311,7 +311,14 @@ mod tests {
             &dispatcher,
             &format!("(__inca_native__.dispatchEvent({node}, new Event('ping')), out)"),
         );
-        assert_eq!(got, serde_json::json!([["InvalidStateError", 2]]));
+        assert_eq!(
+            got,
+            serde_json::json!([[
+                "InvalidStateError",
+                "the event is already being dispatched. dispatch it again after its listeners return",
+                2
+            ]])
+        );
     }
 
     #[test]
@@ -351,14 +358,19 @@ mod tests {
                 [undefined, null, 5, 'click', {{ type: 'click' }}, Object.create(new Event('x')),
                 Event.prototype].map((v) => {{
                   try {{ __inca_native__.dispatchEvent({node}, v); return 'ran'; }}
-                  catch (err) {{ return err instanceof TypeError; }}
+                  catch (err) {{ return err.name + ': ' + err.message; }}
                 }})
                 "
             ),
         );
         assert_eq!(
             got,
-            serde_json::Value::Array(vec![serde_json::json!(true); 7])
+            serde_json::Value::Array(vec![
+                serde_json::json!(
+                    "TypeError: dispatchEvent needs an event object. pass one made with new Event(type)"
+                );
+                7
+            ])
         );
     }
 

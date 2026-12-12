@@ -55,7 +55,13 @@ impl<'js> FromJs<'js> for JsPlacement {
             "replaceChildren" => Ok(Self(Placement::ReplaceChildren)),
             _ => Err(Exception::throw_type(
                 ctx,
-                &format!("unknown insertion place: {name}"),
+                &format!(
+                    concat!(
+                        "unknown insertion place: {name}. ",
+                        "use append, prepend, before, after, replaceWith or replaceChildren"
+                    ),
+                    name = name
+                ),
             )),
         }
     }
@@ -225,11 +231,33 @@ mod tests {
     #[case::null("n.insertNodes(p, 'append', [null])")]
     #[case::fraction("n.insertNodes(p, 'append', [1.5])")]
     #[case::negative("n.insertNodes(p, 'append', [-1])")]
-    #[case::unknown_place("n.insertNodes(p, 'sideways', [])")]
     fn insert_nodes_throws_a_type_error_for_a_bad_argument(#[case] call: &str) {
         let (engine, _host) = engine_with_setup(SETUP);
 
         assert_eq!(error_name(&engine, call), "TypeError");
+    }
+
+    #[test]
+    fn an_unknown_insertion_place_names_the_places_to_use() {
+        let (engine, _host) = engine_with_setup(SETUP);
+
+        let message: String = engine
+            .eval(
+                r"
+                try {
+                    n.insertNodes(p, 'sideways', []);
+                    'none';
+                } catch (e) {
+                    e.name + ': ' + e.message;
+                }
+                ",
+            )
+            .unwrap();
+
+        assert_eq!(
+            message,
+            "TypeError: unknown insertion place: sideways. use append, prepend, before, after, replaceWith or replaceChildren"
+        );
     }
 
     #[rstest]

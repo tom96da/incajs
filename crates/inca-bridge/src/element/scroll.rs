@@ -547,15 +547,39 @@ mod tests {
     }
 
     #[rstest]
-    #[case::block("el.scrollIntoView({ block: 'middle' })")]
-    #[case::inline("el.scrollIntoView({ inline: 'bogus' })")]
-    #[case::behavior("el.scrollIntoView({ behavior: 'bogus' })")]
-    fn scroll_into_view_with_a_bad_option_rejects_before_queuing_a_reveal(#[case] call: &str) {
+    #[case::block(
+        "el.scrollIntoView({ block: 'middle' })",
+        "unknown scroll alignment: middle. use start, center, end or nearest"
+    )]
+    #[case::inline(
+        "el.scrollIntoView({ inline: 'bogus' })",
+        "unknown scroll alignment: bogus. use start, center, end or nearest"
+    )]
+    #[case::behavior(
+        "el.scrollIntoView({ behavior: 'bogus' })",
+        "unknown scroll behavior: bogus. use auto, instant or smooth"
+    )]
+    fn scroll_into_view_with_a_bad_option_rejects_before_queuing_a_reveal(
+        #[case] call: &str,
+        #[case] message: &str,
+    ) {
         let (engine, host, view, id) = with_box_view([0.0; 9]);
         view.borrow_mut().boxes.remove(&id);
 
         assert_eq!(settled(&engine, call), "rejected: TypeError");
         assert_eq!(queued(&host), []);
+        engine
+            .eval::<()>(&format!(
+                r"
+                {call}.catch((e) => {{
+                    globalThis.message = e.message;
+                }});
+                "
+            ))
+            .unwrap();
+        assert_eq!(engine.run_jobs(), []);
+        let thrown: String = engine.eval("message").unwrap();
+        assert_eq!(thrown, message);
     }
 
     #[rstest]

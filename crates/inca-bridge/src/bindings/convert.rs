@@ -99,8 +99,12 @@ impl<'js> FromJs<'js> for JsNamespace {
 
 /// The alignment `name` names, or a thrown `TypeError` for any other name.
 fn align_named(ctx: &Ctx<'_>, name: &str) -> JsResult<Align> {
-    Align::from_name(name)
-        .ok_or_else(|| Exception::throw_type(ctx, &format!("unknown scroll alignment: {name}")))
+    Align::from_name(name).ok_or_else(|| {
+        Exception::throw_type(
+            ctx,
+            &format!("unknown scroll alignment: {name}. use start, center, end or nearest"),
+        )
+    })
 }
 
 /// The value of the property `name` of an options argument, `undefined` for any other argument.
@@ -126,7 +130,7 @@ fn scroll_behavior<'js>(ctx: &Ctx<'js>, value: Value<'js>) -> JsResult<()> {
         "auto" | "instant" | "smooth" => Ok(()),
         _ => Err(Exception::throw_type(
             ctx,
-            &format!("unknown scroll behavior: {name}"),
+            &format!("unknown scroll behavior: {name}. use auto, instant or smooth"),
         )),
     }
 }
@@ -270,6 +274,7 @@ pub(crate) fn throw_tree_error(ctx: &Ctx<'_>, err: TreeError) -> rquickjs::Error
             Exception::throw_dom(ctx, "NoModificationAllowedError", &err.to_string())
         }
         TreeError::IndexSize => Exception::throw_dom(ctx, "IndexSizeError", &err.to_string()),
+        TreeError::IdsExhausted => Exception::throw_range(ctx, &err.to_string()),
         _ => Exception::throw_type(ctx, &err.to_string()),
     }
 }
@@ -281,6 +286,25 @@ mod tests {
     use rstest::rstest;
 
     use crate::test_support::{engine_with_bindings, error_name};
+
+    #[test]
+    fn exhausted_node_ids_reach_a_script_as_a_range_error() {
+        let (engine, _host) = engine_with_bindings();
+
+        let thrown: String = engine.with(|ctx| {
+            let error = super::throw_tree_error(&ctx, inca_node::TreeError::IdsExhausted);
+            let caught = ctx.catch();
+            drop(error);
+            let name: String = caught.as_object().unwrap().get("name").unwrap();
+            let message: String = caught.as_object().unwrap().get("message").unwrap();
+            format!("{name}: {message}")
+        });
+
+        assert_eq!(
+            thrown,
+            "RangeError: node ids are exhausted. restart the app"
+        );
+    }
 
     #[test]
     fn a_signal_object_is_an_event_target() {

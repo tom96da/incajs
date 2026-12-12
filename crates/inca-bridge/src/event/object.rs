@@ -157,7 +157,7 @@ pub(super) fn with_event<'js, T>(
         Exception::throw_type(
             ctx,
             concat!(
-                "not an event object, so call the method on an Event ",
+                "not an event object. call the method on an Event ",
                 "such as the one a listener receives"
             ),
         )
@@ -217,7 +217,7 @@ pub(super) fn initialize(
 pub(super) fn other_kind(ctx: &Ctx<'_>, member: &str) -> rquickjs::Error {
     Exception::throw_type(
         ctx,
-        &format!("{member} belongs to another kind of event, so use it on an event of that kind"),
+        &format!("{member} belongs to another kind of event. use it on an event of that kind"),
     )
 }
 

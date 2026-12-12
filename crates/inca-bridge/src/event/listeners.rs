@@ -72,8 +72,9 @@ fn add_event_listener<'js>(
             passive.0.flatten(),
             signal,
             || {
-                callbacks::store(&ctx, callback)?
-                    .ok_or_else(|| Exception::throw_range(&ctx, "callback ids are exhausted"))
+                callbacks::store(&ctx, callback)?.ok_or_else(|| {
+                    Exception::throw_range(&ctx, "callback ids are exhausted. restart the app")
+                })
             },
         )?;
         let Some(added) = added else {
@@ -342,17 +343,20 @@ mod tests {
             callbacks::exhaust_ids(&ctx).unwrap();
         });
 
-        let range_error: bool = engine
+        let thrown: String = engine
             .eval(
                 r"
                 (() => { const n = __inca_native__.createNode('div')[0].__node_id;
-                try { __inca_native__.addEventListener(n, 'click', () => {}); return false; }
-                catch (e) { return e instanceof RangeError; } })()
+                try { __inca_native__.addEventListener(n, 'click', () => {}); return 'none'; }
+                catch (e) { return e.name + ': ' + e.message; } })()
                 ",
             )
             .unwrap();
 
-        assert!(range_error);
+        assert_eq!(
+            thrown,
+            "RangeError: callback ids are exhausted. restart the app"
+        );
         assert!(host.document.borrow().listeners().is_empty());
     }
 

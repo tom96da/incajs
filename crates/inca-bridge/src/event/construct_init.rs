@@ -229,7 +229,12 @@ impl<'js> Init<'_, 'js> {
         match self.member(key)? {
             Some(value) if value.is_object() => Ok(Some(value)),
             Some(value) if !value.is_null() => Err(self.error(&format!(
-                "the {key} member is not an object, so pass an element, document, window or null"
+                concat!(
+                    "the {key} member of the {name} init is not an object. ",
+                    "pass an element, document, window or null"
+                ),
+                key = key,
+                name = self.name
             ))),
             _ => Ok(None),
         }
@@ -237,15 +242,17 @@ impl<'js> Init<'_, 'js> {
 
     fn not_finite(&self, key: &str) -> rquickjs::Error {
         self.error(&format!(
-            "the {key} member is not a finite number, so pass a finite number or leave it out"
+            concat!(
+                "the {key} member of the {name} init is not a finite number. ",
+                "pass a finite number or leave it out"
+            ),
+            key = key,
+            name = self.name
         ))
     }
 
     fn error(&self, message: &str) -> rquickjs::Error {
-        Exception::throw_type(
-            self.ctx,
-            &format!("cannot construct {}: {message}", self.name),
-        )
+        Exception::throw_type(self.ctx, message)
     }
 }
 
@@ -287,10 +294,19 @@ mod tests {
     }
 
     #[rstest]
-    #[case::not_finite("new MouseEvent('x', { clientX: NaN })")]
-    #[case::float_overflow("new PointerEvent('x', { pressure: 1e39 })")]
-    #[case::primitive_target("new MouseEvent('x', { relatedTarget: 5 })")]
-    fn a_bad_init_member_throws_a_type_error(#[case] expression: &str) {
+    #[case::not_finite(
+        "new MouseEvent('x', { clientX: NaN })",
+        "the clientX member of the MouseEvent init is not a finite number. pass a finite number or leave it out"
+    )]
+    #[case::float_overflow(
+        "new PointerEvent('x', { pressure: 1e39 })",
+        "the pressure member of the PointerEvent init is not a finite number. pass a finite number or leave it out"
+    )]
+    #[case::primitive_target(
+        "new MouseEvent('x', { relatedTarget: 5 })",
+        "the relatedTarget member of the MouseEvent init is not an object. pass an element, document, window or null"
+    )]
+    fn a_bad_init_member_throws_a_type_error(#[case] expression: &str, #[case] message: &str) {
         let (dispatcher, _host, _reported) = dispatcher_with_engine();
 
         let got = eval_json(
@@ -302,14 +318,14 @@ mod tests {
                         {expression};
                         return 'ran';
                     }} catch (err) {{
-                        return err instanceof TypeError;
+                        return err.name + ': ' + err.message;
                     }}
                 }})()
                 "
             ),
         );
 
-        assert_eq!(got, serde_json::json!(true));
+        assert_eq!(got, serde_json::json!(format!("TypeError: {message}")));
     }
 
     #[test]

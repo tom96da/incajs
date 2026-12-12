@@ -7,8 +7,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use inca_jsenv::class::{
-    define_class, define_global, define_this_getter, define_this_method, new_target_prototype,
-    receiver,
+    define_class, define_global, define_this_getter, define_this_method, needs_new,
+    new_target_prototype, receiver,
 };
 use inca_jsenv::{required_prototype, store_prototype, stored_prototype};
 use rquickjs::class::{JsClass, Readable, Trace, Tracer};
@@ -131,10 +131,7 @@ impl<'js> IntoJsFunc<'js, ()> for Construct {
     fn call<'a>(&self, params: Params<'a, 'js>) -> JsResult<Value<'js>> {
         let ctx = params.ctx();
         if !params.is_constructor() {
-            return Err(Exception::throw_type(
-                ctx,
-                "AbortController needs new. write new AbortController()",
-            ));
+            return Err(needs_new(ctx, "AbortController"));
         }
         let table = Table::open(ctx)?;
         let id = self.host.document.borrow_mut().create_signal();
@@ -353,7 +350,7 @@ mod tests {
         ));
 
         let message = if call.contains("Controller") {
-            "AbortController needs new. write new AbortController()"
+            "the AbortController constructor needs new. write new AbortController(...)"
         } else {
             "an AbortSignal cannot be constructed. read one from an AbortController or call AbortSignal.abort()"
         };

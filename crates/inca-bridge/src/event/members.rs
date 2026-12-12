@@ -219,7 +219,7 @@ mod tests {
             for (const receiver of [undefined, null, 5, {}, Object.create(e), proto]) {
                 for (const call of calls) {
                     try { call.call(receiver, receiver); out.push('ran'); }
-                    catch (err) { out.push(err instanceof TypeError); }
+                    catch (err) { out.push(err.name + ': ' + err.message); }
                 }
             }
             e.preventDefault();
@@ -229,7 +229,12 @@ mod tests {
 
         let out = fire_and_read(&dispatcher, node, "click", &EventPayload::None);
 
-        let mut want = vec![serde_json::json!(true); 6 * 9];
+        let mut want = vec![
+            serde_json::json!(
+                "TypeError: not an event object. call the method on an Event such as the one a listener receives"
+            );
+            6 * 9
+        ];
         want.push(serde_json::json!(true));
         assert_eq!(out, serde_json::Value::Array(want));
     }
@@ -355,7 +360,7 @@ mod tests {
                     try {
                         return 'ran ' + f.call(receiver, 'Shift');
                     } catch (err) {
-                        return err instanceof TypeError;
+                        return err.name + ': ' + err.message;
                     }
                 };
                 return [
@@ -369,9 +374,10 @@ mod tests {
             ",
         );
 
+        let other = "TypeError: getModifierState belongs to another kind of event. use it on an event of that kind";
         assert_eq!(
             got,
-            serde_json::json!([true, true, true, "ran true", "ran true"])
+            serde_json::json!([other, other, other, "ran true", "ran true"])
         );
     }
 }
