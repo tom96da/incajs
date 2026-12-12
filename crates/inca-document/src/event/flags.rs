@@ -58,7 +58,7 @@ const fn own_buttons(mut event: EventSpec) -> EventSpec {
 }
 
 /// Every event the document dispatches.
-pub const EVENTS: [EventSpec; 37] = [
+pub const EVENTS: [EventSpec; 38] = [
     own_buttons(spec("click", Flags::ALL)),
     own_buttons(spec("dblclick", Flags::ALL)),
     own_buttons(spec("auxclick", Flags::ALL)),
@@ -162,6 +162,13 @@ pub const EVENTS: [EventSpec; 37] = [
             ..Flags::NONE
         },
     ),
+    spec(
+        "invalid",
+        Flags {
+            cancelable: true,
+            ..Flags::NONE
+        },
+    ),
 ];
 
 /// The rules of `event`. Any other name takes all three flags as false.
@@ -257,6 +264,7 @@ mod tests {
     #[case::beforeinput("beforeinput", true, true, true)]
     #[case::input("input", true, false, true)]
     #[case::change("change", true, false, false)]
+    #[case::invalid("invalid", false, true, false)]
     #[case::compositionstart("compositionstart", true, true, true)]
     #[case::compositionupdate("compositionupdate", true, false, true)]
     #[case::compositionend("compositionend", true, false, true)]
