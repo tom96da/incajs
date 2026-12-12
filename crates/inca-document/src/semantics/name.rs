@@ -31,26 +31,33 @@ impl DocumentState {
 
     /// The accessible name of `node` when its role is `role`.
     pub(crate) fn name_as(&self, node: NodeId, role: Role) -> String {
+        self.name_and_source(node, role).0
+    }
+
+    /// The accessible name of `node` when its role is `role`, with the step that gave it.
+    /// `Source::Other` for a name that is `""` because the role prohibits one or the node is
+    /// skipped.
+    pub(super) fn name_and_source(&self, node: NodeId, role: Role) -> (String, Source) {
         if role.name_from() == NameFrom::Prohibited {
-            return String::new();
+            return (String::new(), Source::Other);
         }
         let mut walk = Walk::new(self, node);
         if walk.skips(node, Context::default()) {
-            return String::new();
+            return (String::new(), Source::Other);
         }
         let part = walk.compute(node, Context::default(), Some(role));
         let text = flatten(&part.text);
         if matches!(part.source, Source::Content | Source::Alternative) {
-            text.trim_matches(' ').to_owned()
+            (text.trim_matches(' ').to_owned(), part.source)
         } else {
-            text
+            (text, part.source)
         }
     }
 
     /// Whether `node` has a name from `aria-labelledby` or `aria-label`.
     pub(crate) fn has_author_name(&self, node: NodeId) -> bool {
         Walk::new(self, node)
-            .labelled_by(node, Context::default())
+            .referenced(node, "aria-labelledby", Context::default())
             .is_some()
             || self.tree.get(node).and_then(aria_label).is_some()
     }
@@ -92,6 +99,10 @@ pub(super) enum Source {
     Alternative,
     /// The content of the node.
     Content,
+    /// The `title` attribute.
+    Title,
+    /// The `value` attribute of a button-like `input`.
+    Value,
     /// Any other step.
     Other,
 }
@@ -122,7 +133,7 @@ impl Part {
 }
 
 impl<'a> Walk<'a> {
-    fn new(state: &'a DocumentState, root: NodeId) -> Self {
+    pub(super) fn new(state: &'a DocumentState, root: NodeId) -> Self {
         Self {
             state,
             root,
@@ -194,7 +205,7 @@ impl<'a> Walk<'a> {
                     (Some(resolved.role), resolved.is_presentational())
                 }),
         };
-        self.labelled_by(id, cx)
+        self.referenced(id, "aria-labelledby", cx)
             .map(|text| Part::new(text, Source::Other))
             .or_else(|| self.embedded_control(id, node, role, cx))
             .or_else(|| aria_label(node).map(|text| Part::new(text, Source::Other)))
@@ -218,13 +229,18 @@ impl<'a> Walk<'a> {
             .unwrap_or_else(Part::empty)
     }
 
-    /// The names of the elements `aria-labelledby` of `id` refers to, joined with a space, outside
-    /// an `aria-labelledby` traversal. `None` when they give nothing.
-    pub(super) fn labelled_by(&mut self, id: NodeId, cx: Context) -> Option<String> {
+    /// The text alternatives of the elements the id-reference `attribute` of `id` refers to,
+    /// joined with a space, outside an `aria-labelledby` traversal. `None` when they give nothing.
+    pub(super) fn referenced(
+        &mut self,
+        id: NodeId,
+        attribute: &str,
+        cx: Context,
+    ) -> Option<String> {
         if cx.labelledby.is_some() {
             return None;
         }
-        let references = self.state.tree.aria_elements(id, "aria-labelledby")?;
+        let references = self.state.tree.aria_elements(id, attribute)?;
         let names: Vec<String> = references
             .into_iter()
             .map(|reference| {
@@ -316,7 +332,7 @@ fn is_text_alternative(state: &DocumentState, id: NodeId, node: &VirtualNode) ->
 
 /// `text` as a flat string, with CR, LF, tab and form feed read as a space and a run of spaces as
 /// one.
-fn flatten(text: &str) -> String {
+pub(super) fn flatten(text: &str) -> String {
     let mut flat = String::with_capacity(text.len());
     for c in text.chars() {
         let c = if matches!(c, '\r' | '\n' | '\t' | '\x0c') {
@@ -635,6 +651,8 @@ mod tests {
     #[case::aria_label(r#"<button id="t" aria-label="  x   y "></button>"#, " x y ")]
     #[case::no_break_space(r#"<button id="t">&nbsp;a&nbsp;</button>"#, "\u{a0}a\u{a0}")]
     #[case::legend(r#"<fieldset id="t"><legend>  a  </legend></fieldset>"#, "a")]
+    #[case::title(r#"<button id="t" title="  x   y "></button>"#, " x y ")]
+    #[case::value(r#"<input id="t" type="button" value="  x   y ">"#, " x y ")]
     fn a_name_is_a_flat_string_trimmed_only_from_content(#[case] markup: &str, #[case] want: &str) {
         assert_eq!(name_of(markup), want);
     }

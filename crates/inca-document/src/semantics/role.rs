@@ -222,7 +222,7 @@ pub(crate) fn first_child_named(
 
 /// Whether `element` is a focusable area of HTML. It is when it has a `tabindex` that parses or is
 /// of a kind that takes focus, nothing hides it from rendering, and it is not actually disabled.
-fn is_focusable(state: &DocumentState, id: NodeId, element: &VirtualNode) -> bool {
+pub(super) fn is_focusable(state: &DocumentState, id: NodeId, element: &VirtualNode) -> bool {
     let tree = state.tree();
     let kind = tree.explicit_tab_index(id).is_some() || takes_focus_by_default(tree, id, element);
     kind && !hidden_from_rendering(tree, state.style(), id) && !is_actually_disabled(tree, id)

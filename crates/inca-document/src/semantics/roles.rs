@@ -3,6 +3,8 @@
 
 //! The roles of WAI-ARIA and HTML-AAM, with what each role says about its name and its children.
 
+use super::properties::Orientation;
+
 /// Where a role takes its accessible name from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NameFrom {
@@ -232,6 +234,248 @@ pub(crate) const GLOBAL_ARIA: [&str; 20] = [
     "aria-roledescription",
 ];
 
+/// The ARIA states and properties that only some roles support.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AriaAttribute {
+    Checked,
+    Pressed,
+    Expanded,
+    Selected,
+    Disabled,
+    Invalid,
+    Required,
+    Readonly,
+    Level,
+    Haspopup,
+    Orientation,
+    Multiselectable,
+    Modal,
+    Placeholder,
+}
+
+/// The roles that support each ARIA attribute, by the pinned draft.
+mod supported {
+    use super::Role;
+    use Role::{
+        Alertdialog, Application, Button, Checkbox, Columnheader, Combobox, Comment, Dialog, Grid,
+        Gridcell, Group, Heading, Link, Listbox, Menu, Menubar, Menuitem, Menuitemcheckbox,
+        Menuitemradio, Option, Password, Radio, Radiogroup, Row, Rowheader, Scrollbar, Searchbox,
+        Separator, Slider, Spinbutton, Switch, Tab, Tablist, Textbox, Toolbar, Tree, Treegrid,
+        Treeitem,
+    };
+
+    pub(super) const CHECKED: &[Role] = &[
+        Checkbox,
+        Menuitemcheckbox,
+        Menuitemradio,
+        Option,
+        Radio,
+        Switch,
+        Treeitem,
+    ];
+    pub(super) const PRESSED: &[Role] = &[Button];
+    pub(super) const EXPANDED: &[Role] = &[
+        Application,
+        Button,
+        Checkbox,
+        Columnheader,
+        Combobox,
+        Gridcell,
+        Link,
+        Menuitem,
+        Menuitemcheckbox,
+        Menuitemradio,
+        Row,
+        Rowheader,
+        Switch,
+        Tab,
+        Treeitem,
+    ];
+    pub(super) const SELECTED: &[Role] = &[
+        Columnheader,
+        Gridcell,
+        Option,
+        Row,
+        Rowheader,
+        Tab,
+        Treeitem,
+    ];
+    pub(super) const DISABLED: &[Role] = &[
+        Application,
+        Button,
+        Checkbox,
+        Columnheader,
+        Combobox,
+        Grid,
+        Gridcell,
+        Group,
+        Link,
+        Listbox,
+        Menu,
+        Menubar,
+        Menuitem,
+        Menuitemcheckbox,
+        Menuitemradio,
+        Option,
+        Radio,
+        Radiogroup,
+        Row,
+        Rowheader,
+        Scrollbar,
+        Searchbox,
+        Separator,
+        Slider,
+        Spinbutton,
+        Switch,
+        Tab,
+        Tablist,
+        Textbox,
+        Toolbar,
+        Tree,
+        Treegrid,
+        Treeitem,
+    ];
+    pub(super) const INVALID: &[Role] = &[
+        Application,
+        Checkbox,
+        Columnheader,
+        Combobox,
+        Gridcell,
+        Listbox,
+        Radiogroup,
+        Rowheader,
+        Searchbox,
+        Slider,
+        Spinbutton,
+        Switch,
+        Textbox,
+        Tree,
+        Treegrid,
+    ];
+    pub(super) const REQUIRED: &[Role] = &[
+        Checkbox,
+        Columnheader,
+        Combobox,
+        Gridcell,
+        Listbox,
+        Radiogroup,
+        Rowheader,
+        Searchbox,
+        Spinbutton,
+        Switch,
+        Textbox,
+        Tree,
+        Treegrid,
+    ];
+    pub(super) const READONLY: &[Role] = &[
+        Checkbox,
+        Columnheader,
+        Combobox,
+        Grid,
+        Gridcell,
+        Listbox,
+        Radiogroup,
+        Rowheader,
+        Searchbox,
+        Slider,
+        Spinbutton,
+        Switch,
+        Textbox,
+        Treegrid,
+    ];
+    pub(super) const LEVEL: &[Role] = &[Comment, Heading, Row, Treeitem];
+    pub(super) const HASPOPUP: &[Role] = &[
+        Application,
+        Button,
+        Columnheader,
+        Combobox,
+        Gridcell,
+        Link,
+        Menuitem,
+        Menuitemcheckbox,
+        Menuitemradio,
+        Rowheader,
+        Searchbox,
+        Slider,
+        Tab,
+        Textbox,
+        Treeitem,
+    ];
+    pub(super) const ORIENTATION: &[Role] = &[
+        Listbox, Menu, Menubar, Radiogroup, Scrollbar, Separator, Slider, Tablist, Toolbar, Tree,
+        Treegrid,
+    ];
+    pub(super) const MULTISELECTABLE: &[Role] = &[Grid, Listbox, Tablist, Tree, Treegrid];
+    pub(super) const MODAL: &[Role] = &[Alertdialog, Dialog];
+    pub(super) const PLACEHOLDER: &[Role] = &[Password, Searchbox, Textbox];
+}
+
+impl HtmlRole {
+    /// The role whose ARIA attributes an element of this role supports. HTML-AAM maps these
+    /// `input` states by the widget that draws them, a text field or a button.
+    pub(crate) fn support_role(self) -> Option<Role> {
+        match self {
+            HtmlRole::InputColor
+            | HtmlRole::InputDate
+            | HtmlRole::InputDatetimeLocal
+            | HtmlRole::InputMonth
+            | HtmlRole::InputPassword
+            | HtmlRole::InputTime
+            | HtmlRole::InputWeek => Some(Role::Textbox),
+            HtmlRole::InputFile => Some(Role::Button),
+            _ => None,
+        }
+    }
+}
+
+impl Role {
+    /// Whether an element of this role supports `attribute`, by the "Supported" and "Required
+    /// States and Properties" of the role and its superclass roles in the ARIA draft, less the
+    /// prohibited ones.
+    pub(crate) fn supports(self, attribute: AriaAttribute) -> bool {
+        use AriaAttribute as A;
+        if let Role::Html(html) = self {
+            return match (html, attribute) {
+                (HtmlRole::InputFile, A::Invalid) => true,
+                (HtmlRole::InputFile, A::Pressed) => false,
+                _ => html
+                    .support_role()
+                    .is_some_and(|role| role.supports(attribute)),
+            };
+        }
+        let roles: &[Role] = match attribute {
+            A::Checked => supported::CHECKED,
+            A::Pressed => supported::PRESSED,
+            A::Expanded => supported::EXPANDED,
+            A::Selected => supported::SELECTED,
+            A::Disabled => supported::DISABLED,
+            A::Invalid => supported::INVALID,
+            A::Required => supported::REQUIRED,
+            A::Readonly => supported::READONLY,
+            A::Level => supported::LEVEL,
+            A::Haspopup => supported::HASPOPUP,
+            A::Orientation => supported::ORIENTATION,
+            A::Multiselectable => supported::MULTISELECTABLE,
+            A::Modal => supported::MODAL,
+            A::Placeholder => supported::PLACEHOLDER,
+        };
+        roles.contains(&self)
+    }
+
+    /// The orientation that the role has without `aria-orientation`.
+    pub(crate) fn implicit_orientation(self) -> Option<Orientation> {
+        match self {
+            Role::Listbox | Role::Menu | Role::Scrollbar | Role::Tree => {
+                Some(Orientation::Vertical)
+            }
+            Role::Menubar | Role::Separator | Role::Slider | Role::Tablist | Role::Toolbar => {
+                Some(Orientation::Horizontal)
+            }
+            _ => None,
+        }
+    }
+}
+
 impl Role {
     /// The roles that an element owned by an element of this role may have, which a
     /// presentational element of this role passes `none` to.
@@ -283,7 +527,9 @@ impl Role {
 
 #[cfg(test)]
 mod tests {
+    use super::AriaAttribute as A;
     use super::*;
+    use rstest::rstest;
 
     #[test]
     fn the_role_tables_hold_the_counts_of_the_pinned_draft() {
@@ -299,5 +545,68 @@ mod tests {
         assert_eq!(count(NameFrom::Contents), 19);
         assert_eq!(count(NameFrom::Prohibited), 17);
         assert_eq!(GLOBAL_ARIA.len(), 20);
+    }
+
+    #[rstest]
+    #[case::checked(
+        A::Checked,
+        "checkbox menuitemcheckbox menuitemradio option radio switch treeitem"
+    )]
+    #[case::pressed(A::Pressed, "button")]
+    #[case::expanded(
+        A::Expanded,
+        "application button checkbox columnheader combobox gridcell link menuitem menuitemcheckbox menuitemradio row rowheader switch tab treeitem"
+    )]
+    #[case::selected(A::Selected, "columnheader gridcell option row rowheader tab treeitem")]
+    #[case::disabled(
+        A::Disabled,
+        "application button checkbox columnheader combobox grid gridcell group link listbox menu menubar menuitem menuitemcheckbox menuitemradio option radio radiogroup row rowheader scrollbar searchbox separator slider spinbutton switch tab tablist textbox toolbar tree treegrid treeitem"
+    )]
+    #[case::invalid(
+        A::Invalid,
+        "application checkbox columnheader combobox gridcell listbox radiogroup rowheader searchbox slider spinbutton switch textbox tree treegrid"
+    )]
+    #[case::required(
+        A::Required,
+        "checkbox columnheader combobox gridcell listbox radiogroup rowheader searchbox spinbutton switch textbox tree treegrid"
+    )]
+    #[case::readonly(
+        A::Readonly,
+        "checkbox columnheader combobox grid gridcell listbox radiogroup rowheader searchbox slider spinbutton switch textbox treegrid"
+    )]
+    #[case::level(A::Level, "comment heading row treeitem")]
+    #[case::haspopup(
+        A::Haspopup,
+        "application button columnheader combobox gridcell link menuitem menuitemcheckbox menuitemradio rowheader searchbox slider tab textbox treeitem"
+    )]
+    #[case::orientation(
+        A::Orientation,
+        "listbox menu menubar radiogroup scrollbar separator slider tablist toolbar tree treegrid"
+    )]
+    #[case::multiselectable(A::Multiselectable, "grid listbox tablist tree treegrid")]
+    #[case::modal(A::Modal, "alertdialog dialog")]
+    #[case::placeholder(A::Placeholder, "password searchbox textbox")]
+    fn a_role_supports_the_attributes_of_the_pinned_draft(
+        #[case] attribute: A,
+        #[case] roles: &str,
+    ) {
+        let supporting: Vec<&str> = Role::ARIA
+            .iter()
+            .filter(|role| role.supports(attribute))
+            .map(|role| role.as_str())
+            .collect();
+
+        assert_eq!(supporting, roles.split(' ').collect::<Vec<_>>());
+    }
+
+    #[rstest]
+    #[case::file_input_checked(HtmlRole::InputFile, A::Checked, false)]
+    #[case::other_role(HtmlRole::Label, A::Disabled, false)]
+    fn an_html_role_takes_the_attributes_of_its_support_role(
+        #[case] role: HtmlRole,
+        #[case] attribute: A,
+        #[case] want: bool,
+    ) {
+        assert_eq!(Role::Html(role).supports(attribute), want);
     }
 }

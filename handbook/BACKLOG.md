@@ -2475,6 +2475,14 @@ A fixed entry is deleted and its ID is never reused.
   `validationMessage` is English whatever the language of the platform. Fix: take the strings from
   a locale table chosen by the platform language.
 
+- **B-459 A required control that fails reads invalid to assistive technology after the user leaves it**
+  `Units: document · Size: S · Impact: Low`
+
+  The invalid state of a control follows HTML-AAM, so an empty `required` field reads invalid once
+  the user has interacted with it. Chromium keeps it not invalid after the interaction and after
+  `reportValidity()`. Fix: after user validity, read the native invalid state as true only when the
+  control suffers from a constraint other than a missing value.
+
 - **B-461 A hidden `label` names its control**
   `Units: document · Size: S · Impact: Low`
 

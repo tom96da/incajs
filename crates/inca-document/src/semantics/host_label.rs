@@ -47,16 +47,19 @@ impl Walk<'_> {
             "input" => match input_kind(node) {
                 InputKind::Submit | InputKind::Reset | InputKind::Button => {
                     match (attribute("value"), input_kind(node)) {
-                        (Some(value), _) => non_empty(Some(value)),
-                        (None, InputKind::Submit) => Some("Submit".to_owned()),
-                        (None, InputKind::Reset) => Some("Reset".to_owned()),
+                        (Some(value), _) => {
+                            non_empty(Some(value)).map(|value| Part::new(value, Source::Value))
+                        }
+                        (None, InputKind::Submit) => Some(Part::new("Submit", Source::Other)),
+                        (None, InputKind::Reset) => Some(Part::new("Reset", Source::Other)),
                         (None, _) => None,
                     }
                 }
-                InputKind::Image => attribute("alt").filter(|alt| !alt.trim_ascii().is_empty()),
+                InputKind::Image => attribute("alt")
+                    .filter(|alt| !alt.trim_ascii().is_empty())
+                    .map(|alt| Part::new(alt, Source::Other)),
                 _ => None,
-            }
-            .map(|text| Part::new(text, Source::Other)),
+            },
             "img" => attribute("alt").map(|alt| Part::new(alt, Source::Other)),
             "area" => non_empty(attribute("alt")).map(|alt| Part::new(alt, Source::Other)),
             "option" => non_empty(attribute("label")).map(|label| Part::new(label, Source::Other)),
@@ -87,7 +90,10 @@ impl Walk<'_> {
                 .map(AttributeValue::text)
                 .filter(|text| !text.is_empty())
         };
-        let text = attribute("title").or_else(|| {
+        if let Some(title) = attribute("title") {
+            return Some(Part::new(title, Source::Title));
+        }
+        let placeholder = || {
             if node.is_html("textarea") {
                 return attribute("placeholder").or_else(|| attribute("aria-placeholder"));
             }
@@ -107,8 +113,8 @@ impl Walk<'_> {
                 InputKind::Image => Some("Submit".to_owned()),
                 _ => None,
             }
-        });
-        if let Some(text) = text {
+        };
+        if let Some(text) = placeholder() {
             return Some(Part::new(text, Source::Other));
         }
         if node.is_html("img") && !node.attributes().contains_key("alt") {

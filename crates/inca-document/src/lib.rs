@@ -40,8 +40,9 @@ pub use reflect::{ReflectError, ReflectKind, Reflected, Reflection, TEXT_AREA_RE
 pub use registration::{Added, AnySignal, Released};
 pub use reveal::{Reveal, RevealOrigin, RevealQueue, Reveals};
 pub use semantics::{
-    ARIA_REFLECTIONS, AriaKind, AriaReferences, AriaReflection, HtmlRole, Role, TabIndex,
-    aria_reflection, element_aria_attribute,
+    ARIA_REFLECTIONS, AriaKind, AriaReferences, AriaReflection, Current, HasPopup, HtmlRole,
+    Invalid, Orientation, Properties, Role, States, TabIndex, Toggle, aria_reflection,
+    element_aria_attribute,
 };
 pub use text::{
     Direction, Edit, Ending, InputPayload, InputType, Motion, RangeError, SelectionMode, StepId,

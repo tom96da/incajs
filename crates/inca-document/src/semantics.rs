@@ -4,14 +4,17 @@
 //! What an element means beyond its attributes. The tests of each part sit in its file.
 
 mod aria;
+mod description;
 mod embedded_control;
 mod hidden;
 mod host_label;
 mod implicit_role;
 mod labels;
 mod name;
+mod properties;
 mod role;
 mod roles;
+mod states;
 mod tab_index;
 mod table;
 
@@ -19,7 +22,9 @@ pub use aria::{
     ARIA_REFLECTIONS, AriaKind, AriaReferences, AriaReflection, aria_reflection,
     element_aria_attribute,
 };
+pub use properties::{HasPopup, Orientation, Properties};
 pub use roles::{HtmlRole, Role};
+pub use states::{Current, Invalid, States, Toggle};
 pub use tab_index::TabIndex;
 
 pub(crate) use hidden::hidden_from_rendering;
