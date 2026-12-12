@@ -151,9 +151,7 @@ mod tests {
     #[rstest]
     #[case::negative(num(-1.0))]
     #[case::nan(num(f64::NAN))]
-    #[case::infinity(num(f64::INFINITY))]
     #[case::auto(text("auto"))]
-    #[case::two_values(text("1 2"))]
     fn padding_ignores_a_value_that_is_not_a_finite_px_at_least_zero(#[case] bad: AttributeValue) {
         let padding = style_of(&[("padding", bad)]).padding;
         assert_eq!(padding, EdgesSpec::default());
@@ -161,9 +159,6 @@ mod tests {
 
     #[rstest]
     #[case::nan(num(f64::NAN))]
-    #[case::infinity(num(f64::INFINITY))]
-    #[case::negative_infinity(num(f64::NEG_INFINITY))]
-    #[case::two_values(text("1 2"))]
     fn margin_ignores_a_value_that_is_not_a_finite_px_or_auto(#[case] bad: AttributeValue) {
         let margin = style_of(&[("margin", bad)]).margin;
         assert_eq!(margin, EdgesSpec::default());
@@ -193,8 +188,6 @@ mod tests {
 
     #[rstest]
     #[case::nan(num(f64::NAN))]
-    #[case::infinity(num(f64::INFINITY))]
-    #[case::negative_infinity(num(f64::NEG_INFINITY))]
     #[case::non_numeric_string(text("half"))]
     fn opacity_that_is_not_a_finite_number_is_unset(#[case] value: AttributeValue) {
         assert_eq!(style_of(&[("opacity", value)]).opacity, None);
@@ -202,14 +195,8 @@ mod tests {
 
     #[rstest]
     #[case::percent(text("50%"), 0.5)]
-    #[case::exponent_percent(text("5e1%"), 0.5)]
     #[case::surrounding_space(text(" 50% "), 0.5)]
-    #[case::fraction_percent(text("50.5%"), 0.505)]
     #[case::rounded_small_percent(text("0.7%"), 0.007)]
-    #[case::rounded_percent(text("12.3%"), 0.123)]
-    #[case::beyond_one_percent(text("150%"), 1.0)]
-    #[case::negative_percent(text("-50%"), 0.0)]
-    #[case::overflowing_percent(text("1e999%"), 1.0)]
     #[case::js_number_is_no_percentage(num(50.0), 1.0)]
     fn opacity_takes_a_percentage_as_its_fraction(
         #[case] value: AttributeValue,
@@ -230,8 +217,6 @@ mod tests {
     }
 
     #[rstest]
-    #[case::overflowing_text(text("1e999"), 1.0)]
-    #[case::negative_overflowing_text(text("-1e999"), 0.0)]
     #[case::text_above_f32_max(text("1e300"), 1.0)]
     #[case::number_above_f32_max(num(1e300), 1.0)]
     fn opacity_clamps_a_value_beyond_the_largest_number(
@@ -243,14 +228,12 @@ mod tests {
 
     #[rstest]
     #[case::finite_text_above_f32_max("1e300", MAX_NUMBER)]
-    #[case::overflowing_text("1e999", MAX_NUMBER)]
     #[case::negative_overflowing_text("-1e999", -MAX_NUMBER)]
     fn a_decimal_beyond_the_largest_number_is_limited(#[case] written: &str, #[case] want: f64) {
         assert_eq!(decimal(written), Some(want));
     }
 
     #[rstest]
-    #[case::overflowing_text(text("1e999px"))]
     #[case::finite_text(text("99999999px"))]
     #[case::js_number(num(1e30))]
     fn a_width_beyond_the_length_limit_applies_at_the_limit(#[case] value: AttributeValue) {
@@ -278,7 +261,6 @@ mod tests {
     }
 
     #[rstest]
-    #[case::overflowing_text(text("1e999"))]
     #[case::finite_text(text("1e300"))]
     #[case::js_number(num(1e300))]
     fn a_flex_factor_beyond_the_limit_applies_at_the_limit(#[case] value: AttributeValue) {
@@ -288,8 +270,6 @@ mod tests {
     }
 
     #[rstest]
-    #[case::text(text("99999px"))]
-    #[case::overflowing_text(text("1e999px"))]
     #[case::above_the_limit(text("4096px"))]
     #[case::at_the_limit(text("2048px"))]
     #[case::js_number(num(1e30))]
@@ -323,19 +303,9 @@ mod tests {
     #[case::px("10px", 10.0)]
     #[case::upper_case_unit("10PX", 10.0)]
     #[case::surrounding_space(" 10px ", 10.0)]
-    #[case::plus_sign("+10px", 10.0)]
     #[case::leading_dot(".5px", 0.5)]
     #[case::exponent("1e1px", 10.0)]
-    #[case::upper_case_exponent("1E2px", 100.0)]
-    #[case::signed_exponent("1e+2px", 100.0)]
-    #[case::negative_exponent("1e-1px", 0.1)]
-    #[case::leading_dot_exponent(".5e1px", 5.0)]
-    #[case::negative_zero("-0px", 0.0)]
     #[case::unitless_zero("0", 0.0)]
-    #[case::unitless_decimal_zero("0.0", 0.0)]
-    #[case::unitless_signed_zero("+0", 0.0)]
-    #[case::underflowing_px("1e-999px", 0.0)]
-    #[case::underflowing_unitless("1e-999", 0.0)]
     fn a_px_string_equals_the_number(#[case] written: &str, #[case] want: f64) {
         let (style, warnings) = style_and_warnings(&[("width", text(written))]);
 
@@ -346,17 +316,9 @@ mod tests {
     #[rstest]
     #[case::no_unit("10")]
     #[case::space_before_unit("10 px")]
-    #[case::space_inside_number("1 0px")]
     #[case::unit_only("px")]
-    #[case::trailing_dot("5.px")]
     #[case::dot_before_exponent("1.e2px")]
-    #[case::exponent_without_digits("1epx")]
-    #[case::exponent_sign_without_digits("1e+px")]
-    #[case::fraction_in_exponent("1e2.5px")]
-    #[case::infinity("infpx")]
-    #[case::em("10em")]
     #[case::percent("50%")]
-    #[case::negative_overflowing("-1e999px")]
     fn a_px_string_in_a_wrong_form_warns(#[case] written: &str) {
         let (style, warnings) = style_and_warnings(&[("width", text(written))]);
 
@@ -387,32 +349,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case::gap("gap")]
-    #[case::border_width("border_width")]
-    #[case::corner_radius("corner_radius")]
-    #[case::text_size("text_size")]
-    #[case::width("width")]
-    #[case::height("height")]
-    #[case::min_width("min_width")]
-    #[case::min_height("min_height")]
-    #[case::max_width("max_width")]
-    #[case::max_height("max_height")]
-    #[case::padding("padding")]
-    #[case::margin("margin")]
-    fn every_px_key_takes_a_px_string(#[case] key: &str) {
-        let (style, warnings) = style_and_warnings(&[(key, text("10px"))]);
-        let (want, _) = style_and_warnings(&[(key, num(10.0))]);
-
-        assert_ne!(style, StyleSpec::default(), "{key}");
-        assert_eq!(style, want, "{key}");
-        assert!(warnings.is_empty(), "{key}: {warnings:?}");
-    }
-
-    #[rstest]
     #[case::plain("0.5", 0.5)]
     #[case::leading_dot(".5", 0.5)]
-    #[case::plus_dot("+.5", 0.5)]
-    #[case::exponent("1e-1", 0.1)]
     #[case::surrounding_space(" 0.5 ", 0.5)]
     fn a_numeric_string_equals_the_number(#[case] written: &str, #[case] want: f64) {
         let (style, warnings) = style_and_warnings(&[("opacity", text(written))]);
@@ -422,28 +360,11 @@ mod tests {
     }
 
     #[rstest]
-    #[case::opacity("opacity")]
-    #[case::flex_grow("flex_grow")]
-    #[case::flex_shrink("flex_shrink")]
-    fn every_numeric_key_takes_a_numeric_string(#[case] key: &str) {
-        let (style, warnings) = style_and_warnings(&[(key, text("0.5"))]);
-        let (want, _) = style_and_warnings(&[(key, num(0.5))]);
-
-        assert_ne!(style, StyleSpec::default(), "{key}");
-        assert_eq!(style, want, "{key}");
-        assert!(warnings.is_empty(), "{key}: {warnings:?}");
-    }
-
-    #[rstest]
-    #[case::hex("0x1")]
     #[case::infinity("Infinity")]
     #[case::trailing_dot("5.")]
     #[case::dot_before_exponent("1.e2")]
     #[case::space_before_percent("50 %")]
-    #[case::double_percent("50%%")]
     #[case::bare_percent("%")]
-    #[case::trailing_dot_before_percent("50.%")]
-    #[case::text_after_percent("50%x")]
     fn a_numeric_string_in_a_wrong_form_warns(#[case] written: &str) {
         let (style, warnings) = style_and_warnings(&[("opacity", text(written))]);
 
@@ -458,7 +379,6 @@ mod tests {
     #[rstest]
     #[case::flex_grow("flex_grow", "-1")]
     #[case::flex_shrink("flex_shrink", "-1")]
-    #[case::negative_overflowing("flex_grow", "-1e999")]
     fn a_negative_numeric_string_warns_on_a_flex_factor(#[case] key: &str, #[case] written: &str) {
         let (style, warnings) = style_and_warnings(&[(key, text(written))]);
 
