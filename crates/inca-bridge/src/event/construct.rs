@@ -160,28 +160,38 @@ impl<'js> IntoJsFunc<'js, ()> for Construct {
     fn call<'a>(&self, params: Params<'a, 'js>) -> JsResult<Value<'js>> {
         let ctx = params.ctx();
         let name = self.name;
-        let type_error = |message: &str| {
-            Exception::throw_type(ctx, &format!("cannot construct {name}: {message}"))
-        };
         if !params.is_constructor() {
-            return Err(type_error(&format!(
-                "the event constructor needs new, so write new {name}(type)"
-            )));
+            return Err(Exception::throw_type(
+                ctx,
+                &format!("the {name} constructor needs new. write new {name}(type)"),
+            ));
         }
         let Some(event_type) = params.arg(0) else {
-            return Err(type_error(concat!(
-                "the event type is missing, so pass a type string such as \"click\" ",
-                "as the first argument"
-            )));
+            return Err(Exception::throw_type(
+                ctx,
+                &format!(
+                    concat!(
+                        "the {name} type is missing. ",
+                        "pass a type string such as \"click\" as the first argument"
+                    ),
+                    name = name
+                ),
+            ));
         };
         let event_type = event_type.get::<Coerced<String>>()?.0;
         let object = match params.arg(1) {
             Some(value) if !value.is_undefined() && !value.is_null() => {
                 Some(value.into_object().ok_or_else(|| {
-                    type_error(concat!(
-                        "the event init is not an object, so pass an object such as ",
-                        "{ bubbles: true } or leave it out"
-                    ))
+                    Exception::throw_type(
+                        ctx,
+                        &format!(
+                            concat!(
+                                "the {name} init is not an object. ",
+                                "pass an object such as {{ bubbles: true }} or leave it out"
+                            ),
+                            name = name
+                        ),
+                    )
                 })?)
             }
             _ => None,
@@ -318,13 +328,26 @@ mod tests {
             ['Event', 'CustomEvent'].flatMap((name) => { const C = globalThis[name];
             return [() => C('x'), () => C.call(function () {}, 'x'), () => new C(),
                 () => new C('x', 5), () => new C(Symbol())].map((f) => {
-                try { f(); return 'ran'; } catch (err) { return err instanceof TypeError; } }); })
+                try { f(); return 'ran'; } catch (err) { return err.name + ': ' + err.message; } }); })
             ",
         );
-        assert_eq!(
-            got,
-            serde_json::Value::Array(vec![serde_json::json!(true); 10])
-        );
+        let want: Vec<String> = ["Event", "CustomEvent"]
+            .iter()
+            .flat_map(|name| {
+                [
+                    format!("TypeError: the {name} constructor needs new. write new {name}(type)"),
+                    format!("TypeError: the {name} constructor needs new. write new {name}(type)"),
+                    format!(
+                        "TypeError: the {name} type is missing. pass a type string such as \"click\" as the first argument"
+                    ),
+                    format!(
+                        "TypeError: the {name} init is not an object. pass an object such as {{ bubbles: true }} or leave it out"
+                    ),
+                    "TypeError: cannot convert symbol to string".to_string(),
+                ]
+            })
+            .collect();
+        assert_eq!(got, serde_json::json!(want));
     }
 
     #[test]
