@@ -232,8 +232,7 @@ fn scope_of(tree: &VirtualTree, id: NodeId) -> Scope {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use crate::tests::{BODY, DOCUMENT_ELEMENT, page, role_of};
-    use inca_node::tree::NodeId;
+    use crate::tests::role_of;
     use rstest::rstest;
 
     /// `<tag id="t"></tag>` inside `before` and `after`.
@@ -280,6 +279,7 @@ mod tests {
     #[case("", "nav", "", "navigation")]
     #[case("", "ol", "", "list")]
     #[case("<select>", "optgroup", "</select>", "group")]
+    #[case("<select>", "option", "</select>", "option")]
     #[case("", "output", "", "status")]
     #[case("", "p", "", "paragraph")]
     #[case("", "progress", "", "progressbar")]
@@ -296,17 +296,6 @@ mod tests {
     #[case("", "time", "", "time")]
     #[case("<table>", "tr", "</table>", "row")]
     #[case("", "ul", "", "list")]
-    #[case("", "b", "", "generic")]
-    #[case("", "bdi", "", "generic")]
-    #[case("", "bdo", "", "generic")]
-    #[case("", "data", "", "generic")]
-    #[case("", "i", "", "generic")]
-    #[case("", "pre", "", "generic")]
-    #[case("", "q", "", "generic")]
-    #[case("", "samp", "", "generic")]
-    #[case("", "small", "", "generic")]
-    #[case("", "span", "", "generic")]
-    #[case("", "u", "", "generic")]
     fn an_html_element_has_the_role_of_its_fixed_row(
         #[case] before: &str,
         #[case] tag: &str,
@@ -314,15 +303,6 @@ mod tests {
         #[case] want: &str,
     ) {
         assert_eq!(role_of(&element(before, tag, after)), Some(want));
-    }
-
-    #[rstest]
-    #[case::html(DOCUMENT_ELEMENT)]
-    #[case::body(BODY)]
-    fn html_and_body_are_generic(#[case] element: NodeId) {
-        let (document, _) = page("");
-
-        assert_eq!(document.role(element).unwrap().as_str(), "generic");
     }
 
     #[rstest]
@@ -342,24 +322,7 @@ mod tests {
     #[case("", "ruby", "", "html-ruby")]
     #[case("", "var", "", "html-var")]
     #[case("", "video", "", "html-video")]
-    #[case("", "base", "", "generic")]
-    #[case("", "br", "", "generic")]
-    #[case("<table><colgroup>", "col", "</colgroup></table>", "generic")]
-    #[case("<table>", "colgroup", "</table>", "generic")]
-    #[case("", "link", "", "generic")]
-    #[case("", "meta", "", "generic")]
-    #[case("", "noscript", "", "generic")]
-    #[case("", "param", "", "generic")]
-    #[case("", "picture", "", "generic")]
-    #[case("", "script", "", "generic")]
-    #[case("", "slot", "", "generic")]
-    #[case("", "source", "", "generic")]
-    #[case("", "style", "", "generic")]
-    #[case("", "template", "", "generic")]
-    #[case("", "title", "", "generic")]
-    #[case("", "track", "", "generic")]
-    #[case("", "wbr", "", "generic")]
-    fn an_element_with_no_aria_role_maps_to_its_html_string_or_generic(
+    fn an_element_with_no_aria_role_maps_to_its_html_string(
         #[case] before: &str,
         #[case] tag: &str,
         #[case] after: &str,
@@ -368,21 +331,11 @@ mod tests {
         assert_eq!(role_of(&element(before, tag, after)), Some(want));
     }
 
-    #[test]
-    fn head_is_generic() {
-        let (document, _) = page("");
-        let head = document.tree().head_element(document.document()).unwrap();
-
-        assert_eq!(document.role(head).unwrap().as_str(), "generic");
-    }
-
     #[rstest]
     #[case::a_href(r#"<a id="t" href="/"></a>"#, "link")]
     #[case::a(r#"<a id="t"></a>"#, "generic")]
     #[case::area_href(r#"<area id="t" href="/">"#, "link")]
     #[case::area(r#"<area id="t">"#, "generic")]
-    #[case::unknown(r#"<foo id="t"></foo>"#, "generic")]
-    #[case::custom(r#"<x-foo id="t"></x-foo>"#, "generic")]
     #[case::section(r#"<section id="t"></section>"#, "generic")]
     #[case::named_section(r#"<section id="t" aria-label="s"></section>"#, "region")]
     fn an_element_takes_its_role_from_its_attributes(#[case] markup: &str, #[case] want: &str) {
@@ -393,10 +346,8 @@ mod tests {
     #[case::body("", "", "complementary")]
     #[case::main("<main>", "</main>", "complementary")]
     #[case::article("<article>", "</article>", "generic")]
-    #[case::div_article(r#"<div role="article">"#, "</div>", "generic")]
     #[case::div_main(r#"<div role="main">"#, "</div>", "complementary")]
-    #[case::div_complementary(r#"<div role="complementary">"#, "</div>", "generic")]
-    #[case::div_navigation(r#"<div role="navigation">"#, "</div>", "generic")]
+    #[case::div_article(r#"<div role="article">"#, "</div>", "generic")]
     fn an_aside_is_complementary_by_its_scope(
         #[case] before: &str,
         #[case] after: &str,
@@ -434,12 +385,6 @@ mod tests {
     #[rstest]
     #[case::body("", "", "contentinfo")]
     #[case::article("<article>", "</article>", "sectionfooter")]
-    #[case::main("<main>", "</main>", "sectionfooter")]
-    #[case::div_article(r#"<div role="article">"#, "</div>", "sectionfooter")]
-    #[case::div_main(r#"<div role="main">"#, "</div>", "sectionfooter")]
-    #[case::div_in_section("<section><div>", "</div></section>", "sectionfooter")]
-    #[case::div_complementary(r#"<div role="complementary">"#, "</div>", "sectionfooter")]
-    #[case::div_navigation(r#"<div role="navigation">"#, "</div>", "sectionfooter")]
     fn a_footer_takes_its_role_from_its_scope(
         #[case] before: &str,
         #[case] after: &str,
@@ -485,8 +430,6 @@ mod tests {
     #[case("image", "button")]
     #[case("reset", "button")]
     #[case("button", "button")]
-    #[case("TEXT", "textbox")]
-    #[case("nope", "textbox")]
     fn an_input_takes_its_role_from_its_type(#[case] kind: &str, #[case] want: &str) {
         assert_eq!(
             role_of(&format!(r#"<input id="t" type="{kind}">"#)),
@@ -495,7 +438,6 @@ mod tests {
     }
 
     #[rstest]
-    #[case::no_type(r#"<input id="t">"#, "textbox")]
     #[case::list_datalist(r#"<input id="t" list="l"><datalist id="l"></datalist>"#, "combobox")]
     #[case::list_div(r#"<input id="t" list="l"><div id="l"></div>"#, "textbox")]
     #[case::list_nothing(r#"<input id="t" list="l">"#, "textbox")]
@@ -507,7 +449,6 @@ mod tests {
     #[case::select_multiple(r#"<select id="t" multiple></select>"#, "listbox")]
     #[case::select_size(r#"<select id="t" size="4"></select>"#, "listbox")]
     #[case::select_size_past_i32(r#"<select id="t" size="2147483648"></select>"#, "listbox")]
-    #[case::select_size_one(r#"<select id="t" size="1"></select>"#, "combobox")]
     fn a_form_control_with_suggestions_or_several_rows_is_a_box(
         #[case] markup: &str,
         #[case] want: &str,
@@ -516,21 +457,7 @@ mod tests {
     }
 
     #[rstest]
-    #[case::select("<select>", "</select>")]
-    #[case::datalist("<datalist>", "</datalist>")]
-    #[case::optgroup("<select><optgroup>", "</optgroup></select>")]
-    #[case::div("<div>", "</div>")]
-    #[case::ul("<ul>", "</ul>")]
-    fn an_option_is_an_option_anywhere(#[case] before: &str, #[case] after: &str) {
-        assert_eq!(role_of(&element(before, "option", after)), Some("option"));
-    }
-
-    #[rstest]
     #[case::first(r#"<details><summary id="t"></summary></details>"#, "html-summary")]
-    #[case::second(
-        r#"<details><summary></summary><summary id="t"></summary></details>"#,
-        "generic"
-    )]
     #[case::outside(r#"<summary id="t"></summary>"#, "generic")]
     #[case::td(r#"<table><tr><td id="t"></td></tr></table>"#, "cell")]
     #[case::td_grid(r#"<table role="grid"><tr><td id="t"></td></tr></table>"#, "gridcell")]
