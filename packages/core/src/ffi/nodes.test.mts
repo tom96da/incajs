@@ -108,7 +108,7 @@ const native: Pick<
   rootOf: vi.fn<(nodeId: number) => number>((nodeId) => nodeId),
   compareNodePosition: vi.fn<(nodeId: number, otherId: number) => number>(() => 0),
   isEqualNode: vi.fn<(nodeId: number, otherId: number) => boolean>(() => false),
-  removeNode: vi.fn<(nodeId: number) => [number[], number[]]>(() => [[], []]),
+  removeNode: vi.fn<(nodeId: number) => number[]>(() => []),
   templateContent: vi.fn<(nodeId: number) => number | null>(() => null),
   setInnerHtml: vi.fn<(nodeId: number, html: string) => number[][]>(() => []),
   setOuterHtml: vi.fn<(nodeId: number, html: string) => number[][]>(() => []),
@@ -330,15 +330,9 @@ describe("wrapper functions forward to __inca_native__", () => {
     expect(native.insertNodes).toHaveBeenCalledWith(1, "before", [2, "s"]);
   });
 
-  it("removeNode gives the callback ids and the node ids the host reports", () => {
-    vi.mocked(native.removeNode).mockReturnValueOnce([
-      [4, 5],
-      [1, 2],
-    ]);
-    expect(removeNode(1)).toEqual([
-      [4, 5],
-      [1, 2],
-    ]);
+  it("removeNode gives the node ids the host reports", () => {
+    vi.mocked(native.removeNode).mockReturnValueOnce([1, 2]);
+    expect(removeNode(1)).toEqual([1, 2]);
     expect(native.removeNode).toHaveBeenCalledWith(1);
   });
 });

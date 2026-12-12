@@ -68,13 +68,15 @@ fn scene_with_frozen_callbacks(cx: &mut TestAppContext) -> Scene {
     let scene = scene(cx, RELEASED);
     scene.js(r"
             const n = __inca_native__;
-            n.addEventListener(n.createNode('div')[0].__node_id, 'click', () => {}, false, false);
+            __inca_test_add__(n.createNode('div')[0].__node_id, 'click', () => {}, false, false);
             ");
     scene.dispatcher.engine.with(|ctx| {
-        let table: rquickjs::Object = inca_jsenv::vault(&ctx).unwrap().get("callbacks").unwrap();
         let object: rquickjs::Object = ctx.globals().get("Object").unwrap();
         let freeze: rquickjs::Function = object.get("freeze").unwrap();
-        freeze.call::<_, ()>((table,)).unwrap();
+        for key in ["callbacks", "weakCallbacks"] {
+            let table: rquickjs::Object = inca_jsenv::vault(&ctx).unwrap().get(key).unwrap();
+            freeze.call::<_, ()>((table,)).unwrap();
+        }
     });
     scene
 }
@@ -85,7 +87,7 @@ fn scene_with_broken_signal_table(cx: &mut TestAppContext) -> Scene {
     scene.js(r"
             const n = __inca_native__;
             globalThis.signal = new AbortController().signal;
-            n.addEventListener(n.createNode('div')[0].__node_id, 'click', () => {}, false, false, signal);
+            __inca_test_add__(n.createNode('div')[0].__node_id, 'click', () => {}, false, false, signal);
             ");
     scene.dispatcher.engine.with(|ctx| {
         inca_jsenv::vault(&ctx).unwrap().set("abort", 0).unwrap();
@@ -101,7 +103,7 @@ fn the_hook_receives_the_freed_ids_once(cx: &mut TestAppContext) {
             globalThis.top = n.createNode('div')[0].__node_id;
             globalThis.leaf = n.createNode('div')[0].__node_id;
             n.appendChild(top, leaf);
-            globalThis.cb = n.addEventListener(leaf, 'click', () => {}, false, false);
+            globalThis.cb = __inca_test_add__(leaf, 'click', () => {}, false, false);
             ");
 
     draw(cx, scene.window);
@@ -123,7 +125,7 @@ fn a_swept_node_unpins_the_dependent_its_listener_names(cx: &mut TestAppContext)
             (() => {
                 const dependent = AbortSignal.any([keep.signal]);
                 const orphan = n.createNode('div')[0].__node_id;
-                n.addEventListener(orphan, 'click', () => {}, false, false, dependent);
+                __inca_test_add__(orphan, 'click', () => {}, false, false, dependent);
                 globalThis.w = new WeakRef(dependent);
             })();
             ");
@@ -164,15 +166,15 @@ fn the_released_hook_receives_its_ids_past_an_inherited_index_setter(cx: &mut Te
         "globalThis.__inca_released__ = (nodes, callbacks) => (globalThis.last = [nodes, callbacks]);",
     );
     scene.js(r"
+            const n = __inca_native__;
+            globalThis.top = n.createNode('div')[0].__node_id;
+            globalThis.cb = __inca_test_add__(top, 'click', () => {}, false, false);
             Object.defineProperty(Array.prototype, 0, {
                 set(value) {
                     globalThis.caught = value;
                 },
                 configurable: true,
             });
-            const n = __inca_native__;
-            globalThis.top = n.createNode('div')[0].__node_id;
-            globalThis.cb = n.addEventListener(top, 'click', () => {}, false, false);
             ");
 
     draw(cx, scene.window);
@@ -299,7 +301,7 @@ fn without_a_hook_a_frame_still_frees_the_orphans(cx: &mut TestAppContext) {
     let scene = scene(cx, "");
     scene.js(r"
             globalThis.node = __inca_native__.createNode('div')[0].__node_id;
-            __inca_native__.addEventListener(node, 'click', () => {}, false, false);
+            __inca_test_add__(node, 'click', () => {}, false, false);
             ");
 
     draw(cx, scene.window);
@@ -313,7 +315,7 @@ fn a_swept_node_releases_the_table_entries_of_its_listeners(cx: &mut TestAppCont
     let scene = scene(cx, "");
     scene.js(r"
             globalThis.node = __inca_native__.createNode('div')[0].__node_id;
-            __inca_native__.addEventListener(node, 'click', () => {}, false, false);
+            __inca_test_add__(node, 'click', () => {}, false, false);
             ");
 
     draw(cx, scene.window);
@@ -326,7 +328,7 @@ fn without_a_hook_a_frame_reports_nothing(cx: &mut TestAppContext) {
     let scene = scene(cx, "");
     scene.js(r"
             globalThis.node = __inca_native__.createNode('div')[0].__node_id;
-            __inca_native__.addEventListener(node, 'click', () => {}, false, false);
+            __inca_test_add__(node, 'click', () => {}, false, false);
             ");
 
     draw(cx, scene.window);

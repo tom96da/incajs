@@ -433,7 +433,7 @@ mod tests {
         const n = __inca_native__;
         const node = n.createNode('div')[0].__node_id;
         n.appendChild(n.bodyElement(n.documentNodeId()), node);
-        n.addEventListener(node, 'click', () => {});
+        __inca_test_add__(node, 'click', () => {});
     ";
 
     /// The children of `body` in the tree of `session`.
@@ -485,9 +485,10 @@ mod tests {
         const n = __inca_native__;
         const node = n.createNode('div')[0].__node_id;
         n.appendChild(n.bodyElement(n.documentNodeId()), node);
-        n.addEventListener(node, 'click', () => {
+        globalThis.boom = () => {
             throw new Error('boom');
-        });
+        };
+        n.addEventListener(node, 'click', boom);
     ";
 
     #[gpui::test]

@@ -254,8 +254,8 @@ mod tests {
                 const leaf = __inca_native__.createNode('#text')[0].__node_id;
                 __inca_native__.appendChild(body, branch);
                 __inca_native__.appendChild(branch, leaf);
-                __inca_native__.addEventListener(branch, 'click', () => {});
-                __inca_native__.addEventListener(leaf, 'click', () => {});
+                __inca_test_add__(branch, 'click', () => {});
+                __inca_test_add__(leaf, 'click', () => {});
 
                 __inca_native__.destroyNode(branch);
                 ",
@@ -278,8 +278,8 @@ mod tests {
         const leaf = __inca_native__.createNode('div')[0].__node_id;
         __inca_native__.appendChild(body, branch);
         __inca_native__.appendChild(branch, leaf);
-        __inca_native__.addEventListener(branch, 'click', () => {});
-        __inca_native__.addEventListener(leaf, 'click', () => {});
+        __inca_test_add__(branch, 'click', () => {});
+        __inca_test_add__(leaf, 'click', () => {});
         ";
 
     #[test]
@@ -311,8 +311,8 @@ mod tests {
                 const leaf = __inca_native__.createNode('#text')[0].__node_id;
                 __inca_native__.appendChild(body, branch);
                 __inca_native__.appendChild(branch, leaf);
-                __inca_native__.addEventListener(branch, 'click', () => {});
-                __inca_native__.addEventListener(leaf, 'click', () => {});
+                __inca_test_add__(branch, 'click', () => {});
+                __inca_test_add__(leaf, 'click', () => {});
 
                 __inca_native__.destroyNode(branch);
                 branch;
@@ -617,22 +617,20 @@ mod tests {
         assert_eq!(f.host.document.borrow().listeners().links().len(), 0);
     }
 
-    #[rstest]
-    #[case::remove_node("n.removeNode(node);")]
-    #[case::destroy_node("n.destroyNode(node);")]
-    fn freeing_a_node_unpins_the_dependent_its_listener_names(#[case] free: &str) {
+    #[test]
+    fn freeing_a_node_unpins_the_dependent_its_listener_names() {
         let f = clocked_with_signal_option();
         f.engine
-            .eval::<()>(&format!(
+            .eval::<()>(
                 r"
-                (() => {{
+                (() => {
                     const dependent = AbortSignal.any([s]);
-                    add(node, () => {{}}, dependent);
+                    add(node, () => {}, dependent);
                     globalThis.w = new WeakRef(dependent);
-                }})();
-                {free}
-                "
-            ))
+                })();
+                n.destroyNode(node);
+                ",
+            )
             .unwrap();
 
         for _ in 0..2 {

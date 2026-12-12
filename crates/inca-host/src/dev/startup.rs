@@ -216,7 +216,7 @@ mod tests {
         let (capturing, writer) = capture();
         let source = r"
             const n = __inca_native__.createNode('div')[0].__node_id;
-            __inca_native__.addEventListener(n, 'ping', () => {
+            __inca_test_add__(n, 'ping', () => {
                 throw new Error('x');
             });
             __inca_native__.dispatchEvent(n, new Event('ping'));

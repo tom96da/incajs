@@ -17,9 +17,7 @@ import {
   receiverOf,
   stateOf,
   isDestroyed,
-  isRemoved,
   markFreed,
-  markRemoved,
   nodeOf,
   prototypes,
   registerNode,
@@ -111,14 +109,6 @@ describe("a template", () => {
     markFreed([owner.__node_id, content.__node_id]);
 
     expect(isDestroyed(content)).toBe(true);
-  });
-
-  it("marks its content handle removed when it leaves the tree", () => {
-    const { owner, content } = template();
-
-    markRemoved([owner.__node_id, content.__node_id]);
-
-    expect(isRemoved(content)).toBe(true);
   });
 });
 

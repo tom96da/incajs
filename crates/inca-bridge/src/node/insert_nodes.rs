@@ -315,7 +315,7 @@ mod tests {
         let id: u32 = engine
             .eval(
                 r"
-                n.addEventListener(b, 'click', () => {});
+                __inca_test_add__(b, 'click', () => {});
                 n.insertNodes(b, 'replaceWith', []);
                 b;
                 ",

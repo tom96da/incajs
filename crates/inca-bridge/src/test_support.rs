@@ -38,12 +38,18 @@ pub const RECORDER: &str = r"
             e.isTrusted, e.timeStamp]); };
     ";
 
-/// Defines `__inca_test_listen__(target, type, fn, capture, passive)`, which
-/// registers `fn` through `__inca_native__.addEventListener`.
+/// Defines `__inca_test_add__(target, type, fn, ...rest)` and
+/// `__inca_test_listen__(target, type, fn, capture, passive)`, which register `fn` through
+/// `__inca_native__.addEventListener` and keep it in a global. A node listener is held weakly,
+/// so a function that nothing else references would be gone when the native returns.
 pub const LISTEN_JS: &str = r"
-    globalThis.__inca_test_listen__ = (target, type, fn, capture = false, passive = false) => {
-        __inca_native__.addEventListener(target, type, fn, capture, passive);
+    globalThis.__inca_test_kept__ = [];
+    globalThis.__inca_test_add__ = (target, type, fn, ...rest) => {
+        __inca_test_kept__.push(fn);
+        return __inca_native__.addEventListener(target, type, fn, ...rest);
     };
+    globalThis.__inca_test_listen__ = (target, type, fn, capture = false, passive = false) =>
+        __inca_test_add__(target, type, fn, capture, passive);
     ";
 
 /// The callback ids of `(target, event)` in registration order.
@@ -67,6 +73,7 @@ pub fn engine_with_bindings() -> (Engine, Rc<Host>) {
     let engine = Engine::new().unwrap();
     let host = Rc::new(Host::default());
     engine.with(|ctx| install(&ctx, &host)).unwrap();
+    engine.eval::<()>(LISTEN_JS).unwrap();
     (engine, host)
 }
 
@@ -81,6 +88,7 @@ pub(crate) fn engine_with_view() -> (Engine, Rc<Host>, Rc<RefCell<TestView>>) {
     let (host, view) = Host::with_test_view(system_clock());
     let host = Rc::new(host);
     engine.with(|ctx| install(&ctx, &host)).unwrap();
+    engine.eval::<()>(LISTEN_JS).unwrap();
     (engine, host, view)
 }
 

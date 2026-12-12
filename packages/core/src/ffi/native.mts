@@ -213,7 +213,7 @@ interface NativeBindings {
     signal?: SignalTarget,
   ): CallbackId | null;
   removeEventListener(target: EventTargetId, event: string, callbackId: CallbackId): boolean;
-  removeNode(nodeId: NodeId): [callbackIds: CallbackId[], nodeIds: NodeId[]];
+  removeNode(nodeId: NodeId): NodeId[];
   holdNode(nodeId: NodeId): void;
   releaseNode(nodeId: NodeId): void;
   activeElement(documentId: NodeId): NodeId | null;

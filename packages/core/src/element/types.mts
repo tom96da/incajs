@@ -416,9 +416,9 @@ export interface HtmlMembers {
  * An element, a node with a tag, attributes and children.
  *
  * A removed node keeps its attributes and its position in its own subtree, and its members read
- * them. Its layout reads give `0`. Its listeners are dropped. `addEventListener()` and
- * `removeEventListener()` ignore the call, an assignment to a handler property does nothing, and
- * `dispatchEvent()` runs no listener on it.
+ * them. Its layout reads give `0`. It keeps its listeners, so inserting it again fires them, and
+ * `addEventListener()`, `removeEventListener()`, handler properties and `dispatchEvent()` work on
+ * it. A node that the host has freed ignores `addEventListener()` and `removeEventListener()`.
  */
 export interface Element
   extends ParentNode, ChildNode, NonDocumentTypeChildNode, HtmlMembers, ARIAMixin {

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { document } from "../../src/document.mts";
 import { createCommentNode, createElementNode, handleOf } from "../../src/element/handle.mts";
-import { markFreed, markRemoved, nodeOf } from "../../src/element/lifecycle.mts";
+import { markFreed, nodeOf } from "../../src/element/lifecycle.mts";
 import { adoptComment, adoptElement } from "../adopt.mts";
 import { installFakeHost } from "../fakeHost.mts";
 import { collectSentinel } from "../gc.mts";
@@ -233,17 +233,8 @@ describe("element after the node is removed", () => {
   function removed(stored: string | number | boolean | null = null) {
     const host = installHost(stored);
     const el = adoptElement(1, "div");
-    markRemoved([el.__node_id]);
     return { host, el };
   }
-
-  it.each(["addEventListener", "removeEventListener"] as const)("ignores %s", (method) => {
-    const { host, el } = removed();
-
-    (el[method] as (type: string, listener: () => void) => void)("click", () => {});
-
-    expect(host[method]).not.toHaveBeenCalled();
-  });
 
   it("passes dispatchEvent to the host, which checks the argument", () => {
     const { host, el } = removed();

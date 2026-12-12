@@ -224,9 +224,6 @@ with the differences below.
   nothing when they throw, also when they get several nodes.
 - One run of the app can create 2^32 - 3 nodes in total. A template counts as two, and a removed
   node still counts. After that, every call that creates a node throws a `TypeError`.
-- A node that a template removes (for example with `v-if`) drops its listeners
-  for good. Appending it again does not restore them. `removeChild()`, `replaceChild()`,
-  `remove()`, `replaceWith()` and `replaceChildren()` keep the listeners of the nodes they remove.
 - `classList` has no index properties. `classList[0]` is `undefined`, and no index shows up when
   you list the keys of the object or serialize it to JSON. Read a token with `item()` or iterate
   over the list.

@@ -8,7 +8,6 @@ use std::rc::Rc;
 
 use rquickjs::{Array, Ctx, Result as JsResult, Value};
 
-use inca_jsenv::callbacks;
 use inca_node::{InsertArg, NodeId, Placed, Placement, VirtualTree};
 
 use super::clone_node::clone_node;
@@ -151,10 +150,9 @@ fn replace_with_text<'js>(
     }
 }
 
-/// Takes `node_id` out of its parent when it has one, holds it, drops the listeners of its
-/// subtree and returns `[callbackIds, nodeIds]`: the callback ids of those listeners and the ids
-/// of the subtree in pre-order. An unknown id returns two empty lists.
-fn remove_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Array<'js>> {
+/// Takes `node_id` out of its parent when it has one, holds it and returns the ids of its subtree
+/// in pre-order. Its listeners stay. An unknown id returns an empty list.
+fn remove_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Vec<u32>> {
     move |ctx, JsNodeId(node_id)| {
         let mut document = host.document.borrow_mut();
         let Some(parent_id) = document
@@ -162,7 +160,7 @@ fn remove_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<A
             .get(node_id)
             .map(inca_node::VirtualNode::parent)
         else {
-            return pair(&ctx, &[], &[]);
+            return Ok(Vec::new());
         };
         if let Some(parent_id) = parent_id {
             document
@@ -172,20 +170,8 @@ fn remove_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<A
         document
             .hold(node_id)
             .map_err(|err| throw_tree_error(&ctx, err))?;
-        let node_ids = document.tree().subtree_with_content(node_id);
-        let released = document.release_listeners(&node_ids);
-        crate::abort::unpin(&ctx, &released.unpin)?;
-        callbacks::release(&ctx, &released.callbacks)?;
-        pair(&ctx, &released.callbacks, &node_ids)
+        Ok(document.tree().subtree_with_content(node_id))
     }
-}
-
-/// The array `[first, second]` of two id lists.
-fn pair<'js>(ctx: &Ctx<'js>, first: &[u32], second: &[u32]) -> JsResult<Array<'js>> {
-    let array = Array::new(ctx.clone())?;
-    array.set(0, first.to_vec())?;
-    array.set(1, second.to_vec())?;
-    Ok(array)
 }
 
 /// Inserts `node_id` under `parent_id` before `reference_id`, or last without one, and returns
@@ -441,9 +427,9 @@ mod tests {
         n.appendChild(kid, deep);
         n.appendChild(top, sibling);
         globalThis.listeners = [
-            n.addEventListener(top, 'click', () => {}),
-            n.addEventListener(kid, 'click', () => {}),
-            n.addEventListener(deep, 'click', () => {}),
+            __inca_test_add__(top, 'click', () => {}),
+            __inca_test_add__(kid, 'click', () => {}),
+            __inca_test_add__(deep, 'click', () => {}),
         ];
         ";
 
@@ -487,65 +473,27 @@ mod tests {
     }
 
     #[test]
-    fn remove_node_drops_the_listeners_of_the_subtree() {
+    fn remove_node_keeps_the_registrations_and_table_entries_of_the_subtree() {
         let (engine, host) = engine_with_family();
-        let ids: Vec<u32> = engine
+        let lists: Vec<Vec<u32>> = engine
             .eval(&format!(
                 r"
                 {REMOVABLE}
                 n.appendChild(p, top);
                 n.removeNode(top);
-                [top, kid, deep];
+                [[top, kid, deep], listeners];
                 "
             ))
             .unwrap();
 
-        let host = host.document.borrow();
-        for id in ids {
+        let document = host.document.borrow();
+        for (&id, &callback) in lists[0].iter().zip(&lists[1]) {
             assert_eq!(
-                callback_ids(host.listeners(), EventTargetId::Node(id), "click"),
-                Vec::<u32>::new()
+                callback_ids(document.listeners(), EventTargetId::Node(id), "click"),
+                [callback]
             );
+            assert!(callback_stored(&engine, callback));
         }
-    }
-
-    #[test]
-    fn remove_node_releases_the_table_entries_of_the_subtree() {
-        let (engine, _host) = engine_with_family();
-
-        let ids: Vec<u32> = engine
-            .eval(&format!(
-                r"
-                {REMOVABLE}
-                n.appendChild(p, top);
-                n.removeNode(top);
-                listeners;
-                "
-            ))
-            .unwrap();
-
-        assert!(ids.iter().all(|&id| !callback_stored(&engine, id)));
-    }
-
-    #[test]
-    fn remove_node_returns_the_callback_ids_of_the_subtree() {
-        let (engine, _host) = engine_with_family();
-
-        let mut lists: Vec<Vec<u32>> = engine
-            .eval(&format!(
-                r"
-                {REMOVABLE}
-                n.appendChild(p, top);
-                [n.removeNode(top)[0], listeners];
-                "
-            ))
-            .unwrap();
-
-        let mut expected = lists.pop().unwrap();
-        let mut returned = lists.pop().unwrap();
-        expected.sort_unstable();
-        returned.sort_unstable();
-        assert_eq!(returned, expected);
     }
 
     #[test]
@@ -557,7 +505,7 @@ mod tests {
                 r"
                 {REMOVABLE}
                 n.appendChild(p, top);
-                [n.removeNode(top)[1], [top, kid, deep, sibling]];
+                [n.removeNode(top), [top, kid, deep, sibling]];
                 "
             ))
             .unwrap();
@@ -576,24 +524,21 @@ mod tests {
                 const content = n.templateContent(template);
                 const inner = n.createNode('div')[0].__node_id;
                 n.appendChild(content, inner);
-                const id = n.addEventListener(inner, 'click', () => {});
-                const [callbackIds, nodeIds] = n.removeNode(template);
-                [callbackIds, [id], nodeIds, [template, content, inner]];
+                [n.removeNode(template), [template, content, inner]];
                 ",
             )
             .unwrap();
 
         assert_eq!(got[0], got[1]);
-        assert_eq!(got[2], got[3]);
     }
 
     #[test]
-    fn remove_node_of_an_unknown_id_returns_two_empty_lists() {
+    fn remove_node_of_an_unknown_id_returns_an_empty_list() {
         let (engine, _host) = engine_with_family();
 
         let got: String = engine.eval("JSON.stringify(n.removeNode(999))").unwrap();
 
-        assert_eq!(got, "[[],[]]");
+        assert_eq!(got, "[]");
     }
 
     #[test]

@@ -3,25 +3,19 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { addCallback, callbackIdFor, groupOf } from "../../src/callbacks.mts";
 import {
   createCommentNode,
   createElementNode,
   createTextNode,
   documentHandle,
 } from "../../src/element/handle.mts";
-import {
-  isRemoved,
-  markFreed,
-  nodeOf,
-  releaseWhenCollected,
-} from "../../src/element/lifecycle.mts";
+import { isHeld, markFreed, nodeOf, releaseWhenCollected } from "../../src/element/lifecycle.mts";
 import * as tree from "../../src/element/treeOps.mts";
 import { adoptFragment } from "../adopt.mts";
 import { installFakeHost } from "../fakeHost.mts";
 import { collectGarbage, collectSentinel } from "../gc.mts";
 import type { Node } from "../../src/element/nodeTypes.mts";
-import type { Element, Text } from "../../src/element/types.mts";
+import type { Text } from "../../src/element/types.mts";
 import type { FakeHost } from "../fakeHost.mts";
 
 let host: FakeHost;
@@ -168,41 +162,6 @@ describe("remove", () => {
     expect(host.spies.holdNode).not.toHaveBeenCalled();
   });
 
-  it("forgets the callback ids the host reports", () => {
-    const [releasedListener, keptListener] = [vi.fn<() => void>(), vi.fn<() => void>()];
-    const child = div();
-    addCallback(groupOf(child.__node_id, "click", false), releasedListener, 501);
-    addCallback(groupOf(host.BODY, "click", false), keptListener, 502);
-    host.spies.removeNode.mockReturnValueOnce([[501], [child.__node_id]]);
-
-    tree.remove(child);
-
-    expect(
-      callbackIdFor(groupOf(child.__node_id, "click", false), releasedListener),
-    ).toBeUndefined();
-    expect(callbackIdFor(groupOf(host.BODY, "click", false), keptListener)).toBe(502);
-  });
-
-  it("marks a descendant removed through the node ids the host returns", () => {
-    const root = div();
-    const leaf = div();
-    tree.insert(leaf, root);
-
-    tree.remove(root);
-
-    expect(isRemoved(leaf)).toBe(true);
-  });
-
-  it("marks the content of a template removed", () => {
-    const owner = createElementNode("template") as unknown as Element & {
-      content: Node;
-    };
-
-    tree.remove(owner);
-
-    expect(isRemoved(owner.content)).toBe(true);
-  });
-
   it("changes nothing for a freed node", () => {
     const child = div();
     markFreed([child.__node_id]);
@@ -233,7 +192,7 @@ describe("remove", () => {
 
     tree.remove(root);
 
-    expect(isRemoved(root)).toBe(true);
+    expect(isHeld(root)).toBe(true);
   });
 
   it.each([
@@ -245,28 +204,26 @@ describe("remove", () => {
 
     tree.remove(node);
 
-    expect(isRemoved(node)).toBe(true);
+    expect(isHeld(node)).toBe(true);
   });
 
-  it("makes the removed subtree ignore listener calls", () => {
+  it("lets the removed subtree register and remove listeners", () => {
     const add = vi.fn<() => number>(() => 0);
     const remove = vi.fn<() => boolean>(() => true);
     host = installFakeHost({ addEventListener: add, removeEventListener: remove });
     const root = div();
-    const mid = div();
     const leaf = createElementNode("button");
-    tree.insert(createTextNode("t"), mid);
-    tree.insert(leaf, mid);
-    tree.insert(mid, root);
+    tree.insert(leaf, root);
 
     tree.remove(root);
 
     for (const el of [root, leaf]) {
-      el.addEventListener("click", vi.fn<() => void>());
-      el.removeEventListener("click", vi.fn<() => void>());
+      const listener = vi.fn<() => void>();
+      el.addEventListener("click", listener);
+      el.removeEventListener("click", listener);
     }
-    expect(add).not.toHaveBeenCalled();
-    expect(remove).not.toHaveBeenCalled();
+    expect(add).toHaveBeenCalledTimes(2);
+    expect(remove).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the attributes of a descendant readable", () => {

@@ -91,10 +91,11 @@ mod tests {
     use super::*;
     use crate::tests::typing::{BASE, FIELD};
     use crate::tests::{REPEATED, TEST_ENTRY_PATH, eval_string, load_listening, log};
+    use inca_bridge::test_support::LISTEN_JS;
 
     /// `FIELD` with its selection events logged as well.
     fn field_with_selection_events() -> String {
-        format!("{BASE}{FIELD}watch(field, ['select', 'selectionchange'], '');")
+        format!("{LISTEN_JS}{BASE}{FIELD}watch(field, ['select', 'selectionchange'], '');")
     }
 
     fn typing_log(h: &Harness) -> String {
@@ -112,7 +113,7 @@ mod tests {
 
     #[gpui::test]
     fn key_down_types_the_text_of_a_key_into_the_focused_input(cx: &mut TestAppContext) {
-        let mut h = Harness::load(cx, TEST_ENTRY_PATH, &format!("{BASE}{FIELD}"));
+        let mut h = Harness::load(cx, TEST_ENTRY_PATH, &format!("{LISTEN_JS}{BASE}{FIELD}"));
 
         h.key_down("a");
 
@@ -167,7 +168,7 @@ mod tests {
 
     #[gpui::test]
     fn type_text_gives_the_log_of_a_type_request(cx: &mut TestAppContext) {
-        let mut h = Harness::load(cx, TEST_ENTRY_PATH, &format!("{BASE}{FIELD}"));
+        let mut h = Harness::load(cx, TEST_ENTRY_PATH, &format!("{LISTEN_JS}{BASE}{FIELD}"));
 
         h.type_text("a");
 

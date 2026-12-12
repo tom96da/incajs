@@ -136,12 +136,6 @@ impl DocumentState {
         Some(self.released(vec![callback], touched))
     }
 
-    /// Drops every registration on each of `nodes`.
-    pub fn release_listeners(&mut self, nodes: &[NodeId]) -> Released {
-        let callbacks = self.listeners.release_nodes(nodes);
-        self.released(callbacks, [])
-    }
-
     /// A new signal that is not aborted, `None` after the last id.
     pub fn create_signal(&mut self) -> Option<u32> {
         self.signals.create(false)
@@ -524,11 +518,12 @@ mod tests {
     }
 
     #[test]
-    fn releasing_the_listeners_of_nodes_unpins_the_signal_they_linked() {
+    fn freeing_a_node_unpins_the_signal_its_listener_linked() {
         let (mut state, _, dependent) = dependent_pair();
         add(&mut state, 1, Some(dependent));
 
-        let released = state.release_listeners(&[5]);
+        let callbacks = state.forget(&[5]);
+        let released = state.released(callbacks, []);
 
         assert_eq!(released.callbacks, [1]);
         assert_eq!(released.unpin, [dependent]);

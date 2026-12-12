@@ -1,13 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import {
-  isDestroyed,
-  isRemoved,
-  EVENT_TARGET_RULE,
-  receiverOf,
-  stateOf,
-} from "./element/lifecycle.mts";
+import { isDestroyed, EVENT_TARGET_RULE, receiverOf, stateOf } from "./element/lifecycle.mts";
 import { addEventListener, removeEventListener } from "./events.mts";
 import { dispatchEvent, windowTargetId } from "./ffi/index.mts";
 import { signalTargetOf } from "./signalTarget.mts";
@@ -36,10 +30,10 @@ function eventTargetOf(value: unknown): EventTargetId {
 }
 
 /**
- * Whether the listener methods ignore `value`. A node that left the tree for good ignores
- * `addEventListener` and `removeEventListener`.
+ * Whether the listener methods ignore `value`. A node the host freed ignores `addEventListener`
+ * and `removeEventListener`.
  * @param value - the receiver
- * @returns `true` for a removed element, text node, comment or fragment
+ * @returns `true` for a freed element, text node, comment or fragment
  */
 function ignoresListeners(value: unknown): boolean {
   const state = stateOf(value);
@@ -47,7 +41,7 @@ function ignoresListeners(value: unknown): boolean {
     state !== undefined &&
     state.kind !== "window" &&
     state.kind !== "document" &&
-    isRemoved(value as Node)
+    isDestroyed(value as Node)
   );
 }
 

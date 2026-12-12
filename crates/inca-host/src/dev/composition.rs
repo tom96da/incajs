@@ -290,7 +290,7 @@ mod tests {
 
     #[gpui::test]
     fn a_canceled_keydown_during_a_composition_sends_no_text(cx: &mut TestAppContext) {
-        let canceler = "n.addEventListener(field, 'keydown', (e) => e.preventDefault());";
+        let canceler = "__inca_test_add__(field, 'keydown', (e) => e.preventDefault());";
         let (window, sender, _) = scene(cx, &[FIELD, canceler]);
         steps(cx, &sender, [mark("かな")]);
         clear_log(cx, window);
@@ -303,7 +303,7 @@ mod tests {
 
     #[gpui::test]
     fn a_canceled_keydown_during_a_composition_leaves_it_running(cx: &mut TestAppContext) {
-        let canceler = "n.addEventListener(field, 'keydown', (e) => e.preventDefault());";
+        let canceler = "__inca_test_add__(field, 'keydown', (e) => e.preventDefault());";
         let (window, sender, _) = scene(
             cx,
             &[

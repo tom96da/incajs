@@ -206,16 +206,6 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
     for (const child of node.children) ids.push(...subtree(child));
     return ids;
   };
-  const dropListeners = (ids: number[]): number[] => {
-    const dropped: number[] = [];
-    for (const id of ids) {
-      const node = nodeOf(id);
-      dropped.push(...node.listeners);
-      for (const callbackId of node.listeners) forget(callbackId);
-      node.listeners = [];
-    }
-    return dropped;
-  };
   const linked = (id: number, link: string, elementOnly: boolean): number | null => {
     const node = nodeOf(id);
     const wanted = (candidate: number): boolean => !elementOnly || isElement(candidate);
@@ -300,11 +290,10 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
       (id, index, elementOnly) => childrenOf(id, elementOnly)[index] ?? null,
     ),
     removeNode: vi.fn<Native["removeNode"]>((id) => {
-      if (!nodes.has(id)) return [[], []];
+      if (!nodes.has(id)) return [];
       detach(id);
       held.add(id);
-      const ids = subtree(id);
-      return [dropListeners(ids), ids];
+      return subtree(id);
     }),
     holdNode: vi.fn<Native["holdNode"]>((id) => {
       nodeOf(id);
@@ -381,7 +370,9 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
     addEventListener(id, event, callback, capture = false, passive = false) {
       const callbackId = nextCallbackId++;
       nodeOf(id as number).listeners.push(callbackId);
-      callbacks.set(callbackId, callback);
+      // A node entry is weak, as the host's callback table keeps it.
+      const weak = new WeakRef(callback);
+      callbacks.set(callbackId, (...args) => weak.deref()?.(...args));
       registrations.set(callbackId, { event, capture, passive });
       return callbackId;
     },

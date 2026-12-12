@@ -21,8 +21,6 @@ methods of the DOM `Event` interface (see Base fields).
 
 ## Event targets
 
-- A removed node drops its listeners. `addEventListener()` and an
-  assignment to a handler property do nothing on it.
 - An attribute that holds code, such as `onclick="count++"`, runs nothing.
 - `window` has the event members and the viewport scroll members only, with no `location`,
   `navigator` or `performance`, and the host fires no `resize` or `load` event at it.

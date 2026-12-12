@@ -3,7 +3,6 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import { markRemoved } from "../../src/element/lifecycle.mts";
 import { adoptElement } from "../adopt.mts";
 import { keep } from "../keep.mts";
 import { nativeStub } from "../setup.mts";
@@ -165,7 +164,6 @@ describe("element selectors", () => {
     (method) => {
       const host = installSelectors();
       const { leaf } = chain();
-      markRemoved([leaf.__node_id]);
 
       leaf[method]("div");
 

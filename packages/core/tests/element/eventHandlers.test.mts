@@ -3,7 +3,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { markFreed, prototypes } from "../../src/element/lifecycle.mts";
+import { leftHeld, markFreed, prototypes } from "../../src/element/lifecycle.mts";
 import { adoptElement } from "../adopt.mts";
 import { nativeStub } from "../setup.mts";
 import type { Element } from "../../src/element/types.mts";
@@ -198,11 +198,21 @@ describe("element handler properties", () => {
     expect(() => fire(el)).toThrow(boom);
   });
 
-  it("ignores an assignment after the node is removed", () => {
+  it("registers an assignment on a removed element", () => {
+    const el = element();
+    leftHeld(el, [el.__node_id]);
+
+    el.onclick = () => {};
+
+    expect(native.addEventListener).toHaveBeenCalledTimes(1);
+  });
+
+  it("stores an assignment after the node is freed and registers nothing", () => {
     const el = element();
     markFreed([el.__node_id]);
-    el.onclick = () => {};
-    expect(el.onclick).toBeNull();
+    const handler = () => {};
+    el.onclick = handler;
+    expect(el.onclick).toBe(handler);
     expect(native.addEventListener).not.toHaveBeenCalled();
   });
 });

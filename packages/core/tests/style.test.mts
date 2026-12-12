@@ -309,18 +309,6 @@ describe("removeStyle", () => {
     expect(fake.spies.removeNode.mock.calls).toEqual([[id]]);
   });
 
-  it("reads the removed element as removed", async () => {
-    const { updateStyle, removeStyle } = await load();
-    const { documentHandle } = await import("../src/element/handle.mts");
-    const { isRemoved } = await import("../src/element/lifecycle.mts");
-    updateStyle("a.css", "a");
-    const el = documentHandle().head!.firstChild!;
-
-    removeStyle("a.css");
-
-    expect(isRemoved(el)).toBe(true);
-  });
-
   it("removes a found element that the app took out of the tree after the scan", async () => {
     const id = leftStyle("a.css", "a");
     const { removeStyle, updateStyle } = await load();

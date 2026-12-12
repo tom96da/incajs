@@ -187,6 +187,7 @@ mod tests {
     use crate::tests::automation::{CLICKED_AT_THE_CENTER, SCENE};
     use crate::tests::{TEST_ENTRY_PATH, body_of, eval_f64, id_where, load_listening, log, node};
     use gpui::TestAppContext;
+    use inca_bridge::test_support::LISTEN_JS;
 
     /// A 100x50 box holding a text leaf, with a click listener that counts.
     const CLICKABLE: &str = r"
@@ -199,9 +200,10 @@ mod tests {
             n.setCharacterData(label, 'hi');
             n.appendChild(box, label);
             globalThis.clicks = 0;
-            n.addEventListener(box, 'click', () => {
+            globalThis.onClick = () => {
                 globalThis.clicks++;
-            });
+            };
+            n.addEventListener(box, 'click', onClick);
         ";
 
     /// A 100x50 box that logs `type` of the pointer and mouse events it receives.
@@ -243,7 +245,7 @@ mod tests {
 
     #[gpui::test]
     fn click_gives_the_log_of_a_click_request(cx: &mut TestAppContext) {
-        let mut h = Harness::load(cx, TEST_ENTRY_PATH, SCENE);
+        let mut h = Harness::load(cx, TEST_ENTRY_PATH, &format!("{LISTEN_JS}{SCENE}"));
         let boxed = node(&h, "box");
 
         h.click(boxed);
@@ -276,9 +278,10 @@ mod tests {
             n.appendChild(n.bodyElement(n.documentNodeId()), box);
             globalThis.box = box;
             globalThis.log = [];
-            n.addEventListener(box, 'auxclick', (e) => {
+            globalThis.onAuxclick = (e) => {
                 globalThis.log.push(`${e.detail}:${e.shiftKey}:${e.button}`);
-            });
+            };
+            n.addEventListener(box, 'auxclick', onAuxclick);
         ";
 
     #[gpui::test]
@@ -309,12 +312,14 @@ mod tests {
             n.appendChild(frame, box);
             globalThis.enters = 0;
             globalThis.leaves = 0;
-            n.addEventListener(box, 'mouseenter', () => {
+            globalThis.onEnter = () => {
                 globalThis.enters++;
-            });
-            n.addEventListener(box, 'mouseleave', () => {
+            };
+            globalThis.onLeave = () => {
                 globalThis.leaves++;
-            });
+            };
+            n.addEventListener(box, 'mouseenter', onEnter);
+            n.addEventListener(box, 'mouseleave', onLeave);
         ";
 
     fn hover_box(h: &mut Harness) -> NodeId {
@@ -359,9 +364,10 @@ mod tests {
                 n.setStyle(box, 'margin_left', 200);
                 n.appendChild(n.bodyElement(n.documentNodeId()), box);
                 globalThis.leaves = 0;
-                n.addEventListener(box, 'mouseleave', () => {
+                globalThis.onLeave = () => {
                     globalThis.leaves++;
-                });
+                };
+                n.addEventListener(box, 'mouseleave', onLeave);
                 ",
         );
 

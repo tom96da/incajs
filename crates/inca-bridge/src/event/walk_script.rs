@@ -196,7 +196,7 @@ mod tests {
                 r"
                 (() => {{ const out = [];
                 const n = __inca_native__;
-                const add = (name) => n.addEventListener({node}, 'ping', () => out.push(name));
+                const add = (name) => __inca_test_add__({node}, 'ping', () => out.push(name));
                 const first = add('first');
                 const second = add('second');
                 __inca_native__.dispatchEvent({node}, new Event('ping'));

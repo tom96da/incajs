@@ -18,6 +18,7 @@ use std::time::Instant;
 use gpui::{TestAppContext, WindowHandle};
 use serde_json::{Value, json};
 
+use inca_bridge::test_support::LISTEN_JS;
 use inca_jsenv::{EngineError, stderr_reporter};
 
 use inca_node::NodeId;
@@ -80,7 +81,11 @@ pub(crate) fn old_names(count: usize) -> Vec<String> {
 pub(crate) const TEST_ENTRY_PATH: &str = "/test/entry.js";
 
 pub(crate) fn load(source: &str) -> Result<Session, EngineError> {
-    Session::load(TEST_ENTRY_PATH, source, stderr_reporter())
+    Session::load(
+        TEST_ENTRY_PATH,
+        &format!("{LISTEN_JS}\n{source}"),
+        stderr_reporter(),
+    )
 }
 
 /// Captures every line written to it, so a test can read back what was sent.
@@ -248,7 +253,8 @@ pub(crate) fn serve(
     writer: &SharedWriter,
 ) -> async_channel::Sender<String> {
     let started = cx.executor().now();
-    let first = Session::begin(entry_path, source, reporter_for(writer), Some(writer)).unwrap();
+    let source = format!("{LISTEN_JS}\n{source}");
+    let first = Session::begin(entry_path, &source, reporter_for(writer), Some(writer)).unwrap();
     serve_started(cx, first, started, entry_path, writer)
 }
 
@@ -262,9 +268,10 @@ pub(crate) fn serve_on_executor_clock(
 ) -> async_channel::Sender<String> {
     let started = cx.executor().now();
     let clock = crate::app::clock_of(&cx.executor());
+    let source = format!("{LISTEN_JS}\n{source}");
     let first = Session::begin_with(
         entry_path,
-        source,
+        &source,
         reporter_for(writer),
         Some(writer),
         clock,
@@ -423,7 +430,7 @@ pub(crate) mod automation {
         globalThis.sty = style;
         globalThis.log = [];
         for (const type of ['mouseover', 'mousedown', 'mouseup', 'click']) {
-            n.addEventListener(box, type, (e) => {
+            __inca_test_add__(box, type, (e) => {
                 globalThis.log.push(e.type + '@' + e.clientX + '/' + e.clientY);
             });
         }
@@ -463,7 +470,7 @@ pub(crate) mod typing {
         };
         globalThis.watch = (node, types, label, detail) => {
             for (const type of types) {
-                n.addEventListener(node, type, (e) => {
+                __inca_test_add__(node, type, (e) => {
                     globalThis.log.push(label + e.type + (detail ? ':' + detail(e) : ''));
                 });
             }

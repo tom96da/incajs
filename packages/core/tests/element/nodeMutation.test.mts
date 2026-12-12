@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createElementNode } from "../../src/element/handle.mts";
-import { isHeld, isRemoved, markFreed, nodeOf } from "../../src/element/lifecycle.mts";
+import { isDestroyed, isHeld, markFreed, nodeOf } from "../../src/element/lifecycle.mts";
 import { remove } from "../../src/element/treeOps.mts";
 import { adoptElement, adoptFragment } from "../adopt.mts";
 import { installFakeHost } from "../fakeHost.mts";
@@ -132,7 +132,7 @@ describe("replaceChild", () => {
     parent.replaceChild(div(), children[0]!);
 
     expect(host.spies.removeNode).not.toHaveBeenCalled();
-    expect(isRemoved(children[0]!)).toBe(false);
+    expect(isDestroyed(children[0]!)).toBe(false);
   });
 
   it("holds nothing when the host reports no removed node", () => {
@@ -178,7 +178,7 @@ describe("removeChild", () => {
     parent.removeChild(children[0]!);
 
     expect(host.spies.removeNode).not.toHaveBeenCalled();
-    expect(isRemoved(children[0]!)).toBe(false);
+    expect(isDestroyed(children[0]!)).toBe(false);
   });
 
   it("lets remove() ask the host to remove the node", () => {

@@ -385,9 +385,6 @@ mod tests {
     #[case::remove_listener(|d: &mut DocumentState, node, _| {
         d.remove_listener(EventTargetId::Node(node), "click", 1);
     })]
-    #[case::release_listeners(|d: &mut DocumentState, node, _| {
-        let _ = d.release_listeners(&[node]);
-    })]
     #[case::remove_abort_registrations(|d: &mut DocumentState, _, signal| {
         let _ = d.remove_abort_registrations(signal);
     })]

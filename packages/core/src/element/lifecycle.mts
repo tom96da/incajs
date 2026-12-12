@@ -432,30 +432,6 @@ export function storeContent(template: Element, content: DocumentFragment): void
   owners.set(content, template);
 }
 
-const removed = new WeakSet<Node>();
-
-/**
- * Whether `node` left the tree for good, removed or freed. A removed node stays in the host and
- * its listeners are gone.
- * @param node - the handle to check
- * @returns `true` after {@link markRemoved} reached `node`, or when the host freed it
- */
-export function isRemoved(node: Node): boolean {
-  return removed.has(node) || isDestroyed(node);
-}
-
-/**
- * Records that the nodes of a removed subtree left the tree. An id with no live handle is
- * skipped.
- * @param nodeIds - the ids of the removed node and every node below it
- */
-export function markRemoved(nodeIds: readonly NodeId[]): void {
-  for (const id of nodeIds) {
-    const node = nodeOf(id);
-    if (node) removed.add(node);
-  }
-}
-
 /**
  * Whether the host freed `node` with its subtree.
  * @param node - the handle to check

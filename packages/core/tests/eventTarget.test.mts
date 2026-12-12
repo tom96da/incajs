@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { document } from "../src/document.mts";
 import "../src/targets.mts";
-import { markFreed, markRemoved } from "../src/element/lifecycle.mts";
+import { markFreed } from "../src/element/lifecycle.mts";
 import { window } from "../src/window.mts";
 import { adoptComment, adoptFragment, adoptText } from "./adopt.mts";
 import { nativeStub } from "./setup.mts";
@@ -156,20 +156,20 @@ describe("the listener methods of the nodes", () => {
     expect(listener.mock.contexts[0]).toBe(text);
   });
 
-  it.each(kinds)("ignore addEventListener on a removed node, %s", (_kind, make) => {
+  it.each(kinds)("ignore addEventListener on a freed node, %s", (_kind, make) => {
     const node = make();
-    markRemoved([node.__node_id]);
+    markFreed([node.__node_id]);
 
     node.addEventListener("click", vi.fn<() => void>());
 
     expect(native.addEventListener).not.toHaveBeenCalled();
   });
 
-  it.each(kinds)("ignore removeEventListener on a removed node, %s", (_kind, make) => {
+  it.each(kinds)("ignore removeEventListener on a freed node, %s", (_kind, make) => {
     const node = make();
     const listener = vi.fn<() => void>();
     node.addEventListener("click", listener);
-    markRemoved([node.__node_id]);
+    markFreed([node.__node_id]);
 
     node.removeEventListener("click", listener);
 
@@ -291,7 +291,8 @@ describe("addEventListener reads its options as properties", () => {
 
   it("takes an inherited once", () => {
     const options = Object.create({ once: true }) as never;
-    target().addEventListener("click", () => undefined, options);
+    const node = target();
+    node.addEventListener("click", () => undefined, options);
 
     native.addEventListener.mock.calls[0]![2]({});
 

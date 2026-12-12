@@ -489,7 +489,7 @@ mod tests {
                 const n = __inca_native__;
                 const id = n.createNode('div')[0].__node_id;
                 globalThis.clicks = 0;
-                n.addEventListener(
+                __inca_test_add__(
                     id,
                     'click',
                     () => {

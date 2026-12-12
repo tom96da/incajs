@@ -19,7 +19,7 @@ const core: RendererCore = {
   addEventListener: vi.fn<RendererCore["addEventListener"]>(),
   removeEventListener: vi.fn<RendererCore["removeEventListener"]>(),
   latestEventId: vi.fn<() => number>(() => 0),
-  isRemoved: () => false,
+  isDestroyed: () => false,
 };
 
 const patchProp = createPatchProp(core);

@@ -3,9 +3,11 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { callbackIdFor, groupOf, registeredGroupCount, releaseCallbacks } from "./callbacks.mts";
+import { callbackIdFor, registeredGroupCount, releaseCallbacks } from "./callbacks.mts";
+import { markFreed, registerNode } from "./element/lifecycle.mts";
 import { addEventListener, removeEventListener } from "./events.mts";
 import { windowTargetId } from "./ffi/index.mts";
+import type { Node } from "./element/nodeTypes.mts";
 import type { HostCallback, WindowTargetId } from "./ffi/index.mts";
 
 // Ids come from the host, which numbers them in order.
@@ -37,9 +39,15 @@ const native: Pick<
   signalId: vi.fn<Native["signalId"]>((value) => host.signalId(value)),
 };
 
+/** The handles of the node ids the tests register on, which hold the registrations. */
+const handles = [1, 2, 100, 130, 9001, 9002, 9003].map(
+  (id) => ({ __node_id: id }) as unknown as Node,
+);
+
 beforeEach(() => {
   vi.clearAllMocks();
   nextCallbackId = 0;
+  for (const handle of handles) registerNode(handle);
   vi.stubGlobal("__inca_native__", native as unknown as Native);
 });
 
@@ -55,11 +63,11 @@ describe("addEventListener's callback registry", () => {
     const listener = vi.fn<() => void>();
 
     expect(() => addEventListener(1, "click", listener)).toThrow("node destroyed");
-    expect(callbackIdFor(groupOf(1, "click", false), listener)).toBeUndefined();
+    expect(callbackIdFor(1, "click", false, listener)).toBeUndefined();
 
     addEventListener(1, "click", listener);
     expect(native.addEventListener).toHaveBeenCalledTimes(2);
-    expect(callbackIdFor(groupOf(1, "click", false), listener)).toBe(0);
+    expect(callbackIdFor(1, "click", false, listener)).toBe(0);
   });
 
   it("records the id the host returns", () => {
@@ -68,7 +76,7 @@ describe("addEventListener's callback registry", () => {
 
     addEventListener(1, "click", listener);
 
-    expect(callbackIdFor(groupOf(1, "click", false), listener)).toBe(41);
+    expect(callbackIdFor(1, "click", false, listener)).toBe(41);
   });
 
   it("forwards the recorded id on removal", () => {
@@ -78,7 +86,7 @@ describe("addEventListener's callback registry", () => {
     addEventListener(1, "click", listener);
     removeEventListener(1, "click", listener);
     expect(native.removeEventListener).toHaveBeenCalledExactlyOnceWith(1, "click", 41);
-    expect(callbackIdFor(groupOf(1, "click", false), listener)).toBeUndefined();
+    expect(callbackIdFor(1, "click", false, listener)).toBeUndefined();
   });
 
   it("passes the listener to the host as the callback", () => {
@@ -153,7 +161,7 @@ describe("registry groups", () => {
   // Fresh node ids and relative counts, since earlier tests leave registrations behind.
   let base = 0;
   beforeEach(() => {
-    base = registeredGroupCount();
+    base = registeredGroupCount(...handles);
   });
 
   it("empties when every listener of several nodes is removed", () => {
@@ -162,14 +170,14 @@ describe("registry groups", () => {
       addEventListener(node, "click", listener);
       addEventListener(node, "click", listener, { capture: true });
     }
-    expect(registeredGroupCount() - base).toBe(6);
+    expect(registeredGroupCount(...handles) - base).toBe(6);
 
     for (const node of [9001, 9002, 9003]) removeEventListener(node, "click", listener);
-    expect(registeredGroupCount() - base).toBe(3);
+    expect(registeredGroupCount(...handles) - base).toBe(3);
     for (const node of [9001, 9002, 9003])
       removeEventListener(node, "click", listener, { capture: true });
 
-    expect(registeredGroupCount() - base).toBe(0);
+    expect(registeredGroupCount(...handles) - base).toBe(0);
   });
 
   it("empties when every registration id is released", () => {
@@ -178,7 +186,7 @@ describe("registry groups", () => {
 
     releaseCallbacks(vi.mocked(native.addEventListener).mock.results.map((result) => result.value));
 
-    expect(registeredGroupCount() - base).toBe(0);
+    expect(registeredGroupCount(...handles) - base).toBe(0);
   });
 
   it("ignores a registration id that no listener holds", () => {
@@ -187,8 +195,27 @@ describe("registry groups", () => {
 
     releaseCallbacks([2_000_000_000]);
 
-    expect(registeredGroupCount() - base).toBe(1);
+    expect(registeredGroupCount(...handles) - base).toBe(1);
     removeEventListener(9001, "click", listener);
+  });
+
+  it("releases the registration of a window listener by its id", () => {
+    const listener = vi.fn<() => void>();
+    addEventListener(windowTargetId(), "click", listener);
+    const callbackId = vi.mocked(native.addEventListener).mock.results[0]!.value;
+
+    releaseCallbacks([callbackId]);
+
+    expect(callbackIdFor(windowTargetId(), "click", false, listener)).toBeUndefined();
+    expect(registeredGroupCount(...handles)).toBe(base);
+  });
+
+  it("registers nothing for a node that has no live handle", () => {
+    markFreed([9001]);
+
+    addEventListener(9001, "click", vi.fn<() => void>());
+
+    expect(native.addEventListener).not.toHaveBeenCalled();
   });
 
   it("keeps a group while another listener of it remains", () => {
@@ -198,7 +225,7 @@ describe("registry groups", () => {
 
     removeEventListener(9001, "click", kept);
 
-    expect(registeredGroupCount() - base).toBe(1);
+    expect(registeredGroupCount(...handles) - base).toBe(1);
   });
 });
 
@@ -349,8 +376,8 @@ describe("removeEventListener", () => {
     removeEventListener(1, "click", listener);
 
     expect(native.removeEventListener).toHaveBeenCalledExactlyOnceWith(1, "click", listenerId);
-    expect(callbackIdFor(groupOf(1, "click", false), listener)).toBeUndefined();
-    expect(callbackIdFor(groupOf(1, "click", false), other)).toBe(otherId);
+    expect(callbackIdFor(1, "click", false, listener)).toBeUndefined();
+    expect(callbackIdFor(1, "click", false, other)).toBe(otherId);
   });
 
   it("selects the registration by capture", () => {
@@ -364,8 +391,8 @@ describe("removeEventListener", () => {
     removeEventListener(130, "click", listener, { capture: true });
 
     expect(native.removeEventListener).toHaveBeenCalledExactlyOnceWith(130, "click", captureId);
-    expect(callbackIdFor(groupOf(130, "click", false), listener)).toBe(plainId);
-    expect(callbackIdFor(groupOf(130, "click", true), listener)).toBeUndefined();
+    expect(callbackIdFor(130, "click", false, listener)).toBe(plainId);
+    expect(callbackIdFor(130, "click", true, listener)).toBeUndefined();
   });
 
   it("changes nothing when no registration matches", () => {
@@ -379,7 +406,7 @@ describe("removeEventListener", () => {
     removeEventListener(999, "click", listener);
 
     expect(native.removeEventListener).not.toHaveBeenCalled();
-    expect(callbackIdFor(groupOf(1, "click", false), listener)).toBeDefined();
+    expect(callbackIdFor(1, "click", false, listener)).toBeDefined();
   });
 });
 
@@ -389,6 +416,7 @@ describe("latestEventId", () => {
   beforeEach(async () => {
     vi.resetModules();
     tracked = await import("./events.mts");
+    (await import("./element/lifecycle.mts")).registerNode(handles[0]!);
   });
 
   const fire = (event: unknown): void => {
@@ -433,7 +461,7 @@ describe("a signal as the target", () => {
     expect(native.addEventListener).toHaveBeenCalledTimes(2);
     expect(native.removeEventListener).toHaveBeenCalledTimes(1);
     expect(vi.mocked(native.removeEventListener).mock.calls[0]![0]).toBe(first);
-    expect(callbackIdFor(groupOf(second as never, "abort", false), listener)).toBeDefined();
+    expect(callbackIdFor(second as never, "abort", false, listener)).toBeDefined();
   });
 });
 
@@ -504,12 +532,12 @@ describe("the signal option", () => {
   it("registers no callback when the host answers null", () => {
     vi.mocked(native.addEventListener).mockImplementationOnce(() => null);
     const fn = listener();
-    const groups = registeredGroupCount();
+    const groups = registeredGroupCount(...handles);
 
     addEventListener(1, "click", fn, { signal: new AbortSignal() });
 
-    expect(callbackIdFor(groupOf(1, "click", false), fn)).toBeUndefined();
-    expect(registeredGroupCount()).toBe(groups);
+    expect(callbackIdFor(1, "click", false, fn)).toBeUndefined();
+    expect(registeredGroupCount(...handles)).toBe(groups);
   });
 
   it("does not call the host for a duplicate registration", () => {

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { native } from "./native.mts";
-import type { CallbackId, NodeId, TagName } from "../types.mts";
+import type { NodeId, TagName } from "../types.mts";
 import type {
   InsertionPlace,
   InterfacePrototypes,
@@ -348,13 +348,13 @@ export function isEqualNode(nodeId: NodeId, otherId: NodeId): boolean {
 }
 
 /**
- * Takes `nodeId` out of its parent, holds it, and drops every event listener registered on it and
- * on the nodes below it. The nodes stay in the host. An unknown id does nothing.
+ * Takes `nodeId` out of its parent and holds it. The nodes and their listeners stay in the host. An
+ * unknown id does nothing.
  * @param nodeId - the root of the subtree
- * @returns the callback ids of the dropped listeners and the ids of `nodeId` and every node below
- *   it in pre-order, the content of a template and its nodes before the template's children
+ * @returns the ids of `nodeId` and every node below it in pre-order, the content of a template and
+ *   its nodes before the template's children
  */
-export function removeNode(nodeId: NodeId): [callbackIds: CallbackId[], nodeIds: NodeId[]] {
+export function removeNode(nodeId: NodeId): NodeId[] {
   return native().removeNode(nodeId);
 }
 

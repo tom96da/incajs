@@ -4,10 +4,9 @@
 // The tree operations a renderer calls. The host holds the tree, and these functions keep the node
 // table in step with it.
 
-import { releaseCallbacks } from "../callbacks.mts";
 import { insertBefore, insertCopies, insertMarkup, linkedNode, removeNode } from "../ffi/index.mts";
 import { createTextNode, handleOf } from "./handle.mts";
-import { isDestroyed, leftHeld, markRemoved, placed } from "./lifecycle.mts";
+import { isDestroyed, leftHeld, placed } from "./lifecycle.mts";
 import { notFound } from "./nodeMutation.mts";
 import type { HandleNode } from "./handleNode.mts";
 import type { Node, ParentNode } from "./nodeTypes.mts";
@@ -66,20 +65,16 @@ export function insertStaticContent(
 }
 
 /**
- * Removes `child` for good: the native node leaves its parent and keeps its
- * subtree, and every event listener registered in the subtree is released. The
- * handles stay readable: the node is held until its handle is collected. A freed
- * `child` changes nothing.
+ * Removes `child`: the native node leaves its parent and keeps its subtree and its listeners.
+ * The handles stay readable: the node is held until its handle is collected. A freed `child`
+ * changes nothing.
  *
  * A caller that removes a subtree calls this on its root alone.
  * @param child - the node being removed
  */
 export function remove(child: Node): void {
   if (isDestroyed(child)) return;
-  const [callbackIds, nodeIds] = removeNode(child.__node_id);
-  releaseCallbacks(callbackIds);
-  markRemoved(nodeIds);
-  leftHeld(child, nodeIds);
+  leftHeld(child, removeNode(child.__node_id));
 }
 
 /**
