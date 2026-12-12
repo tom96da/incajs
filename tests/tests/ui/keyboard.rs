@@ -14,7 +14,7 @@ use inca_test_macros::gpui_cases;
 fn focused_box(cx: &mut TestAppContext) -> Harness {
     let mut h = load(cx, "keyboard-held-keys");
     click(&mut h, "box");
-    h.keystrokes("f9");
+    h.key_down("f9");
     h
 }
 
@@ -29,7 +29,7 @@ fn a_node_focused_in_on_mounted_fires_focus(cx: &mut TestAppContext) {
 fn the_focused_node_receives_keydown_keypress_and_keyup(cx: &mut TestAppContext) {
     let mut h = load(cx, "keyboard");
 
-    h.keystrokes("x");
+    h.key_down("x");
     h.key_up("x");
 
     assert_eq!(
@@ -52,7 +52,7 @@ fn keys_reach_only_the_focused_node(cx: &mut TestAppContext) {
     let mut h = load(cx, "keyboard");
     click(&mut h, "focus-b");
 
-    h.keystrokes("y");
+    h.key_down("y");
 
     let log = text_of(&mut h, "log");
     assert!(log.ends_with("b:keydown:y"), "{log}");
@@ -66,7 +66,7 @@ fn blur_leaves_no_node_to_receive_keys(cx: &mut TestAppContext) {
     click(&mut h, "blur-b");
     let before = text_of(&mut h, "log");
 
-    h.keystrokes("z");
+    h.key_down("z");
 
     assert!(before.ends_with("b:blur"), "{before}");
     assert_eq!(text_of(&mut h, "log"), before);
@@ -76,7 +76,7 @@ fn blur_leaves_no_node_to_receive_keys(cx: &mut TestAppContext) {
 fn a_window_keydown_listener_hears_keys_with_nothing_focused(cx: &mut TestAppContext) {
     let mut h = load(cx, "keyboard-window");
 
-    h.keystrokes("x");
+    h.key_down("x");
 
     assert_eq!(text_of(&mut h, "log"), "window:keydown:x");
 }
@@ -97,7 +97,7 @@ fn pressing_shift_fires_one_keydown_named_shift(cx: &mut TestAppContext) {
 fn releasing_shift_fires_keyup_with_shift_key_false(cx: &mut TestAppContext) {
     let mut h = focused_box(cx);
     h.set_modifiers(Modifiers::shift());
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.set_modifiers(Modifiers::none());
 
@@ -135,7 +135,7 @@ fn a_modifier_pressed_while_another_is_held_reports_both(cx: &mut TestAppContext
     let mut h = load(cx, "keyboard-held-keys");
     click(&mut h, "box");
     h.set_modifiers(Modifiers::shift());
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.set_modifiers(Modifiers::control_shift());
 
@@ -148,7 +148,7 @@ fn a_modifier_pressed_while_another_is_held_reports_both(cx: &mut TestAppContext
 #[gpui::test]
 fn a_modifier_keydown_with_nothing_focused_reaches_window(cx: &mut TestAppContext) {
     let mut h = load(cx, "keyboard-held-keys");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.set_modifiers(Modifiers::shift());
 
@@ -174,8 +174,8 @@ fn two_modifiers_in_one_change_fire_shift_before_control(cx: &mut TestAppContext
 fn a_held_key_marks_its_key_events_as_repeat(cx: &mut TestAppContext) {
     let mut h = load(cx, "keyboard-held-keys");
     click(&mut h, "box");
-    h.keystrokes("a");
-    h.keystrokes("f9");
+    h.key_down("a");
+    h.key_down("f9");
 
     h.key_repeat("a");
 
@@ -189,7 +189,7 @@ fn a_held_key_marks_its_key_events_as_repeat(cx: &mut TestAppContext) {
 fn a_held_key_types_its_character_at_each_repeat(cx: &mut TestAppContext) {
     let mut h = load(cx, "keyboard-held-keys");
     click(&mut h, "field");
-    h.keystrokes("a");
+    h.key_down("a");
 
     h.key_repeat("a");
     h.key_repeat("a");
@@ -201,9 +201,9 @@ fn a_held_key_types_its_character_at_each_repeat(cx: &mut TestAppContext) {
 fn holding_space_on_a_button_clicks_once_at_the_release(cx: &mut TestAppContext) {
     let mut h = load(cx, "keyboard-held-keys");
     click(&mut h, "btn");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
-    h.keystrokes("space");
+    h.key_down("space");
     h.key_repeat("space");
     h.key_repeat("space");
     h.key_up("space");
@@ -215,9 +215,9 @@ fn holding_space_on_a_button_clicks_once_at_the_release(cx: &mut TestAppContext)
 fn holding_enter_on_a_button_clicks_at_each_repeat(cx: &mut TestAppContext) {
     let mut h = load(cx, "keyboard-held-keys");
     click(&mut h, "btn");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
-    h.keystrokes("enter");
+    h.key_down("enter");
     h.key_repeat("enter");
     h.key_repeat("enter");
     h.key_up("enter");

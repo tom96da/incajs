@@ -89,9 +89,9 @@ pub enum ErrorCode {
     MethodNotFound,
     InternalError,
     BundleFailed,
-    #[cfg(any(test, feature = "automation"))]
+    #[cfg(any(test, feature = "automation", feature = "test-support"))]
     InvalidParams,
-    #[cfg(any(test, feature = "automation"))]
+    #[cfg(any(test, feature = "automation", feature = "test-support"))]
     Unavailable,
 }
 
@@ -103,9 +103,9 @@ impl ErrorCode {
             ErrorCode::MethodNotFound => -32601,
             ErrorCode::InternalError => -32603,
             ErrorCode::BundleFailed => -32000,
-            #[cfg(any(test, feature = "automation"))]
+            #[cfg(any(test, feature = "automation", feature = "test-support"))]
             ErrorCode::InvalidParams => -32602,
-            #[cfg(any(test, feature = "automation"))]
+            #[cfg(any(test, feature = "automation", feature = "test-support"))]
             ErrorCode::Unavailable => -32001,
         }
     }

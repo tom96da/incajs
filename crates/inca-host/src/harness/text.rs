@@ -3,46 +3,43 @@
 
 //! The input method and clipboard operations of the [`super::Harness`].
 
-use gpui::{ClipboardItem, InputHandler};
-use inca_gpui::TextInputHandler;
-use inca_window::EventDispatcher;
+use gpui::ClipboardItem;
 
 use super::Harness;
+use crate::dev;
 
 impl Harness {
-    /// Sets the composition of the focused `input` to `text`. It replaces the current
+    /// Sets the composition of the focused text control to `text`. It replaces the current
     /// composition, or the selection when there is none, and leaves the caret
     /// after `text`. No key event is sent.
     ///
     /// # Panics
     ///
-    /// Panics when the focused node is not an `input` that accepts text.
+    /// Panics when the focused node is not a text control that takes text, or when no window is
+    /// open.
     pub fn ime_mark(&mut self, text: &str) {
-        let end = text.encode_utf16().count();
-        self.with_handler(|handler, window, cx| {
-            handler.replace_and_mark_text_in_range(None, text, Some(end..end), window, cx);
-        });
+        self.drive(|window, any, cx, dispatcher| dev::mark(window, any, cx, dispatcher, text));
     }
 
-    /// Inserts `text` in place of the composition of the focused `input`,
+    /// Inserts `text` in place of the composition of the focused text control,
     /// which ends it. With no composition, `text` replaces the selection.
     ///
     /// # Panics
     ///
-    /// Panics when the focused node is not an `input` that accepts text.
+    /// Panics when the focused node is not a text control that takes text, or when no window is
+    /// open.
     pub fn ime_commit(&mut self, text: &str) {
-        self.with_handler(|handler, window, cx| {
-            handler.replace_text_in_range(None, text, window, cx);
-        });
+        self.drive(|window, any, cx, dispatcher| dev::commit(window, any, cx, dispatcher, text));
     }
 
-    /// Ends the composition of the focused `input` and keeps its text.
+    /// Ends the composition of the focused text control and keeps its text.
     ///
     /// # Panics
     ///
-    /// Panics when the focused node is not an `input` that accepts text.
+    /// Panics when the focused node is not a text control that takes text, or when no window is
+    /// open.
     pub fn ime_unmark(&mut self) {
-        self.with_handler(InputHandler::unmark_text);
+        self.drive(dev::unmark);
     }
 
     /// Replaces the platform clipboard with the plain text `text`.
@@ -54,40 +51,6 @@ impl Harness {
     /// The text on the platform clipboard, `None` when it is empty or holds no text.
     pub fn clipboard(&mut self) -> Option<String> {
         self.cx.read_from_clipboard().and_then(|item| item.text())
-    }
-
-    /// Sends `text` to the focused `input`, editable or not, as typed text. Sends
-    /// nothing when the focused node is no `input`.
-    pub(super) fn type_text(&mut self, text: &str) {
-        let Some((mut handler, _)) = self.focused_handler() else {
-            return;
-        };
-        self.cx
-            .update(|window, cx| handler.replace_text_in_range(None, text, window, cx));
-        self.cx.run_until_parked();
-    }
-
-    /// The input handler of the focused node and whether it accepts text, when it is a text control.
-    fn focused_handler(&mut self) -> Option<(TextInputHandler<EventDispatcher>, bool)> {
-        let dispatcher = self
-            .window
-            .update(&mut self.cx, |app, _, _| app.session.dispatcher.clone())
-            .expect("the window is open");
-        self.cx
-            .update(|window, cx| dispatcher.focused_text_handler(window, cx))
-    }
-
-    /// Runs `call` on the input handler of the focused `input`, then settles.
-    fn with_handler(
-        &mut self,
-        call: impl FnOnce(&mut TextInputHandler<EventDispatcher>, &mut gpui::Window, &mut gpui::App),
-    ) {
-        let Some((mut handler, true)) = self.focused_handler() else {
-            panic!("no focused editable input");
-        };
-        self.cx.update(|window, cx| call(&mut handler, window, cx));
-        self.cx.run_until_parked();
-        self.settle();
     }
 }
 
@@ -120,14 +83,9 @@ mod tests {
             n.focusNode(field);
         ";
 
-    /// Cancels the `keydown` of the `input` of [`FIELD`].
-    const CANCELED: &str = r"
-            globalThis.cb[1] = (e) => e.preventDefault();
-            listen(field, 'keydown', 1);
-        ";
-
     /// Makes the `input` of [`FIELD`] `readonly`.
     const LOCKED: &str = "n.setAttribute(field, 'readonly', '');";
+    const DISABLED: &str = "n.setAttribute(field, 'disabled', '');";
 
     /// Gives the `input` of [`FIELD`] the value `abc`.
     const ABC: &str = "n.nodeHandle(field)[0].value = 'abc';";
@@ -168,50 +126,15 @@ mod tests {
         assert_eq!(log(&h), "compositionupdate:か,compositionend:か");
     }
 
-    #[gpui::test]
-    fn key_repeat_types_into_the_focused_input(cx: &mut TestAppContext) {
-        let mut h = load_listening(cx, FIELD);
-
-        h.key_repeat("a");
-
-        assert_eq!(value(&h), "a");
-    }
-
-    #[gpui::test]
-    fn key_repeat_sends_no_text_after_a_canceled_keydown(cx: &mut TestAppContext) {
-        let mut h = load_listening(cx, &format!("{FIELD}{CANCELED}"));
-
-        h.key_repeat("a");
-
-        assert_eq!(value(&h), "");
-    }
-
-    #[gpui::test]
-    fn key_repeat_sends_no_text_for_a_key_without_text(cx: &mut TestAppContext) {
-        let mut h = load_listening(cx, FIELD);
-
-        h.key_repeat("escape");
-
-        assert_eq!(value(&h), "");
-    }
-
-    #[gpui::test]
-    fn key_repeat_types_nothing_into_a_readonly_input(cx: &mut TestAppContext) {
-        let mut h = load_listening(cx, &format!("{FIELD}{LOCKED}"));
-
-        h.key_repeat("a");
-
-        assert_eq!(value(&h), "");
-    }
-
     #[gpui_cases]
     #[gpui::test]
-    #[should_panic(expected = "no focused editable input")]
+    #[should_panic(expected = "the focused node is not a text control that takes text")]
     #[case::mark_on_a_div(KEYED.to_owned(), |h| h.ime_mark("か"))]
     #[case::mark_on_a_readonly_input(format!("{FIELD}{LOCKED}"), |h| h.ime_mark("か"))]
     #[case::commit_on_a_readonly_input(format!("{FIELD}{LOCKED}"), |h| h.ime_commit("か"))]
     #[case::unmark_on_a_readonly_input(format!("{FIELD}{LOCKED}"), |h| h.ime_unmark())]
-    fn ime_operations_panic_without_a_focused_editable_input(
+    #[case::mark_on_a_disabled_input(format!("{FIELD}{DISABLED}"), |h| h.ime_mark("か"))]
+    fn ime_operations_panic_without_a_focused_text_control(
         cx: &mut TestAppContext,
         #[case] fixture: String,
         #[case] operation: fn(&mut Harness),
@@ -237,7 +160,7 @@ mod tests {
 
         h.ime_mark("かな");
         h.ime_unmark();
-        h.keystrokes("b");
+        h.key_down("b");
 
         assert_eq!(value(&h), "かなb");
     }
@@ -246,7 +169,7 @@ mod tests {
     fn ime_mark_replaces_the_selection(cx: &mut TestAppContext) {
         let mut h = load_listening(cx, &format!("{FIELD}{ABC}"));
 
-        h.keystrokes("secondary-a");
+        h.key_down("secondary-a");
         h.ime_mark("か");
 
         assert_eq!(value(&h), "か");
@@ -256,7 +179,7 @@ mod tests {
     fn ime_commit_without_a_composition_replaces_the_selection(cx: &mut TestAppContext) {
         let mut h = load_listening(cx, &format!("{FIELD}{ABC}"));
 
-        h.keystrokes("secondary-a");
+        h.key_down("secondary-a");
         h.ime_commit("x");
 
         assert_eq!(value(&h), "x");
@@ -266,7 +189,7 @@ mod tests {
     fn clipboard_reads_what_the_app_copied(cx: &mut TestAppContext) {
         let mut h = load_listening(cx, &format!("{FIELD}{ABC}"));
 
-        h.keystrokes("secondary-a secondary-c");
+        h.key_down("secondary-a secondary-c");
 
         assert_eq!(h.clipboard().as_deref(), Some("abc"));
     }
@@ -276,7 +199,7 @@ mod tests {
         let mut h = load_listening(cx, FIELD);
 
         h.set_clipboard("pasted");
-        h.keystrokes("secondary-v");
+        h.key_down("secondary-v");
 
         assert_eq!(value(&h), "pasted");
     }

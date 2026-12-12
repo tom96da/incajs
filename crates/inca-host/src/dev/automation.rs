@@ -8,18 +8,26 @@ use gpui::{
     MouseUpEvent, WindowHandle,
 };
 use inca_node::NodeId;
+#[cfg(any(test, feature = "automation"))]
 use serde::Deserialize;
+#[cfg(any(test, feature = "automation"))]
 use serde_json::Value;
 
 use super::ErrorCode;
+#[cfg(any(test, feature = "automation"))]
 use super::serve::{Serve, reply};
+#[cfg(any(test, feature = "automation"))]
 use super::typing;
+#[cfg(any(test, feature = "automation"))]
 use super::wire::Automation;
 use crate::app::{Failure, HostedApp};
-use crate::snapshot::{Node, drawn_box, nearest_bounds, snapshot};
+#[cfg(any(test, feature = "automation"))]
+use crate::snapshot::{Node, snapshot};
+use crate::snapshot::{drawn_box, nearest_bounds};
 
 const NO_WINDOW: &str = "no window is open";
 
+#[cfg(any(test, feature = "automation"))]
 impl Serve {
     /// Runs an automation request and answers it.
     pub(super) fn automate(
@@ -51,13 +59,13 @@ impl Serve {
 
 /// The failure of a window update on a closed window. The update's error says nothing more, so
 /// it is dropped.
-pub(super) fn closed(_: impl std::fmt::Display) -> Failure {
+pub(crate) fn closed(_: impl std::fmt::Display) -> Failure {
     Failure::Message(ErrorCode::Unavailable, NO_WINDOW.to_owned())
 }
 
 /// Runs the queued jobs and the frame callbacks requested so far, then draws a frame of the
 /// current tree, the one hit tests and snapshots read.
-pub(super) fn settle(window: WindowHandle<HostedApp>, cx: &mut App) -> Result<(), Failure> {
+pub(crate) fn settle(window: WindowHandle<HostedApp>, cx: &mut App) -> Result<(), Failure> {
     window
         .update(cx, |app, window, cx| {
             app.session.dispatcher.drain_jobs_and_refresh(window, cx);
@@ -73,6 +81,7 @@ pub(super) fn settle(window: WindowHandle<HostedApp>, cx: &mut App) -> Result<()
 
 /// The app's tree with the boxes of the last drawn frame. `None` when the document has no drawn
 /// document element.
+#[cfg(any(test, feature = "automation"))]
 fn snapshot_of(window: WindowHandle<HostedApp>, cx: &mut App) -> Result<Option<Node>, Failure> {
     window
         .update(cx, |app, _, _| {
@@ -84,13 +93,14 @@ fn snapshot_of(window: WindowHandle<HostedApp>, cx: &mut App) -> Result<Option<N
 }
 
 /// The `params` of `click`.
+#[cfg(any(test, feature = "automation"))]
 #[derive(Deserialize)]
 struct ClickParams {
     node: NodeId,
 }
 
-/// Moves the pointer to the center of a node's box, draws, then presses and releases the primary
-/// button at that point.
+/// Reads the `params` of `click` and runs the click step.
+#[cfg(any(test, feature = "automation"))]
 fn click(
     window: WindowHandle<HostedApp>,
     cx: &mut App,
@@ -98,6 +108,17 @@ fn click(
 ) -> Result<Value, Failure> {
     let ClickParams { node } = serde_json::from_value(params.unwrap_or(Value::Null))
         .map_err(|err| invalid(format!("invalid params: {err}")))?;
+    click_node(window, cx, node)?;
+    Ok(Value::Null)
+}
+
+/// Moves the pointer to the center of a node's box, draws, then presses and releases the primary
+/// button at that point.
+pub(crate) fn click_node(
+    window: WindowHandle<HostedApp>,
+    cx: &mut App,
+    node: NodeId,
+) -> Result<(), Failure> {
     settle(window, cx)?;
     let position = window
         .update(cx, |app, _, _| {
@@ -142,8 +163,7 @@ fn click(
         };
         window.dispatch_event(released.to_platform_input(), cx);
     })
-    .map_err(closed)?;
-    Ok(Value::Null)
+    .map_err(closed)
 }
 
 pub(super) fn invalid(message: String) -> Failure {
@@ -160,34 +180,11 @@ mod tests {
     use serde_json::{Value, json};
 
     use crate::app::HostedApp;
+    use crate::tests::automation::{CLICKED_AT_THE_CENTER, SCENE};
     use crate::tests::{
         NEVER_SETTLES, RECEIVES_DEV_EVENTS, ScratchDir, capture, eval_in_window, mounts_a_div,
         notify_with, request_with, serve_idle, serve_on_executor_clock, write_entry, written,
     };
-
-    /// A 100 x 50 box at (40, 20) whose center is (90, 45), a `<style>` element beside it, and a
-    /// log of the pointer events the box receives.
-    const SCENE: &str = r"
-        const n = __inca_native__;
-        const box = n.createNode('div')[0].__node_id;
-        n.setStyle(box, 'width', 100);
-        n.setStyle(box, 'height', 50);
-        n.setStyle(box, 'margin_left', 40);
-        n.setStyle(box, 'margin_top', 20);
-        n.appendChild(n.bodyElement(n.documentNodeId()), box);
-        const style = n.createNode('style')[0].__node_id;
-        n.appendChild(n.bodyElement(n.documentNodeId()), style);
-        globalThis.box = box;
-        globalThis.sty = style;
-        globalThis.log = [];
-        for (const type of ['mouseover', 'mousedown', 'mouseup', 'click']) {
-            n.addEventListener(box, type, (e) => {
-                globalThis.log.push(e.type + '@' + e.clientX + '/' + e.clientY);
-            });
-        }
-    ";
-
-    const CLICKED_AT_THE_CENTER: &str = "mouseover@90/45,mousedown@90/45,mouseup@90/45,click@90/45";
 
     fn id_of(cx: &mut TestAppContext, window: WindowHandle<HostedApp>, name: &str) -> NodeId {
         eval_in_window(cx, window, &format!("String(globalThis.{name});"))

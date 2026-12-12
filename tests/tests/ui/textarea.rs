@@ -13,7 +13,7 @@ fn typing_with_enter_into_a_v_model_textarea_updates_the_model(cx: &mut TestAppC
     let mut h = load(cx, "textarea");
     click(&mut h, "field");
 
-    h.keystrokes("a enter b");
+    h.key_down("a enter b");
 
     assert_eq!(text_of(&mut h, "mirror"), "a\nb");
 }
@@ -22,11 +22,11 @@ fn typing_with_enter_into_a_v_model_textarea_updates_the_model(cx: &mut TestAppC
 fn a_model_change_rewrites_the_textarea(cx: &mut TestAppContext) {
     let mut h = load(cx, "textarea");
     click(&mut h, "field");
-    h.keystrokes("h i");
+    h.type_text("hi");
     click(&mut h, "clear");
     click(&mut h, "field");
 
-    h.keystrokes("z");
+    h.key_down("z");
 
     assert_eq!(text_of(&mut h, "mirror"), "x\nyz");
 }

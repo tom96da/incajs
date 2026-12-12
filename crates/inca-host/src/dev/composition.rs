@@ -12,7 +12,7 @@ use super::automation::{closed, invalid, settle};
 use crate::app::{Failure, HostedApp};
 
 /// Marks `text` as the composition of the focused text control and puts the caret after it.
-pub(super) fn mark(
+pub(crate) fn mark(
     window: WindowHandle<HostedApp>,
     any: AnyWindowHandle,
     cx: &mut App,
@@ -26,7 +26,7 @@ pub(super) fn mark(
 }
 
 /// Replaces the composition, else the selection, of the focused text control with `text`.
-pub(super) fn commit(
+pub(crate) fn commit(
     window: WindowHandle<HostedApp>,
     any: AnyWindowHandle,
     cx: &mut App,
@@ -39,7 +39,7 @@ pub(super) fn commit(
 }
 
 /// Ends the composition of the focused text control and keeps its text.
-pub(super) fn unmark(
+pub(crate) fn unmark(
     window: WindowHandle<HostedApp>,
     any: AnyWindowHandle,
     cx: &mut App,

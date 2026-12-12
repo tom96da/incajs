@@ -24,7 +24,7 @@ fn composing(cx: &mut TestAppContext, id: &str) -> Harness {
 #[gpui::test]
 fn a_first_mark_starts_the_composition(cx: &mut TestAppContext) {
     let mut h = composing(cx, "field");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.ime_mark("k");
 
@@ -35,7 +35,7 @@ fn a_first_mark_starts_the_composition(cx: &mut TestAppContext) {
 fn a_second_mark_updates_the_composition(cx: &mut TestAppContext) {
     let mut h = composing(cx, "field");
     h.ime_mark("k");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.ime_mark("か");
 
@@ -52,7 +52,7 @@ fn a_second_mark_updates_the_composition(cx: &mut TestAppContext) {
 fn a_commit_ends_the_composition(cx: &mut TestAppContext) {
     let mut h = composing(cx, "field");
     h.ime_mark("k");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.ime_commit("か");
 
@@ -70,7 +70,7 @@ fn a_commit_ends_the_composition(cx: &mut TestAppContext) {
 fn an_empty_mark_ends_the_composition_with_no_text(cx: &mut TestAppContext) {
     let mut h = composing(cx, "field");
     h.ime_mark("k");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.ime_mark("");
 
@@ -86,8 +86,8 @@ fn an_empty_mark_ends_the_composition_with_no_text(cx: &mut TestAppContext) {
 #[gpui::test]
 fn compositionstart_carries_the_text_it_replaces(cx: &mut TestAppContext) {
     let mut h = composing(cx, "field");
-    h.keystrokes("home right shift-right");
-    h.keystrokes("f9");
+    h.key_down("home right shift-right");
+    h.key_down("f9");
 
     h.ime_mark("x");
 
@@ -101,9 +101,9 @@ fn compositionstart_carries_the_text_it_replaces(cx: &mut TestAppContext) {
 fn a_keydown_during_a_composition_reports_is_composing(cx: &mut TestAppContext) {
     let mut h = composing(cx, "field");
     h.ime_mark("k");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
-    h.keystrokes("f5");
+    h.key_down("f5");
 
     assert_eq!(text_of(&mut h, "log"), "keydown:F5:true");
 }
@@ -112,7 +112,7 @@ fn a_keydown_during_a_composition_reports_is_composing(cx: &mut TestAppContext) 
 fn a_modifier_keydown_during_a_composition_reports_is_composing(cx: &mut TestAppContext) {
     let mut h = composing(cx, "field");
     h.ime_mark("k");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.set_modifiers(Modifiers::shift());
 
@@ -132,7 +132,7 @@ fn canceling_the_beforeinput_of_a_composition_keeps_the_text(cx: &mut TestAppCon
 fn moving_the_focus_fires_compositionend_first(cx: &mut TestAppContext) {
     let mut h = composing(cx, "field");
     h.ime_mark("k");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     click(&mut h, "other");
 
@@ -143,7 +143,7 @@ fn moving_the_focus_fires_compositionend_first(cx: &mut TestAppContext) {
 fn an_unmark_ends_the_composition_with_compositionend_alone(cx: &mut TestAppContext) {
     let mut h = composing(cx, "field");
     h.ime_mark("k");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.ime_unmark();
 
@@ -163,7 +163,7 @@ fn an_unmark_keeps_the_composed_text(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_commit_with_no_composition_inserts_plain_text(cx: &mut TestAppContext) {
     let mut h = composing(cx, "field");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.ime_commit("x");
 
@@ -185,7 +185,7 @@ fn a_composition_text_drops_its_line_breaks(cx: &mut TestAppContext) {
 #[gpui::test]
 fn an_empty_mark_with_no_composition_fires_nothing(cx: &mut TestAppContext) {
     let mut h = composing(cx, "field");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.ime_mark("");
 
@@ -195,8 +195,8 @@ fn an_empty_mark_with_no_composition_fires_nothing(cx: &mut TestAppContext) {
 #[gpui::test]
 fn an_empty_commit_with_no_composition_fires_nothing(cx: &mut TestAppContext) {
     let mut h = composing(cx, "field");
-    h.keystrokes("secondary-a");
-    h.keystrokes("f9");
+    h.key_down("secondary-a");
+    h.key_down("f9");
 
     h.ime_commit("");
 
@@ -209,7 +209,7 @@ fn canceling_compositionend_keeps_the_commit(cx: &mut TestAppContext) {
 
     h.ime_mark("k");
     h.ime_commit("か");
-    h.keystrokes("f3");
+    h.key_down("f3");
 
     assert_eq!(text_of(&mut h, "keep-value"), "abか");
 }
@@ -218,9 +218,9 @@ fn canceling_compositionend_keeps_the_commit(cx: &mut TestAppContext) {
 fn disabling_a_composing_input_ends_the_composition(cx: &mut TestAppContext) {
     let mut h = composing(cx, "field");
     h.ime_mark("k");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
-    h.keystrokes("f8");
+    h.key_down("f8");
 
     assert_eq!(text_of(&mut h, "comp"), "compositionend:k");
 }

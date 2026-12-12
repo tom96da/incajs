@@ -279,14 +279,6 @@ fn listen_for_keys(engine: &Engine, nodes: [NodeId; 2], js: &str, passive: bool)
     wiring::listen_each(engine, &nodes, &["keydown", "keyup"], &callback, passive);
 }
 
-fn a_keystroke() -> Keystroke {
-    Keystroke {
-        modifiers: gpui::Modifiers::default(),
-        key: "a".to_string(),
-        key_char: Some("a".to_string()),
-    }
-}
-
 /// `body` and `html` of the document of `host`.
 fn top_of(host: &Rig) -> (NodeId, NodeId) {
     let document = host.document.borrow();
@@ -326,17 +318,8 @@ fn a_key_event_with_nothing_focused_targets_body(cx: &mut TestAppContext) {
     }
     let window = wiring::mount_active(cx, &host, &engine, html);
 
-    cx.simulate_keystrokes(window.into(), "a");
-    cx.update_window(window.into(), |_root, window, cx| {
-        window.dispatch_event(
-            PlatformInput::KeyUp(KeyUpEvent {
-                keystroke: a_keystroke(),
-            }),
-            cx,
-        );
-    })
-    .unwrap();
-    cx.run_until_parked();
+    platform_result(cx, window.into(), false, "a");
+    platform_result(cx, window.into(), true, "a");
 
     assert_eq!(
         engine
@@ -365,29 +348,6 @@ fn focused_pair(cx: &mut TestAppContext, js: &str) -> Pair {
     .unwrap();
     cx.run_until_parked();
     (window.into(), engine, host, [parent, child])
-}
-
-/// What the platform is told about one key press or release.
-fn platform_result(
-    cx: &mut TestAppContext,
-    window: AnyWindowHandle,
-    up: bool,
-    key: &str,
-) -> DispatchEventResult {
-    let keystroke = Keystroke::parse_with_os(key, cx.read(|cx| cx.platform_info().os))
-        .unwrap()
-        .with_simulated_ime();
-    let event = if up {
-        PlatformInput::KeyUp(KeyUpEvent { keystroke })
-    } else {
-        PlatformInput::KeyDown(KeyDownEvent {
-            keystroke,
-            is_held: false,
-            prefer_character_input: false,
-        })
-    };
-    cx.update_window(window, |_, window, cx| window.dispatch_event(event, cx))
-        .unwrap()
 }
 
 fn seen(engine: &Engine) -> String {
@@ -533,7 +493,7 @@ fn a_key_event_bubbles_from_the_focused_node_to_its_ancestor(cx: &mut TestAppCon
     let js = "seen.push(`${e.type}:${e.currentTarget}:${e.key}`);";
     let (window, engine, _host, [parent, child]) = focused_pair(cx, js);
 
-    cx.simulate_keystrokes(window, "a");
+    platform_result(cx, window, false, "a");
     platform_result(cx, window, true, "a");
 
     assert_eq!(
@@ -548,7 +508,9 @@ fn a_key_event_bubbles_from_the_focused_node_to_its_ancestor(cx: &mut TestAppCon
 fn each_key_event_takes_its_own_event_id_shared_along_its_bubble(cx: &mut TestAppContext) {
     let (window, engine, _host, _) = focused_pair(cx, "seen.push(e.eventId);");
 
-    cx.simulate_keystrokes(window, "a a b");
+    for key in ["a", "a", "b"] {
+        platform_result(cx, window, false, key);
+    }
 
     let ids: Vec<u64> = serde_json::from_str(&seen(&engine)).unwrap();
     assert_eq!(ids.len(), 6);

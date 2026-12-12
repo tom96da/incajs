@@ -43,7 +43,7 @@ fn a_dispatched_event_targets_its_element(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_key_with_nothing_focused_targets_body(cx: &mut TestAppContext) {
     let mut h = load(cx, "event-target");
-    h.keystrokes("x");
+    h.key_down("x");
     assert_eq!(
         text_of(&mut h, "log"),
         "key:body>window[body,html,document,window]"
@@ -54,7 +54,7 @@ fn a_key_with_nothing_focused_targets_body(cx: &mut TestAppContext) {
 fn a_key_on_a_focused_node_reaches_window_with_that_target(cx: &mut TestAppContext) {
     let mut h = load(cx, "event-target");
     click(&mut h, "focus");
-    h.keystrokes("x");
+    h.key_down("x");
     assert_eq!(
         text_of(&mut h, "log"),
         "key:inner>window[inner,outer,app,app,body,html,document,window]"

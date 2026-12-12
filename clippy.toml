@@ -6,3 +6,7 @@ disallowed-types = [
   { path = "rquickjs::JsLifetime", reason = "use of JsLifetime is restricted" },
   { path = "rquickjs::Persistent", reason = "use of Persistent is restricted, since one kept past its runtime aborts the process" },
 ]
+disallowed-methods = [
+  { path = "gpui::TestAppContext::simulate_keystrokes", reason = "press keys through the `Harness`, which runs the `dev` typing steps, or dispatch the platform `KeyDown` and `KeyUp` events" },
+  { path = "gpui::VisualTestContext::simulate_keystrokes", reason = "press keys through the `Harness`, which runs the `dev` typing steps, or dispatch the platform `KeyDown` and `KeyUp` events" },
+]

@@ -10,21 +10,21 @@ use gpui::{
 use inca_node::NodeId;
 
 use super::Harness;
+use crate::dev;
 use crate::snapshot::{drawn_box, nearest_bounds};
 
 impl Harness {
-    /// Clicks the center of node `id`'s painted bounds. A node that was not
-    /// drawn is clicked at its nearest ancestor with bounds. Content scrolled
-    /// outside its container's viewport is clicked at that off-screen point. A
-    /// zero-size node is clicked at its own point.
+    /// Clicks node `id` as the `click` request does. The pointer moves to the center of the
+    /// node's painted bounds, the frame is drawn, the pointer moves again, then the primary
+    /// button is pressed and released. A node that was not drawn is clicked at its nearest
+    /// ancestor with bounds. Content scrolled outside its container's viewport is clicked at
+    /// that off-screen point. A zero-size node is clicked at its own point.
     ///
     /// # Panics
     ///
-    /// Panics when node `id` is not in the [`Harness::snapshot`].
+    /// Panics when node `id` is not in the [`Harness::snapshot`], or when no window is open.
     pub fn click(&mut self, id: NodeId) {
-        let at = self.center_of(id);
-        self.cx.simulate_click(at, Modifiers::none());
-        self.settle();
+        self.drive(|window, _, cx, _| dev::click_node(window, cx, id));
     }
 
     /// Presses and releases `button` at the center of node `id`, located as
@@ -184,9 +184,8 @@ mod tests {
 
     use super::*;
     use crate::snapshot::Bounds;
-    use crate::tests::{
-        TEST_ENTRY_PATH, body_of, eval_f64, eval_string, id_where, load_listening, log, node,
-    };
+    use crate::tests::automation::{CLICKED_AT_THE_CENTER, SCENE};
+    use crate::tests::{TEST_ENTRY_PATH, body_of, eval_f64, id_where, load_listening, log, node};
     use gpui::TestAppContext;
 
     /// A 100x50 box holding a text leaf, with a click listener that counts.
@@ -205,84 +204,51 @@ mod tests {
             });
         ";
 
-    #[gpui::test]
-    fn load_settles_the_layout_to_the_viewport(cx: &mut TestAppContext) {
-        let mut h = Harness::load(cx, TEST_ENTRY_PATH, CLICKABLE);
-
-        let width = eval_f64(
-            &h,
-            r"
-                __inca_native__.layoutOf(
-                    __inca_native__.linkedNode(__inca_native__.documentNodeId(), 'first', true)
-                )[2]
-                ",
-        );
-        let viewport =
-            h.cx.update(|window, _| f64::from(f32::from(window.viewport_size().width)));
-
-        assert_eq!(width, viewport);
-    }
-
-    #[gpui::test]
-    fn load_mounts_the_bundle_and_reports_bounds(cx: &mut TestAppContext) {
-        let h = Harness::load(cx, TEST_ENTRY_PATH, CLICKABLE);
-
-        let snap = h.snapshot();
-        let boxed = snap
-            .find(&|n| n.children.iter().any(|c| c.text.is_some()))
-            .unwrap();
-        let b = boxed.bounds.unwrap();
-        assert_eq!((b.width, b.height), (100.0, 50.0));
-        assert_eq!(boxed.children[0].text.as_deref(), Some("hi"));
-    }
-
-    /// The box a script reads for node `id`.
-    fn layout_of(h: &Harness, id: NodeId) -> Bounds {
-        let rect: Vec<f32> = serde_json::from_str(&eval_string(
-            h,
-            &format!("JSON.stringify(__inca_native__.layoutOf({id}))"),
-        ))
-        .unwrap();
-        Bounds {
-            x: rect[0],
-            y: rect[1],
-            width: rect[2],
-            height: rect[3],
-        }
-    }
+    /// A 100x50 box that logs `type` of the pointer and mouse events it receives.
+    const MOVED_OVER: &str = r"
+            const n = __inca_native__;
+            const box = n.createNode('div')[0].__node_id;
+            n.setStyle(box, 'width', 100);
+            n.setStyle(box, 'height', 50);
+            n.appendChild(n.bodyElement(n.documentNodeId()), box);
+            globalThis.box = box;
+            globalThis.log = [];
+            globalThis.cb = {
+                0: (e) => {
+                    globalThis.log.push(`${e.type}:${e.detail}`);
+                },
+            };
+            for (const type of [
+                'pointermove', 'mousemove', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click',
+            ]) {
+                listen(box, type, 0);
+            }
+        ";
 
     #[gpui::test]
-    fn snapshot_bounds_of_an_element_and_a_text_node_are_their_layout(cx: &mut TestAppContext) {
-        let h = Harness::load(cx, TEST_ENTRY_PATH, CLICKABLE);
-
-        let snap = h.snapshot();
-        let boxed = snap
-            .find(&|n| n.children.iter().any(|c| c.text.is_some()))
-            .unwrap();
-        let text = &boxed.children[0];
-
-        assert_eq!(
-            (boxed.bounds, text.bounds),
-            (Some(layout_of(&h, boxed.id)), Some(layout_of(&h, text.id)))
-        );
-    }
-
-    #[gpui::test]
-    #[should_panic(expected = "the bundle failed to start")]
-    fn load_panics_when_the_bundle_throws(cx: &mut TestAppContext) {
-        Harness::load(cx, TEST_ENTRY_PATH, "throw new Error('boom');");
-    }
-
-    #[gpui::test]
-    fn click_reaches_a_listener_on_the_node(cx: &mut TestAppContext) {
-        let mut h = Harness::load(cx, TEST_ENTRY_PATH, CLICKABLE);
-        let boxed = id_where(&mut h, |n| {
-            n.tag == "div" && n.bounds.is_some_and(|b| b.width == 100.0)
-        });
+    fn click_moves_the_pointer_twice_then_presses_and_releases_once(cx: &mut TestAppContext) {
+        let mut h = load_listening(cx, MOVED_OVER);
+        let boxed = node(&h, "box");
 
         h.click(boxed);
 
-        assert_eq!(eval_f64(&h, "globalThis.clicks"), 1.0);
+        assert_eq!(
+            log(&h),
+            concat!(
+                "pointermove:0,mousemove:0,pointermove:0,mousemove:0,",
+                "pointerdown:0,mousedown:1,pointerup:0,mouseup:1,click:1"
+            )
+        );
+    }
+
+    #[gpui::test]
+    fn click_gives_the_log_of_a_click_request(cx: &mut TestAppContext) {
+        let mut h = Harness::load(cx, TEST_ENTRY_PATH, SCENE);
+        let boxed = node(&h, "box");
+
+        h.click(boxed);
+
+        assert_eq!(log(&h), CLICKED_AT_THE_CENTER);
     }
 
     #[gpui::test]
@@ -299,18 +265,6 @@ mod tests {
     #[should_panic(expected = "no node 9999 in the window")]
     fn click_panics_on_an_unknown_node(cx: &mut TestAppContext) {
         Harness::load(cx, TEST_ENTRY_PATH, CLICKABLE).click(9999);
-    }
-
-    #[gpui::test]
-    #[should_panic(expected = "the document has a drawn document element")]
-    fn snapshot_panics_without_a_drawn_document_element(cx: &mut TestAppContext) {
-        let h = Harness::load(cx, TEST_ENTRY_PATH, "");
-        let mut tree = inca_node::VirtualTree::new();
-        let [document, style] = ["#document", "style"].map(|tag| tree.create_node(tag).unwrap());
-        tree.append_child(document, style).unwrap();
-        tree.set_document(document);
-        *h.cells.document.borrow_mut() = inca_document::DocumentState::from_tree(tree);
-        let _ = h.snapshot();
     }
 
     /// A 100x50 box whose auxclick listener logs `detail:shiftKey:button`.

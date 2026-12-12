@@ -9,8 +9,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
-    App, AppContext as _, Keystroke, MouseButton, MouseUpEvent, TestAppContext, VisualTestContext,
-    Window, WindowHandle, WindowId,
+    AnyWindowHandle, App, AppContext as _, DispatchEventResult, KeyDownEvent, KeyUpEvent,
+    Keystroke, MouseButton, MouseUpEvent, PlatformInput, TestAppContext, VisualTestContext, Window,
+    WindowHandle, WindowId,
 };
 use inca_document::{EVENTS, PointerSource, WheelPayload};
 use inca_document::{EventPayload, EventTargetId, KeyPayload, MousePayload};
@@ -69,6 +70,35 @@ fn key_tree(cells: &Cells, value: Option<&str>) -> [NodeId; 5] {
         None => h.set_attribute(field, "tabindex", "0").unwrap(),
     }
     [parent, first, second, field, plain]
+}
+
+/// The platform event of pressing or, with `up`, releasing `key`, with the text its input method
+/// gives it.
+pub fn platform_key(os: gpui::OperatingSystem, up: bool, key: &str) -> PlatformInput {
+    let keystroke = Keystroke::parse_with_os(key, os)
+        .unwrap()
+        .with_simulated_ime();
+    if up {
+        PlatformInput::KeyUp(KeyUpEvent { keystroke })
+    } else {
+        PlatformInput::KeyDown(KeyDownEvent {
+            keystroke,
+            is_held: false,
+            prefer_character_input: false,
+        })
+    }
+}
+
+/// What the platform is told about one key press or release.
+pub fn platform_result(
+    cx: &mut TestAppContext,
+    window: AnyWindowHandle,
+    up: bool,
+    key: &str,
+) -> DispatchEventResult {
+    let event = platform_key(cx.read(|cx| cx.platform_info().os), up, key);
+    cx.update_window(window, |_, window, cx| window.dispatch_event(event, cx))
+        .unwrap()
 }
 
 pub type Scene = KeyScene;

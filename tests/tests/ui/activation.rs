@@ -42,7 +42,7 @@ fn activating_fires_focus_at_window_before_the_focused_node(cx: &mut TestAppCont
 #[gpui::test]
 fn deactivating_fires_blur_at_the_focused_node_before_window(cx: &mut TestAppContext) {
     let mut h = focused_field(cx);
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.deactivate_window();
 
@@ -55,7 +55,7 @@ fn deactivating_fires_blur_at_the_focused_node_before_window(cx: &mut TestAppCon
 #[gpui::test]
 fn the_focus_events_of_an_activation_carry_no_related_target(cx: &mut TestAppContext) {
     let mut h = focused_field(cx);
-    h.keystrokes("f9");
+    h.key_down("f9");
     h.deactivate_window();
 
     h.activate_window();
@@ -94,8 +94,8 @@ fn activating_puts_the_focus_rule_back(cx: &mut TestAppContext) {
 #[gpui::test]
 fn deactivating_after_an_edit_fires_change_before_blur(cx: &mut TestAppContext) {
     let mut h = focused_field(cx);
-    h.keystrokes("x");
-    h.keystrokes("f9");
+    h.key_down("x");
+    h.key_down("f9");
 
     h.deactivate_window();
 
@@ -108,10 +108,10 @@ fn deactivating_after_an_edit_fires_change_before_blur(cx: &mut TestAppContext) 
 #[gpui::test]
 fn a_second_deactivation_without_an_edit_fires_no_change(cx: &mut TestAppContext) {
     let mut h = focused_field(cx);
-    h.keystrokes("x");
+    h.key_down("x");
     h.deactivate_window();
     h.activate_window();
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.deactivate_window();
 
@@ -125,7 +125,7 @@ fn a_second_deactivation_without_an_edit_fires_no_change(cx: &mut TestAppContext
 fn a_focus_requested_while_inactive_fires_its_events_at_activation(cx: &mut TestAppContext) {
     let mut h = load(cx, "activation");
     h.activate_window();
-    h.keystrokes("f2");
+    h.key_down("f2");
     h.deactivate_window();
 
     h.activate_window();
@@ -159,7 +159,7 @@ fn a_move_after_a_press_lost_to_a_deactivation_selects_no_text(cx: &mut TestAppC
     let to = inset(&mut h, "field", 2.0, 10.0);
     h.move_to(to, None, Modifiers::none());
 
-    h.keystrokes("x");
+    h.key_down("x");
 
     assert_eq!(text_of(&mut h, "value"), "xabcd");
 }
@@ -190,7 +190,7 @@ fn deactivating_during_a_press_takes_active_off_the_pressed_node(cx: &mut TestAp
 fn focusing_then_blurring_while_inactive_fires_nothing_at_activation(cx: &mut TestAppContext) {
     let mut h = load(cx, "activation");
     h.activate_window();
-    h.keystrokes("f4");
+    h.key_down("f4");
     h.deactivate_window();
 
     h.activate_window();
@@ -201,7 +201,7 @@ fn focusing_then_blurring_while_inactive_fires_nothing_at_activation(cx: &mut Te
 #[gpui::test]
 fn a_focused_node_disabled_while_inactive_fires_no_second_blur(cx: &mut TestAppContext) {
     let mut h = focused_field(cx);
-    h.keystrokes("f6");
+    h.key_down("f6");
     h.deactivate_window();
 
     h.activate_window();
@@ -212,7 +212,7 @@ fn a_focused_node_disabled_while_inactive_fires_no_second_blur(cx: &mut TestAppC
 #[gpui::test]
 fn a_focused_node_removed_while_inactive_fires_nothing_at_activation(cx: &mut TestAppContext) {
     let mut h = focused_field(cx);
-    h.keystrokes("f7");
+    h.key_down("f7");
     h.deactivate_window();
 
     h.activate_window();
@@ -228,7 +228,7 @@ fn a_canceled_press_lost_to_a_deactivation_suppresses_no_mousemove(cx: &mut Test
     h.mouse_down(pad, MouseButton::Left, Modifiers::none());
     h.deactivate_window();
     h.activate_window();
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.move_to(nudge(pad), None, Modifiers::none());
 

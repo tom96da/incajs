@@ -17,7 +17,7 @@ const SHIFT_F10_LOG: &str = if cfg!(target_os = "macos") {
 fn the_menu_key_fires_contextmenu_at_the_focused_node_center(cx: &mut TestAppContext) {
     let mut h = load(cx, "context-menu");
 
-    h.keystrokes("menu");
+    h.key_down("menu");
     h.key_up("menu");
 
     assert_eq!(
@@ -30,7 +30,7 @@ fn the_menu_key_fires_contextmenu_at_the_focused_node_center(cx: &mut TestAppCon
 fn shift_f10_fires_contextmenu_where_the_platform_opens_it(cx: &mut TestAppContext) {
     let mut h = load(cx, "context-menu");
 
-    h.keystrokes("shift-f10");
+    h.key_down("shift-f10");
     h.key_up("shift-f10");
 
     assert_eq!(text_of(&mut h, "log"), SHIFT_F10_LOG);
@@ -41,7 +41,7 @@ fn a_canceled_menu_key_down_fires_no_contextmenu(cx: &mut TestAppContext) {
     let mut h = load(cx, "context-menu");
     click(&mut h, "box-stop");
 
-    h.keystrokes("menu");
+    h.key_down("menu");
 
     assert_eq!(text_of(&mut h, "log"), "keydown:ContextMenu");
     assert_eq!(text_of(&mut h, "win"), "");
@@ -53,7 +53,7 @@ fn the_menu_key_with_nothing_focused_fires_contextmenu_at_the_container(cx: &mut
     click(&mut h, "unfocus");
     let before = text_of(&mut h, "win");
 
-    h.keystrokes("menu");
+    h.key_down("menu");
 
     assert_eq!(
         appended(&before, &text_of(&mut h, "win")),
@@ -65,7 +65,7 @@ fn the_menu_key_with_nothing_focused_fires_contextmenu_at_the_container(cx: &mut
 fn shift_with_the_menu_key_fires_no_contextmenu(cx: &mut TestAppContext) {
     let mut h = load(cx, "context-menu");
 
-    h.keystrokes("shift-menu");
+    h.key_down("shift-menu");
     h.key_up("shift-menu");
 
     assert_eq!(

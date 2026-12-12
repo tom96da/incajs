@@ -6,6 +6,7 @@
 
 #![allow(clippy::float_cmp, clippy::unwrap_used)]
 
+use crate::support::platform_key;
 use crate::support::scroll::*;
 use crate::support::{TestRoot, engine_for, mount_active};
 use inca_test_macros::gpui_cases;
@@ -136,7 +137,8 @@ fn tab_centers_the_node_it_focuses(cx: &mut TestAppContext) {
         __inca_native__.focusNode(items[0]);
         ",
     );
-    h.cx.simulate_keystrokes("tab");
+    let os = h.cx.update(|_, cx| cx.platform_info().os);
+    h.cx.update(|window, cx| window.dispatch_event(platform_key(os, false, "tab"), cx));
     h.draw();
     assert!(holds(
         &h,

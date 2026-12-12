@@ -178,7 +178,7 @@ fn tab_from_the_first_item_scrolls_the_focused_item_fully_into_view(cx: &mut Tes
         if text_of(&mut h, "focused") == "20" {
             break;
         }
-        h.keystrokes("tab");
+        h.key_down("tab");
     }
 
     assert_eq!(text_of(&mut h, "focused"), "20");

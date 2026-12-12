@@ -16,7 +16,7 @@ fn focus(h: &mut Harness, id: &str) -> String {
 
 /// Presses `keys`, releases them and returns what they added to `#log`.
 fn press_release(h: &mut Harness, before: &str, keys: &str) -> String {
-    h.keystrokes(keys);
+    h.key_down(keys);
     h.key_up(keys);
     appended(before, &text_of(h, "log")).to_owned()
 }
@@ -25,7 +25,7 @@ fn press_release(h: &mut Harness, before: &str, keys: &str) -> String {
 /// to `#log`.
 fn enter_on_svg_link(cx: &mut TestAppContext, tabs: &str) -> String {
     let mut h = load(cx, "key-activation-namespaces");
-    h.keystrokes(tabs);
+    h.key_down(tabs);
     let before = text_of(&mut h, "log");
     press_release(&mut h, &before, "enter")
 }
@@ -44,7 +44,7 @@ fn space_clicks_on_key_up_after_keydown_and_keypress(cx: &mut TestAppContext) {
 fn space_key_down_alone_clicks_nothing(cx: &mut TestAppContext) {
     let mut h = load(cx, "key-activation-button");
 
-    h.keystrokes("space");
+    h.key_down("space");
 
     assert_eq!(text_of(&mut h, "log"), "go:keydown:Space go:keypress:Space");
 }
@@ -61,7 +61,7 @@ fn space_key_up_without_key_down_clicks_nothing(cx: &mut TestAppContext) {
 #[gpui::test]
 fn space_key_up_on_another_button_than_the_key_down_clicks_nothing(cx: &mut TestAppContext) {
     let mut h = load(cx, "key-activation-button");
-    h.keystrokes("space");
+    h.key_down("space");
     click(&mut h, "other");
     let before = text_of(&mut h, "log");
 
@@ -99,7 +99,7 @@ fn a_canceled_enter_key_down_leaves_no_click(cx: &mut TestAppContext) {
     let mut h = load(cx, "key-activation-button");
     let before = focus(&mut h, "down-stop");
 
-    h.keystrokes("enter");
+    h.key_down("enter");
 
     assert_eq!(
         appended(&before, &text_of(&mut h, "log")),
@@ -137,7 +137,7 @@ fn a_canceled_enter_keypress_leaves_no_click(cx: &mut TestAppContext) {
     let mut h = load(cx, "key-activation-button");
     let before = focus(&mut h, "press-stop");
 
-    h.keystrokes("enter");
+    h.key_down("enter");
 
     assert_eq!(
         appended(&before, &text_of(&mut h, "log")),
@@ -164,7 +164,7 @@ fn enter_on_a_button_that_its_key_down_listener_disables_clicks_nothing(cx: &mut
     let mut h = load(cx, "key-activation-button");
     let before = focus(&mut h, "self-off");
 
-    h.keystrokes("enter");
+    h.key_down("enter");
 
     assert_eq!(
         appended(&before, &text_of(&mut h, "log")),
@@ -227,8 +227,8 @@ fn enter_with_a_command_modifier_clicks_nothing(cx: &mut TestAppContext, #[case]
 #[gpui::test]
 fn enter_while_space_is_held_drops_the_pending_space_click(cx: &mut TestAppContext) {
     let mut h = load(cx, "key-activation-button");
-    h.keystrokes("space");
-    h.keystrokes("enter");
+    h.key_down("space");
+    h.key_down("enter");
     let before = text_of(&mut h, "log");
 
     h.key_up("space");
@@ -246,7 +246,7 @@ fn a_button_outside_the_html_namespace_does_not_click(
     #[case] key: &str,
 ) {
     let mut h = load(cx, "key-activation-namespaces");
-    h.keystrokes("tab tab tab");
+    h.key_down("tab tab tab");
     let before = text_of(&mut h, "log");
 
     assert_eq!(
@@ -279,7 +279,7 @@ fn space_does_not_click_a_focused_link(cx: &mut TestAppContext) {
 fn shift_enter_clicks_a_link_with_shift_set(cx: &mut TestAppContext) {
     let mut h = load(cx, "key-activation-link");
 
-    h.keystrokes("shift-enter");
+    h.key_down("shift-enter");
 
     assert_eq!(
         text_of(&mut h, "log"),
@@ -292,7 +292,7 @@ fn a_canceled_key_down_leaves_a_link_unclicked(cx: &mut TestAppContext) {
     let mut h = load(cx, "key-activation-link");
     let before = focus(&mut h, "stop");
 
-    h.keystrokes("enter");
+    h.key_down("enter");
 
     assert_eq!(
         appended(&before, &text_of(&mut h, "log")),
@@ -305,7 +305,7 @@ fn a_link_without_href_does_not_click_on_enter(cx: &mut TestAppContext) {
     let mut h = load(cx, "key-activation-link");
     let before = focus(&mut h, "bare");
 
-    h.keystrokes("enter");
+    h.key_down("enter");
 
     assert_eq!(
         appended(&before, &text_of(&mut h, "log")),
@@ -318,7 +318,7 @@ fn a_link_with_the_disabled_attribute_still_clicks_on_enter(cx: &mut TestAppCont
     let mut h = load(cx, "key-activation-link");
     let before = focus(&mut h, "dis");
 
-    h.keystrokes("enter");
+    h.key_down("enter");
 
     assert_eq!(
         appended(&before, &text_of(&mut h, "log")),
@@ -331,7 +331,7 @@ fn a_canceled_enter_keypress_still_clicks_a_link(cx: &mut TestAppContext) {
     let mut h = load(cx, "key-activation-link");
     let before = focus(&mut h, "stop-press");
 
-    h.keystrokes("enter");
+    h.key_down("enter");
 
     assert_eq!(
         appended(&before, &text_of(&mut h, "log")),
@@ -359,7 +359,7 @@ fn enter_clicks_a_focused_svg_link_with_xlink_href(cx: &mut TestAppContext) {
 fn enter_clicks_on_key_down_and_bubbles_with_the_button_as_target(cx: &mut TestAppContext) {
     let mut h = load(cx, "button");
 
-    h.keystrokes("enter");
+    h.key_down("enter");
 
     assert_eq!(
         text_of(&mut h, "log"),

@@ -24,7 +24,7 @@ fn hovering_a_box_without_listeners_applies_its_hover_rule_until_unhover(cx: &mu
 fn tab_applies_the_focus_rule_to_the_input(cx: &mut TestAppContext) {
     let mut h = load(cx, "visual-state");
 
-    h.keystrokes("tab");
+    h.key_down("tab");
 
     near(width(&mut h, "first"), 60.0);
 }
@@ -32,9 +32,9 @@ fn tab_applies_the_focus_rule_to_the_input(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_next_tab_removes_the_focus_rule_from_the_input(cx: &mut TestAppContext) {
     let mut h = load(cx, "visual-state");
-    h.keystrokes("tab");
+    h.key_down("tab");
 
-    h.keystrokes("tab");
+    h.key_down("tab");
 
     near(width(&mut h, "first"), 40.0);
 }
