@@ -113,7 +113,7 @@ function assertNoOutputCollision(output: BuildOutput, dirName: string): void {
   throw new IncaError(
     "ERR_INCA_PRODUCT_NAME_INVALID",
     `the packaged app's directory "${dirName}" collides with "${clash}" in the build output. ` +
-      `Set a different "productName" in inca.config.ts`,
+      `set a different "productName" in inca.config.ts`,
   );
 }
 

@@ -95,7 +95,12 @@ describe("resolveAppConfig's outDir", () => {
       const app = await makeApp({ name: "scratch-app", inca: { outDir } });
 
       await expect(resolveAppConfig(app)).rejects.toThrow(
-        expect.objectContaining({ code: "ERR_INCA_OUT_DIR_INVALID" }),
+        expect.objectContaining({
+          code: "ERR_INCA_OUT_DIR_INVALID",
+          message: expect.stringMatching(
+            / set it to a directory the build can own, such as "dist"$/,
+          ),
+        }),
       );
     },
   );
@@ -107,7 +112,10 @@ describe("resolveAppConfig's outDir", () => {
     });
 
     await expect(resolveAppConfig(app)).rejects.toThrow(
-      expect.objectContaining({ code: "ERR_INCA_OUT_DIR_INVALID" }),
+      expect.objectContaining({
+        code: "ERR_INCA_OUT_DIR_INVALID",
+        message: expect.stringMatching(/ set it to a directory the build can own, such as "dist"$/),
+      }),
     );
   });
 });
