@@ -125,13 +125,14 @@ pub fn shortest_number_text(value: f64) -> String {
 }
 
 /// The state a text control keeps for the rules of form controls: its value, whether the last
-/// change of the value was a user edit, and whether the user has validity (the user interacted
-/// with the control).
+/// change of the value was a user edit, whether the user has validity (the user interacted
+/// with the control) and its custom validity message.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ControlState {
     pub(super) value: String,
     pub(super) user_edit: bool,
     pub(super) user_validity: bool,
+    pub(super) custom_validity: String,
 }
 
 impl ControlState {
@@ -151,6 +152,12 @@ impl ControlState {
     #[must_use]
     pub fn has_user_validity(&self) -> bool {
         self.user_validity
+    }
+
+    /// The custom validity message of the control, empty when it has none.
+    #[must_use]
+    pub fn custom_validity(&self) -> &str {
+        &self.custom_validity
     }
 }
 

@@ -13,8 +13,7 @@ use super::owner::form_owner;
 use super::value_parse::{Limits, parse_number, step_mismatch};
 use crate::tree::{ControlState, NodeId, VirtualTree, parse_non_negative_saturating};
 
-/// A constraint that a control can suffer from. A custom error is left out, since no custom
-/// message exists.
+/// A constraint that a control can suffer from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Constraint {
     BadInput,
@@ -26,6 +25,7 @@ pub enum Constraint {
     RangeUnderflow,
     RangeOverflow,
     StepMismatch,
+    CustomError,
 }
 
 /// The constraints a control suffers from.
@@ -66,7 +66,7 @@ pub(super) type GroupKey = (NodeId, Option<NodeId>, String);
 #[derive(Debug, Default)]
 pub(crate) struct ValidityMemo {
     generation: u64,
-    nodes: HashMap<NodeId, Option<Validity>>,
+    nodes: HashMap<NodeId, (Validity, bool)>,
     groups: HashMap<NodeId, bool>,
     pub(super) owners: HashMap<NodeId, Option<NodeId>>,
     pub(super) radio_groups: HashMap<GroupKey, Rc<Vec<NodeId>>>,
@@ -95,13 +95,14 @@ impl ValidityMemo {
     }
 }
 
-/// The constraints of the control `id` that is a candidate, with the pattern cache of the tree.
-fn compute(tree: &VirtualTree, id: NodeId) -> Option<Validity> {
-    let control = Control::new(tree, id)?;
-    if !is_candidate(tree, id, &control) {
-        return None;
-    }
+/// The constraints the control `id` suffers from whether or not it is a candidate, and whether it
+/// is one, with the pattern cache of the tree.
+fn compute(tree: &VirtualTree, id: NodeId) -> (Validity, bool) {
+    let Some(control) = Control::new(tree, id) else {
+        return (Validity::default(), false);
+    };
     let mut validity = Validity::default();
+    validity.set(Constraint::CustomError, control.custom_error);
     validity.set(Constraint::ValueMissing, value_missing(tree, id, &control));
     let value = control.value;
     validity.set(
@@ -171,14 +172,11 @@ fn compute(tree: &VirtualTree, id: NodeId) -> Option<Validity> {
             step_mismatch(control.node, kind, number),
         );
     }
-    Some(validity)
+    (validity, is_candidate(tree, id, &control))
 }
 
-/// The constraints `id` suffers from. `None` for a node that is no candidate for constraint
-/// validation: a control of a kind without constraints, or one that is disabled, `readonly` or
-/// inside a `datalist`.
-#[must_use]
-pub fn validity(tree: &VirtualTree, id: NodeId) -> Option<Validity> {
+/// The constraints `id` suffers from and whether it is a candidate, memoized for the generation.
+fn entry(tree: &VirtualTree, id: NodeId) -> (Validity, bool) {
     tree.validity.borrow_mut().sync(tree.generation());
     if let Some(&known) = tree.validity.borrow().nodes.get(&id) {
         return known;
@@ -186,6 +184,21 @@ pub fn validity(tree: &VirtualTree, id: NodeId) -> Option<Validity> {
     let computed = compute(tree, id);
     tree.validity.borrow_mut().nodes.insert(id, computed);
     computed
+}
+
+/// The constraints `id` suffers from, also when it is barred from constraint validation.
+#[must_use]
+pub fn validity_states(tree: &VirtualTree, id: NodeId) -> Validity {
+    entry(tree, id).0
+}
+
+/// The constraints `id` suffers from. `None` for a node that is no candidate for constraint
+/// validation: a control of a kind without constraints, or one that is disabled, `readonly` or
+/// inside a `datalist`.
+#[must_use]
+pub fn validity(tree: &VirtualTree, id: NodeId) -> Option<Validity> {
+    let (states, candidate) = entry(tree, id);
+    candidate.then_some(states)
 }
 
 /// Whether the candidates in `ids` all satisfy their constraints.
@@ -421,7 +434,7 @@ mod tests {
             .validity
             .borrow_mut()
             .nodes
-            .insert(node, Some(marked));
+            .insert(node, (marked, true));
 
         assert_eq!(validity(&page.tree, node), Some(marked));
         page.set("x", "b", true);
@@ -496,6 +509,89 @@ mod tests {
 
         assert_eq!(is_in_range(&page.tree, node), in_range);
         assert_eq!(is_out_of_range(&page.tree, node), out_of_range);
+    }
+
+    #[rstest]
+    #[case::a_message("x", true)]
+    #[case::the_empty_string("", false)]
+    fn a_custom_message_sets_the_custom_error_while_it_is_not_empty(
+        #[case] message: &str,
+        #[case] error: bool,
+    ) {
+        let mut page = page("<input id=x>");
+        let node = page.id("x");
+        page.tree.set_custom_validity(node, "x");
+        page.tree.set_custom_validity(node, message);
+        let validity = validity(&page.tree, node).unwrap();
+
+        assert_eq!(validity.has(Constraint::CustomError), error);
+        assert_eq!(validity.is_valid(), !error);
+    }
+
+    #[test]
+    fn the_memo_gives_the_new_answer_after_a_custom_message() {
+        let mut page = page("<input id=x>");
+        let node = page.id("x");
+        assert_eq!(validity(&page.tree, node), Some(Validity::default()));
+
+        page.tree.set_custom_validity(node, "x");
+        assert!(validity(&page.tree, node).is_some_and(|v| v.has(Constraint::CustomError)));
+
+        page.tree.set_custom_validity(node, "");
+        assert_eq!(validity(&page.tree, node), Some(Validity::default()));
+    }
+
+    #[test]
+    fn a_custom_message_makes_the_control_its_fieldset_and_its_form_invalid() {
+        let mut page = page("<form id=f><fieldset id=s><input id=x></fieldset></form>");
+        page.tree.set_custom_validity(page.id("x"), "x");
+
+        for id in ["x", "s", "f"] {
+            assert!(is_invalid(&page.tree, page.id(id)), "{id}");
+            assert!(!is_valid(&page.tree, page.id(id)), "{id}");
+        }
+    }
+
+    #[test]
+    fn a_custom_message_alone_gives_no_user_validity() {
+        let mut page = page("<form id=f><fieldset id=s><input id=x></fieldset></form>");
+        page.tree.set_custom_validity(page.id("x"), "x");
+
+        for id in ["x", "s", "f"] {
+            assert!(!is_user_invalid(&page.tree, page.id(id)), "{id}");
+        }
+    }
+
+    #[test]
+    fn user_validity_after_a_custom_message_matches_the_control_alone() {
+        let mut page = page("<form id=f><fieldset id=s><input id=x></fieldset></form>");
+        page.tree.set_custom_validity(page.id("x"), "x");
+        page.set("x", "a", true);
+        page.tree.set_user_validity(page.id("x"), true);
+
+        assert!(is_user_invalid(&page.tree, page.id("x")));
+        assert!(!is_user_invalid(&page.tree, page.id("s")));
+        assert!(!is_user_invalid(&page.tree, page.id("f")));
+    }
+
+    #[test]
+    fn a_custom_message_survives_a_change_of_type_value_required_and_disabled() {
+        let mut page = page("<input id=x>");
+        let node = page.id("x");
+        page.tree.set_custom_validity(node, "x");
+
+        page.tree.set_attribute(node, "type", "number").unwrap();
+        page.set("x", "5", true);
+        page.tree.set_attribute(node, "required", "").unwrap();
+        page.tree.set_attribute(node, "disabled", "").unwrap();
+        assert!(validity_states(&page.tree, node).has(Constraint::CustomError));
+        page.tree.remove_attribute(node, "disabled").unwrap();
+
+        assert_eq!(
+            page.tree.control_state(node).unwrap().custom_validity(),
+            "x"
+        );
+        assert!(validity(&page.tree, node).is_some_and(|v| v.has(Constraint::CustomError)));
     }
 
     #[rstest]

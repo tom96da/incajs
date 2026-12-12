@@ -7,6 +7,7 @@ use super::disabled::is_disabled;
 use super::kind::{InputKind, input_kind};
 use super::options::{display_size, displayed_alone, is_checked, options, selected_options};
 use super::owner::{is_submit_button, radio_group_shared};
+use super::validity::validity;
 use crate::tree::{AttributeValue, ControlState, NodeId, NodeKind, VirtualNode, VirtualTree};
 
 /// The value of the control `id`, the state it is in and the node itself.
@@ -15,6 +16,7 @@ pub(super) struct Control<'a> {
     pub(super) kind: Option<InputKind>,
     pub(super) value: &'a str,
     pub(super) user_edit: bool,
+    pub(super) custom_error: bool,
 }
 
 impl<'a> Control<'a> {
@@ -26,6 +28,7 @@ impl<'a> Control<'a> {
             kind: node.is_html("input").then(|| input_kind(node)),
             value: state.map_or("", ControlState::value),
             user_edit: state.is_some_and(ControlState::is_user_edit),
+            custom_error: state.is_some_and(|state| !state.custom_validity().is_empty()),
         })
     }
 
@@ -57,15 +60,25 @@ pub(super) fn is_candidate(tree: &VirtualTree, id: NodeId, control: &Control) ->
                 || (node.is_html("button") && is_submit_button(node))
         }
     };
-    let read_only = control.has("readonly")
-        && (control.is_textarea() || control.kind.is_some_and(InputKind::readonly_applies));
     is_kind
-        && !read_only
-        && !is_disabled(tree, id)
+        && is_mutable(tree, id, control)
         && !tree.ancestors(id).skip(1).any(|ancestor| {
             tree.get(ancestor)
                 .is_some_and(|node| node.is_html("datalist"))
         })
+}
+
+/// Whether the control `id` is neither disabled nor `readonly` where `readonly` applies.
+fn is_mutable(tree: &VirtualTree, id: NodeId, control: &Control) -> bool {
+    let read_only = control.has("readonly")
+        && (control.is_textarea() || control.kind.is_some_and(InputKind::readonly_applies));
+    !read_only && !is_disabled(tree, id)
+}
+
+/// Whether the control `id` is a candidate for constraint validation.
+#[must_use]
+pub fn will_validate(tree: &VirtualTree, id: NodeId) -> bool {
+    validity(tree, id).is_some()
 }
 
 /// Whether the control `id` has no value. A Radio has none when its group has a `required` member
@@ -84,9 +97,13 @@ pub(super) fn value_missing(tree: &VirtualTree, id: NodeId, control: &Control) -
     }
     match control.kind {
         Some(InputKind::Checkbox) => !is_checked(tree, id),
-        Some(kind) => kind.required_applies() && control.value.is_empty(),
+        Some(kind) => {
+            kind.required_applies()
+                && control.value.is_empty()
+                && (kind == InputKind::File || is_mutable(tree, id, control))
+        }
         None if control.node.is_html("select") => select_value_missing(tree, id, control.node),
-        None => control.is_textarea() && control.value.is_empty(),
+        None => control.is_textarea() && control.value.is_empty() && is_mutable(tree, id, control),
     }
 }
 
@@ -146,8 +163,17 @@ fn option_text(tree: &VirtualTree, id: NodeId) -> String {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
+    use super::will_validate;
+    use crate::form::{Constraint, validity, validity_states};
     use crate::tests::{page, typed};
     use rstest::rstest;
+
+    fn suffers(markup: &str, value: &str, user_edit: bool, constraint: Constraint) -> bool {
+        let mut page = page(markup);
+        page.set("x", value, user_edit);
+
+        validity_states(&page.tree, page.id("x")).has(constraint)
+    }
 
     #[rstest]
     #[case::unconstrained("<input id=x>", "a", Some(true))]
@@ -267,5 +293,171 @@ mod tests {
         #[case] want: Option<bool>,
     ) {
         assert_eq!(page(markup).valid("x"), want);
+    }
+
+    #[rstest]
+    #[case::a_text_input("<input id=x>", true)]
+    #[case::a_textarea("<textarea id=x></textarea>", true)]
+    #[case::a_submit_button("<button id=x></button>", true)]
+    #[case::hidden("<input id=x type=hidden>", false)]
+    #[case::a_button_input("<input id=x type=button>", false)]
+    #[case::reset("<input id=x type=reset>", false)]
+    #[case::disabled("<input id=x disabled>", false)]
+    #[case::readonly("<input id=x readonly>", false)]
+    #[case::under_a_datalist("<datalist><input id=x></datalist>", false)]
+    #[case::in_a_disabled_fieldset("<fieldset disabled><input id=x></fieldset>", false)]
+    #[case::in_the_first_legend_of_a_disabled_fieldset(
+        "<fieldset disabled><legend><input id=x></legend></fieldset>",
+        true
+    )]
+    fn will_validate_holds_for_a_candidate_only(#[case] markup: &str, #[case] want: bool) {
+        let page = page(markup);
+
+        assert_eq!(will_validate(&page.tree, page.id("x")), want);
+    }
+
+    #[test]
+    fn a_custom_error_on_a_disabled_control_is_a_state_but_not_a_validity() {
+        let mut page = page("<input id=x disabled>");
+        let node = page.id("x");
+        page.tree.set_custom_validity(node, "bad");
+
+        assert_eq!(validity(&page.tree, node), None);
+        assert!(validity_states(&page.tree, node).has(Constraint::CustomError));
+    }
+
+    #[rstest]
+    #[case::pattern_mismatch(
+        "<input id=x disabled pattern=a>",
+        "b",
+        false,
+        Constraint::PatternMismatch
+    )]
+    #[case::type_mismatch(
+        "<input id=x disabled type=email>",
+        "b",
+        false,
+        Constraint::TypeMismatch
+    )]
+    #[case::too_long("<input id=x disabled maxlength=1>", "ab", true, Constraint::TooLong)]
+    #[case::too_short("<input id=x disabled minlength=3>", "ab", true, Constraint::TooShort)]
+    #[case::range_underflow(
+        "<input id=x disabled type=number min=5>",
+        "4",
+        false,
+        Constraint::RangeUnderflow
+    )]
+    #[case::range_overflow(
+        "<input id=x disabled type=number max=5>",
+        "6",
+        false,
+        Constraint::RangeOverflow
+    )]
+    #[case::step_mismatch(
+        "<input id=x disabled type=number step=2>",
+        "3",
+        false,
+        Constraint::StepMismatch
+    )]
+    #[case::bad_input(
+        "<input id=x disabled type=number>",
+        "abc",
+        false,
+        Constraint::BadInput
+    )]
+    #[case::a_required_checkbox(
+        "<input id=x disabled type=checkbox required>",
+        "",
+        false,
+        Constraint::ValueMissing
+    )]
+    #[case::a_required_radio_group(
+        "<input id=x disabled type=radio name=g required><input type=radio name=g>",
+        "",
+        false,
+        Constraint::ValueMissing
+    )]
+    #[case::a_required_select(
+        "<select id=x disabled required></select>",
+        "",
+        false,
+        Constraint::ValueMissing
+    )]
+    #[case::a_required_file(
+        "<input id=x disabled type=file required>",
+        "",
+        false,
+        Constraint::ValueMissing
+    )]
+    fn a_disabled_control_still_suffers_from_a_constraint(
+        #[case] markup: &str,
+        #[case] value: &str,
+        #[case] user_edit: bool,
+        #[case] constraint: Constraint,
+    ) {
+        assert!(suffers(markup, value, user_edit, constraint));
+    }
+
+    #[rstest]
+    #[case::a_text_input("<input id=x disabled required>")]
+    #[case::a_textarea("<textarea id=x disabled required></textarea>")]
+    #[case::hidden("<input id=x disabled type=hidden required>")]
+    #[case::a_button_input("<input id=x disabled type=button required>")]
+    #[case::reset("<input id=x disabled type=reset required>")]
+    fn a_disabled_control_without_a_mutable_value_is_never_missing_one(#[case] markup: &str) {
+        assert!(!suffers(markup, "", false, Constraint::ValueMissing));
+    }
+
+    #[rstest]
+    #[case::pattern_in_a_disabled_fieldset(
+        "<fieldset disabled><input id=x pattern=a></fieldset>",
+        "b",
+        Constraint::PatternMismatch,
+        true
+    )]
+    #[case::missing_in_a_disabled_fieldset(
+        "<fieldset disabled><input id=x required></fieldset>",
+        "",
+        Constraint::ValueMissing,
+        false
+    )]
+    #[case::missing_checkbox_in_a_disabled_fieldset(
+        "<fieldset disabled><input id=x type=checkbox required></fieldset>",
+        "",
+        Constraint::ValueMissing,
+        true
+    )]
+    #[case::pattern_under_a_datalist(
+        "<datalist><input id=x pattern=a></datalist>",
+        "b",
+        Constraint::PatternMismatch,
+        true
+    )]
+    #[case::missing_under_a_datalist(
+        "<datalist><input id=x required></datalist>",
+        "",
+        Constraint::ValueMissing,
+        true
+    )]
+    #[case::pattern_readonly(
+        "<input id=x readonly pattern=a>",
+        "b",
+        Constraint::PatternMismatch,
+        true
+    )]
+    #[case::missing_readonly("<input id=x readonly required>", "", Constraint::ValueMissing, false)]
+    #[case::missing_readonly_textarea(
+        "<textarea id=x readonly required></textarea>",
+        "",
+        Constraint::ValueMissing,
+        false
+    )]
+    fn a_barred_control_suffers_from_what_its_bar_leaves(
+        #[case] markup: &str,
+        #[case] value: &str,
+        #[case] constraint: Constraint,
+        #[case] want: bool,
+    ) {
+        assert_eq!(suffers(markup, value, false, constraint), want);
     }
 }

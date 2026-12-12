@@ -13,6 +13,7 @@ mod sanitize;
 mod validity;
 mod value_parse;
 
+pub use candidate::will_validate;
 pub use disabled::{is_actually_disabled, is_disabled, is_enabled, is_read_only_control};
 pub use grammar::{PatternCache, is_absolute_url, is_email, is_email_list, pattern_matches};
 pub use kind::{InputKind, input_kind};
@@ -23,5 +24,6 @@ pub(crate) use validity::ValidityMemo;
 pub use validity::{
     Constraint, Validity, is_in_range, is_invalid, is_optional, is_out_of_range,
     is_placeholder_shown, is_required, is_user_invalid, is_user_valid, is_valid, validity,
+    validity_states,
 };
 pub use value_parse::{Limits, normalize_local_date_time, parse_float, parse_number};

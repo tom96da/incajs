@@ -133,6 +133,19 @@ impl VirtualTree {
         })
     }
 
+    /// Sets the custom validity message of the control `id`, with each line break turned into LF.
+    /// Returns whether it changed. A change counts as a change of the tree.
+    pub fn set_custom_validity(&mut self, id: NodeId, message: &str) -> bool {
+        let message = crate::input_text::normalized(message);
+        self.change_control(id, |state| {
+            let changed = state.custom_validity != message;
+            if changed {
+                state.custom_validity = message;
+            }
+            changed
+        })
+    }
+
     /// Runs `change` on the control state of `id`, made on demand. A change that reports no
     /// change leaves the generation alone.
     fn change_control(
@@ -288,6 +301,43 @@ mod tests {
         let copy = s.f.tree.clone_subtree(s.input, false).unwrap()[0].1;
 
         assert!(s.f.tree.control_state(copy).is_none());
+    }
+
+    #[rstest]
+    #[case::a_first_message("", "a", true, "a")]
+    #[case::the_same_message("a", "a", false, "a")]
+    #[case::another_message("a", "b", true, "b")]
+    #[case::cleared("a", "", true, "")]
+    #[case::crlf_as_lf("", "a\r\nb", true, "a\nb")]
+    #[case::cr_as_lf("", "a\rb", true, "a\nb")]
+    #[case::crlf_over_the_stored_lf("a\nb", "a\r\nb", false, "a\nb")]
+    fn set_custom_validity_reports_whether_the_stored_text_changed(
+        #[case] before: &str,
+        #[case] message: &str,
+        #[case] expected: bool,
+        #[case] stored: &str,
+    ) {
+        let mut s = scene();
+        s.f.tree.set_custom_validity(s.input, before);
+
+        assert_eq!(s.f.tree.set_custom_validity(s.input, message), expected);
+        assert_eq!(
+            s.f.tree.control_state(s.input).unwrap().custom_validity(),
+            stored
+        );
+    }
+
+    #[test]
+    fn a_custom_validity_write_changes_the_generation_only_when_it_changed() {
+        let mut s = scene();
+        s.f.tree.set_custom_validity(s.input, "a");
+        let before = s.f.tree.generation();
+
+        s.f.tree.set_custom_validity(s.input, "a");
+        assert_eq!(s.f.tree.generation(), before);
+
+        s.f.tree.set_custom_validity(s.input, "b");
+        assert!(s.f.tree.generation() > before);
     }
 
     #[rstest]
