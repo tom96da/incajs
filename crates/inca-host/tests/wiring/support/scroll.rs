@@ -13,7 +13,7 @@ pub use gpui::{
     Bounds, Context, Pixels, Point, Render, ScrollDelta, ScrollEvent, TestAppContext,
     VisualTestContext, Window, point, prelude::*, px,
 };
-pub use inca_gpui::{EventSink, NodeLayout, Scrollbars, render_tree_with_events};
+pub use inca_gpui::{EventSink, NodeLayout, Scrollbars, render_tree};
 pub use inca_jsenv::{Engine, EngineError};
 pub use inca_node::NodeId;
 
@@ -32,8 +32,7 @@ impl Render for Root {
         let host = self.host.document.borrow();
         let top = host.tree().document_element().unwrap();
         let element =
-            render_tree_with_events(host.tree(), host.style(), top, &self.dispatcher, self.mode)
-                .unwrap();
+            render_tree(host.tree(), host.style(), top, &self.dispatcher, self.mode).unwrap();
         // The walk records only the children of the top element, which is 100x100.
         let bounds = Bounds::new(Point::default(), gpui::size(px(100.), px(100.)));
         let (border, scroll) = (px(0.), Point::default());

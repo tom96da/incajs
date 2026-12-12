@@ -130,8 +130,8 @@ here, never in a crate or a package.
   the engine helpers its tests share and registers the natives that only tests call, and the one of
   `inca-window` enables gpui's test platform and exposes `inca_window::test_support` (`TestRoot`,
   the cells, `mount_root`, `Frame`) with the `test-support` features of `inca-document` and
-  `inca-gpui`. The one of `inca-gpui` exposes the scrollbar setting that a dependent crate's tests
-  read. A dev-dependency turns each on.
+  `inca-gpui`. The one of `inca-gpui` exposes `render_tree` and the scrollbar setting that a
+  dependent crate's tests read. A dev-dependency turns each on.
 - The `automation` feature of `inca-host` answers `click`, `type`, `snapshot` and `waitIdle` on the
   dev protocol, in a debug build only. The e2e tests need a host built with it.
 

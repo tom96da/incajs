@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! What JS sees of pointer events. The window reports presses, hovers, moves and wheels over a real
-//! `VirtualTree` rendered through `render_tree_with_events`.
+//! `VirtualTree` rendered through `render_tree`.
 
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 

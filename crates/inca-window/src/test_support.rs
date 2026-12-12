@@ -12,7 +12,7 @@ use std::rc::Rc;
 use async_channel::Sender;
 use gpui::{Context, Render, TestAppContext, Window, WindowHandle, point, prelude::*, px};
 use inca_document::{DocumentState, EventPayload, MousePayload, PointerSource, WheelPayload};
-use inca_gpui::{Scrollbars, render_tree_with_events};
+use inca_gpui::{Scrollbars, render_tree};
 use inca_node::NodeId;
 
 use crate::{Cells, EventDispatcher, WindowState};
@@ -44,7 +44,7 @@ impl Render for TestRoot {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.dispatcher.begin_frame(window, cx);
         let document = self.cells.document.borrow();
-        render_tree_with_events(
+        render_tree(
             document.tree(),
             document.style(),
             self.node,

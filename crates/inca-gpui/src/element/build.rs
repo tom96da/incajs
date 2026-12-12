@@ -2,10 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use gpui::prelude::*;
-use gpui::{
-    AnyElement, App, Bounds, ElementId, Pixels, Point, ScrollHandle, SharedString, Size, Window,
-    div,
-};
+use gpui::{AnyElement, Bounds, ElementId, Pixels, Point, ScrollHandle, SharedString, Size, div};
 
 use super::children::{has_bar, record_children, rendered_children};
 use super::input::InputElement;
@@ -19,10 +16,14 @@ use crate::pointer::{
     mark_mouse_target, pointer_tracker, root_keys, wire_focus, wire_hover, wire_modifier_keys,
 };
 use crate::scrollbar::{Scrollbars, gutter_of, scrollbar};
-use inca_document::EventPayload;
-use inca_node::tree::{NodeId, VirtualTree};
+use inca_node::tree::NodeId;
+#[cfg(any(test, feature = "test-support"))]
+use inca_node::tree::VirtualTree;
+#[cfg(any(test, feature = "test-support"))]
 use inca_style::StyleCache;
-use inca_style::spec::{ElementSpec, ElementTag, LengthSpec, WheelAxes, build_spec};
+#[cfg(any(test, feature = "test-support"))]
+use inca_style::spec::build_spec;
+use inca_style::spec::{ElementSpec, ElementTag, LengthSpec};
 
 /// The selector `build_element` gives the container with this id.
 #[must_use]
@@ -203,52 +204,11 @@ pub struct NodeLayout {
     pub gutter: Size<Pixels>,
 }
 
-/// The sink of [`build_element`]: it tracks no pointer, holds no handle and drops every report.
-#[derive(Clone)]
-struct NoSink;
-
-impl EventSink for NoSink {
-    fn tracks_pointer(&self) -> bool {
-        false
-    }
-
-    fn fire(
-        &self,
-        _start: NodeId,
-        _event: &str,
-        _payload: &EventPayload,
-        _window: &mut Window,
-        _cx: &mut App,
-    ) -> bool {
-        false
-    }
-
-    fn focus_handle(&self, _node_id: NodeId) -> Option<gpui::FocusHandle> {
-        None
-    }
-
-    fn scroll_handle(&self, _node_id: NodeId) -> Option<ScrollHandle> {
-        None
-    }
-
-    fn wheel_axes(&self, _node_id: NodeId) -> Option<WheelAxes> {
-        None
-    }
-}
-
-/// Recursively converts an [`ElementSpec`] into a real `gpui` [`AnyElement`],
-/// with no event wiring. See [`build_element_with_events`] for a version
-/// whose containers dispatch input events through an [`EventSink`].
+/// Recursively converts an [`ElementSpec`] into a real `gpui` [`AnyElement`]. Input on the
+/// containers dispatches through `dispatch` (any type implementing this crate's [`EventSink`]
+/// trait). A scroll container draws its scrollbars as `mode` says.
 #[must_use]
-pub fn build_element(spec: &ElementSpec) -> AnyElement {
-    build_element_inner(spec, &NoSink, true, false, Scrollbars::Overlay)
-}
-
-/// Like [`build_element`], but input on the containers dispatches
-/// through `dispatch` (any type implementing this crate's [`EventSink`] trait). A scroll
-/// container draws its scrollbars as `mode` says.
-#[must_use]
-pub fn build_element_with_events<E: EventSink + Clone + 'static>(
+pub fn build_element<E: EventSink + Clone + 'static>(
     spec: &ElementSpec,
     dispatch: &E,
     mode: Scrollbars,
@@ -256,18 +216,11 @@ pub fn build_element_with_events<E: EventSink + Clone + 'static>(
     build_element_inner(spec, dispatch, true, dispatch.tracks_pointer(), mode)
 }
 
-/// Composes [`build_spec`] and [`build_element`]: builds `root` and its
-/// whole subtree from `tree` into a real `gpui` element. `None` if `root`
-/// doesn't resolve.
+/// Composes [`build_spec`] and [`build_element`]: builds `root` and its whole subtree from
+/// `tree` into a real `gpui` element. `None` if `root` doesn't resolve.
+#[cfg(any(test, feature = "test-support"))]
 #[must_use]
-pub fn render_tree(tree: &VirtualTree, cache: &StyleCache, root: NodeId) -> Option<AnyElement> {
-    build_spec(tree, cache, root).map(|spec| build_element(&spec))
-}
-
-/// Like [`render_tree`], but input on the containers dispatches through
-/// `dispatch` (see [`build_element_with_events`]).
-#[must_use]
-pub fn render_tree_with_events<E: EventSink + Clone + 'static>(
+pub fn render_tree<E: EventSink + Clone + 'static>(
     tree: &VirtualTree,
     cache: &StyleCache,
     root: NodeId,
@@ -275,7 +228,7 @@ pub fn render_tree_with_events<E: EventSink + Clone + 'static>(
     mode: Scrollbars,
 ) -> Option<AnyElement> {
     dispatch.clear_layout();
-    build_spec(tree, cache, root).map(|spec| build_element_with_events(&spec, dispatch, mode))
+    build_spec(tree, cache, root).map(|spec| build_element(&spec, dispatch, mode))
 }
 
 #[cfg(test)]
@@ -285,8 +238,7 @@ mod tests {
     use super::*;
     use crate::tests::{num as n, text as s, *};
     use gpui::{
-        Context, Pixels, Point, Render, ScrollDelta, ScrollEvent, TestAppContext,
-        VisualTestContext, point, px, size,
+        Pixels, Point, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px, size,
     };
     use inca_node::AttributeValue;
     use inca_style::set_style;
@@ -299,14 +251,6 @@ mod tests {
             ("width", n(200.)),
             ("height", n(50.)),
         ]
-    }
-
-    struct TreeView(VirtualTree);
-
-    impl Render for TreeView {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            render_tree(&self.0, &StyleCache::new(), 0).unwrap()
-        }
     }
 
     /// How far a wheel `delta` over a 100x100 container with `props`
@@ -328,7 +272,7 @@ mod tests {
         set_style(&mut tree, child, "height", 300.0).unwrap();
         tree.append_child(root, child).unwrap();
 
-        let window = cx.add_window(|_, _| TreeView(tree));
+        let window = cx.add_window(|_, _| ProbeView(probe_of(tree)));
         cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
             .unwrap();
         let mut cx = VisualTestContext::from_window(window.into(), cx);
@@ -370,9 +314,7 @@ mod tests {
         set_style(&mut tree, root, "height", 80.0).unwrap();
 
         let cx = cx.add_empty_window();
-        cx.draw(point(px(0.), px(0.)), size(px(800.), px(600.)), |_, _| {
-            render_tree(&tree, &StyleCache::new(), root).unwrap()
-        });
+        draw(cx, &tree, &probe());
 
         let bounds = cx
             .debug_bounds("node-0")
@@ -388,9 +330,7 @@ mod tests {
         tree.set_data(root, "hello").unwrap();
 
         let cx = cx.add_empty_window();
-        cx.draw(point(px(0.), px(0.)), size(px(800.), px(600.)), |_, _| {
-            render_tree(&tree, &StyleCache::new(), root).unwrap()
-        });
+        draw(cx, &tree, &probe());
     }
 
     #[gpui_cases]
@@ -747,7 +687,7 @@ mod tests {
         let child = tree.create_node("div").unwrap();
         set_style(&mut tree, child, "height", 30.0).unwrap();
         tree.append_child(root, child).unwrap();
-        let window = cx.add_window(|_, _| TreeView(tree));
+        let window = cx.add_window(|_, _| ProbeView(probe_of(tree)));
         cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
             .unwrap();
         let mut cx = VisualTestContext::from_window(window.into(), cx);

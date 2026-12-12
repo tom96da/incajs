@@ -34,7 +34,7 @@ fn repeated_builds_with_no_event_never_touch_the_js_engine() {
 
     for _ in 0..5 {
         let host = host.document.borrow();
-        let _ = render_tree_with_events(
+        let _ = render_tree(
             host.tree(),
             host.style(),
             node,

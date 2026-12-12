@@ -200,7 +200,7 @@ mod tests {
 
     use super::*;
     use crate::tests::*;
-    use crate::{Scrollbars, clear_presses, pressed_target, render_tree_with_events};
+    use crate::{Scrollbars, clear_presses, pressed_target, render_tree};
     use gpui::{
         MouseButton, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px,
     };
@@ -505,7 +505,7 @@ mod tests {
                 .collect();
             ids.sort_unstable();
             self.1.borrow_mut().push(ids);
-            render_tree_with_events(
+            render_tree(
                 &self.0.tree.borrow(),
                 &StyleCache::new(),
                 0,

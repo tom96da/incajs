@@ -13,7 +13,7 @@ pub use gpui::{
     Context, Modifiers, MouseButton, MouseDownEvent, MouseExitEvent, MouseUpEvent, Render,
     ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, Window, point, prelude::*, px,
 };
-pub use inca_gpui::{Scrollbars, render_tree_with_events};
+pub use inca_gpui::{Scrollbars, render_tree};
 pub use inca_jsenv::{Engine, EngineError};
 pub use inca_node::NodeId;
 
@@ -50,7 +50,7 @@ pub struct ClickableRoot {
 impl Render for ClickableRoot {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let host = self.host.document.borrow();
-        render_tree_with_events(
+        render_tree(
             host.tree(),
             host.style(),
             self.node,

@@ -13,7 +13,7 @@ use gpui::{
     WindowOptions, div, prelude::*, px, size,
 };
 
-use inca_gpui::{EventSink, NodeLayout, Scrollbars, build_element_with_events, node_gutter};
+use inca_gpui::{EventSink, NodeLayout, Scrollbars, build_element, node_gutter};
 use inca_jsenv::{EngineError, ErrorReporter, PendingModule};
 
 use super::session::{Failure, Session, clock_of};
@@ -83,7 +83,7 @@ impl Render for HostedApp {
         let spec = top.and_then(|id| host.style().spec(host.tree(), id));
         let element = spec.as_deref().map_or_else(
             || div().into_any_element(),
-            |spec| build_element_with_events(spec, &session.dispatcher, mode),
+            |spec| build_element(spec, &session.dispatcher, mode),
         );
         // The element of the document fills the window; the walk records only its children.
         if let Some(id) = top {
