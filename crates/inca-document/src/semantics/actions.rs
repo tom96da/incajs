@@ -1,0 +1,303 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The actions that assistive technology may take on a node.
+
+use inca_node::tree::NodeId;
+
+use super::role::is_focusable;
+use super::roles::{HtmlRole, Role};
+use crate::DocumentState;
+use crate::event::EventTargetId;
+
+/// An action that assistive technology asks a node to take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccessibleAction {
+    /// Fires a click.
+    Click,
+    /// Moves the focus to the node.
+    Focus,
+    /// Scrolls the node into view.
+    ScrollIntoView,
+    /// Opens the context menu of the node.
+    ShowContextMenu,
+    /// Sets the selection of a text control.
+    SetTextSelection,
+    /// Replaces the whole value of a text control.
+    SetValue,
+    /// Replaces the selected text of a text control.
+    ReplaceSelectedText,
+    /// Raises the value of a slider or spin button.
+    Increment,
+    /// Lowers the value of a slider or spin button.
+    Decrement,
+}
+
+impl AccessibleAction {
+    /// Every action.
+    pub const ALL: [Self; 9] = [
+        Self::Click,
+        Self::Focus,
+        Self::ScrollIntoView,
+        Self::ShowContextMenu,
+        Self::SetTextSelection,
+        Self::SetValue,
+        Self::ReplaceSelectedText,
+        Self::Increment,
+        Self::Decrement,
+    ];
+
+    const fn bit(self) -> u16 {
+        1 << self as u16
+    }
+}
+
+/// A set of [`AccessibleAction`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct AccessibleActions(u16);
+
+impl AccessibleActions {
+    /// Whether `action` is in the set.
+    #[must_use]
+    pub fn contains(self, action: AccessibleAction) -> bool {
+        self.0 & action.bit() != 0
+    }
+
+    fn insert(&mut self, action: AccessibleAction) {
+        self.0 |= action.bit();
+    }
+}
+
+/// Whether a node of `role` takes a click from assistive technology without a listener.
+fn clickable(role: Option<Role>) -> bool {
+    matches!(
+        role,
+        Some(
+            Role::Button
+                | Role::Checkbox
+                | Role::Link
+                | Role::Menuitem
+                | Role::Menuitemcheckbox
+                | Role::Menuitemradio
+                | Role::Option
+                | Role::Radio
+                | Role::Switch
+                | Role::Tab
+                | Role::Treeitem
+                | Role::Html(HtmlRole::Summary | HtmlRole::InputFile)
+        )
+    )
+}
+
+impl DocumentState {
+    /// The actions that assistive technology may take on `node`. Empty for a node that is not an
+    /// element and an unknown id. A disabled element takes no click, no value change and no
+    /// step, and a `readonly` text control takes no value change.
+    #[must_use]
+    pub fn accessible_actions(&self, node: NodeId) -> AccessibleActions {
+        let mut actions = AccessibleActions::default();
+        let Some(element) = self.tree.get(node).filter(|node| node.is_element()) else {
+            return actions;
+        };
+        let role = self.role(node);
+        let states = self.accessibility_states(node);
+        let text_control = element.text_control().is_some();
+        let mut allow = |condition: bool, action| {
+            if condition {
+                actions.insert(action);
+            }
+        };
+        allow(
+            !states.disabled
+                && (clickable(role)
+                    || self
+                        .listeners
+                        .has_listener(EventTargetId::Node(node), "click")),
+            AccessibleAction::Click,
+        );
+        allow(is_focusable(self, node, element), AccessibleAction::Focus);
+        allow(true, AccessibleAction::ScrollIntoView);
+        allow(true, AccessibleAction::ShowContextMenu);
+        allow(text_control, AccessibleAction::SetTextSelection);
+        let editable = text_control && !states.disabled && !states.read_only;
+        allow(editable, AccessibleAction::SetValue);
+        allow(editable, AccessibleAction::ReplaceSelectedText);
+        let steps = !text_control
+            && !states.disabled
+            && matches!(role, Some(Role::Slider | Role::Spinbutton));
+        allow(steps, AccessibleAction::Increment);
+        allow(steps, AccessibleAction::Decrement);
+        actions
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::AccessibleAction::{self, *};
+    use super::AccessibleActions;
+    use crate::DocumentState;
+    use crate::event::EventTargetId;
+    use crate::tests::page;
+    use inca_node::tree::NodeId;
+    use rstest::rstest;
+
+    /// Registers a `click` listener on `node`.
+    fn listen(document: &mut DocumentState, node: NodeId) {
+        let added = document.add_listener(
+            EventTargetId::Node(node),
+            "click".into(),
+            false,
+            None,
+            None,
+            1,
+        );
+        added.unwrap();
+    }
+
+    /// The actions of `ALL` that the element `t` of `markup` supports.
+    fn actions_of(markup: &str) -> Vec<AccessibleAction> {
+        let (document, ids) = page(markup);
+        let actions = document.accessible_actions(ids["t"]);
+        AccessibleAction::ALL
+            .into_iter()
+            .filter(|&action| actions.contains(action))
+            .collect()
+    }
+
+    #[rstest]
+    #[case::button(r#"<button id="t"></button>"#, true)]
+    #[case::disabled_button(r#"<button id="t" disabled></button>"#, false)]
+    #[case::button_in_a_disabled_fieldset(
+        r#"<fieldset disabled><legend>l</legend><button id="t"></button></fieldset>"#,
+        false
+    )]
+    #[case::button_in_the_first_legend_of_a_disabled_fieldset(
+        r#"<fieldset disabled><legend><button id="t"></button></legend></fieldset>"#,
+        true
+    )]
+    #[case::aria_disabled_role_button(
+        r#"<div id="t" role="button" aria-disabled="true"></div>"#,
+        false
+    )]
+    #[case::checkbox(r#"<div id="t" role="checkbox"></div>"#, true)]
+    #[case::link(r#"<div id="t" role="link"></div>"#, true)]
+    #[case::menuitem(r#"<div id="t" role="menuitem"></div>"#, true)]
+    #[case::menuitemcheckbox(r#"<div id="t" role="menuitemcheckbox"></div>"#, true)]
+    #[case::menuitemradio(r#"<div id="t" role="menuitemradio"></div>"#, true)]
+    #[case::option(r#"<div id="t" role="option"></div>"#, true)]
+    #[case::radio(r#"<div id="t" role="radio"></div>"#, true)]
+    #[case::switch(r#"<div id="t" role="switch"></div>"#, true)]
+    #[case::tab(r#"<div id="t" role="tab"></div>"#, true)]
+    #[case::treeitem(r#"<div id="t" role="treeitem"></div>"#, true)]
+    #[case::summary(r#"<details><summary id="t">s</summary></details>"#, true)]
+    #[case::file_input(r#"<input id="t" type="file">"#, true)]
+    #[case::plain_div(r#"<div id="t"></div>"#, false)]
+    #[case::heading(r#"<h1 id="t">h</h1>"#, false)]
+    fn click_follows_the_role_and_the_disabled_state(#[case] markup: &str, #[case] want: bool) {
+        assert_eq!(actions_of(markup).contains(&Click), want);
+    }
+
+    #[test]
+    fn a_div_takes_a_click_with_a_listener_of_its_own() {
+        let (mut document, ids) = page(r#"<div id="t"></div>"#);
+        listen(&mut document, ids["t"]);
+
+        assert!(document.accessible_actions(ids["t"]).contains(Click));
+    }
+
+    #[test]
+    fn a_disabled_div_takes_no_click_with_a_listener_of_its_own() {
+        let (mut document, ids) = page(r#"<div id="t" role="group" aria-disabled="true"></div>"#);
+        listen(&mut document, ids["t"]);
+
+        assert!(!document.accessible_actions(ids["t"]).contains(Click));
+    }
+
+    #[test]
+    fn a_div_takes_no_click_from_a_listener_of_its_parent() {
+        let (mut document, ids) = page(r#"<div id="p"><div id="t"></div></div>"#);
+        listen(&mut document, ids["p"]);
+
+        assert!(!document.accessible_actions(ids["t"]).contains(Click));
+    }
+
+    #[rstest]
+    #[case::focusable(r#"<div id="t" tabindex="0"></div>"#, true)]
+    #[case::without_tabindex(r#"<div id="t"></div>"#, false)]
+    fn focus_follows_focusability(#[case] markup: &str, #[case] want: bool) {
+        assert_eq!(actions_of(markup).contains(&Focus), want);
+    }
+
+    #[test]
+    fn any_element_takes_scroll_into_view_and_the_context_menu() {
+        let actions = actions_of(r#"<div id="t"></div>"#);
+
+        assert_eq!(actions, [ScrollIntoView, ShowContextMenu]);
+    }
+
+    #[test]
+    fn a_text_node_and_an_unknown_id_take_no_action() {
+        let (document, ids) = page(r#"<div id="t">x</div>"#);
+        let text = document.tree().first_child(ids["t"]).unwrap();
+
+        for node in [text, 9999] {
+            assert_eq!(
+                document.accessible_actions(node),
+                AccessibleActions::default()
+            );
+        }
+    }
+
+    #[rstest]
+    #[case::input(r#"<input id="t">"#, true)]
+    #[case::textarea(r#"<textarea id="t"></textarea>"#, true)]
+    #[case::readonly_input(r#"<input id="t" readonly>"#, true)]
+    #[case::disabled_input(r#"<input id="t" disabled>"#, true)]
+    #[case::role_textbox_div(r#"<div id="t" role="textbox"></div>"#, false)]
+    fn a_text_control_takes_a_selection(#[case] markup: &str, #[case] want: bool) {
+        assert_eq!(actions_of(markup).contains(&SetTextSelection), want);
+    }
+
+    #[rstest]
+    #[case::input(r#"<input id="t">"#, true)]
+    #[case::textarea(r#"<textarea id="t"></textarea>"#, true)]
+    #[case::readonly_input(r#"<input id="t" readonly>"#, false)]
+    #[case::disabled_input(r#"<input id="t" disabled>"#, false)]
+    #[case::aria_readonly_keeps_the_native_value(r#"<input id="t" aria-readonly="true">"#, true)]
+    #[case::role_textbox_div(r#"<div id="t" role="textbox"></div>"#, false)]
+    fn a_text_control_takes_a_value_unless_it_is_read_only_or_disabled(
+        #[case] markup: &str,
+        #[case] want: bool,
+    ) {
+        let actions = actions_of(markup);
+
+        assert_eq!(actions.contains(&SetValue), want);
+        assert_eq!(actions.contains(&ReplaceSelectedText), want);
+    }
+
+    #[rstest]
+    #[case::slider(r#"<div id="t" role="slider"></div>"#, true)]
+    #[case::spinbutton(r#"<div id="t" role="spinbutton"></div>"#, true)]
+    #[case::disabled_slider(r#"<div id="t" role="slider" aria-disabled="true"></div>"#, false)]
+    #[case::button(r#"<button id="t"></button>"#, false)]
+    #[case::range_input(r#"<input id="t" type="range">"#, false)]
+    #[case::number_input(r#"<input id="t" type="number">"#, false)]
+    fn a_slider_or_spin_button_that_is_no_text_control_steps(
+        #[case] markup: &str,
+        #[case] want: bool,
+    ) {
+        let actions = actions_of(markup);
+
+        assert_eq!(actions.contains(&Increment), want);
+        assert_eq!(actions.contains(&Decrement), want);
+    }
+
+    #[rstest]
+    #[case::range_input(r#"<input id="t" type="range">"#)]
+    #[case::number_input(r#"<input id="t" type="number">"#)]
+    fn a_native_range_or_number_input_takes_a_value(#[case] markup: &str) {
+        assert!(actions_of(markup).contains(&SetValue));
+    }
+}

@@ -2488,6 +2488,16 @@ A fixed entry is deleted and its ID is never reused.
   `reportValidity()`. Fix: after user validity, read the native invalid state as true only when the
   control suffers from a constraint other than a missing value.
 
+- **B-460 A native number or range input does not step**
+  `Units: node,document,window · Size: M · Impact: Low`
+
+  ArrowUp and ArrowDown in an `input type=number` or `type=range` move the caret, and assistive
+  technology is offered no `Increment` or `Decrement` on it, so neither the keyboard nor a screen
+  reader can step its value; only a text edit changes it. Fix: the step-up and step-down of HTML in
+  `inca-node`, on the step grid of the constraint validation of `inca-node`, run as the key default
+  of ArrowUp and ArrowDown with `input` and `change`, and `Increment` and `Decrement` offered on
+  such an input.
+
 - **B-461 A hidden `label` names its control**
   `Units: document · Size: S · Impact: Low`
 

@@ -91,6 +91,12 @@ impl TextControlState {
         })
     }
 
+    /// The edit that deletes the whole value, `None` when the value is empty.
+    #[must_use]
+    pub fn clear(&self) -> Option<Edit> {
+        (!self.value.is_empty()).then(|| removal(0..self.value.len(), InputType::DeleteContent))
+    }
+
     /// The edit that puts `text` over the composition, else over the
     /// selection. `None` when both are empty.
     #[must_use]
@@ -321,6 +327,29 @@ mod tests {
             .range_text("a\r\nb", None, SelectionMode::End)
             .unwrap();
         assert_eq!((edit.text.as_str(), selected), ("a\nb", (3, 3)));
+    }
+
+    #[test]
+    fn clear_deletes_the_whole_value() {
+        let edit = caret_at("abc", 2).clear().unwrap();
+
+        assert_eq!(
+            edit,
+            Edit {
+                input_type: InputType::DeleteContent,
+                range: 0..3,
+                text: String::new(),
+                selection: 0..0,
+                composition: None,
+                data: None,
+                before_input_type: InputType::DeleteContent,
+            }
+        );
+    }
+
+    #[test]
+    fn clear_is_no_edit_when_the_value_is_empty() {
+        assert_eq!(caret_at("", 0).clear(), None);
     }
 
     #[test]

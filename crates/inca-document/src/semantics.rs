@@ -5,6 +5,7 @@
 
 mod accessibility_builder;
 mod accessibility_tree;
+mod actions;
 mod aria;
 mod aria_marked;
 mod description;
@@ -26,6 +27,7 @@ mod tab_index;
 mod table;
 
 pub use accessibility_tree::{AccessibilityTree, AccessibleNode, Content, ElementData, TextField};
+pub use actions::{AccessibleAction, AccessibleActions};
 pub use aria::{
     ARIA_REFLECTIONS, AriaKind, AriaReferences, AriaReflection, aria_reflection,
     element_aria_attribute,

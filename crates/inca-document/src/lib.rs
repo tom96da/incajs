@@ -40,14 +40,14 @@ pub use reflect::{ReflectError, ReflectKind, Reflected, Reflection, TEXT_AREA_RE
 pub use registration::{Added, AnySignal, Released};
 pub use reveal::{Reveal, RevealOrigin, RevealQueue, Reveals};
 pub use semantics::{
-    ARIA_REFLECTIONS, AccessibilityTree, AccessibleNode, AriaKind, AriaReferences, AriaReflection,
-    Content, Current, ElementData, HasPopup, HtmlRole, Invalid, Orientation, Politeness,
-    Properties, RangeValue, Role, States, TabIndex, TextField, Toggle, aria_reflection,
-    element_aria_attribute,
+    ARIA_REFLECTIONS, AccessibilityTree, AccessibleAction, AccessibleActions, AccessibleNode,
+    AriaKind, AriaReferences, AriaReflection, Content, Current, ElementData, HasPopup, HtmlRole,
+    Invalid, Orientation, Politeness, Properties, RangeValue, Role, States, TabIndex, TextField,
+    Toggle, aria_reflection, element_aria_attribute,
 };
 pub use text::{
     Direction, Edit, Ending, InputPayload, InputType, Motion, RangeError, SelectionMode, StepId,
-    TextControlState, Unit, Words,
+    TextControlState, Unit, Words, grapheme_lengths,
 };
 pub use text_controls::{masked_offset, password_mask};
 pub use view::{NodeBox, ScrollRange, View};

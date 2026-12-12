@@ -158,11 +158,17 @@ impl DocumentState {
         });
     }
 
-    /// Selects the bytes from `range.start` to `range.end` of the text control `node`. The caret
-    /// sits at the end of the range, so a range that ends before it starts selects backward.
-    pub fn select_text_control_bytes(&mut self, node: NodeId, range: Range<usize>, macos: bool) {
+    /// Selects from the byte `anchor` to the byte `focus` of the text control `node`. The caret
+    /// sits at `focus`, so a `focus` before `anchor` selects backward.
+    pub fn select_text_control_bytes(
+        &mut self,
+        node: NodeId,
+        anchor: usize,
+        focus: usize,
+        macos: bool,
+    ) {
         self.changed(node, Source::User, macos, |state| {
-            state.select(range.start, range.end);
+            state.select(anchor, focus);
         });
     }
 
@@ -248,7 +254,7 @@ mod tests {
     fn a_user_selection_to_the_same_selection_keeps_the_open_step() {
         let mut document = text_document(NODE, "", 0, 0);
         type_into(&mut document, NODE, "a");
-        document.select_text_control_bytes(NODE, 1..1, false);
+        document.select_text_control_bytes(NODE, 1, 1, false);
         type_into(&mut document, NODE, "b");
 
         undo(&mut document);
@@ -260,8 +266,8 @@ mod tests {
     fn a_user_selection_change_closes_the_open_step() {
         let mut document = text_document(NODE, "", 0, 0);
         type_into(&mut document, NODE, "a");
-        document.select_text_control_bytes(NODE, 0..0, false);
-        document.select_text_control_bytes(NODE, 1..1, false);
+        document.select_text_control_bytes(NODE, 0, 0, false);
+        document.select_text_control_bytes(NODE, 1, 1, false);
         type_into(&mut document, NODE, "b");
 
         undo(&mut document);
@@ -288,8 +294,8 @@ mod tests {
     #[test]
     fn two_changes_schedule_one_selectionchange() {
         let mut document = text_document(NODE, "abc", 0, 0);
-        document.select_text_control_bytes(NODE, 1..1, false);
-        document.select_text_control_bytes(NODE, 2..2, false);
+        document.select_text_control_bytes(NODE, 1, 1, false);
+        document.select_text_control_bytes(NODE, 2, 2, false);
 
         assert_eq!(document.take_selection_events(), [CHANGE]);
     }
@@ -297,7 +303,7 @@ mod tests {
     #[test]
     fn an_unchanged_selection_schedules_nothing() {
         let mut document = text_document(NODE, "abc", 1, 2);
-        document.select_text_control_bytes(NODE, 1..2, false);
+        document.select_text_control_bytes(NODE, 1, 2, false);
 
         assert_eq!(document.take_selection_events(), []);
     }
@@ -378,9 +384,18 @@ mod tests {
         #[case] want: Vec<(NodeId, &str)>,
     ) {
         let mut document = text_document(NODE, "abc", 3, 3);
-        document.select_text_control_bytes(NODE, start..end, false);
+        document.select_text_control_bytes(NODE, start, end, false);
 
         assert_eq!(document.take_selection_events(), want);
+    }
+
+    #[test]
+    fn a_focus_before_the_anchor_selects_backward() {
+        let mut document = text_document(NODE, "abc", 0, 0);
+        document.select_text_control_bytes(NODE, 3, 1, false);
+
+        let state = document.text_control(NODE).unwrap();
+        assert_eq!((state.anchor(), state.caret()), (3, 1));
     }
 
     #[test]
@@ -453,7 +468,7 @@ mod tests {
     #[test]
     fn taking_the_events_empties_the_queue() {
         let mut document = text_document(NODE, "abc", 0, 0);
-        document.select_text_control_bytes(NODE, 1..1, false);
+        document.select_text_control_bytes(NODE, 1, 1, false);
         document.take_selection_events();
 
         assert_eq!(document.take_selection_events(), []);
@@ -462,10 +477,10 @@ mod tests {
     #[test]
     fn a_change_after_taking_the_events_schedules_again() {
         let mut document = text_document(NODE, "abc", 0, 0);
-        document.select_text_control_bytes(NODE, 1..1, false);
+        document.select_text_control_bytes(NODE, 1, 1, false);
         document.take_selection_events();
 
-        document.select_text_control_bytes(NODE, 2..2, false);
+        document.select_text_control_bytes(NODE, 2, 2, false);
 
         assert_eq!(document.take_selection_events(), [CHANGE]);
     }

@@ -250,7 +250,7 @@ mod tests {
     #[test]
     fn selecting_bytes_selects_the_range() {
         let mut document = document_of("abcd", 0, 0);
-        document.select_text_control_bytes(NODE, 1..3, false);
+        document.select_text_control_bytes(NODE, 1, 3, false);
 
         assert_eq!(state_of(&document).selection(), 1..3);
         assert_eq!(state_of(&document).direction(true), Direction::Forward);
@@ -353,7 +353,7 @@ mod tests {
 
     /// Moves the caret of `NODE` to `offset` as a key does.
     fn caret(document: &mut DocumentState, offset: usize) {
-        document.select_text_control_bytes(NODE, offset..offset, false);
+        document.select_text_control_bytes(NODE, offset, offset, false);
     }
 
     #[rstest]
@@ -367,7 +367,7 @@ mod tests {
         type_into(&mut document, NODE, "abc");
         undo(&mut document);
         document.set_text_control_value(NODE, "qrst", false);
-        document.select_text_control_bytes(NODE, anchor..focus, false);
+        document.select_text_control_bytes(NODE, anchor, focus, false);
 
         redo(&mut document);
         assert_eq!(shown(&document), ("qrstabc", 7..7));
@@ -397,7 +397,7 @@ mod tests {
 
         undo(&mut document);
         assert_eq!(shown(&document), ("xyz", 0..0));
-        document.select_text_control_bytes(NODE, 1..2, false);
+        document.select_text_control_bytes(NODE, 1, 2, false);
         redo(&mut document);
 
         assert_eq!(shown(&document), ("xyz", 1..2));

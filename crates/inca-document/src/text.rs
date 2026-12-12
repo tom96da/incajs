@@ -7,6 +7,7 @@
 //! here.
 
 mod edit;
+mod grapheme;
 mod history;
 mod limit;
 mod payload;
@@ -15,6 +16,7 @@ mod state;
 mod word;
 
 pub use edit::{RangeError, SelectionMode, Unit};
+pub use grapheme::grapheme_lengths;
 pub use history::StepId;
 pub(crate) use history::{Effect, History, unchanged};
 pub use payload::{Edit, InputPayload, InputType};
