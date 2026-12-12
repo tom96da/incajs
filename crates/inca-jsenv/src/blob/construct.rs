@@ -11,8 +11,8 @@ use super::data::{BlobData, BlobInstance, normalized_type};
 use super::read;
 use crate::buffer_source::{Source, bytes_of, is_buffer_source, source_of, store};
 use crate::class::{
-    Method, NEEDS_NEW, define_class, define_global, define_this_getter, define_this_method, given,
-    iterate, method_of, new_target_prototype, options_of, receiver, text,
+    Method, define_class, define_global, define_this_getter, define_this_method, given, iterate,
+    method_of, needs_new, new_target_prototype, options_of, receiver, text,
 };
 use crate::encoding::encode;
 use crate::quickjs::string_wtf8;
@@ -82,7 +82,7 @@ impl<'js> IntoJsFunc<'js, ()> for Construct {
     fn call<'a>(&self, params: Params<'a, 'js>) -> JsResult<Value<'js>> {
         let ctx = params.ctx();
         if !params.is_constructor() {
-            return Err(Exception::throw_type(ctx, NEEDS_NEW));
+            return Err(needs_new(ctx, "Blob"));
         }
         let store = store(ctx)?;
         let parts = parts_of(ctx, &store, params.arg(0))?;
@@ -457,7 +457,10 @@ mod tests {
 
     #[test]
     fn calling_the_constructor_without_new_throws() {
-        assert_eq!(thrown("Blob()"), format!("TypeError: {NEEDS_NEW}"));
+        assert_eq!(
+            thrown("Blob()"),
+            "TypeError: the Blob constructor needs new. write new Blob(...)"
+        );
     }
 
     #[test]

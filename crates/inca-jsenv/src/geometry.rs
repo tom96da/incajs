@@ -14,12 +14,12 @@ use rquickjs::object::Property;
 // The import is for the derive on `Rect`.
 #[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
-use rquickjs::{Class, Ctx, Exception, FromJs, Object, Result as JsResult, Value};
+use rquickjs::{Class, Ctx, FromJs, Object, Result as JsResult, Value};
 
 use crate::class::{
-    NEEDS_NEW, define_class, define_global, define_sized_method, define_this_accessor,
-    define_this_getter, define_this_method, given, new_target_prototype, not_a, options_of,
-    plain_class, receiver, receiver_named,
+    define_class, define_global, define_sized_method, define_this_accessor, define_this_getter,
+    define_this_method, given, needs_new, new_target_prototype, not_a, options_of, plain_class,
+    receiver, receiver_named,
 };
 use crate::vault::{required_prototype, store_prototype};
 
@@ -132,7 +132,10 @@ impl<'js> IntoJsFunc<'js, ()> for Construct {
     fn call<'a>(&self, params: Params<'a, 'js>) -> JsResult<Value<'js>> {
         let ctx = params.ctx();
         if !params.is_constructor() {
-            return Err(Exception::throw_type(ctx, NEEDS_NEW));
+            return Err(needs_new(
+                ctx,
+                if self.read_only { READ_ONLY } else { WRITABLE },
+            ));
         }
         let mut values = [0.0; 4];
         for (index, slot) in values.iter_mut().enumerate() {
@@ -452,12 +455,12 @@ mod tests {
     }
 
     #[rstest]
-    #[case::writable("DOMRect()")]
-    #[case::read_only("DOMRectReadOnly()")]
-    fn a_call_without_new_throws(#[case] call: &str) {
+    #[case::writable("DOMRect")]
+    #[case::read_only("DOMRectReadOnly")]
+    fn a_call_without_new_throws(#[case] name: &str) {
         assert_eq!(
-            thrown(call),
-            "TypeError: the class constructor needs new. call it with new"
+            thrown(&format!("{name}()")),
+            format!("TypeError: the {name} constructor needs new. write new {name}(...)")
         );
     }
 

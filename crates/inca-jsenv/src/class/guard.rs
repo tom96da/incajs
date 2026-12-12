@@ -10,16 +10,22 @@ use rquickjs::convert::Coerced;
 use rquickjs::function::Params;
 use rquickjs::{Class, Ctx, Exception, FromJs, Object, Result as JsResult, Value};
 
-/// The `TypeError` message of a class constructor called without `new`.
-pub(crate) const NEEDS_NEW: &str = "the class constructor needs new. call it with new";
-
 /// The `TypeError` message of an options argument that is no object.
 pub(crate) const NOT_AN_OBJECT: &str =
     "the options are not an object. pass an object or leave them out";
 
-/// The body of the constructors that always throw.
-pub(crate) fn illegal_constructor<'js>() -> impl Fn(Ctx<'js>) -> JsResult<Value<'js>> {
-    |ctx| Err(Exception::throw_type(&ctx, "illegal constructor"))
+/// The body of the constructors that always throw a `TypeError` with `message`.
+pub(crate) fn illegal_constructor<'js>(
+    message: &'static str,
+) -> impl Fn(Ctx<'js>) -> JsResult<Value<'js>> {
+    move |ctx| Err(Exception::throw_type(&ctx, message))
+}
+
+/// The `TypeError` of the class `name` called without `new`.
+#[must_use]
+pub fn needs_new(ctx: &Ctx<'_>, name: &str) -> rquickjs::Error {
+    let message = format!("the {name} constructor needs new. write new {name}(...)");
+    Exception::throw_type(ctx, &message)
 }
 
 /// The class instance `this` is, or a `TypeError` that names the class.
@@ -155,6 +161,28 @@ mod tests {
     use super::*;
     use crate::class::{define_class, define_global};
     use crate::tests::with_realm;
+
+    #[test]
+    fn illegal_constructor_throws_its_message_as_a_type_error() {
+        with_realm(|ctx| {
+            let proto = Object::new(ctx.clone()).unwrap();
+            let body = illegal_constructor("no widget here");
+            let widget = define_class(&ctx, &proto, "Widget", 0, body).unwrap();
+            define_global(&ctx, "Widget", widget).unwrap();
+            let source = r"
+                try {
+                    new Widget();
+                } catch (e) {
+                    `${e.name}: ${e.message}`;
+                }
+                ";
+
+            assert_eq!(
+                ctx.eval::<String, _>(source).unwrap(),
+                "TypeError: no widget here"
+            );
+        });
+    }
 
     /// A constructor body that builds an object with the prototype `new_target_prototype` picks,
     /// with `Widget.prototype` as the default.
