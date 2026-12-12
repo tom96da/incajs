@@ -4,7 +4,7 @@
 import type { ModuleRunnerTransport, ModuleRunnerTransportHandlers } from "vite/module-runner";
 
 const NO_HOST =
-  "this code needs a host that serves the development protocol. start the app with `inca dev`.";
+  "this code needs a host that serves the development protocol. start the app with `inca dev`";
 
 /**
  * The payload types that change modules or report on them, which a hold keeps from a module that

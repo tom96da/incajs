@@ -26,7 +26,7 @@ class IncaEvaluator extends (ESModulesEvaluator as new () => ModuleEvaluator) {
     const dev = globalThis.__inca_dev__;
     if (!dev?.compile) {
       throw new Error(
-        "this code needs a host that compiles modules for the development protocol. start the app with `inca dev`.",
+        "this code needs a host that compiles modules for the development protocol. start the app with `inca dev`",
       );
     }
     // Same parameter order as the stock evaluator.

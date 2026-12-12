@@ -180,7 +180,7 @@ export async function assertOutDir(cwd: string, outDir: string, entry?: string):
     throw new IncaError(
       "ERR_INCA_OUT_DIR_INVALID",
       `"outDir" resolves to ${resolved}, which holds the app's own files. ` +
-        `Set it to a directory the build can own, such as "dist"`,
+        `set it to a directory the build can own, such as "dist"`,
     );
   }
 }

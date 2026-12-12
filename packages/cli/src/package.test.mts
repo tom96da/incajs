@@ -440,6 +440,7 @@ describe("packageApp", () => {
   ])("refuses productName %s beside build output %s", async (productName, extraFile) => {
     await expect(packageWithOutputFile(productName, extraFile)).rejects.toMatchObject({
       code: "ERR_INCA_PRODUCT_NAME_INVALID",
+      message: expect.stringMatching(/ set a different "productName" in inca\.config\.ts$/),
     });
   });
 

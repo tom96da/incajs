@@ -14,12 +14,11 @@ describe("createIncaDevTransport", () => {
     const transport = createIncaDevTransport();
     globalThis.__inca_dev__ = undefined;
 
-    expect(() => transport.connect({ onMessage() {}, onDisconnection() {} })).toThrow(
-      "a host that serves the development protocol",
+    const noHost = new Error(
+      "this code needs a host that serves the development protocol. start the app with `inca dev`",
     );
-    expect(() => transport.send({ type: "ping" })).toThrow(
-      "a host that serves the development protocol",
-    );
+    expect(() => transport.connect({ onMessage() {}, onDisconnection() {} })).toThrow(noHost);
+    expect(() => transport.send({ type: "ping" })).toThrow(noHost);
   });
 
   describe("while held", () => {

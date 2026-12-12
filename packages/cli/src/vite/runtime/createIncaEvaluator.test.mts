@@ -113,6 +113,10 @@ describe("createIncaEvaluator", () => {
     globalThis.__inca_dev__ = dev;
     await expect(
       createIncaEvaluator().runInlinedModule(contextWith({}), "", module),
-    ).rejects.toThrow("a host that compiles modules for the development protocol");
+    ).rejects.toThrow(
+      new Error(
+        "this code needs a host that compiles modules for the development protocol. start the app with `inca dev`",
+      ),
+    );
   });
 });
