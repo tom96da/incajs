@@ -427,4 +427,19 @@ mod tests {
         assert_eq!(surface.focus, None);
         assert!(!surface.handles.contains(&first));
     }
+
+    #[test]
+    fn a_pending_focus_takes_effect_after_a_silent_drop() {
+        let (mut tree, [gone, other], mut model, mut surface) = tracked_pair();
+        model.request_focus(gone, false);
+        let _ = applied(&mut model, &tree, &mut surface);
+        tree.remove_child(crate::tests::BODY, gone).unwrap();
+        model.mark_tab_dirty(gone);
+        model.request_focus(other, false);
+
+        let transitions = applied(&mut model, &tree, &mut surface);
+
+        assert_eq!(transitions, [(None, Some(other))]);
+        assert_eq!(surface.focus, Some(other));
+    }
 }

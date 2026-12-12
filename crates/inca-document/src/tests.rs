@@ -143,15 +143,27 @@ pub(crate) fn press(
     let _ = apply_frame(model, tree, window);
 }
 
+/// A Tab move, forward or `backward`, planned from the window's focus and applied to the window.
+/// Returns the node it focuses.
+pub(crate) fn tab(
+    model: &mut FocusModel,
+    tree: &VirtualTree,
+    window: &mut FakeWindow,
+    backward: bool,
+) -> Option<NodeId> {
+    model.observe_node(window.focus);
+    let (target, plan) = model.plan_tab(tree, &StyleCache::new(), BODY, backward);
+    window.apply(&plan);
+    target
+}
+
 /// A forward Tab move from no focus, and the frame after it. Returns the node it focuses.
 pub(crate) fn tab_first(
     model: &mut FocusModel,
     tree: &VirtualTree,
     window: &mut FakeWindow,
 ) -> Option<NodeId> {
-    model.observe_node(window.focus);
-    let (target, plan) = model.plan_tab(tree, &StyleCache::new(), BODY, false);
-    window.apply(&plan);
+    let target = tab(model, tree, window, false);
     let _ = apply_frame(model, tree, window);
     target
 }
