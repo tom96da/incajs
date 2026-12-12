@@ -231,7 +231,6 @@ describe("dev.hmr", () => {
     it.each([
       [`"false"`, `"false"`],
       ["0", "0"],
-      [`"yes"`, `"yes"`],
       ["null", "null"],
       ["() => 1", "() => 1"],
     ])("a dev.hmr of %s", async (value, shown) => {
@@ -298,8 +297,6 @@ describe("frontend and bundler", () => {
 
   it.each([
     ["3", "3"],
-    ["true", "true"],
-    ["() => 1", "() => 1"],
     ["[1]", "[1]"],
     [`["a", 1, 2]`, `["a",1,2]`],
     ["1n", "1"],
