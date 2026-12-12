@@ -547,4 +547,23 @@ mod tests {
         assert_eq!(s.state().value(), "a\nb");
         assert_eq!(s.state().selection(), 2..2);
     }
+
+    #[gpui::test]
+    fn an_empty_commit_without_a_composition_fires_nothing(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "ab");
+        record(
+            &s,
+            s.input,
+            &[
+                "compositionstart",
+                "compositionupdate",
+                "beforeinput",
+                "input",
+                "compositionend",
+            ],
+        );
+        s.request(cx, replace(""));
+        assert_eq!(log(&s), Vec::<serde_json::Value>::new());
+        assert_eq!(edited_text(&s), ("ab".to_owned(), None));
+    }
 }

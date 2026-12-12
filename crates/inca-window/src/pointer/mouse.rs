@@ -423,6 +423,43 @@ mod tests {
         assert_eq!((window.held_buttons, window.capture_active), (0, None));
     }
 
+    #[gpui::test]
+    fn a_canceled_mousedown_still_clicks(cx: &mut TestAppContext) {
+        let mut s = scene(cx);
+        s.cancel("mousedown", Rc::new(Cell::new(true)));
+        s.down(s.a, 0);
+        s.up(s.a, s.a, 0);
+        let a = s.a;
+        assert_eq!(
+            s.take(),
+            [
+                format!("pointerdown@{a}"),
+                format!("mousedown@{a}"),
+                format!("pointerup@{a}"),
+                format!("mouseup@{a}"),
+                format!("click@{a}")
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn a_move_with_the_left_button_held_reports_buttons_1(cx: &mut TestAppContext) {
+        let mut s = scene(cx);
+        s.down(s.a, 0);
+        s.take_walks();
+        s.moved(s.b, (5.0, 5.0));
+        let got: Vec<_> = s
+            .take_walks()
+            .iter()
+            .filter(|walked| walked.name.ends_with("move"))
+            .map(|walked| (walked.name.clone(), walked.mouse().buttons))
+            .collect();
+        assert_eq!(
+            got,
+            [("pointermove".to_owned(), 1), ("mousemove".to_owned(), 1)]
+        );
+    }
+
     fn movement_of(payload: &EventPayload) -> (f32, f32) {
         match payload {
             EventPayload::Mouse(mouse) => (mouse.movement_x, mouse.movement_y),
