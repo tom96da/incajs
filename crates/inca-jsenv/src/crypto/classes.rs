@@ -48,12 +48,24 @@ plain_class!(SubtleInstance, "SubtleCrypto");
 /// Returns an error if the realm has no vault or a global cannot be defined.
 pub(crate) fn install<'js>(ctx: &Ctx<'js>) -> JsResult<()> {
     let subtle_proto = Object::new(ctx.clone())?;
-    let subtle_class = define_class(ctx, &subtle_proto, "SubtleCrypto", 0, illegal_constructor())?;
+    let subtle_class = define_class(
+        ctx,
+        &subtle_proto,
+        "SubtleCrypto",
+        0,
+        illegal_constructor("a SubtleCrypto cannot be constructed. use crypto.subtle"),
+    )?;
     digest::define(ctx, &subtle_proto)?;
     define_global(ctx, "SubtleCrypto", subtle_class)?;
     vault(ctx)?.set(SUBTLE, Class::instance_proto(SubtleInstance, subtle_proto)?)?;
     let proto = Object::new(ctx.clone())?;
-    let class = define_class(ctx, &proto, "Crypto", 0, illegal_constructor())?;
+    let class = define_class(
+        ctx,
+        &proto,
+        "Crypto",
+        0,
+        illegal_constructor("a Crypto cannot be constructed. use the global crypto"),
+    )?;
     random::define(ctx, &proto)?;
     define_this_getter(ctx, &proto, "subtle", |ctx, this| {
         receiver::<CryptoInstance>(ctx, &this)?;
@@ -128,12 +140,15 @@ mod tests {
     }
 
     #[rstest]
-    #[case::crypto_class("Crypto")]
-    #[case::subtle_class("SubtleCrypto")]
-    fn the_constructor_throws_illegal_constructor(#[case] class: &str) {
+    #[case::crypto_class("Crypto", "a Crypto cannot be constructed. use the global crypto")]
+    #[case::subtle_class(
+        "SubtleCrypto",
+        "a SubtleCrypto cannot be constructed. use crypto.subtle"
+    )]
+    fn the_constructor_throws_its_own_message(#[case] class: &str, #[case] message: &str) {
         assert_eq!(
             thrown(&format!("new {class}()")),
-            "TypeError: illegal constructor"
+            format!("TypeError: {message}")
         );
     }
 

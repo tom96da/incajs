@@ -9,7 +9,7 @@ use rquickjs::convert::Coerced;
 use rquickjs::function::{IntoJsFunc, ParamRequirement, Params};
 use rquickjs::{Class, Ctx, Exception, Object, Result as JsResult, Value};
 
-use crate::class::{NEEDS_NEW, new_target_prototype, options_of};
+use crate::class::{needs_new, new_target_prototype, options_of};
 use crate::quickjs::string_wtf8;
 use crate::vault::{required_prototype, store_prototype};
 
@@ -49,7 +49,7 @@ impl<'js> IntoJsFunc<'js, ()> for Construct {
     fn call<'a>(&self, params: Params<'a, 'js>) -> JsResult<Value<'js>> {
         let ctx = params.ctx();
         if !params.is_constructor() {
-            return Err(Exception::throw_type(ctx, NEEDS_NEW));
+            return Err(needs_new(ctx, if self.decoder { DECODER } else { ENCODER }));
         }
         if !self.decoder {
             let proto = new_target_prototype(&params, required_prototype(ctx, ENCODER)?)?;
@@ -98,7 +98,6 @@ mod tests {
 
     use rstest::rstest;
 
-    use super::*;
     use crate::Engine;
     use crate::tests::{around, run, thrown};
 
@@ -157,7 +156,7 @@ mod tests {
     fn calling_the_constructor_without_new_throws(#[case] name: &str) {
         assert_eq!(
             thrown(&format!("{name}()")),
-            format!("TypeError: {NEEDS_NEW}")
+            format!("TypeError: the {name} constructor needs new. write new {name}(...)")
         );
     }
 

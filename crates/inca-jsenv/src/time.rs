@@ -62,7 +62,13 @@ fn install_at<'js>(ctx: &Ctx<'js>, clock: &Clock, time_origin: f64) -> JsResult<
     })?;
     vault(ctx)?.set(NOW, now)?;
     let proto = Object::new(ctx.clone())?;
-    let class = define_class(ctx, &proto, "Performance", 0, illegal_constructor())?;
+    let class = define_class(
+        ctx,
+        &proto,
+        "Performance",
+        0,
+        illegal_constructor("a Performance cannot be constructed. use the global performance"),
+    )?;
     define_this_method(ctx, &proto, NOW, 0, |ctx, this, _| {
         receiver::<PerformanceInstance>(ctx, &this)?;
         self::now(ctx)

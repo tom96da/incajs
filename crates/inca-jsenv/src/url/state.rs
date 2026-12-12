@@ -167,7 +167,6 @@ mod tests {
 
     use rstest::rstest;
 
-    use crate::class::NEEDS_NEW;
     use crate::tests::{run, thrown};
 
     #[rstest]
@@ -210,10 +209,13 @@ mod tests {
     }
 
     #[rstest]
-    #[case::url("URL('http://a/')")]
-    #[case::params("URLSearchParams()")]
-    fn calling_the_constructor_without_new_throws(#[case] call: &str) {
-        assert_eq!(thrown(call), format!("TypeError: {NEEDS_NEW}"));
+    #[case::url("URL('http://a/')", "URL")]
+    #[case::params("URLSearchParams()", "URLSearchParams")]
+    fn calling_the_constructor_without_new_throws(#[case] call: &str, #[case] name: &str) {
+        assert_eq!(
+            thrown(call),
+            format!("TypeError: the {name} constructor needs new. write new {name}(...)")
+        );
     }
 
     #[rstest]

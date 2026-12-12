@@ -13,7 +13,7 @@ use super::iterator::{Kind, ParamsIterator};
 use super::params_init::init_list;
 use super::state::{ITERATOR, State, shared, usv};
 use crate::class::{
-    NEEDS_NEW, define_class, define_getter, define_global, define_sized_method, given,
+    define_class, define_getter, define_global, define_sized_method, given, needs_new,
     new_target_prototype, require,
 };
 use crate::vault::required_prototype;
@@ -31,7 +31,7 @@ impl<'js> IntoJsFunc<'js, ()> for Construct {
     fn call<'a>(&self, params: Params<'a, 'js>) -> JsResult<Value<'js>> {
         let ctx = params.ctx();
         if !params.is_constructor() {
-            return Err(Exception::throw_type(ctx, NEEDS_NEW));
+            return Err(needs_new(ctx, "URLSearchParams"));
         }
         let init = params.arg(0).filter(|value| !value.is_undefined());
         let list = init_list(ctx, init.as_ref())?;

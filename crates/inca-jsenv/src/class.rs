@@ -23,6 +23,8 @@ pub use define::{
 #[cfg(test)]
 pub(crate) use guard::NOT_AN_OBJECT;
 pub use guard::new_target_prototype;
-pub(crate) use guard::{NEEDS_NEW, given, illegal_constructor, not_a, options_of};
-pub use guard::{receiver, receiver_named, require, text, text_or_empty, wrong_receiver};
+pub(crate) use guard::{given, illegal_constructor, not_a, options_of};
+pub use guard::{
+    needs_new, receiver, receiver_named, require, text, text_or_empty, wrong_receiver,
+};
 pub use iterate::{Method, iterate, method_of};

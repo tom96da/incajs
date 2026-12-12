@@ -233,7 +233,9 @@ pub(crate) fn install<'js>(ctx: &Ctx<'js>, performance_proto: &Object<'js>) -> J
         &entry_proto,
         "PerformanceEntry",
         0,
-        illegal_constructor(),
+        illegal_constructor(
+            "a PerformanceEntry cannot be constructed. read entries from performance.getEntries()",
+        ),
     )?;
     entry_getter(ctx, &entry_proto, "name", |data| data.name.clone())?;
     entry_getter(ctx, &entry_proto, "entryType", |data| {
@@ -269,7 +271,9 @@ pub(crate) fn install<'js>(ctx: &Ctx<'js>, performance_proto: &Object<'js>) -> J
         &measure_proto,
         "PerformanceMeasure",
         0,
-        illegal_constructor(),
+        illegal_constructor(
+            "a PerformanceMeasure cannot be constructed. call performance.measure()",
+        ),
     )?;
     measure_class.set_prototype(Some(&entry_class))?;
     measure_proto.set_prototype(Some(&entry_proto))?;
@@ -330,13 +334,22 @@ mod tests {
         "TypeError: the receiver is not a Performance. call the method on an instance";
 
     #[rstest]
-    #[case::performance("Performance")]
-    #[case::entry("PerformanceEntry")]
-    #[case::measure("PerformanceMeasure")]
-    fn illegal_constructor_throws(#[case] class: &str) {
+    #[case::performance(
+        "Performance",
+        "a Performance cannot be constructed. use the global performance"
+    )]
+    #[case::entry(
+        "PerformanceEntry",
+        "a PerformanceEntry cannot be constructed. read entries from performance.getEntries()"
+    )]
+    #[case::measure(
+        "PerformanceMeasure",
+        "a PerformanceMeasure cannot be constructed. call performance.measure()"
+    )]
+    fn the_constructor_throws_its_own_message(#[case] class: &str, #[case] message: &str) {
         assert_eq!(
             thrown_at(&format!("new {class}()")),
-            "TypeError: illegal constructor"
+            format!("TypeError: {message}")
         );
     }
 

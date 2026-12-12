@@ -8,7 +8,7 @@ use rquickjs::function::{IntoJsFunc, ParamRequirement, Params};
 use rquickjs::{Ctx, Exception, FromJs, Result as JsResult, Value};
 
 use super::entries::{EntryData, Kind, append, entry, prototype};
-use crate::class::{NEEDS_NEW, new_target_prototype, options_of, require, text};
+use crate::class::{needs_new, new_target_prototype, options_of, require, text};
 use crate::structured_clone::clone_value;
 use crate::time::now;
 
@@ -109,7 +109,7 @@ impl<'js> IntoJsFunc<'js, ()> for MarkConstructor {
     fn call<'a>(&self, params: Params<'a, 'js>) -> JsResult<Value<'js>> {
         let ctx = params.ctx();
         if !params.is_constructor() {
-            return Err(Exception::throw_type(ctx, NEEDS_NEW));
+            return Err(needs_new(ctx, "PerformanceMark"));
         }
         let args: Vec<_> = (0..params.len()).filter_map(|i| params.arg(i)).collect();
         let (data, detail) = make_mark(ctx, &args)?;
@@ -145,7 +145,7 @@ mod tests {
 
     use rstest::rstest;
 
-    use crate::class::{NEEDS_NEW, NOT_AN_OBJECT};
+    use crate::class::NOT_AN_OBJECT;
     use crate::tests::{FUNCTION_DETAIL, TIME, run_after, run_at, thrown_marked};
 
     const NO_MARK_NAME: &str = "TypeError: too few arguments for mark. pass at least 1";
@@ -154,7 +154,7 @@ mod tests {
     fn mark_constructor_without_new_throws() {
         assert_eq!(
             thrown_marked("PerformanceMark('a')"),
-            format!("TypeError: {NEEDS_NEW}")
+            "TypeError: the PerformanceMark constructor needs new. write new PerformanceMark(...)"
         );
     }
 
