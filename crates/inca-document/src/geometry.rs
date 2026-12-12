@@ -271,6 +271,20 @@ mod tests {
         assert_eq!(delta, (80.0, -60.0));
     }
 
+    #[rstest]
+    #[case::start("start", Some(Align::Start))]
+    #[case::center("center", Some(Align::Center))]
+    #[case::end("end", Some(Align::End))]
+    #[case::nearest("nearest", Some(Align::Nearest))]
+    #[case::reveal("reveal", None)]
+    #[case::empty("", None)]
+    fn a_scroll_call_names_one_of_four_alignments(
+        #[case] name: &str,
+        #[case] expected: Option<Align>,
+    ) {
+        assert_eq!(Align::from_name(name), expected);
+    }
+
     #[test]
     fn a_container_sees_the_node_shifted_by_the_scroll_of_the_one_before() {
         let node = rect(0.0, 500.0, 10.0, 20.0);

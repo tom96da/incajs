@@ -384,6 +384,30 @@ mod tests {
     }
 
     #[test]
+    fn extending_the_caret_by_a_key_queues_select_before_selectionchange() {
+        let mut document = text_document(NODE, "abc", 0, 0);
+        document.move_text_control_caret(NODE, Motion::End, true, false);
+
+        assert_eq!(document.take_selection_events(), [SELECT, CHANGE]);
+    }
+
+    #[test]
+    fn moving_the_caret_by_a_key_queues_selectionchange_only() {
+        let mut document = text_document(NODE, "abc", 0, 0);
+        document.move_text_control_caret(NODE, Motion::End, false, false);
+
+        assert_eq!(document.take_selection_events(), [CHANGE]);
+    }
+
+    #[test]
+    fn selecting_all_queues_select_before_selectionchange() {
+        let mut document = text_document(NODE, "abc", 1, 1);
+        document.select_all_text_control(NODE, false);
+
+        assert_eq!(document.take_selection_events(), [SELECT, CHANGE]);
+    }
+
+    #[test]
     fn a_drag_queues_selectionchange_only() {
         let mut document = text_document(NODE, "abc", 0, 0);
         document.place_text_control_caret(NODE, 2, true, false, false);
