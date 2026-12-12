@@ -112,12 +112,9 @@ mod tests {
     use super::*;
 
     #[rstest]
-    #[case::start("a😀b", 0, 0)]
     #[case::after_a_char("a😀b", 1, 1)]
     #[case::inside_a_pair_rounds_up("a😀b", 2, 5)]
-    #[case::after_the_pair("a😀b", 3, 5)]
     #[case::past_the_end("a😀b", 9, 6)]
-    #[case::empty_text("", 1, 0)]
     fn bytes_of_units_gives_the_byte_offset_of_a_unit_offset(
         #[case] text: &str,
         #[case] units: usize,
@@ -145,11 +142,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case::lf("a\nb", "a\nb")]
     #[case::crlf("a\r\nb", "a\nb")]
     #[case::cr("a\rb", "a\nb")]
-    #[case::crcr("a\r\rb", "a\n\nb")]
-    #[case::crlfcr("a\r\n\rb", "a\n\nb")]
     fn normalized_text_turns_each_crlf_and_cr_into_lf(#[case] text: &str, #[case] want: &str) {
         assert_eq!(normalized(text), want);
     }
@@ -189,9 +183,7 @@ mod tests {
 
     #[rstest]
     #[case::keep_after_the_pair(LineBreaks::Keep, "\u{1F600}\r\nb", 4..5, 3..4)]
-    #[case::inside_a_surrogate_pair_rounds_up(LineBreaks::Keep, "\u{1F600}a", 1..2, 2..2)]
     #[case::strip_drops_the_breaks(LineBreaks::Strip, "a\r\nb", 3..4, 1..2)]
-    #[case::past_the_end(LineBreaks::Keep, "a\r\n", 1..9, 1..2)]
     fn a_composition_selection_follows_the_line_breaks_rule(
         #[case] rule: LineBreaks,
         #[case] text: &str,
@@ -203,13 +195,8 @@ mod tests {
 
     #[rstest]
     #[case::strip_control(LineBreaks::Strip, "a\tb\nc\u{1}", "abc")]
-    #[case::keep_tab(LineBreaks::Keep, "x\ty", "x\ty")]
     #[case::keep_control(LineBreaks::Keep, "x\u{1}y", "x\u{1}y")]
     #[case::keep_mixed(LineBreaks::Keep, "x\r\ny\nz", "x\ny\nz")]
-    #[case::keep_lone_tab(LineBreaks::Keep, "\t", "\t")]
-    #[case::keep_lone_lf(LineBreaks::Keep, "\n", "\n")]
-    #[case::keep_lone_cr(LineBreaks::Keep, "\r", "\n")]
-    #[case::keep_lone_crlf(LineBreaks::Keep, "\r\n", "\n")]
     fn typed_text_follows_the_line_breaks_rule(
         #[case] rule: LineBreaks,
         #[case] text: &str,

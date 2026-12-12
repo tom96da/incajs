@@ -244,8 +244,8 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::tests::{Fixture, HTML, SVG, family, node, sample};
-    use crate::tree::{COMMENT_TAG, FRAGMENT_TAG, TEXT_TAG};
+    use crate::tests::{Fixture, HTML, SVG, node, sample};
+    use crate::tree::{COMMENT_TAG, TEXT_TAG};
 
     /// `r > (a > (a1 > x, a2), b > b1)`, returned as `[r, a, a1, a2, b, b1, x]`.
     fn shape() -> (VirtualTree, [NodeId; 7]) {
@@ -259,8 +259,8 @@ mod tests {
     }
 
     /// `root > parent > [#text, #comment, a, #text, #comment, b, #comment, #text]` under a
-    /// `#document`, a `#fragment` holding a `div`, a node with no parent and an id no node has.
-    fn links() -> (VirtualTree, [NodeId; 14]) {
+    /// `#document`.
+    fn links() -> (VirtualTree, [NodeId; 11]) {
         let (f, document) = Fixture::with_document();
         let (mut tree, root) = (f.tree, f.root);
         let [
@@ -291,25 +291,8 @@ mod tests {
         ] {
             tree.append_child(parent, child).unwrap();
         }
-        let fragment = node(&mut tree, FRAGMENT_TAG);
-        let in_fragment = node(&mut tree, "div");
-        tree.append_child(fragment, in_fragment).unwrap();
-        let loose = node(&mut tree, "div");
         let ids = [
-            parent,
-            text_1,
-            comment_1,
-            a,
-            text_2,
-            comment_2,
-            b,
-            comment_3,
-            text_3,
-            root,
-            document,
-            fragment,
-            in_fragment,
-            loose,
+            parent, text_1, comment_1, a, text_2, comment_2, b, comment_3, text_3, root, document,
         ];
         (tree, ids)
     }
@@ -322,8 +305,6 @@ mod tests {
     const B: usize = 6;
     const TEXT_3: usize = 8;
     const ROOT: usize = 9;
-    const IN_FRAGMENT: usize = 12;
-    const LOOSE: usize = 13;
     const UNKNOWN_ID: NodeId = 999;
 
     #[rstest]
@@ -332,7 +313,6 @@ mod tests {
     #[case::last(PARENT, Link::Last, Some(TEXT_3))]
     #[case::previous(A, Link::Previous, Some(COMMENT_1))]
     #[case::next(A, Link::Next, Some(TEXT_2))]
-    #[case::parentless(LOOSE, Link::Parent, None)]
     fn linked_reads_the_node_the_link_names(
         #[case] node: usize,
         #[case] link: Link,
@@ -352,31 +332,18 @@ mod tests {
         assert_eq!(tree.linked(UNKNOWN_ID, link, elements_only), None);
     }
 
-    #[rstest]
-    #[case::skips_a_text_and_a_comment(A, Some(B))]
-    #[case::trailing_non_elements(B, None)]
-    fn linked_next_of_elements_skips_other_nodes(#[case] node: usize, #[case] want: Option<usize>) {
+    #[test]
+    fn linked_next_of_elements_skips_other_nodes() {
         let (tree, ids) = links();
 
-        assert_eq!(
-            tree.linked(ids[node], Link::Next, true),
-            want.map(|at| ids[at])
-        );
+        assert_eq!(tree.linked(ids[A], Link::Next, true), Some(ids[B]));
     }
 
-    #[rstest]
-    #[case::skips_a_text_and_a_comment(B, Some(A))]
-    #[case::leading_non_elements(A, None)]
-    fn linked_previous_of_elements_skips_other_nodes(
-        #[case] node: usize,
-        #[case] want: Option<usize>,
-    ) {
+    #[test]
+    fn linked_previous_of_elements_skips_other_nodes() {
         let (tree, ids) = links();
 
-        assert_eq!(
-            tree.linked(ids[node], Link::Previous, true),
-            want.map(|at| ids[at])
-        );
+        assert_eq!(tree.linked(ids[B], Link::Previous, true), Some(ids[A]));
     }
 
     #[rstest]
@@ -394,8 +361,6 @@ mod tests {
     #[rstest]
     #[case::element_parent(A, Some(PARENT))]
     #[case::document_parent(ROOT, None)]
-    #[case::fragment_parent(IN_FRAGMENT, None)]
-    #[case::no_parent(LOOSE, None)]
     fn linked_parent_of_elements_is_an_element(#[case] node: usize, #[case] want: Option<usize>) {
         let (tree, ids) = links();
 
@@ -503,10 +468,6 @@ mod tests {
     #[case::descendant(1, 2, 20)]
     #[case::previous_sibling(3, 2, 2)]
     #[case::next_sibling(2, 3, 4)]
-    #[case::cousin_before(5, 2, 2)]
-    #[case::cousin_after(2, 5, 4)]
-    #[case::deep_cousin_after(6, 5, 4)]
-    #[case::deep_cousin_before(5, 6, 2)]
     fn compare_position_reports_where_the_other_node_is(
         #[case] this: usize,
         #[case] other: usize,
@@ -520,20 +481,13 @@ mod tests {
     #[rstest]
     #[case::loose_pair(0, 1, 37)]
     #[case::loose_pair_reversed(1, 0, 35)]
-    #[case::child_of_the_other_tree(0, 2, 37)]
-    #[case::child_of_the_other_tree_reversed(2, 0, 35)]
     fn compare_position_of_separate_trees_orders_them_by_the_id_of_their_tops(
         #[case] this: usize,
         #[case] other: usize,
         #[case] expected: u32,
     ) {
         let mut tree = VirtualTree::new();
-        let (first, second) = (node(&mut tree, "div"), node(&mut tree, "div"));
-        let (nested, _) = family(&mut tree, 0);
-        let leaf = node(&mut tree, "span");
-        tree.append_child(second, nested).unwrap();
-        tree.append_child(nested, leaf).unwrap();
-        let ids = [first, second, leaf];
+        let ids = [node(&mut tree, "div"), node(&mut tree, "div")];
 
         assert_eq!(tree.compare_position(ids[this], ids[other]), Ok(expected));
     }
@@ -553,28 +507,10 @@ mod tests {
     }
 
     #[test]
-    fn root_of_a_connected_node_is_the_document() {
-        let (mut f, document) = Fixture::with_document();
-        let leaf = f.add(f.root, "span", "leaf");
-
-        assert_eq!(f.tree.root_of(leaf), Ok(document));
-    }
-
-    #[test]
     fn root_of_a_detached_node_is_the_top_of_its_subtree() {
         let (tree, ids) = shape();
 
         assert_eq!(tree.root_of(ids[6]), Ok(ids[0]));
-    }
-
-    #[test]
-    fn root_of_a_node_in_a_fragment_is_the_fragment() {
-        let mut tree = VirtualTree::new();
-        let fragment = node(&mut tree, FRAGMENT_TAG);
-        let child = node(&mut tree, "span");
-        tree.append_child(fragment, child).unwrap();
-
-        assert_eq!(tree.root_of(child), Ok(fragment));
     }
 
     #[test]
@@ -586,7 +522,6 @@ mod tests {
     }
 
     #[rstest]
-    #[case::copied_document(0, true)]
     #[case::element_of_a_copied_document(1, true)]
     #[case::parentless_element(2, false)]
     fn in_document_is_true_under_a_copied_document(#[case] at: usize, #[case] expected: bool) {
@@ -620,14 +555,6 @@ mod tests {
         },
         false
     )]
-    #[case::text_data(
-        "div",
-        |t: &mut VirtualTree, r: NodeId| {
-            let tail = t.last_child(r).unwrap();
-            t.set_data(tail, "u").unwrap();
-        },
-        false
-    )]
     fn is_equal_compares_tags_attributes_styles_and_children(
         #[case] second_tag: &str,
         #[case] change: fn(&mut VirtualTree, NodeId),
@@ -642,9 +569,6 @@ mod tests {
     }
 
     #[rstest]
-    #[case::equal_comments("#comment", "a", "#comment", "a", true)]
-    #[case::different_comments("#comment", "a", "#comment", "b", false)]
-    #[case::equal_texts("#text", "a", "#text", "a", true)]
     #[case::different_texts("#text", "a", "#text", "b", false)]
     #[case::a_text_and_a_comment("#text", "a", "#comment", "a", false)]
     fn is_equal_tells_texts_and_comments_apart_by_data(

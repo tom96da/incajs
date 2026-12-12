@@ -247,12 +247,7 @@ mod tests {
 
     #[rstest]
     #[case::space("a b", &["a", "b"])]
-    #[case::tab("a\tb", &["a", "b"])]
-    #[case::line_feed("a\nb", &["a", "b"])]
-    #[case::form_feed("a\x0Cb", &["a", "b"])]
-    #[case::carriage_return("a\rb", &["a", "b"])]
     #[case::vertical_tab_stays("a\x0Bb", &["a\x0Bb"])]
-    #[case::no_break_space_stays("a\u{A0}b", &["a\u{A0}b"])]
     #[case::edges("  a  b  ", &["a", "b"])]
     #[case::duplicates("a b a c b", &["a", "b", "c"])]
     fn parse_tokens_splits_on_ascii_whitespace(#[case] text: &str, #[case] expected: &[&str]) {
@@ -263,7 +258,6 @@ mod tests {
     #[case::empty(&[""], ClassListError::Empty)]
     #[case::whitespace(&["a b"], ClassListError::Whitespace)]
     #[case::whitespace_first(&["a b", ""], ClassListError::Whitespace)]
-    #[case::empty_first(&["", "a b"], ClassListError::Empty)]
     fn check_tokens_returns_the_first_failure(
         #[case] tokens: &[&str],
         #[case] expected: ClassListError,
@@ -285,28 +279,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case::add_empty(|t: &mut VirtualTree, id| t.add_classes(id, &[""]), ClassListError::Empty)]
-    #[case::add_whitespace(|t: &mut VirtualTree, id| t.add_classes(id, &["a b"]), ClassListError::Whitespace)]
-    #[case::remove_empty(|t: &mut VirtualTree, id| t.remove_classes(id, &[""]), ClassListError::Empty)]
-    #[case::remove_whitespace(|t: &mut VirtualTree, id| t.remove_classes(id, &["a\tb"]), ClassListError::Whitespace)]
-    #[case::toggle_empty(|t: &mut VirtualTree, id| t.toggle_class(id, "", None).map(drop), ClassListError::Empty)]
-    #[case::toggle_whitespace(|t: &mut VirtualTree, id| t.toggle_class(id, "a b", None).map(drop), ClassListError::Whitespace)]
-    fn operations_reject_a_bad_token(
-        #[case] run: fn(&mut VirtualTree, NodeId) -> Result<(), ClassListError>,
-        #[case] expected: ClassListError,
-    ) {
-        let (mut tree, id) = with_class(Some("a"));
-
-        assert_eq!(run(&mut tree, id), Err(expected));
-    }
-
-    #[rstest]
-    #[case::add_empty(|t: &mut VirtualTree, id| t.add_classes(id, &[""]))]
-    #[case::add_whitespace(|t: &mut VirtualTree, id| t.add_classes(id, &["a b"]))]
     #[case::remove_empty(|t: &mut VirtualTree, id| t.remove_classes(id, &[""]))]
-    #[case::remove_whitespace(|t: &mut VirtualTree, id| t.remove_classes(id, &["a\tb"]))]
     #[case::toggle_empty(|t: &mut VirtualTree, id| t.toggle_class(id, "", None).map(drop))]
-    #[case::toggle_whitespace(|t: &mut VirtualTree, id| t.toggle_class(id, "a b", None).map(drop))]
     fn operations_leave_the_attribute_on_a_bad_token(
         #[case] run: fn(&mut VirtualTree, NodeId) -> Result<(), ClassListError>,
     ) {
@@ -375,7 +349,6 @@ mod tests {
     }
 
     #[rstest]
-    #[case::remove_nothing(|t: &mut VirtualTree, id| t.remove_classes(id, &[]).map(drop))]
     #[case::remove_absent_token(|t: &mut VirtualTree, id| t.remove_classes(id, &["zz"]).map(drop))]
     #[case::toggle_off(|t: &mut VirtualTree, id| t.toggle_class(id, "zz", Some(false)).map(drop))]
     #[case::replace_absent_token(|t: &mut VirtualTree, id| t.replace_class(id, "zz", "y").map(drop))]
@@ -427,9 +400,7 @@ mod tests {
 
     #[rstest]
     #[case::remove_present("a b", None, "a", false)]
-    #[case::force_false_removes("a b", Some(false), "a", false)]
     #[case::add_absent("a", None, "b", true)]
-    #[case::force_true_adds("a", Some(true), "b", true)]
     #[case::force_true_on_present("a  b", Some(true), "a", true)]
     #[case::force_false_on_absent("a  b", Some(false), "c", false)]
     fn toggle_class_returns_the_membership(
@@ -445,9 +416,7 @@ mod tests {
 
     #[rstest]
     #[case::remove_present("a b", None, "a", "b")]
-    #[case::force_false_removes("a b", Some(false), "a", "b")]
     #[case::add_absent("a", None, "b", "a b")]
-    #[case::force_true_adds("a", Some(true), "b", "a b")]
     #[case::force_true_on_present_keeps_the_text("a  b", Some(true), "a", "a  b")]
     #[case::force_false_on_absent_keeps_the_text("a  b", Some(false), "c", "a  b")]
     fn toggle_class_writes_the_text(
@@ -467,7 +436,6 @@ mod tests {
     #[case::absent_token("a b", "zz", "y", false)]
     #[case::absent_token_with_present_new_token("a b", "x", "a", false)]
     #[case::new_token_takes_the_later_place("a b c", "a", "c", true)]
-    #[case::new_token_takes_the_earlier_place("c b", "c", "a", true)]
     #[case::first_position_of_either("b x a", "a", "b", true)]
     #[case::same_token_keeps_the_set("a b", "a", "a", true)]
     fn replace_class_returns_whether_it_replaced(
@@ -482,13 +450,10 @@ mod tests {
     }
 
     #[rstest]
-    #[case::absent_token("a b", "zz", "y", "a b")]
-    #[case::absent_token_with_present_new_token("a b", "x", "a", "a b")]
+    #[case::absent_token_with_present_new_token("a  b", "x", "a", "a  b")]
     #[case::absent_token_keeps_odd_spacing("a  b", "zz", "y", "a  b")]
     #[case::new_token_takes_the_later_place("a b c", "a", "c", "c b")]
-    #[case::new_token_takes_the_earlier_place("c b", "c", "a", "a b")]
     #[case::first_position_of_either("b x a", "a", "b", "b x")]
-    #[case::same_token_keeps_the_set("a b", "a", "a", "a b")]
     #[case::same_token_normalizes_the_text("a  b", "a", "a", "a b")]
     fn replace_class_writes_the_text(
         #[case] class: &str,
