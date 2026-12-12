@@ -307,6 +307,19 @@ mod tests {
     }
 
     #[gpui::test]
+    fn an_overlay_thumb_takes_a_press_just_before_the_hide_delay(cx: &mut TestAppContext) {
+        let mut scene = overlay(cx, &Y_SCROLL);
+        scene
+            .cx
+            .executor()
+            .advance_clock(HIDE_DELAY.saturating_sub(std::time::Duration::from_millis(1)));
+        scene.cx.run_until_parked();
+        scene.frame();
+        scene.press(OVERLAY_THUMB, LEFT);
+        assert_eq!(bars(&scene)[0], ("bar_pressed".to_owned(), 1));
+    }
+
+    #[gpui::test]
     fn a_press_on_the_strip_beside_a_shown_overlay_thumb_is_claimed(cx: &mut TestAppContext) {
         let mut scene = overlay(cx, &Y_SCROLL);
         scene.press((88., 10.), LEFT);

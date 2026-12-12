@@ -265,6 +265,36 @@ mod tests {
         assert_eq!(refinement.justify_content, Some(expected));
     }
 
+    #[rstest]
+    #[case::row("row", FlexDirection::Row)]
+    #[case::column("column", FlexDirection::Column)]
+    #[case::row_reverse("row-reverse", FlexDirection::RowReverse)]
+    #[case::column_reverse("column-reverse", FlexDirection::ColumnReverse)]
+    fn flex_direction_reaches_the_gpui_refinement(
+        #[case] keyword: &str,
+        #[case] expected: FlexDirection,
+    ) {
+        let refinement = refine(&[("flex_direction", text(keyword))]);
+
+        assert_eq!(refinement.flex_direction, Some(expected));
+    }
+
+    #[test]
+    fn a_gap_reaches_both_axes_of_the_gpui_refinement() {
+        let refinement = refine(&[("gap", num(7.0))]);
+
+        assert_eq!(refinement.gap.width, Some(px(7.).into()));
+        assert_eq!(refinement.gap.height, Some(px(7.).into()));
+    }
+
+    #[test]
+    fn a_size_reaches_the_gpui_refinement() {
+        let refinement = refine(&[("width", num(120.0)), ("height", text("auto"))]);
+
+        assert_eq!(refinement.size.width, Some(px(120.).into()));
+        assert_eq!(refinement.size.height, Some(Length::Auto));
+    }
+
     #[test]
     fn the_length_limit_reaches_the_gpui_refinement_exactly() {
         let refinement = refine(&[("width", text("1e999px"))]);

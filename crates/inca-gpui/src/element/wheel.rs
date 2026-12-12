@@ -360,6 +360,14 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_wheel_up_moves_the_content_back_by_the_delta(cx: &mut TestAppContext) {
+        let mut scene = Wheels::new(cx, one_container());
+        scene.wheel(-80.);
+        scene.wheel(30.);
+        assert_eq!(scene.offset(0).y, px(-50.));
+    }
+
+    #[gpui::test]
     fn scrolling_up_at_the_top_moves_nothing(cx: &mut TestAppContext) {
         let mut scene = Wheels::new(cx, one_container());
         scene.wheel(50.);
