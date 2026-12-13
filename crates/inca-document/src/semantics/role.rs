@@ -78,19 +78,15 @@ impl DocumentState {
         let element = self.tree.get(node).filter(|node| node.is_element())?;
         let implicit = implicit_role(self, node, named);
         let mut explicit = self.explicit_role(node, element, named);
-        let keeps_role = || {
-            GLOBAL_ARIA
-                .iter()
-                .any(|name| element.attributes().contains_key(*name))
-                || is_focusable(self, node, element)
-        };
         let role = match explicit {
-            Some(Role::None) if keeps_role() => {
+            Some(Role::None) if keeps_role(self, node, element) => {
                 explicit = None;
                 implicit?
             }
             Some(role) => role,
-            None if self.inherits_none(node, element, implicit?, named, known) && !keeps_role() => {
+            None if self.inherits_none(node, element, implicit?, named, known)
+                && !keeps_role(self, node, element) =>
+            {
                 Role::None
             }
             None => implicit?,
@@ -226,6 +222,15 @@ pub(super) fn is_focusable(state: &DocumentState, id: NodeId, element: &VirtualN
     let tree = state.tree();
     let kind = tree.explicit_tab_index(id).is_some() || takes_focus_by_default(tree, id, element);
     kind && !hidden_from_rendering(tree, state.style(), id) && !is_actually_disabled(tree, id)
+}
+
+/// Whether `element` keeps a role that a presentational role or ancestor would take away. It does
+/// when it is focusable or has a global ARIA attribute.
+pub(super) fn keeps_role(state: &DocumentState, id: NodeId, element: &VirtualNode) -> bool {
+    GLOBAL_ARIA
+        .iter()
+        .any(|name| element.attributes().contains_key(*name))
+        || is_focusable(state, id, element)
 }
 
 #[cfg(test)]

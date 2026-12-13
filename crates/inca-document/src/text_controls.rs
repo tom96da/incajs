@@ -13,10 +13,13 @@ use crate::{
 
 mod history;
 mod limit;
+mod mask;
 mod sanitize;
 mod selection;
 mod text_area;
 mod validity;
+pub(crate) use mask::is_password_input;
+pub use mask::{masked_offset, password_mask};
 pub(crate) use selection::SelectionEvents;
 use selection::Source;
 

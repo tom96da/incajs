@@ -103,7 +103,16 @@ impl DocumentState {
         let Some(element) = self.tree.get(node).filter(|node| node.is_element()) else {
             return States::default();
         };
-        let role = self.role(node);
+        self.states_of(node, element, self.role(node))
+    }
+
+    /// [`Self::accessibility_states`] of an element whose role is already known.
+    pub(super) fn states_of(
+        &self,
+        node: NodeId,
+        element: &VirtualNode,
+        role: Option<Role>,
+    ) -> States {
         States {
             disabled: self.disabled(node, element, role),
             checked: self.checked(node, element, role),

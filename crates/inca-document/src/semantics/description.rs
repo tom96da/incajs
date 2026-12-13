@@ -28,11 +28,30 @@ impl DocumentState {
         let Some(element) = self.tree.get(node).filter(|node| node.is_element()) else {
             return String::new();
         };
-        let text = self.description_text(node, element);
+        self.description_of(node, element, || {
+            self.role(node)
+                .map_or(Source::Other, |role| self.name_and_source(node, role).1)
+        })
+    }
+
+    /// [`Self::accessible_description`] of an element, with the step that gave its name, which is
+    /// asked for only when a later step needs it.
+    pub(super) fn description_of(
+        &self,
+        node: NodeId,
+        element: &VirtualNode,
+        name_source: impl FnOnce() -> Source,
+    ) -> String {
+        let text = self.description_text(node, element, name_source);
         flatten(&text).trim_matches(' ').to_owned()
     }
 
-    fn description_text(&self, node: NodeId, element: &VirtualNode) -> String {
+    fn description_text(
+        &self,
+        node: NodeId,
+        element: &VirtualNode,
+        name_source: impl FnOnce() -> Source,
+    ) -> String {
         let attribute = |name| element.attributes().get(name).map(AttributeValue::text);
         if self
             .tree
@@ -48,9 +67,7 @@ impl DocumentState {
         {
             return text;
         }
-        let source = self
-            .role(node)
-            .map_or(Source::Other, |role| self.name_and_source(node, role).1);
+        let source = name_source();
         self.host_description(node, element, source)
             .or_else(|| {
                 attribute("title").filter(|title| !title.is_empty() && source != Source::Title)

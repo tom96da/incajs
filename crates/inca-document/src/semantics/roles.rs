@@ -3,6 +3,7 @@
 
 //! The roles of WAI-ARIA and HTML-AAM, with what each role says about its name and its children.
 
+use super::live::Politeness;
 use super::properties::Orientation;
 
 /// Where a role takes its accessible name from.
@@ -462,6 +463,40 @@ impl Role {
         roles.contains(&self)
     }
 
+    /// Whether the descendants of an element of this role are presentational, by "Children
+    /// Presentational" of the ARIA draft.
+    pub(crate) fn children_presentational(self) -> bool {
+        matches!(
+            self,
+            Role::Button
+                | Role::Checkbox
+                | Role::Image
+                | Role::Menuitemcheckbox
+                | Role::Menuitemradio
+                | Role::Meter
+                | Role::Option
+                | Role::Progressbar
+                | Role::Radio
+                | Role::Scrollbar
+                | Role::Separator
+                | Role::Slider
+                | Role::Switch
+                | Role::Tab
+                | Role::Text
+        )
+    }
+
+    /// The politeness and atomicity of the live region that the role implies.
+    pub(crate) fn implicit_live(self) -> Option<(Politeness, bool)> {
+        match self {
+            Role::Alert => Some((Politeness::Assertive, true)),
+            Role::Status => Some((Politeness::Polite, true)),
+            Role::Log => Some((Politeness::Polite, false)),
+            Role::Marquee | Role::Timer => Some((Politeness::Off, false)),
+            _ => None,
+        }
+    }
+
     /// The orientation that the role has without `aria-orientation`.
     pub(crate) fn implicit_orientation(self) -> Option<Orientation> {
         match self {
@@ -597,6 +632,23 @@ mod tests {
             .collect();
 
         assert_eq!(supporting, roles.split(' ').collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn the_children_of_exactly_these_roles_are_presentational() {
+        let roles: Vec<&str> = Role::ARIA
+            .iter()
+            .filter(|role| role.children_presentational())
+            .map(|role| role.as_str())
+            .collect();
+
+        assert_eq!(
+            roles.join(" "),
+            concat!(
+                "button checkbox image menuitemcheckbox menuitemradio meter option progressbar ",
+                "radio scrollbar separator slider switch tab text"
+            )
+        );
     }
 
     #[rstest]

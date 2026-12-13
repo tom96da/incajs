@@ -56,10 +56,6 @@ impl DocumentState {
     /// The properties of `node` whose role is `role`. They are the native values of an HTML
     /// element, else the ARIA properties that the role supports.
     /// `Properties::default()` for a node that is not an element and an unknown id.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "no caller until the tree is built")
-    )]
     pub(super) fn properties_of(&self, node: NodeId, role: Option<Role>) -> Properties {
         let Some(element) = self.tree.get(node).filter(|node| node.is_element()) else {
             return Properties::default();

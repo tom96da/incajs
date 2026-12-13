@@ -2455,6 +2455,20 @@ A fixed entry is deleted and its ID is never reused.
   The names of a template are few, but `v-on="obj"` with keys made at run time adds a new entry for
   each new key. Fix: cap the map, or parse a key that is not cached without storing it.
 
+- **B-452 `aria-relevant` has no effect**
+  `Units: document,gpui · Size: M · Impact: Low`
+
+  `aria-relevant` has no effect: AccessKit has no field for it, so every live region behaves as the
+  default `additions text`: added nodes and changed text are announced, a removal never is, and
+  `removals` and `all` change nothing. Fix: add the field upstream, then carry it in the
+  accessibility tree.
+
+- **B-453 The accessibility tree is rebuilt whole after each change**
+  `Units: document · Size: M · Impact: Low`
+
+  One attribute write or one hover rebuilds the name of every node. Fix: rebuild only the subtrees
+  a change reaches.
+
 - **B-454 A collapsed flex item keeps its space**
   `Units: gpui · Size: M · Impact: Low`
 

@@ -108,6 +108,7 @@ drawn. You can also render one with `h("style", css)` or `<component is="style">
 
 - SVG and MathML elements take a role only from their `role` attribute. An SVG element takes no
   name from a child `title`.
+- `aria-relevant` has no effect.
 - In a name computed from content, an element whose `display` is block-level is set apart by a
   space, and so is an `img` that is neither hidden nor of the role `none`. An embedded control, a
   text box, combo box, list box or range, is set apart too, whatever its `display`. Any other
