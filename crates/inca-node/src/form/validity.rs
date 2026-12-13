@@ -141,7 +141,7 @@ fn compute(tree: &VirtualTree, id: NodeId) -> (Validity, bool) {
             Constraint::PatternMismatch,
             control.attribute("pattern").is_some_and(|pattern| {
                 let parts: Vec<&str> = if multiple {
-                    value.split(',').map(str::trim).collect()
+                    value.split(',').map(str::trim_ascii).collect()
                 } else {
                     vec![value]
                 };
@@ -367,6 +367,17 @@ mod tests {
         #[case] want: bool,
     ) {
         assert_eq!(typed(markup, value), Some(want));
+    }
+
+    #[test]
+    fn a_non_breaking_space_is_part_of_a_listed_address_for_the_pattern() {
+        let mut page = page("<input id=x type=email multiple pattern=a@b>");
+        page.set("x", "a@b,\u{a0}a@b", false);
+
+        assert_eq!(
+            validity(&page.tree, page.id("x")).map(|v| v.has(Constraint::PatternMismatch)),
+            Some(true)
+        );
     }
 
     #[rstest]

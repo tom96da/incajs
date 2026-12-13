@@ -6,7 +6,7 @@
 use super::kind::InputKind;
 use crate::tree::{AttributeValue, VirtualNode};
 
-const DAY_MS: f64 = 86_400_000.0;
+pub(super) const DAY_MS: f64 = 86_400_000.0;
 const WEEK_MS: f64 = 604_800_000.0;
 /// The Monday of week 1 of 1970, in milliseconds since the epoch.
 const WEEK_STEP_BASE: f64 = -259_200_000.0;
@@ -341,6 +341,32 @@ pub fn step_mismatch(node: &VirtualNode, kind: InputKind, value: f64) -> bool {
     (steps - steps.round()).abs() > error
 }
 
+/// The values of the step grid of `node` just below and just above `value`, each `None` when it
+/// lies outside the `min` and `max` limits or, for a time, outside the day. Both are `None` for
+/// `step="any"`.
+#[must_use]
+pub fn nearest_step_values(
+    node: &VirtualNode,
+    kind: InputKind,
+    value: f64,
+) -> (Option<f64>, Option<f64>) {
+    let Some((base, width)) = step_grid(node, kind) else {
+        return (None, None);
+    };
+    let steps = (value - base) / width;
+    let limits = Limits::of(node, kind);
+    let inside = |at: f64| {
+        (kind != InputKind::Time || (0.0..DAY_MS).contains(&at))
+            && limits.min.is_none_or(|min| at >= min)
+            && limits.max.is_none_or(|max| at <= max)
+    };
+    let (below, above) = (base + steps.floor() * width, base + steps.ceil() * width);
+    (
+        inside(below).then_some(below),
+        inside(above).then_some(above),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -510,6 +536,43 @@ mod tests {
         let limits = Limits::of(tree.get(id).unwrap(), kind);
 
         assert_eq!((limits.min, limits.max), want);
+    }
+
+    #[rstest]
+    #[case::both_sides(&[("step", "2")], InputKind::Number, 3.0, (Some(2.0), Some(4.0)))]
+    #[case::grid_from_min(&[("step", "2"), ("min", "1")], InputKind::Number, 4.0, (Some(3.0), Some(5.0)))]
+    #[case::grid_from_the_value_attribute(
+        &[("step", "2"), ("value", "1")], InputKind::Number, 2.0, (Some(1.0), Some(3.0))
+    )]
+    #[case::date_grid_from_the_epoch(
+        &[("step", "2")], InputKind::Date, 1_577_923_200_000.0,
+        (Some(1_577_836_800_000.0), Some(1_578_009_600_000.0))
+    )]
+    #[case::above_the_maximum_is_dropped(
+        &[("step", "2"), ("min", "0"), ("max", "1")], InputKind::Number, 1.0, (Some(0.0), None)
+    )]
+    #[case::below_the_minimum_is_dropped(
+        &[("step", "2"), ("min", "0")], InputKind::Number, -0.5, (None, Some(0.0))
+    )]
+    #[case::time_at_midnight_is_dropped(
+        &[("step", "3600")], InputKind::Time, 84_600_000.0, (Some(82_800_000.0), None)
+    )]
+    #[case::time_before_the_day_is_dropped(
+        &[("step", "3600"), ("value", "00:30")], InputKind::Time, 600_000.0, (None, Some(1_800_000.0))
+    )]
+    #[case::any(&[("step", "any")], InputKind::Number, 0.35, (None, None))]
+    fn nearest_step_values_gives_the_grid_values_around_a_value(
+        #[case] attributes: &[(&str, &str)],
+        #[case] kind: InputKind,
+        #[case] value: f64,
+        #[case] want: (Option<f64>, Option<f64>),
+    ) {
+        let (tree, id) = input(attributes);
+
+        assert_eq!(
+            nearest_step_values(tree.get(id).unwrap(), kind, value),
+            want
+        );
     }
 
     #[rstest]
