@@ -114,8 +114,8 @@ tree and its style.
   only through its operations, each running the follow-up steps the change needs;
 - applying the list of removed nodes that `inca-node` returns in one step;
 - semantics: ARIA, `tabindex`, focusability and Tab order, and the accessibility tree as plain data:
-  role, name, description, states, properties, live regions, range values and the text of text
-  controls;
+  role, name, description, states, properties, `aria-owns`, live regions, range values and the
+  text of text controls;
 - the focus model: the focused node, whether its focus is indicated, the focus plan, the queued
   requests, the reveals that wait for a box and the drawn focus that selectors read;
 - the pointer capture request that waits for the next pointer event;

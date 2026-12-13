@@ -2077,15 +2077,6 @@ A fixed entry is deleted and its ID is never reused.
   child `title` and makes a child `desc` its description. The host maps neither. Fix: the implicit
   roles of SVG-AAM and MathML-AAM beside those of HTML-AAM, and the `title` name rule of SVG-AAM.
 
-- **B-387 `aria-owns` takes no part in the accessibility tree**
-  `Units: document · Size: M · Impact: Low`
-
-  `aria-owns` reflects as a property, but the role and the accessible name never read it. ARIA
-  makes the owned elements children of the owner in the accessibility tree, so the chosen option of
-  a `combobox` or `listbox` can be an owned element. The host looks only at the descendants and the
-  elements of `aria-controls`. Fix: the owned elements as children wherever the tree is walked for
-  a role or a name.
-
 - **B-388 A landmark scope reads only the first `role` token**
   `Units: document · Size: S · Impact: Low`
 

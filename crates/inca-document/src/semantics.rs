@@ -16,6 +16,7 @@ mod implicit_role;
 mod labels;
 mod live;
 mod name;
+mod owns;
 mod properties;
 mod range;
 mod role;
@@ -30,6 +31,7 @@ pub use aria::{
     element_aria_attribute,
 };
 pub use live::Politeness;
+pub(crate) use owns::Owns;
 pub use properties::{HasPopup, Orientation, Properties};
 pub use range::RangeValue;
 pub use roles::{HtmlRole, Role};

@@ -5,6 +5,7 @@
 //! minimum role.
 
 use std::collections::HashMap;
+use std::iter::successors;
 
 use inca_node::form::is_actually_disabled;
 use inca_node::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree};
@@ -126,13 +127,14 @@ impl DocumentState {
         known: &mut HashMap<NodeId, Option<Resolved>>,
     ) -> bool {
         let tree = &self.tree;
-        let parent = element.parent().and_then(|parent| tree.get(parent));
+        let above = self.accessibility_parent(node);
+        let parent = above.and_then(|parent| tree.get(parent));
         let by_host = parent.is_some_and(|parent| host_allowed_child(tree, parent, element));
         let labeling = parent.is_some_and(|parent| is_labeling(tree, parent, element));
         if !(implicit.is_allowed_child() || by_host || labeling) {
             return false;
         }
-        for ancestor in tree.ancestors(node).skip(1) {
+        for ancestor in successors(above, |&id| self.accessibility_parent(id)) {
             let Some(resolved) = self.resolve_in(ancestor, named, known) else {
                 return false;
             };
@@ -142,7 +144,7 @@ impl DocumentState {
                         .implicit
                         .is_none_or(|own| !explicit.keeps_children_of(own))
                 });
-            let is_parent = Some(ancestor) == element.parent();
+            let is_parent = Some(ancestor) == above;
             if passes
                 && (resolved
                     .implicit
@@ -373,6 +375,34 @@ mod tests {
         "listitem"
     )]
     fn an_allowed_child_of_a_presentational_element_is_none(
+        #[case] markup: &str,
+        #[case] want: &str,
+    ) {
+        assert_eq!(role_of(markup), Some(want));
+    }
+
+    #[rstest]
+    #[case::inherits_none_through_its_owner(
+        r#"<ul role="none"><div aria-owns="t"></div></ul><div><li id="t"></li></div>"#,
+        "none"
+    )]
+    #[case::does_not_read_the_dom_parent(
+        r#"<ul aria-owns="t"></ul><ul role="none"><li id="t"></li></ul>"#,
+        "listitem"
+    )]
+    #[case::keeps_the_dom_table(
+        r#"<div role="grid" aria-owns="t"></div><table><tr><td id="t"></td></tr></table>"#,
+        "cell"
+    )]
+    #[case::keeps_the_dom_scope(
+        r#"<article aria-owns="t"></article><footer id="t"></footer>"#,
+        "contentinfo"
+    )]
+    #[case::keeps_the_dom_grandparent(
+        r#"<dl aria-owns="d"></dl><div><div id="d" role="none"><dt id="t"></dt></div></div>"#,
+        "term"
+    )]
+    fn an_owned_element_reads_up_through_its_owner_except_for_host_rules(
         #[case] markup: &str,
         #[case] want: &str,
     ) {

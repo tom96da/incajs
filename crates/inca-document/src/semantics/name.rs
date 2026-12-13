@@ -220,7 +220,7 @@ impl<'a> Walk<'a> {
                 let alternative = is_text_alternative(state, id, node);
                 let by_role = role.is_some_and(|role| role.name_from() == NameFrom::Contents)
                     && !node.is_html("tr");
-                let recursive = cx.in_content && !node.children().is_empty();
+                let recursive = cx.in_content && !state.accessibility_children(id).is_empty();
                 (by_role || cx.referenced || alternative || cx.in_alternative || recursive)
                     .then(|| self.content(id, cx, alternative))
                     .and_then(Part::non_empty)
@@ -259,9 +259,9 @@ impl<'a> Walk<'a> {
         (!names.is_empty()).then(|| names.join(" "))
     }
 
-    /// The results of the child nodes of `id`, in order. A child that is set apart, by its
-    /// `display`, as an `img` that the walk includes or as an embedded control, puts a space
-    /// between the results on either side of it.
+    /// The results of the accessibility children of `id`, in order. A child that is set apart,
+    /// by its `display`, as an `img` that the walk includes or as an embedded control, puts a
+    /// space between the results on either side of it.
     pub(super) fn content(&mut self, id: NodeId, cx: Context, alternative: bool) -> Part {
         let state = self.state;
         let cx = Context {
@@ -270,10 +270,7 @@ impl<'a> Walk<'a> {
             in_alternative: cx.in_alternative || alternative,
             ..cx
         };
-        let children = state
-            .tree
-            .get(id)
-            .map_or_default(|node| node.children().to_vec());
+        let children = state.accessibility_children(id);
         let mut text = String::new();
         let mut gap = false;
         for child in children {
@@ -526,6 +523,23 @@ mod tests {
         "xy"
     )]
     fn aria_labelledby_joins_the_names_of_its_elements(#[case] markup: &str, #[case] want: &str) {
+        assert_eq!(name_of(markup), want);
+    }
+
+    #[rstest]
+    #[case::the_owner(r#"<button id="t" aria-owns="x"></button><span id="x">x</span>"#, "x")]
+    #[case::the_dom_parent(
+        r#"<button id="t">a<span id="x">x</span></button><i aria-owns="x"></i>"#,
+        "a"
+    )]
+    #[case::an_empty_element_that_owns(
+        r#"<button id="t"><span aria-owns="x"></span></button><span id="x">x</span>"#,
+        "x"
+    )]
+    fn a_name_from_content_reads_the_accessibility_children(
+        #[case] markup: &str,
+        #[case] want: &str,
+    ) {
         assert_eq!(name_of(markup), want);
     }
 

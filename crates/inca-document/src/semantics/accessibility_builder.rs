@@ -40,7 +40,12 @@ impl DocumentState {
             if exclusion == Exclusion::Excluded {
                 // The focused node is exempt from the `aria-hidden` of its ancestors.
                 if focused.is_some_and(|focused| self.tree.ancestors(focused).any(|a| a == id)) {
-                    push_children(&mut stack, node, parent, presentational);
+                    push_children(
+                        &mut stack,
+                        self.accessibility_children(id),
+                        parent,
+                        presentational,
+                    );
                 }
                 continue;
             }
@@ -85,7 +90,7 @@ impl DocumentState {
             }
             // The text of a control is in its `text_field`.
             if node.text_control().is_none() {
-                push_children(&mut stack, node, below, inside);
+                push_children(&mut stack, self.accessibility_children(id), below, inside);
             }
         }
         // Without the root no member could reach it.
@@ -151,18 +156,18 @@ impl DocumentState {
     }
 }
 
-/// Pushes the children of `node` so the first one is popped first.
+/// Pushes `children` so the first one is popped first.
 fn push_children(
     stack: &mut Vec<(NodeId, Option<NodeId>, bool)>,
-    node: &VirtualNode,
+    children: Vec<NodeId>,
     parent: Option<NodeId>,
     presentational: bool,
 ) {
     stack.extend(
-        node.children()
-            .iter()
+        children
+            .into_iter()
             .rev()
-            .map(|&child| (child, parent, presentational)),
+            .map(|child| (child, parent, presentational)),
     );
 }
 
@@ -516,6 +521,17 @@ mod tests {
         let (_, ids, tree) = built(r#"<div id="t"></div>"#);
 
         assert_eq!(element(&tree, ids["t"]).text_field, None);
+    }
+
+    #[test]
+    fn an_owned_treeitem_takes_its_level_from_its_owners() {
+        let (_, ids, tree) = built(concat!(
+            r#"<div role="tree"><div role="treeitem" aria-level="2">"#,
+            r#"<div role="group" aria-owns="t"></div></div></div>"#,
+            r#"<div id="t" role="treeitem"></div>"#,
+        ));
+
+        assert_eq!(element(&tree, ids["t"]).properties.level, Some(3));
     }
 
     #[test]

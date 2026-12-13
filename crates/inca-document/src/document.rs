@@ -11,6 +11,7 @@ use std::rc::Rc;
 use inca_node::{NodeId, VirtualTree};
 use inca_style::StyleCache;
 
+use crate::semantics::Owns;
 use crate::text::History;
 use crate::text_controls::SelectionEvents;
 use crate::warnings::StyleWarnings;
@@ -93,6 +94,8 @@ pub struct DocumentState {
     /// The accessibility tree last built, with the revision and the interaction generation it was
     /// built at.
     pub(crate) accessibility: RefCell<Option<(u64, u64, Rc<AccessibilityTree>)>>,
+    /// The ownership of `aria-owns` last resolved, kept by the same key.
+    pub(crate) owns: RefCell<Option<(u64, u64, Rc<Owns>)>>,
 }
 
 impl Default for DocumentState {
@@ -135,6 +138,7 @@ impl DocumentState {
             macos: cfg!(target_os = "macos"),
             changes: 0,
             accessibility: RefCell::default(),
+            owns: RefCell::default(),
         };
         state.sync_text_areas(&ids);
         state

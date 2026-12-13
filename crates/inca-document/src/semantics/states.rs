@@ -4,6 +4,8 @@
 //! The states of an element for assistive technology: the native state of an HTML element, else
 //! the ARIA state of its role.
 
+use std::iter::successors;
+
 use inca_node::form::{
     Constraint, input_kind, is_actually_disabled, is_checked, is_required, is_selected,
     is_user_invalid, validity,
@@ -132,7 +134,10 @@ impl DocumentState {
         is_actually_disabled(tree, node)
             || (is_true(element, "aria-disabled") && supports(role, AriaAttribute::Disabled))
             || (is_focusable(self, node, element)
-                && tree.ancestors(node).skip(1).any(|ancestor| {
+                && successors(self.accessibility_parent(node), |&id| {
+                    self.accessibility_parent(id)
+                })
+                .any(|ancestor| {
                     tree.get(ancestor).is_some_and(|ancestor_element| {
                         is_true(ancestor_element, "aria-disabled")
                             && supports(self.role(ancestor), AriaAttribute::Disabled)
@@ -494,6 +499,10 @@ mod tests {
     #[case::button(r#"<button id="t" disabled></button>"#, true)]
     #[case::aria_false_does_not_undo_it(
         r#"<button id="t" disabled aria-disabled="false"></button>"#,
+        true
+    )]
+    #[case::aria_on_an_owner(
+        r#"<div role="group" aria-disabled="true" aria-owns="t"></div><div id="t" tabindex="0"></div>"#,
         true
     )]
     #[case::aria_on_a_button_role(r#"<div id="t" role="button" aria-disabled="true"></div>"#, true)]

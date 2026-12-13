@@ -4,7 +4,7 @@
 //! The value that an embedded control gives the name of the element that holds it.
 
 use inca_node::form::{display_size, selected_options};
-use inca_node::tree::{AttributeValue, NodeId, VirtualNode};
+use inca_node::tree::{AttributeValue, NodeId, NodeKind, VirtualNode};
 
 use super::AriaReferences;
 use super::implicit_role::Named;
@@ -58,8 +58,16 @@ impl Walk<'_> {
         }
     }
 
+    /// The text of the accessibility descendants of `id`, in order.
     fn text_of(&self, id: NodeId) -> String {
-        self.state.tree.text_content(id).unwrap_or_default()
+        let tree = &self.state.tree;
+        self.state
+            .accessibility_subtree(id)
+            .into_iter()
+            .filter_map(|id| tree.get(id))
+            .filter(|node| node.kind() == NodeKind::Text)
+            .map(VirtualNode::data)
+            .collect()
     }
 
     /// The text alternative of the chosen option of a `combobox` or `listbox`.
@@ -81,7 +89,8 @@ impl Walk<'_> {
         std::iter::once(id)
             .chain(controlled)
             .flat_map(|scope| {
-                tree.subtree(scope)
+                state
+                    .accessibility_subtree(scope)
                     .into_iter()
                     .skip(usize::from(scope == id))
             })
@@ -209,6 +218,32 @@ mod tests {
         );
 
         assert_eq!(name_of(&markup), want);
+    }
+
+    #[rstest]
+    #[case::owned_into_it(
+        r#"<button id="t">a<span role="textbox" aria-owns="x"></span>b</button><span id="x">5</span>"#,
+        "a 5 b"
+    )]
+    #[case::owned_out_of_it(
+        r#"<button id="t">a<span role="textbox"><span id="x">5</span></span>b</button><div aria-owns="x"></div>"#,
+        "a b"
+    )]
+    fn an_embedded_textbox_gives_the_text_of_its_accessibility_children(
+        #[case] markup: &str,
+        #[case] want: &str,
+    ) {
+        assert_eq!(name_of(markup), want);
+    }
+
+    #[test]
+    fn an_owned_option_can_be_the_chosen_one() {
+        let name = name_of(concat!(
+            r#"<button id="t">a<div role="combobox" aria-owns="l"></div>b</button>"#,
+            r#"<div id="l" role="listbox"><div role="option" aria-selected="true">x</div></div>"#,
+        ));
+
+        assert_eq!(name, "a x b");
     }
 
     #[test]
