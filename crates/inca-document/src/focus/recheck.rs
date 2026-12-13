@@ -22,9 +22,9 @@ impl FocusModel {
     }
 
     /// Queues the focus re-check the write of the style prop `key` of `node_id` needs. A write of
-    /// `display` can show or hide the subtree. `key` matches exactly.
+    /// `display` or `visibility` can show or hide the subtree. `key` matches exactly.
     pub fn mark_style_dirty(&mut self, tree: &VirtualTree, node_id: NodeId, key: &str) {
-        if key == "display" {
+        if matches!(key, "display" | "visibility") {
             self.mark_subtree_dirty(tree, node_id);
         }
     }
@@ -81,8 +81,8 @@ impl FocusModel {
 
     /// The `tabindex` of `node_id`. A node not connected to the tree's document, a text node, a
     /// node that has an ancestor (or itself) that is not drawn or has `display: none`, `inert` or
-    /// a hiding `hidden`, and an actually disabled form control have none. A node of a kind that
-    /// takes focus by default whose `tabindex` is missing or unparsable has 0.
+    /// a hiding `hidden`, an invisible node, and an actually disabled form control have none. A
+    /// node of a kind that takes focus by default whose `tabindex` is missing or unparsable has 0.
     pub(super) fn tab_index_of(
         tree: &VirtualTree,
         cache: &StyleCache,
@@ -169,8 +169,9 @@ mod tests {
     #[rstest::rstest]
     #[case::display("display", true)]
     #[case::display_in_capitals("Display", false)]
+    #[case::visibility("visibility", true)]
     #[case::other("color", false)]
-    fn a_style_write_queues_a_recheck_of_the_subtree_for_display(
+    fn a_style_write_queues_a_recheck_of_the_subtree_that_it_can_hide(
         #[case] key: &str,
         #[case] queued: bool,
     ) {
@@ -189,8 +190,9 @@ mod tests {
     #[rstest::rstest]
     #[case::display("display", true)]
     #[case::display_in_capitals("Display", true)]
+    #[case::visibility_in_capitals("Visibility", true)]
     #[case::other("color", false)]
-    fn a_property_write_queues_a_recheck_of_the_subtree_for_any_case_of_display(
+    fn a_property_write_queues_a_recheck_of_the_subtree_for_any_case_of_its_name(
         #[case] name: &str,
         #[case] queued: bool,
     ) {
@@ -421,6 +423,31 @@ mod tests {
         assert_eq!(
             FocusModel::tab_index_of(&tree, &StyleCache::new(), id),
             Some(0)
+        );
+    }
+
+    #[rstest]
+    #[case::own("button", None, "hidden", None)]
+    #[case::own_tabindex_div("div", None, "hidden", None)]
+    #[case::visible_below_invisible("button", Some("hidden"), "visible", Some(0))]
+    fn an_invisible_node_has_no_tab_index(
+        #[case] tag: &str,
+        #[case] above: Option<&str>,
+        #[case] own: &str,
+        #[case] want: Option<i32>,
+    ) {
+        let (mut tree, _) = rooted_tree(0);
+        let node = tree.create_node(tag).unwrap();
+        tree.append_child(BODY, node).unwrap();
+        tree.set_attribute(node, "tabindex", "0").unwrap();
+        if let Some(value) = above {
+            set_style(&mut tree, BODY, "visibility", value).unwrap();
+        }
+        set_style(&mut tree, node, "visibility", own).unwrap();
+
+        assert_eq!(
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), node),
+            want
         );
     }
 

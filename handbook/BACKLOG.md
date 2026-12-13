@@ -2013,11 +2013,12 @@ A fixed entry is deleted and its ID is never reused.
 - **B-379 A `class` write that shows a focusable control does not put it in the Tab order**
   `Units: document,bridge · Size: S · Impact: Medium`
 
-  A `class` change that removes `display: none` from a focusable control queues no focus re-check.
-  The control stays untracked, so Tab skips it and `focus()` is dropped until another write queues
-  the check. `hidden`, `inert` and `style` queue it, and so do `style.display` and tree changes.
-  Chromium makes the control focusable at once. Fix: queue the subtree re-check for a `class`
-  write, for `classList` writes and for a style sheet change.
+  A `class` change that removes `display: none` or `visibility: hidden` from a focusable control
+  queues no focus re-check. The control stays untracked, so Tab skips it and `focus()` is dropped
+  until another write queues the check. A `class` change that adds either leaves a focused control
+  focused. `hidden`, `inert` and `style` queue the check, and so do `style.display`,
+  `style.visibility` and tree changes. Chromium makes the control focusable at once. Fix: queue
+  the subtree re-check for a `class` write, for `classList` writes and for a style sheet change.
 
 - **B-380 A Tab that reselects the node whose blur a tree change owes loses the focus**
   `Units: document · Size: S · Impact: Low`
@@ -2480,3 +2481,11 @@ A fixed entry is deleted and its ID is never reused.
   (zero main size, line cross size kept) is not drawn, because taffy 0.15.0 leaves step 10 of the
   flex algorithm unimplemented and gpui's `Visibility` has no collapse. Fix: wait for taffy and
   gpui, then give a collapsed flex item the strut.
+
+- **B-461 A hidden `label` names its control**
+  `Units: document · Size: S · Impact: Low`
+
+  A control whose `label` is left out of the accessibility tree (`hidden`, `display: none` or
+  `visibility: hidden`) takes the text of the `label` as its name. HTML-AAM says that a hidden
+  `label` gives no name, and Chromium gives `""`. Fix: skip a hidden `label` when the name is
+  computed.

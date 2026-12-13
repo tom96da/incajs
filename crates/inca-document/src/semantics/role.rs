@@ -452,6 +452,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn an_invisible_element_keeps_its_role() {
+        assert_eq!(
+            role_of(r#"<section id="t" style="visibility: hidden" aria-label="x"></section>"#),
+            Some("region")
+        );
+    }
+
+    #[test]
+    fn an_excluded_element_gets_no_name_for_its_role() {
+        assert_eq!(
+            role_of(r#"<section id="t" hidden aria-label="x"></section>"#),
+            Some("generic")
+        );
+    }
+
     #[rstest]
     #[case::svg(r#"<svg><circle id="t"></circle></svg>"#, None)]
     #[case::mathml(r#"<math><mi id="t"></mi></math>"#, None)]
