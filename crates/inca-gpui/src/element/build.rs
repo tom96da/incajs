@@ -10,6 +10,7 @@ use super::outline::outlined;
 use super::style::{apply_style, clip_scroll_axes, content_max_of, padding_of, reserve_gutter};
 use super::textarea::TextAreaElement;
 use super::textarea_size::TextAreaSizer;
+use super::unpainted::painted_if_visible;
 use super::wheel::{scroll_anchor, wire_scroll};
 use crate::event_sink::EventSink;
 use crate::pointer::{
@@ -33,7 +34,7 @@ fn debug_selector(id: NodeId) -> String {
 
 /// Recursively converts an [`ElementSpec`] into a real `gpui` [`AnyElement`].
 ///
-/// With `track`, every non-inert container reports itself as the mouse target,
+/// With `track`, every non-inert, visible container reports itself as the mouse target,
 /// which gives it a hitbox, and reports its hover state through `on_hover`,
 /// which needs a `gpui` `ElementId` (`.id()`). A scroll container gets an id too, since
 /// `gpui` keeps its scroll offset in element state.
@@ -53,7 +54,7 @@ fn build_element_inner<E: EventSink + Clone + 'static>(
     mode: Scrollbars,
 ) -> AnyElement {
     match &spec.tag {
-        ElementTag::Text(content) => SharedString::from(content).into_any_element(),
+        ElementTag::Text(content) => painted_if_visible(spec, SharedString::from(content)),
         ElementTag::Container | ElementTag::TextControl { .. } => {
             let id = spec.id;
             let handle = spec
@@ -77,7 +78,7 @@ fn build_element_inner<E: EventSink + Clone + 'static>(
                 wire_modifier_keys(root_keys(el, dispatch.clone()), dispatch)
             });
 
-            let hover = track && !spec.inert;
+            let hover = track && !spec.inert && spec.visible;
             let built = if spec.style.is_scroll_container() || hover {
                 let element = element.id(ElementId::Integer(u64::from(id)));
                 let element = wire_focus(element, dispatch, id);
@@ -119,7 +120,7 @@ fn finish_container<E>(
 where
     E: Styled + ParentElement + IntoElement + 'static,
 {
-    apply_style(element.style(), &spec.style);
+    apply_style(element.style(), &spec.style, spec.visible, root);
     // The pointer tracker and the root's listener apply the wheel step of a tracked container.
     if handle.is_some() {
         clip_scroll_axes(element.style());
@@ -146,11 +147,14 @@ where
     } = &spec.tag
     {
         element = match size {
-            None => element.child(InputElement::new(
-                spec.id,
-                placeholder.clone().into(),
-                *editable,
-                dispatch.clone(),
+            None => element.child(painted_if_visible(
+                spec,
+                InputElement::new(
+                    spec.id,
+                    placeholder.clone().into(),
+                    *editable,
+                    dispatch.clone(),
+                ),
             )),
             Some(size) => {
                 let width_set = matches!(spec.style.width, Some(LengthSpec::Px(_)));
@@ -164,13 +168,16 @@ where
                         gutter.width,
                         content_max_of(&spec.style, &padding),
                     ))
-                    .child(TextAreaElement::new(
-                        spec.id,
-                        placeholder.clone().into(),
-                        *editable,
-                        padding,
-                        gutter.height,
-                        dispatch.clone(),
+                    .child(painted_if_visible(
+                        spec,
+                        TextAreaElement::new(
+                            spec.id,
+                            placeholder.clone().into(),
+                            *editable,
+                            padding,
+                            gutter.height,
+                            dispatch.clone(),
+                        ),
                     ))
             }
         };
@@ -179,7 +186,7 @@ where
         element = element.child(build_element_inner(child, dispatch, false, track, mode));
     }
     if let Some(handle) = handle.filter(|_| bar) {
-        element = element.child(scrollbar(spec, handle, mode, dispatch.clone(), track));
+        element = element.child(scrollbar(spec, handle, mode, dispatch.clone(), track, root));
     }
     element.into_any_element()
 }

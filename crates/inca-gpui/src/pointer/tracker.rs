@@ -80,7 +80,10 @@ fn report_wheel(
     let mut step_taken = window.default_prevented();
     // The container that took the step, else the innermost one the step
     // reached.
-    let mut reached = chain.first().map(|(id, _)| *id);
+    let mut reached = chain
+        .iter()
+        .map(|(id, _)| *id)
+        .find(|&id| sink.wheel_axes(id).is_some());
     if !step_taken
         && let Some((&(id, ref handle), next)) = chain
             .iter()
@@ -207,6 +210,7 @@ mod tests {
     use inca_node::tree::VirtualTree;
     use inca_style::StyleCache;
     use inca_style::set_style;
+    use inca_test_macros::gpui_cases;
     use std::cell::RefCell;
     use std::rc::Rc;
 
@@ -577,6 +581,14 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_step_no_container_takes_skips_an_invisible_one(cx: &mut TestAppContext) {
+        let mut tree = nested_scrollers("scroll");
+        set_style(&mut tree, 2, "visibility", "hidden").unwrap();
+        let (mut cx, seen) = seen_scene(cx, tree);
+        assert_eq!(wheel_then_seen(&mut cx, &seen, (10., 10.), 40.), [1]);
+    }
+
+    #[gpui::test]
     fn a_wheel_step_over_no_container_records_nothing(cx: &mut TestAppContext) {
         let (mut cx, seen) = seen_scene(cx, nested_scrollers("scroll"));
         cx.update(|_, cx| cx.default_global::<WheelScrolled>().0.insert(99));
@@ -609,5 +621,61 @@ mod tests {
         let mut scene = BarScene::with_probe(cx, probe);
         scene.wheel((10., 10.), -40.);
         assert_eq!(scene.handle(1).offset(), point(px(0.), px(0.)));
+    }
+
+    const OVER_CHILD: (f32, f32) = (30., 30.);
+
+    #[gpui::test]
+    fn a_hover_over_an_invisible_box_reports_the_box_behind(cx: &mut TestAppContext) {
+        let mut scene = BarScene::new(
+            cx,
+            Scrollbars::Overlay,
+            tree_of(&[("visibility", "hidden")]),
+        );
+        scene.move_to(OVER_CHILD);
+        assert_eq!(scene.events(), [report("mousemove", 0)]);
+    }
+
+    #[gpui::test]
+    fn a_press_over_an_invisible_box_reports_the_box_behind(cx: &mut TestAppContext) {
+        let mut scene = BarScene::new(
+            cx,
+            Scrollbars::Overlay,
+            tree_of(&[("visibility", "hidden")]),
+        );
+        scene.press(OVER_CHILD, gpui::MouseButton::Left);
+        assert_eq!(scene.events(), [report("mousedown", 0)]);
+    }
+
+    #[gpui::test]
+    fn a_hover_over_a_visible_child_of_an_invisible_box_reports_the_child(cx: &mut TestAppContext) {
+        let mut tree = tree_of(&[("visibility", "hidden")]);
+        let child = boxed(&mut tree, Some(1), 10., 10.);
+        set_style(&mut tree, child, "visibility", "visible").unwrap();
+        let mut scene = BarScene::new(cx, Scrollbars::Overlay, tree);
+        scene.move_to((25., 25.));
+        assert_eq!(scene.events(), [report("mousemove", child)]);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::input("input")]
+    #[case::textarea("textarea")]
+    fn a_press_over_an_invisible_text_control_reports_the_box_behind(
+        cx: &mut TestAppContext,
+        tag: &str,
+    ) {
+        let mut tree = tree_of(&[]);
+        let control = tree.create_node(tag).unwrap();
+        tree.append_child(0, control).unwrap();
+        set_style(&mut tree, control, "width", 100.0).unwrap();
+        set_style(&mut tree, control, "visibility", "hidden").unwrap();
+        let mut scene = BarScene::new(cx, Scrollbars::Overlay, tree);
+        let bounds = scene.probe.layouts.borrow()[&control].bounds;
+        scene.press(
+            (f32::from(bounds.center().x), f32::from(bounds.center().y)),
+            gpui::MouseButton::Left,
+        );
+        assert_eq!(scene.events(), [report("mousedown", 0)]);
     }
 }

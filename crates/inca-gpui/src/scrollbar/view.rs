@@ -129,7 +129,8 @@ struct Frame<E> {
 /// paints over them and its listeners run before theirs.
 ///
 /// `sink` reports the pointer over a bar when `track` holds. A press on a bar is claimed
-/// whatever `track` says.
+/// whatever `track` says. An invisible container keeps the gutter of its bars. It draws nothing
+/// and takes no press, unless it is the `viewport`.
 #[allow(clippy::cast_possible_truncation)]
 pub(crate) fn scrollbar<E: EventSink + Clone + 'static>(
     spec: &ElementSpec,
@@ -137,13 +138,15 @@ pub(crate) fn scrollbar<E: EventSink + Clone + 'static>(
     mode: Scrollbars,
     sink: E,
     track: bool,
+    viewport: bool,
 ) -> impl IntoElement {
     let id = spec.id;
-    let inert = spec.inert;
+    let hidden = !spec.visible && !viewport;
+    let passes_pointer = spec.inert || hidden;
     let axes = spec.style.scroll_axes();
     let gutter = gutter_of(spec.style.scroll_keyword_axes(), mode);
     let border = px(spec.style.border_width.unwrap_or(0.0) as f32);
-    let sink = (track && !inert).then_some(sink);
+    let sink = (track && !passes_pointer).then_some(sink);
     let (top, left) = anchor_insets(&spec.style);
     canvas(
         move |_, window, cx| {
@@ -188,11 +191,15 @@ pub(crate) fn scrollbar<E: EventSink + Clone + 'static>(
             let (plan, rects) = {
                 let state = state.read(cx);
                 (
-                    paint_plan(&parts, state, mode),
+                    if hidden {
+                        Vec::new()
+                    } else {
+                        paint_plan(&parts, state, mode)
+                    },
                     hit_rects(&parts, mode, state.shown),
                 )
             };
-            let hitboxes: Vec<Hitbox> = if inert {
+            let hitboxes: Vec<Hitbox> = if passes_pointer {
                 Vec::new()
             } else {
                 rects
@@ -220,7 +227,7 @@ pub(crate) fn scrollbar<E: EventSink + Clone + 'static>(
             if frame.ctx.sink.is_some() {
                 sync_over_bar(&frame.ctx, Some(window.mouse_position()), window, cx);
             }
-            if !inert {
+            if !passes_pointer {
                 listen(window, frame.ctx);
             }
         },
@@ -245,6 +252,7 @@ mod tests {
 
     use super::*;
     use crate::tests::{BarScene, bar_tree, capture_entities};
+    use inca_node::tree::NodeId;
     use inca_style::set_style;
 
     type States = Rc<RefCell<Vec<Entity<ScrollbarState>>>>;
@@ -551,5 +559,64 @@ mod tests {
         scene.cx.executor().advance_clock(HIDE_DELAY);
         scene.cx.run_until_parked();
         assert_eq!(scene.probe.renders.get(), renders);
+    }
+
+    const HIDDEN_SCROLLER: [(&str, &str); 2] = [("overflow", "scroll"), ("visibility", "hidden")];
+
+    /// An invisible scroll container of 100x100 (the returned node) under a root, over a 300x300
+    /// child.
+    fn hidden_scroller(cx: &mut TestAppContext) -> (BarScene, NodeId) {
+        let mut tree = bar_tree(&[]);
+        let scroller = crate::tests::boxed(&mut tree, Some(0), 100., 100.);
+        for (key, value) in HIDDEN_SCROLLER {
+            set_style(&mut tree, scroller, key, value).unwrap();
+        }
+        crate::tests::boxed(&mut tree, Some(scroller), 300., 300.);
+        (BarScene::new(cx, Scrollbars::Classic, tree), scroller)
+    }
+
+    #[gpui::test]
+    fn an_invisible_container_paints_no_bar(cx: &mut TestAppContext) {
+        let (mut scene, _) = hidden_scroller(cx);
+        assert_eq!(scene.quads(), []);
+    }
+
+    #[gpui::test]
+    fn an_invisible_container_keeps_the_gutter_of_its_bars(cx: &mut TestAppContext) {
+        let (scene, scroller) = hidden_scroller(cx);
+        assert_eq!(
+            scene.probe.layouts.borrow()[&scroller].gutter,
+            size(px(15.), px(15.))
+        );
+    }
+
+    #[gpui::test]
+    fn an_invisible_container_clips_and_scrolls_a_visible_child(cx: &mut TestAppContext) {
+        let mut tree = crate::tests::nested_bar_tree(&HIDDEN_SCROLLER);
+        set_style(&mut tree, 2, "visibility", "visible").unwrap();
+        set_style(&mut tree, 2, "background", "#00ff00").unwrap();
+        let mut scene = BarScene::new(cx, Scrollbars::Classic, tree);
+        scene.handle(1).set_offset(point(px(0.), px(-50.)));
+        scene.frame();
+
+        let painted: Vec<_> = scene.cx.update(|window, _| {
+            let scale = window.scale_factor();
+            window
+                .painted_quads()
+                .iter()
+                .map(|quad| {
+                    let mask = quad.content_mask.bounds.size;
+                    let child_top = quad.bounds.origin.y.0 / scale;
+                    (child_top, mask.width.0 / scale, mask.height.0 / scale)
+                })
+                .collect()
+        });
+        assert_eq!(painted, [(-50., 100., 100.)]);
+    }
+
+    #[gpui::test]
+    fn the_bar_of_an_invisible_root_is_painted(cx: &mut TestAppContext) {
+        let mut scene = BarScene::new(cx, Scrollbars::Classic, bar_tree(&HIDDEN_SCROLLER));
+        assert_ne!(scene.quads().len(), 0);
     }
 }

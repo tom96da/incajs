@@ -24,7 +24,7 @@ pub enum Reveal {
 /// `wheel_axes`. A report defaults to doing nothing, and a read to `None` or an empty layout.
 pub trait EventSink {
     /// Whether the containers report the pointer. The render path asks once
-    /// per frame. With `true`, every container that is not inert becomes a
+    /// per frame. With `true`, every container that is neither inert nor invisible becomes a
     /// pointer target, which gives it a hitbox and a hover state.
     fn tracks_pointer(&self) -> bool;
 

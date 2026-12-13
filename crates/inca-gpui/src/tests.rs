@@ -3,7 +3,7 @@
 
 //! Test helpers that the tests of several modules share.
 
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
 
 use crate::element::*;
 use crate::event_sink::{EventSink, Reveal};
@@ -14,8 +14,8 @@ use gpui::point;
 use gpui::prelude::*;
 use gpui::size;
 use gpui::{App, MouseUpEvent, ScrollHandle, Window, px};
+use gpui::{BorderStyle, Hsla, Pixels, Point, Quad};
 use gpui::{Context, Render, TestAppContext, VisualTestContext};
-use gpui::{Pixels, Point};
 use inca_document::EventPayload;
 use inca_document::TextControlState;
 use inca_node::LineBreaks;
@@ -610,4 +610,96 @@ pub(crate) fn probe_holding(tree: VirtualTree, state: TextControlState) -> Probe
     let probe = probe_of(tree);
     probe.text_controls.borrow_mut().insert(TEXTAREA, state);
     probe
+}
+
+/// One painted outline band, in window pixels. The four strips that `gpui` cuts a band into
+/// count as one.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Band {
+    /// `(x, y, width, height)` of the outer edge.
+    pub(crate) bounds: (f32, f32, f32, f32),
+    pub(crate) width: f32,
+    pub(crate) radius: f32,
+    pub(crate) dashed: bool,
+    pub(crate) color: Hsla,
+}
+
+/// The scale factor of the test window, which the quads carry.
+pub(crate) fn scale_of(scene: &mut BarScene) -> f32 {
+    scene.cx.update(|window, _| window.scale_factor())
+}
+
+/// Whether `quad` is a strip of a square solid band, which `gpui` paints filled with the
+/// border color and masked to the strip.
+pub(crate) fn is_plain_strip(quad: &Quad) -> bool {
+    quad.border_widths.top.0 == 0.0 && quad.background.as_solid() == Some(quad.border_color)
+}
+
+pub(crate) fn band_of(quad: &Quad, scale: f32) -> Band {
+    let bounds = quad.bounds;
+    let mask = quad.content_mask.bounds.size;
+    let width = if is_plain_strip(quad) {
+        mask.width.min(mask.height).0
+    } else {
+        quad.border_widths.top.0
+    };
+    Band {
+        bounds: (
+            bounds.origin.x.0 / scale,
+            bounds.origin.y.0 / scale,
+            bounds.size.width.0 / scale,
+            bounds.size.height.0 / scale,
+        ),
+        width: width / scale,
+        radius: quad.corner_radii.top_left.0 / scale,
+        dashed: quad.border_style == BorderStyle::Dashed,
+        color: quad.border_color,
+    }
+}
+
+/// The band strips with their place in the paint sequence.
+pub(crate) fn indexed_band_quads(scene: &mut BarScene) -> Vec<(usize, Quad)> {
+    let quads = scene.cx.update(|window, _| window.painted_quads());
+    quads
+        .into_iter()
+        .enumerate()
+        .filter(|(_, quad)| {
+            (quad.background.is_transparent() && quad.border_widths.top.0 > 0.0)
+                || is_plain_strip(quad)
+        })
+        .collect()
+}
+
+pub(crate) fn band_quads(scene: &mut BarScene) -> Vec<Quad> {
+    indexed_band_quads(scene)
+        .into_iter()
+        .map(|(_, quad)| quad)
+        .collect()
+}
+
+pub(crate) fn bands(scene: &mut BarScene) -> Vec<Band> {
+    let scale = scale_of(scene);
+    let mut bands: Vec<Band> = band_quads(scene)
+        .iter()
+        .map(|quad| band_of(quad, scale))
+        .collect();
+    bands.dedup();
+    bands
+}
+
+pub(crate) fn scene_of(cx: &mut TestAppContext, tree: VirtualTree) -> BarScene {
+    BarScene::new(cx, Scrollbars::Overlay, tree)
+}
+
+/// A 200x200 root with padding 20 (node 0) that holds a 50x50 child styled `props` (node 1),
+/// at (20, 20).
+pub(crate) fn tree_of(props: &[(&str, &str)]) -> VirtualTree {
+    let mut tree = VirtualTree::new();
+    let root = boxed(&mut tree, None, 200., 200.);
+    set_style(&mut tree, root, "padding", 20.0).unwrap();
+    let child = boxed(&mut tree, Some(root), 50., 50.);
+    for (key, value) in props {
+        set_style(&mut tree, child, *key, *value).unwrap();
+    }
+    tree
 }

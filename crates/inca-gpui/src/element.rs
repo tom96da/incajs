@@ -12,6 +12,7 @@ mod outline;
 mod style;
 mod textarea;
 mod textarea_size;
+mod unpainted;
 pub(crate) mod wheel;
 
 #[cfg(any(test, feature = "test-support"))]

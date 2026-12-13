@@ -8,6 +8,7 @@ use gpui::{App, Window};
 use inca_document::{EventPayload, MousePayload, NO_BUTTON};
 use inca_gpui::mouse_at;
 use inca_node::NodeId;
+use inca_style::is_invisible;
 
 use crate::dispatch::EventDispatcher;
 use crate::pointer;
@@ -35,10 +36,21 @@ fn hover_path_difference(old_path: &[NodeId], new_path: &[NodeId]) -> (Vec<NodeI
 
 impl EventDispatcher {
     /// The deepest container `gpui` reports as hovered. Containers that left
-    /// the document drop out of the set.
+    /// the document, are inert or are invisible drop out of the set.
     pub(super) fn deepest_hovered(&self) -> Option<NodeId> {
         let mut set = self.state.hovered.borrow_mut();
-        set.retain(|id| self.cells.document.borrow().tree().is_connected(*id));
+        let document = self.cells.document.borrow();
+        let tree = document.tree();
+        // `gpui` sends no `hovered = false` once a container's listener is no longer wired.
+        set.retain(|&id| {
+            tree.is_connected(id)
+                && !is_invisible(tree, document.style(), id)
+                && !tree.ancestors(id).any(|id| {
+                    tree.get(id)
+                        .is_some_and(|node| node.attributes().contains_key("inert"))
+                })
+        });
+        drop(document);
         set.iter()
             .copied()
             .max_by_key(|id| (self.path_from(*id).len(), *id))
@@ -568,6 +580,29 @@ mod tests {
         let (rig, ids) = connected_hover_tree();
         rig.dispatcher.state.hovered.borrow_mut().insert(ids[2]);
         (rig, ids)
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::invisible("style", "visibility: hidden", 2, 1)]
+    #[case::inert_ancestor("inert", "", 1, 0)]
+    fn a_container_that_takes_no_pointer_input_drops_out_of_the_hovered_set(
+        _cx: &mut TestAppContext,
+        #[case] name: &str,
+        #[case] value: &str,
+        #[case] changed: usize,
+        #[case] deepest: usize,
+    ) {
+        let (rig, ids) = connected_hover_tree();
+        rig.dispatcher.state.hovered.borrow_mut().extend(&ids[..3]);
+        rig.dispatcher
+            .cells
+            .document
+            .borrow_mut()
+            .set_attribute(ids[changed], name, value)
+            .unwrap();
+
+        assert_eq!(rig.dispatcher.deepest_hovered(), Some(ids[deepest]));
     }
 
     /// The events of every kind that one hover report fires.
