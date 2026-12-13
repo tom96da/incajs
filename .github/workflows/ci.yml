@@ -418,7 +418,12 @@ jobs:
             libwayland-dev \
             libx11-xcb-dev \
             libxkbcommon-x11-dev \
-            libssl-dev
+            libssl-dev \
+            xvfb \
+            dbus \
+            at-spi2-core \
+            libvulkan1 \
+            mesa-vulkan-drivers
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
@@ -534,7 +539,12 @@ jobs:
             libwayland-dev \
             libx11-xcb-dev \
             libxkbcommon-x11-dev \
-            libssl-dev
+            libssl-dev \
+            xvfb \
+            dbus \
+            at-spi2-core \
+            libvulkan1 \
+            mesa-vulkan-drivers
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2

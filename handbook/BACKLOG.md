@@ -2522,3 +2522,20 @@ A fixed entry is deleted and its ID is never reused.
   `visibility: hidden`) takes the text of the `label` as its name. HTML-AAM says that a hidden
   `label` gives no name, and Chromium gives `""`. Fix: skip a hidden `label` when the name is
   computed.
+
+- **B-462 Assistive technology on Linux reads a disabled button as enabled**
+  `Units: gpui · Size: S · Impact: Medium`
+
+  A disabled button, like every disabled element whose role has no read-only state, reads as
+  `Enabled` and `Sensitive` over AT-SPI, so a screen reader does not announce it as disabled. It
+  offers no click action. `accesskit_atspi_common` sets the two states on every node that supports
+  no read-only state. Fix: an upstream change there that leaves `Enabled` and `Sensitive` off a
+  disabled node.
+
+- **B-463 An item of a scrolled list was not found over AT-SPI**
+  `Units: gpui · Size: M · Impact: Medium`
+
+  In one run of the AT-SPI test, Item 10 of an `overflow: auto` list was not found over AT-SPI. The
+  cause is unknown. The clip filter of AccessKit is ruled out, because nothing sets
+  `ClipsChildren`. Next step: compare `Window::debug_a11y_tree_json()` with the AT-SPI walk in the
+  same frame.
