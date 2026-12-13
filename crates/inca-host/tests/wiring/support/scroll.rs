@@ -31,8 +31,15 @@ impl Render for Root {
         self.dispatcher.begin_frame(window, cx);
         let host = self.host.document.borrow();
         let top = host.tree().document_element().unwrap();
-        let element =
-            render_tree(host.tree(), host.style(), top, &self.dispatcher, self.mode).unwrap();
+        let element = render_tree(
+            host.tree(),
+            host.style(),
+            top,
+            &self.dispatcher,
+            self.mode,
+            None,
+        )
+        .unwrap();
         // The walk records only the children of the top element, which is 100x100.
         let bounds = Bounds::new(Point::default(), gpui::size(px(100.), px(100.)));
         let (border, scroll) = (px(0.), Point::default());

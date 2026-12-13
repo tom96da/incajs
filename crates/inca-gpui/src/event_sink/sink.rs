@@ -3,6 +3,7 @@
 
 //! The sink that receives the events a dispatch fires.
 
+use crate::a11y::A11yRequest;
 use crate::element::NodeLayout;
 use crate::input::{InputRequest, TextControlLayout};
 use gpui::{App, MouseUpEvent, Window};
@@ -207,6 +208,16 @@ pub trait EventSink {
         &self,
         _node_id: NodeId,
         _request: InputRequest,
+        _window: &mut Window,
+        _cx: &mut App,
+    ) {
+    }
+
+    /// Reports an action that assistive technology asked `node_id` to take.
+    fn a11y_action(
+        &self,
+        _node_id: NodeId,
+        _request: A11yRequest,
         _window: &mut Window,
         _cx: &mut App,
     ) {

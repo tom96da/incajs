@@ -1,0 +1,484 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The platform accessibility tree: a platform node for each node of the accessibility tree.
+
+mod actions;
+mod children;
+mod properties;
+mod role;
+mod runs;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gpui::prelude::*;
+use gpui::{
+    AnyElement, App, Bounds, Div, ElementId, GlobalElementId, InspectorElementId, LayoutId, Pixels,
+    Stateful, Window, accesskit,
+};
+use inca_document::{AccessibilityTree, AccessibleAction, Content, DocumentState};
+use inca_style::spec::ElementSpec;
+
+pub use actions::A11yRequest;
+pub(crate) use children::Links;
+pub use children::PlatformIds;
+
+use actions::{platform_action, request_of};
+use children::{arrange, platform_children, pushed_children};
+use properties::write_properties;
+use role::platform_role;
+use runs::{RunMap, text_runs};
+
+use crate::event_sink::EventSink;
+
+/// What the builder needs while assistive technology is active.
+pub struct A11yFrame<'a> {
+    /// The document that is drawn.
+    pub document: &'a DocumentState,
+    /// Its accessibility tree.
+    pub tree: &'a AccessibilityTree,
+    /// The scale factor of the window.
+    pub scale: f32,
+    /// The ids that the window keeps between frames.
+    pub ids: Rc<RefCell<PlatformIds>>,
+}
+
+/// The runs that the frame drew of a text control, and their ids.
+type DrawnRuns = Rc<RefCell<(RunMap, Vec<accesskit::NodeId>)>>;
+
+/// Gives `element` its platform node: its role, the listeners of the actions, and once its subtree
+/// is prepainted, its properties, its children and the runs of its text.
+pub(crate) fn expose<E: EventSink + Clone + 'static>(
+    mut element: Stateful<Div>,
+    spec: &ElementSpec,
+    frame: &A11yFrame,
+    links: &Rc<RefCell<Links>>,
+    dispatch: &E,
+) -> Stateful<Div> {
+    let id = spec.id;
+    let Some(Content::Element(data)) = frame.tree.node(id).map(|entry| &entry.content) else {
+        return element;
+    };
+    let Some(role) = platform_role(data, frame.tree.focus() == Some(id)) else {
+        return element;
+    };
+    let runs = DrawnRuns::default();
+    element = element.role(role);
+    for action in AccessibleAction::ALL.map(platform_action) {
+        let (runs, sink) = (Rc::clone(&runs), dispatch.clone());
+        element = element.on_a11y_action(action, move |data, window, cx| {
+            let request = {
+                let (map, run_ids) = &*runs.borrow();
+                request_of(action, data, map, run_ids)
+            };
+            if let Some(request) = request {
+                sink.a11y_action(id, request, window, cx);
+            }
+        });
+    }
+    let data = data.clone();
+    let actions = frame.document.accessible_actions(id);
+    let pushed = pushed_children(spec, frame.tree);
+    let expected = platform_children(frame.tree, id);
+    let (links, ids) = (Rc::clone(links), Rc::clone(&frame.ids));
+    let (sink, scale) = (dispatch.clone(), frame.scale);
+    element.a11y_synthetic_children(move |builder| {
+        let node = builder.parent_node();
+        write_properties(node, &data, actions);
+        let listed = node.children().to_vec();
+        node.set_children(arrange(
+            &listed,
+            id,
+            &pushed,
+            &expected,
+            &mut links.borrow_mut(),
+            &ids.borrow(),
+        ));
+        let (Some(field), Some(state)) = (&data.text_field, sink.text_control(id)) else {
+            return;
+        };
+        let text = text_runs(&state, field, &sink.text_control_layout(id), scale);
+        let run_ids: Vec<_> = (0..text.nodes.len())
+            .map(|row| builder.synthetic_node_id(row))
+            .collect();
+        for (&run_id, node) in run_ids.iter().zip(text.nodes) {
+            builder.push_child(run_id, node);
+        }
+        if let Some((anchor, caret)) = text.selection {
+            let position = |(run, character_index): (usize, usize)| accesskit::TextPosition {
+                node: run_ids[run],
+                character_index,
+            };
+            builder
+                .parent_node()
+                .set_text_selection(accesskit::TextSelection {
+                    anchor: position(anchor),
+                    focus: position(caret),
+                });
+        }
+        *runs.borrow_mut() = (text.map, run_ids);
+    })
+}
+
+/// The root while assistive technology is active. It draws the root and, once every closure of the
+/// frame has run, keeps the ids of the moved nodes.
+pub(crate) struct FrameEnd {
+    pub(crate) child: AnyElement,
+    pub(crate) links: Rc<RefCell<Links>>,
+    pub(crate) ids: Rc<RefCell<PlatformIds>>,
+}
+
+impl Element for FrameEnd {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        (self.child.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        _request_layout: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.prepaint(window, cx);
+        if self.links.borrow().finish(&mut self.ids.borrow_mut()) {
+            // `refresh` does nothing while the window draws.
+            window.on_next_frame(|window, _| window.refresh());
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _id: Option<&GlobalElementId>,
+        _inspector_id: Option<&InspectorElementId>,
+        _bounds: Bounds<Pixels>,
+        _request_layout: &mut (),
+        _prepaint: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.child.paint(window, cx);
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    use std::rc::Rc;
+
+    use gpui::{
+        AnyElement, Div, ElementId, IntoElement as _, SharedString, Stateful, TestAppContext,
+        Window, accesskit,
+    };
+    use inca_document::{
+        AccessibilityTree, DocumentState, ElementData, Properties, Role, States, new_document_tree,
+    };
+    use inca_node::tree::{NodeId, VirtualTree};
+    use inca_style::set_style;
+    use inca_style::spec::{ElementSpec, build_spec};
+    use inca_test_macros::gpui_cases;
+
+    use super::{A11yFrame, FrameEnd, Links, PlatformIds, arrange};
+    use crate::tests::{Probe, frame, mounted, probe};
+    use crate::{Scrollbars, build_element};
+
+    fn built(page: &Page, spec: &ElementSpec, probe: &Probe, active: bool) -> AnyElement {
+        let frame = A11yFrame {
+            document: &page.document,
+            tree: &page.tree,
+            scale: 1.0,
+            ids: Rc::default(),
+        };
+        let frame = active.then_some(&frame);
+        build_element(spec, probe, Scrollbars::Overlay, frame)
+    }
+
+    /// The container that `build_element` gave `name` while assistive technology is active.
+    fn exposed(
+        page: &Page,
+        name: &str,
+        tracks: bool,
+    ) -> (Option<ElementId>, Option<accesskit::Role>) {
+        let probe = Probe { tracks, ..probe() };
+        let mut element = built(page, page.spec_of(name), &probe, true);
+        let root = element.downcast_mut::<FrameEnd>().unwrap();
+        let container = root.child.downcast_mut::<Stateful<Div>>().unwrap();
+        (Element_::id(container), Element_::a11y_role(container))
+    }
+
+    use gpui::Element as Element_;
+
+    #[gpui::test]
+    fn an_inert_container_has_no_id_while_nothing_reads_the_tree(_: &mut TestAppContext) {
+        let page = page(&[Element("a", vec![("inert", "")], vec![])]);
+
+        let mut element = built(&page, page.spec_of("a"), &probe(), false);
+
+        assert!(element.downcast_mut::<Div>().is_some());
+    }
+
+    #[gpui::test]
+    fn a_text_is_a_plain_string_while_nothing_reads_the_tree(_: &mut TestAppContext) {
+        let page = page(&[Element("a", vec![], vec![Element("#text", vec![], vec![])])]);
+
+        let mut element = built(&page, &page.spec_of("a").children[0], &probe(), false);
+
+        assert!(element.downcast_mut::<SharedString>().is_some());
+    }
+
+    #[gpui::test]
+    fn a_text_of_the_tree_is_a_text_element_with_its_id(_: &mut TestAppContext) {
+        let page = page(&[Element("a", vec![], vec![Element("#text", vec![], vec![])])]);
+        let spec = &page.spec_of("a").children[0];
+
+        let mut element = built(&page, spec, &probe(), true);
+        let root = element.downcast_mut::<FrameEnd>().unwrap();
+        let text = root.child.downcast_mut::<gpui::Text>().unwrap();
+
+        assert_eq!(
+            Element_::id(text),
+            Some(ElementId::Integer(u64::from(spec.id)))
+        );
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::untracked(false)]
+    #[case::tracked(true)]
+    fn a_container_keeps_the_id_of_its_node_when_tracking_starts(
+        _: &mut TestAppContext,
+        tracks: bool,
+    ) {
+        let page = page(&[Element("a", vec![("inert", "")], vec![])]);
+
+        let (id, _) = exposed(&page, "a", tracks);
+
+        assert_eq!(id, Some(ElementId::Integer(u64::from(page.id("a")))));
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::button(vec![("role", "button")], Some(accesskit::Role::Button))]
+    #[case::excluded(vec![("role", "button"), ("aria-hidden", "true")], None)]
+    #[case::no_role(vec![], None)]
+    fn a_node_takes_a_role_only_when_it_gets_a_platform_node(
+        _: &mut TestAppContext,
+        attributes: Vec<(&'static str, &'static str)>,
+        want: Option<accesskit::Role>,
+    ) {
+        let page = page(&[Element("a", attributes, vec![])]);
+
+        assert_eq!(exposed(&page, "a", false).1, want);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::input("input")]
+    #[case::textarea("textarea")]
+    fn the_layout_of_a_text_control_is_recorded_before_paint(cx: &mut TestAppContext, tag: &str) {
+        // An invisible control is prepainted and never painted.
+        let mut tree = VirtualTree::new();
+        let control = tree.create_node(tag).unwrap();
+        set_style(&mut tree, control, "visibility", "hidden").unwrap();
+
+        let (probe, window) = mounted(cx, tree);
+        frame(cx, window);
+
+        assert!(
+            probe
+                .layouts_of_text_controls
+                .borrow()
+                .contains_key(&control)
+        );
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::a_node_waits(&["option"], 1)]
+    #[case::no_node_waits(&[], 0)]
+    fn the_end_of_a_frame_asks_for_another_only_when_a_node_waits(
+        cx: &mut TestAppContext,
+        listed_by_the_owner: &[&str],
+        want: usize,
+    ) {
+        let page = page(&[
+            Element(
+                "list",
+                vec![("role", "listbox"), ("aria-owns", "option")],
+                vec![],
+            ),
+            Element(
+                "nav",
+                vec![("role", "navigation")],
+                vec![Element("option", vec![("role", "option")], vec![])],
+            ),
+        ]);
+        let expected: Vec<_> = listed_by_the_owner
+            .iter()
+            .map(|name| page.id(name))
+            .collect();
+        let mut links = page.links();
+        arrange(
+            &[],
+            page.id("list"),
+            &[],
+            &expected,
+            &mut links,
+            &PlatformIds::default(),
+        );
+        let cx = cx.add_empty_window();
+
+        cx.draw(
+            gpui::Point::default(),
+            gpui::Size::<gpui::Pixels>::default(),
+            |_, _| FrameEnd {
+                child: gpui::div().into_any_element(),
+                links: Rc::new(RefCell::new(links)),
+                ids: Rc::default(),
+            },
+        );
+
+        assert_eq!(cx.update(Window::simulate_next_frame), want);
+    }
+
+    #[gpui::test]
+    fn a_focused_node_without_a_platform_role_takes_none(_: &mut TestAppContext) {
+        // A foreign element without a `role` attribute has no role at all.
+        let mut page = page(&[Element("svg", vec![], vec![])]);
+        let svg = page.id("svg");
+        // Only a `tabindex` written through the document makes the focus model track the node.
+        page.document.set_attribute(svg, "tabindex", "0").unwrap();
+        page.document.request_focus(svg, false);
+        let _ = page.document.plan_focus_frame();
+        page.tree = page.document.accessibility_tree();
+        assert_eq!(page.tree.focus(), Some(svg));
+
+        assert_eq!(exposed(&page, "svg", false).1, None);
+    }
+
+    /// An element of `role` that carries nothing else.
+    pub(crate) fn data(role: Role) -> ElementData {
+        ElementData {
+            role: Some(role),
+            name: String::new(),
+            description: String::new(),
+            states: States::default(),
+            properties: Properties::default(),
+            live: None,
+            atomic: false,
+            focusable: false,
+            aria_marked: false,
+            range: None,
+            text_field: None,
+        }
+    }
+
+    /// An element of a page: its name, which is also its id, its attributes and its children. An
+    /// element named `img`, `input` or `textarea` has that tag, one named `svg` is an SVG element,
+    /// and any other is a `div`. A node named `#text` is a text.
+    pub(crate) struct Element<'a>(
+        pub(crate) &'a str,
+        pub(crate) Vec<(&'a str, &'a str)>,
+        pub(crate) Vec<Element<'a>>,
+    );
+
+    /// A drawn document with its accessibility tree.
+    pub(crate) struct Page {
+        pub(crate) document: DocumentState,
+        pub(crate) tree: Rc<AccessibilityTree>,
+        pub(crate) spec: ElementSpec,
+        ids: HashMap<String, NodeId>,
+    }
+
+    impl Page {
+        pub(crate) fn id(&self, name: &str) -> NodeId {
+            self.ids[name]
+        }
+
+        pub(crate) fn spec_of(&self, name: &str) -> &ElementSpec {
+            fn find(spec: &ElementSpec, id: NodeId) -> Option<&ElementSpec> {
+                if spec.id == id {
+                    return Some(spec);
+                }
+                spec.children.iter().find_map(|child| find(child, id))
+            }
+            find(&self.spec, self.id(name)).unwrap()
+        }
+
+        pub(crate) fn links(&self) -> Links {
+            Links::new(&self.spec, &self.tree)
+        }
+    }
+
+    /// The page whose `body` holds `elements`.
+    pub(crate) fn page(elements: &[Element]) -> Page {
+        fn add(
+            tree: &mut VirtualTree,
+            parent: NodeId,
+            Element(name, attributes, children): &Element,
+            ids: &mut HashMap<String, NodeId>,
+        ) {
+            let tag = match *name {
+                "img" | "input" | "textarea" | "#text" => name,
+                _ => "div",
+            };
+            let id = if *name == "svg" {
+                let svg = Some("http://www.w3.org/2000/svg");
+                tree.create_element_ns(svg, None, "svg").unwrap()
+            } else {
+                tree.create_node(tag).unwrap()
+            };
+            if *name == "#text" {
+                tree.set_data(id, "x").unwrap();
+            } else {
+                tree.set_attribute(id, "id", *name).unwrap();
+            }
+            for (key, value) in attributes {
+                tree.set_attribute(id, *key, *value).unwrap();
+            }
+            tree.append_child(parent, id).unwrap();
+            ids.insert((*name).to_owned(), id);
+            for child in children {
+                add(tree, id, child, ids);
+            }
+        }
+        let mut tree = new_document_tree();
+        let body = tree.body_element(0).unwrap();
+        let mut ids = HashMap::new();
+        for element in elements {
+            add(&mut tree, body, element, &mut ids);
+        }
+        let document = DocumentState::from_tree(tree);
+        let top = document.tree().document_element().unwrap();
+        let spec = build_spec(document.tree(), document.style(), top).unwrap();
+        Page {
+            tree: document.accessibility_tree(),
+            document,
+            spec,
+            ids,
+        }
+    }
+}

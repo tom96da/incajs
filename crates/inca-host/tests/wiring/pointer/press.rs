@@ -372,6 +372,7 @@ impl Render for BarRoot {
             self.node,
             &self.dispatcher,
             Scrollbars::Classic,
+            None,
         )
         .unwrap()
     }

@@ -2446,6 +2446,13 @@ A fixed entry is deleted and its ID is never reused.
   The names of a template are few, but `v-on="obj"` with keys made at run time adds a new entry for
   each new key. Fix: cap the map, or parse a key that is not cached without storing it.
 
+- **B-451 A text field gives assistive technology no word boundaries**
+  `Units: gpui,document · Size: S · Impact: Low`
+
+  The text runs of an `input` and a `textarea` carry no word starts, so moving by word inside a
+  field reads the whole row. Fix: take the word starts from the word segmentation of
+  `inca-document/src/text/word.rs` that Ctrl+Arrow uses.
+
 - **B-452 `aria-relevant` has no effect**
   `Units: document,gpui · Size: M · Impact: Low`
 
@@ -2479,6 +2486,16 @@ A fixed entry is deleted and its ID is never reused.
 
   `validationMessage` is English whatever the language of the platform. Fix: take the strings from
   a locale table chosen by the platform language.
+
+- **B-458 An owned element stays under its drawn parent when no ancestor of its owner reaches
+  assistive technology**
+  `Units: gpui · Size: S · Impact: Low`
+
+  An element owned through `aria-owns` by an owner that has no platform node, with no platform node
+  above the owner, is listed under its nearest drawn ancestor that has a platform node instead of
+  under the window root. An owned element that no such ancestor draws stays under the window root,
+  whatever its owner. `gpui` has no public way to write the children list of the window root. Fix: a
+  public hook for the root's children in `gpui`, or an upstream change.
 
 - **B-459 A required control that fails reads invalid to assistive technology after the user leaves it**
   `Units: document · Size: S · Impact: Low`

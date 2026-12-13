@@ -1,11 +1,13 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+mod a11y;
 pub mod element;
 pub mod event_sink;
 pub mod input;
 mod pointer;
 mod scrollbar;
+pub use a11y::{A11yFrame, A11yRequest, PlatformIds};
 #[cfg(any(test, feature = "test-support"))]
 pub use element::render_tree;
 pub use element::{NodeLayout, TextInputHandler, build_element, node_gutter, rect_of};

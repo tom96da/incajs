@@ -176,10 +176,13 @@ document model.
 - scrollbars;
 - text input drawing and its layout of stops and caret;
 - recording each drawn box as plain geometry;
+- the platform accessibility tree: a platform node for each node of the accessibility tree, the text
+  runs of text controls, and the actions it receives turned into plain requests;
 - key names read from platform keystrokes.
 
 **Seams it owns**:
-- `EventSink`: receives each input and each recorded box. `inca-window` implements it.
+- `EventSink`: receives each input, each recorded box and each action that assistive technology
+  requests. `inca-window` implements it.
 
 **Knows nothing of**: JS, the event semantics behind `EventSink` and every crate above it.
 

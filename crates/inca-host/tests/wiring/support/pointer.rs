@@ -56,6 +56,7 @@ impl Render for ClickableRoot {
             self.node,
             &self.dispatcher,
             Scrollbars::Overlay,
+            None,
         )
         .unwrap()
     }

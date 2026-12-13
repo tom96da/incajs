@@ -515,6 +515,7 @@ mod tests {
                 0,
                 &self.0,
                 Scrollbars::Overlay,
+                None,
             )
             .unwrap()
         }

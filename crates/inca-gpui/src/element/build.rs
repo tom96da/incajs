@@ -12,6 +12,7 @@ use super::textarea::TextAreaElement;
 use super::textarea_size::TextAreaSizer;
 use super::unpainted::painted_if_visible;
 use super::wheel::{scroll_anchor, wire_scroll};
+use crate::a11y::{A11yFrame, FrameEnd, Links, expose};
 use crate::event_sink::EventSink;
 use crate::pointer::{
     mark_mouse_target, pointer_tracker, root_keys, wire_focus, wire_hover, wire_modifier_keys,
@@ -25,6 +26,8 @@ use inca_style::StyleCache;
 #[cfg(any(test, feature = "test-support"))]
 use inca_style::spec::build_spec;
 use inca_style::spec::{ElementSpec, ElementTag, LengthSpec};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// The selector `build_element` gives the container with this id.
 #[must_use]
@@ -32,7 +35,18 @@ fn debug_selector(id: NodeId) -> String {
     format!("node-{id}")
 }
 
+/// What the whole walk of a frame builds with.
+#[derive(Clone, Copy)]
+struct Walk<'a> {
+    track: bool,
+    mode: Scrollbars,
+    /// Given while assistive technology is active.
+    a11y: Option<(&'a A11yFrame<'a>, &'a Rc<RefCell<Links>>)>,
+}
+
 /// Recursively converts an [`ElementSpec`] into a real `gpui` [`AnyElement`].
+///
+/// With `a11y`, every container has an id, and every node with a platform node is exposed.
 ///
 /// With `track`, every non-inert, visible container reports itself as the mouse target,
 /// which gives it a hitbox, and reports its hover state through `on_hover`,
@@ -50,11 +64,19 @@ fn build_element_inner<E: EventSink + Clone + 'static>(
     spec: &ElementSpec,
     dispatch: &E,
     root: bool,
-    track: bool,
-    mode: Scrollbars,
+    walk: Walk,
 ) -> AnyElement {
+    let Walk { track, mode, a11y } = walk;
     match &spec.tag {
-        ElementTag::Text(content) => painted_if_visible(spec, SharedString::from(content)),
+        ElementTag::Text(content) => {
+            let content = SharedString::from(content);
+            if a11y.is_some_and(|(frame, _)| frame.tree.node(spec.id).is_some()) {
+                let id = ElementId::Integer(u64::from(spec.id));
+                painted_if_visible(spec, gpui::Text::new(id, content))
+            } else {
+                painted_if_visible(spec, content)
+            }
+        }
         ElementTag::Container | ElementTag::TextControl { .. } => {
             let id = spec.id;
             let handle = spec
@@ -79,21 +101,24 @@ fn build_element_inner<E: EventSink + Clone + 'static>(
             });
 
             let hover = track && !spec.inert && spec.visible;
-            let built = if spec.style.is_scroll_container() || hover {
+            let built = if spec.style.is_scroll_container() || hover || a11y.is_some() {
                 let element = element.id(ElementId::Integer(u64::from(id)));
                 let element = wire_focus(element, dispatch, id);
                 let element = wire_scroll(element, handle.clone(), spec, root, dispatch);
                 let element = wire_hover(element, hover.then_some(dispatch), id);
-                let element = element.when(hover, |el| mark_mouse_target(el, id, dispatch.clone()));
-                finish_container(element, spec, dispatch, root, track, mode, handle)
+                let mut element =
+                    element.when(hover, |el| mark_mouse_target(el, id, dispatch.clone()));
+                if let Some((frame, links)) = a11y {
+                    element = expose(element, spec, frame, links, dispatch);
+                }
+                finish_container(element, spec, dispatch, root, walk, handle)
             } else {
                 finish_container(
                     wire_focus(element, dispatch, id),
                     spec,
                     dispatch,
                     root,
-                    track,
-                    mode,
+                    walk,
                     None,
                 )
             };
@@ -113,13 +138,13 @@ fn finish_container<E>(
     spec: &ElementSpec,
     dispatch: &(impl EventSink + Clone + 'static),
     root: bool,
-    track: bool,
-    mode: Scrollbars,
+    walk: Walk,
     handle: Option<ScrollHandle>,
 ) -> AnyElement
 where
     E: Styled + ParentElement + IntoElement + 'static,
 {
+    let Walk { track, mode, .. } = walk;
     apply_style(element.style(), &spec.style, spec.visible, root);
     // The pointer tracker and the root's listener apply the wheel step of a tracked container.
     if handle.is_some() {
@@ -183,7 +208,7 @@ where
         };
     }
     for child in rendered_children(spec) {
-        element = element.child(build_element_inner(child, dispatch, false, track, mode));
+        element = element.child(build_element_inner(child, dispatch, false, walk));
     }
     if let Some(handle) = handle.filter(|_| bar) {
         element = element.child(scrollbar(spec, handle, mode, dispatch.clone(), track, root));
@@ -213,14 +238,34 @@ pub struct NodeLayout {
 
 /// Recursively converts an [`ElementSpec`] into a real `gpui` [`AnyElement`]. Input on the
 /// containers dispatches through `dispatch` (any type implementing this crate's [`EventSink`]
-/// trait). A scroll container draws its scrollbars as `mode` says.
+/// trait). A scroll container draws its scrollbars as `mode` says. `a11y` is given while
+/// assistive technology is active.
 #[must_use]
 pub fn build_element<E: EventSink + Clone + 'static>(
     spec: &ElementSpec,
     dispatch: &E,
     mode: Scrollbars,
+    a11y: Option<&A11yFrame>,
 ) -> AnyElement {
-    build_element_inner(spec, dispatch, true, dispatch.tracks_pointer(), mode)
+    let walk = Walk {
+        track: dispatch.tracks_pointer(),
+        mode,
+        a11y: None,
+    };
+    let Some(frame) = a11y else {
+        return build_element_inner(spec, dispatch, true, walk);
+    };
+    let links = Rc::new(RefCell::new(Links::new(spec, frame.tree)));
+    let walk = Walk {
+        a11y: Some((frame, &links)),
+        ..walk
+    };
+    FrameEnd {
+        child: build_element_inner(spec, dispatch, true, walk),
+        ids: Rc::clone(&frame.ids),
+        links,
+    }
+    .into_any_element()
 }
 
 /// Composes [`build_spec`] and [`build_element`]: builds `root` and its whole subtree from
@@ -233,9 +278,10 @@ pub fn render_tree<E: EventSink + Clone + 'static>(
     root: NodeId,
     dispatch: &E,
     mode: Scrollbars,
+    a11y: Option<&A11yFrame>,
 ) -> Option<AnyElement> {
     dispatch.clear_layout();
-    build_spec(tree, cache, root).map(|spec| build_element(&spec, dispatch, mode))
+    build_spec(tree, cache, root).map(|spec| build_element(&spec, dispatch, mode, a11y))
 }
 
 #[cfg(test)]

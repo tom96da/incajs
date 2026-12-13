@@ -195,7 +195,6 @@ pub(super) struct Prepainted {
     origin: Point<Pixels>,
     color: Hsla,
     highlights: Highlights,
-    layout: TextControlLayout,
     focus: Option<FocusHandle>,
 }
 
@@ -288,12 +287,13 @@ impl<E: EventSink + Clone + 'static> Element for InputElement<E> {
             multiline: false,
             rows,
         };
+        // Recorded here so the accessibility closure reads the layout of this frame.
+        self.sink.record_text_control(self.node, layout);
         Prepainted {
             line,
             origin,
             color,
             highlights,
-            layout,
             focus,
         }
     }
@@ -340,8 +340,6 @@ impl<E: EventSink + Clone + 'static> Element for InputElement<E> {
                 window.paint_quad(fill(bar, prepaint.color));
             }
         });
-        self.sink
-            .record_text_control(self.node, std::mem::take(&mut prepaint.layout));
     }
 }
 
@@ -419,6 +417,7 @@ mod tests {
                 0,
                 probe,
                 Scrollbars::Overlay,
+                None,
             )
             .unwrap()
         });

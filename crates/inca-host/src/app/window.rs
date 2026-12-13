@@ -83,7 +83,7 @@ impl Render for HostedApp {
         let spec = top.and_then(|id| host.style().spec(host.tree(), id));
         let element = spec.as_deref().map_or_else(
             || div().into_any_element(),
-            |spec| build_element(spec, &session.dispatcher, mode),
+            |spec| build_element(spec, &session.dispatcher, mode, None),
         );
         // The element of the document fills the window; the walk records only its children.
         if let Some(id) = top {
