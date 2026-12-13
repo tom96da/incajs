@@ -114,7 +114,7 @@ impl EventDispatcher {
                         && modifiers.shift
                         && shift_f10_opens_context_menu(cfg!(target_os = "macos"))) =>
             {
-                self.fire_key_context_menu(modifiers, window, cx);
+                self.fire_context_menu(None, modifiers, window, cx);
                 None
             }
             ("space", true) => focused_button().filter(|b| {

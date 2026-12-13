@@ -197,6 +197,7 @@ actions, and the state that lives with a `gpui` window.
   pointer event, and the active capture;
 - clicks and their counts;
 - key default actions;
+- running the actions that assistive technology requests through the events and default actions;
 - text edit defaults and the composition of the input method;
 - the activation of the window and the focus and blur it causes;
 - modifier-key events and the wheel step;

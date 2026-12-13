@@ -5,6 +5,7 @@
 //! frame order, the schedule of timers and frame callbacks, and the state that lives with a
 //! `gpui` window.
 
+mod a11y;
 mod activation;
 mod dispatch;
 mod fire;

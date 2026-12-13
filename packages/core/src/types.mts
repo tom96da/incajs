@@ -628,8 +628,9 @@ export interface InputEvent extends UIEvent {
   readonly data: string | null;
   /**
    * On the events the host dispatches, one of `insertText`, `insertFromPaste`,
-   * `insertCompositionText`, `insertLineBreak`, `deleteContentBackward`, `deleteContentForward`,
-   * `deleteByCut`, `deleteWordBackward`, `deleteWordForward`, `historyUndo` and `historyRedo`.
+   * `insertCompositionText`, `insertLineBreak`, `deleteContent`, `deleteContentBackward`,
+   * `deleteContentForward`, `deleteByCut`, `deleteWordBackward`, `deleteWordForward`,
+   * `historyUndo` and `historyRedo`.
    */
   readonly inputType: string;
   /** Whether the edit belongs to a composition. */

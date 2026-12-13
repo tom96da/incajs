@@ -1,26 +1,29 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The `contextmenu` that the Menu key and Shift+F10 open.
+//! The `contextmenu` that the Menu key, Shift+F10 and assistive technology open.
 
 use gpui::{App, Window};
 use inca_document::{EventPayload, MousePayload, NO_BUTTON, PointerSource};
 use inca_gpui::modifiers_of;
+use inca_node::NodeId;
 
 use crate::dispatch::EventDispatcher;
 
 impl EventDispatcher {
-    /// Fires the `contextmenu` of the Menu key at the focused node, with the pointer at the center
-    /// of its box. Without a focused node that has a box, it targets the container at (1, 1).
-    pub(super) fn fire_key_context_menu(
+    /// Fires the `contextmenu` of the Menu key at `target`, or at the focused node for `None`,
+    /// with the pointer at the center of its box. Without such a node that has a box, it targets
+    /// the container at (1, 1).
+    pub(crate) fn fire_context_menu(
         &self,
+        target: Option<NodeId>,
         modifiers: gpui::Modifiers,
         window: &mut Window,
         cx: &mut App,
     ) {
         let (target, x, y) = {
-            let focused = self.cells.focused_node(window, cx);
-            let boxed = focused.and_then(|node| {
+            let node = target.or_else(|| self.cells.focused_node(window, cx));
+            let boxed = node.and_then(|node| {
                 let center = self.cells.window.borrow().layout_of(node)?.bounds.center();
                 Some((node, f32::from(center.x), f32::from(center.y)))
             });

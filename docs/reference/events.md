@@ -146,7 +146,8 @@ from [UI Events](https://www.w3.org/TR/2026/WD-uievents-20260221/#events-composi
 - `copy`, `cut` and `paste` are never dispatched. The clipboard
   shortcuts of an `input` and a `textarea` read and write the clipboard directly.
 - `inputType` is limited to the values for typing, a paste, a composition,
-  Enter, Backspace, Delete, a word delete, a cut, undo and redo.
+  Enter, Backspace, Delete, a word delete, a cut, undo, redo and the emptying of a value by
+  assistive technology.
 
 ## Focus
 

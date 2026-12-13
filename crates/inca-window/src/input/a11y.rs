@@ -1,0 +1,377 @@
+// Copyright (c) 2026 tom96da
+// SPDX-License-Identifier: MIT OR Apache-2.0
+
+//! The requests of assistive technology at a text control.
+
+use gpui::{App, Window};
+use inca_gpui::InputRequest;
+use inca_node::NodeId;
+
+use crate::dispatch::EventDispatcher;
+
+impl EventDispatcher {
+    /// Sets the selection of the text control `node` to the bytes from `anchor` to `focus`.
+    pub(crate) fn a11y_select(
+        &self,
+        node: NodeId,
+        anchor: usize,
+        focus: usize,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let macos = cfg!(target_os = "macos");
+        self.cells
+            .document
+            .borrow_mut()
+            .select_text_control_bytes(node, anchor, focus, macos);
+        self.text_changed(node, window, cx);
+    }
+
+    /// Puts `text` over the selection of `node`, as the platform's text input does.
+    pub(crate) fn a11y_replace_selected(
+        &self,
+        node: NodeId,
+        text: String,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.apply_unmark(node, window, cx);
+        let request = InputRequest::Replace { range: None, text };
+        self.apply_input_request(node, request, window, cx);
+    }
+
+    /// Puts `text` over the whole value of `node`. A control without the focus commits at once, so
+    /// its `change` fires.
+    pub(crate) fn a11y_set_value(
+        &self,
+        node: NodeId,
+        text: &str,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.apply_unmark(node, window, cx);
+        let text = self.lines_of(node).typed(text);
+        let focused = self.cells.focused_node(window, cx) == Some(node);
+        if !focused {
+            // `commit_text_control` reports no `change` without the baseline of a focus.
+            self.cells
+                .document
+                .borrow_mut()
+                .begin_text_control_focus(node);
+        }
+        let state = self.text_control_state(node);
+        if text.is_empty() {
+            // The typed path of `apply_input_request` returns without an edit for no text.
+            if let Some(edit) = state.clear() {
+                self.run_edit(node, &edit, None, window, cx);
+            }
+        } else {
+            let range = Some(0..state.len_utf16());
+            let request = InputRequest::Replace { range, text };
+            self.apply_input_request(node, request, window, cx);
+        }
+        if focused {
+            return;
+        }
+        let change = {
+            let mut document = self.cells.document.borrow_mut();
+            // A listener may have destroyed the node, whose text state is not created again.
+            document.tree().get(node).is_some() && document.end_text_control_focus(node)
+        };
+        if change {
+            self.fire_change(node, window, cx);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use gpui::TestAppContext;
+    use inca_gpui::{A11yRequest, EventSink};
+    use inca_test_macros::gpui_cases;
+
+    use crate::tests::input::{
+        InputScene, act_at, cancel_beforeinput, edited, input_scene, log, mark, record, row,
+        set_maxlength, textarea_scene, types,
+    };
+
+    const EVENTS: &[&str] = &["beforeinput", "input", "change"];
+
+    fn act(s: &InputScene, cx: &mut TestAppContext, request: A11yRequest) {
+        s.in_window(cx, |s, window, cx| {
+            EventSink::a11y_action(&s.dispatcher, s.input, request, window, cx);
+        });
+        cx.run_until_parked();
+    }
+
+    fn set_value(s: &InputScene, cx: &mut TestAppContext, text: &str) {
+        act(s, cx, A11yRequest::SetValue(text.to_owned()));
+    }
+
+    fn user_valid(s: &InputScene) -> bool {
+        let document = s.cells.document.borrow();
+        let control = document.tree().control_state(s.input);
+        control.is_some_and(inca_node::ControlState::has_user_validity)
+    }
+
+    #[gpui::test]
+    fn a_value_set_on_the_focused_input_fires_change_at_the_blur(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "ab");
+        s.focus(cx, s.input);
+        record(&s, s.input, EVENTS);
+
+        set_value(&s, cx, "xy");
+
+        assert_eq!(types(&s), ["beforeinput", "input"]);
+        assert_eq!(s.state().value(), "xy");
+        s.focus(cx, s.button);
+        assert_eq!(types(&s), ["change"]);
+    }
+
+    #[gpui::test]
+    fn a_value_set_on_an_unfocused_input_fires_change_at_once(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "ab");
+        record(&s, s.input, EVENTS);
+
+        set_value(&s, cx, "xy");
+
+        assert_eq!(types(&s), ["beforeinput", "input", "change"]);
+        assert_eq!(s.state().value(), "xy");
+    }
+
+    #[gpui::test]
+    fn a_value_past_maxlength_is_cut_to_the_text_that_fits(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "ab");
+        set_maxlength(&s, "4");
+
+        set_value(&s, cx, "cdefgh");
+
+        assert_eq!(s.state().value(), "cdef");
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::input_drops_it("input", "a\nb", "ab")]
+    #[case::textarea_keeps_it("textarea", "a\nb", "a\nb")]
+    #[case::textarea_normalizes_it("textarea", "a\r\nb", "a\nb")]
+    fn a_line_break_of_a_value_follows_the_control(
+        cx: &mut TestAppContext,
+        tag: &str,
+        text: &str,
+        value: &str,
+    ) {
+        let s = if tag == "input" {
+            input_scene(cx, "z")
+        } else {
+            textarea_scene(cx, "z")
+        };
+
+        set_value(&s, cx, text);
+
+        assert_eq!(s.state().value(), value);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::set_value(A11yRequest::SetValue("z".to_owned()), "z")]
+    #[case::replace_selected(A11yRequest::ReplaceSelectedText("z".to_owned()), "abkz")]
+    fn a_text_request_ends_the_composition_first(
+        cx: &mut TestAppContext,
+        request: A11yRequest,
+        value: &str,
+    ) {
+        let s = input_scene(cx, "ab");
+        s.focus(cx, s.input);
+        s.select(2, 2);
+        s.request(cx, mark("k"));
+        record(&s, s.input, &["compositionend", "beforeinput"]);
+
+        act(&s, cx, request);
+
+        assert_eq!(types(&s), ["compositionend", "beforeinput"]);
+        assert_eq!(s.state().value(), value);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::empty("")]
+    #[case::only_a_line_break("\n")]
+    fn an_empty_value_deletes_the_content(cx: &mut TestAppContext, text: &str) {
+        let s = input_scene(cx, "ab");
+        s.focus(cx, s.input);
+        record(&s, s.input, EVENTS);
+
+        set_value(&s, cx, text);
+
+        let line = |kind, cancelable, value| {
+            row(
+                kind,
+                Some("deleteContent"),
+                None,
+                Some(false),
+                cancelable,
+                value,
+            )
+        };
+        assert_eq!(
+            log(&s),
+            [line("beforeinput", true, "ab"), line("input", false, "")]
+        );
+        assert_eq!(s.state().value(), "");
+    }
+
+    #[gpui::test]
+    fn an_empty_value_on_an_empty_input_fires_nothing(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "");
+        record(&s, s.input, EVENTS);
+
+        set_value(&s, cx, "");
+
+        assert_eq!(types(&s), Vec::<String>::new());
+    }
+
+    #[gpui::test]
+    fn an_empty_value_on_an_unfocused_input_fires_change(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "ab");
+        record(&s, s.input, EVENTS);
+
+        set_value(&s, cx, "");
+
+        assert_eq!(types(&s), ["beforeinput", "input", "change"]);
+        assert_eq!(s.state().value(), "");
+    }
+
+    #[gpui::test]
+    fn an_unfocused_input_has_its_user_validity_when_change_fires(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "ab");
+        s.set_attribute("required");
+        let seen = Rc::new(Cell::new(false));
+        let (input, seen_in) = (s.input, Rc::clone(&seen));
+        act_at(&s, input, "change", move |cells| {
+            let document = cells.document.borrow();
+            seen_in.set(
+                document
+                    .tree()
+                    .control_state(input)
+                    .is_some_and(inca_node::ControlState::has_user_validity),
+            );
+        });
+
+        set_value(&s, cx, "");
+
+        assert!(seen.get());
+    }
+
+    #[gpui::test]
+    fn a_canceled_value_on_an_unfocused_input_changes_nothing(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "ab");
+        record(&s, s.input, EVENTS);
+        cancel_beforeinput(&s);
+
+        set_value(&s, cx, "xy");
+
+        assert_eq!(types(&s), ["beforeinput"]);
+        assert_eq!(s.state().value(), "ab");
+        assert!(!user_valid(&s));
+    }
+
+    #[gpui::test]
+    fn a_focus_and_blur_after_an_unfocused_value_fire_no_change(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "ab");
+        set_value(&s, cx, "xy");
+        record(&s, s.input, EVENTS);
+
+        s.focus(cx, s.input);
+        s.focus(cx, s.button);
+
+        assert_eq!(types(&s), Vec::<String>::new());
+    }
+
+    #[gpui::test]
+    fn a_beforeinput_listener_that_removes_the_input_fires_no_change(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "ab");
+        record(&s, s.input, EVENTS);
+        let (parent, input) = (s.parent, s.input);
+        act_at(&s, input, "beforeinput", move |cells| {
+            let mut document = cells.document.borrow_mut();
+            document
+                .remove_child(&*cells.window.borrow(), parent, input)
+                .unwrap();
+        });
+
+        set_value(&s, cx, "xy");
+
+        assert_eq!(types(&s), ["beforeinput"]);
+    }
+
+    #[gpui::test]
+    fn a_beforeinput_listener_that_destroys_the_input_leaves_it_no_text_state(
+        cx: &mut TestAppContext,
+    ) {
+        let s = input_scene(cx, "ab");
+        record(&s, s.input, EVENTS);
+        let input = s.input;
+        act_at(&s, input, "beforeinput", move |cells| {
+            let mut document = cells.document.borrow_mut();
+            let _ = document.destroy_node(&mut *cells.window.borrow_mut(), input);
+        });
+
+        set_value(&s, cx, "xy");
+
+        assert_eq!(types(&s), ["beforeinput"]);
+        assert!(s.cells.document.borrow().text_control(input).is_none());
+    }
+
+    #[gpui::test]
+    fn one_undo_restores_a_deleted_value(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "ab");
+        s.focus(cx, s.input);
+
+        set_value(&s, cx, "");
+        s.key(cx, "secondary-z");
+
+        assert_eq!(s.state().value(), "ab");
+    }
+
+    #[gpui::test]
+    fn a_value_set_on_a_readonly_input_does_nothing(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "ab");
+        s.set_attribute("readonly");
+        record(&s, s.input, EVENTS);
+
+        set_value(&s, cx, "xy");
+
+        assert_eq!(types(&s), Vec::<String>::new());
+        assert_eq!(s.state().value(), "ab");
+    }
+
+    #[gpui::test]
+    fn replace_selected_text_replaces_the_selection_only(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "abc");
+        s.select(1, 2);
+
+        act(&s, cx, A11yRequest::ReplaceSelectedText("X".to_owned()));
+
+        assert_eq!(edited(&s), ("aXc".to_owned(), 2..2, false));
+    }
+
+    #[gpui::test]
+    fn a_text_selection_request_selects_from_anchor_to_focus(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "abcd");
+        s.focus(cx, s.input);
+        record(&s, s.input, &["select", "selectionchange"]);
+
+        let request = A11yRequest::SetTextSelection {
+            anchor: 3,
+            focus: 1,
+        };
+        act(&s, cx, request);
+
+        assert_eq!(edited(&s), ("abcd".to_owned(), 1..3, true));
+        assert_eq!(types(&s), ["select", "selectionchange"]);
+    }
+}

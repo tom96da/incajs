@@ -6,7 +6,7 @@ use std::rc::Rc;
 use gpui::{App, MouseUpEvent, ScrollHandle, Window};
 use inca_document::TextControlState;
 use inca_document::{EventPayload, KeyPayload};
-use inca_gpui::{EventSink, InputRequest, Reveal, TextControlLayout, modifiers_of};
+use inca_gpui::{A11yRequest, EventSink, InputRequest, Reveal, TextControlLayout, modifiers_of};
 use inca_node::NodeId;
 
 use crate::dispatch::EventDispatcher;
@@ -285,6 +285,16 @@ impl EventSink for EventDispatcher {
         cx: &mut App,
     ) {
         self.apply_input_request(node_id, request, window, cx);
+    }
+
+    fn a11y_action(
+        &self,
+        node_id: NodeId,
+        request: A11yRequest,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        EventDispatcher::a11y_action(self, node_id, request, window, cx);
     }
 
     fn take_caret_reveal(&self, node_id: NodeId) -> Option<Reveal> {
