@@ -116,6 +116,7 @@ mod tests {
                         session,
                         window_config,
                         auto_resized: Cell::new((false, false)),
+                        platform_ids: std::rc::Rc::default(),
                     })
                 },
             )

@@ -4,7 +4,7 @@
 //! The window of an app: the entry that is still loading, the view that draws the document, and
 //! the opening of the window.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
 
@@ -13,7 +13,9 @@ use gpui::{
     WindowOptions, div, prelude::*, px, size,
 };
 
-use inca_gpui::{EventSink, NodeLayout, Scrollbars, build_element, node_gutter};
+use inca_gpui::{
+    A11yFrame, EventSink, NodeLayout, PlatformIds, Scrollbars, build_element, node_gutter,
+};
 use inca_jsenv::{EngineError, ErrorReporter, PendingModule};
 
 use super::session::{Failure, Session, clock_of};
@@ -70,6 +72,8 @@ pub(crate) struct HostedApp {
     /// Whether [`maybe_auto_resize_to_content`] has already resized the
     /// window's width and its height. Each fires once.
     pub(crate) auto_resized: Cell<(bool, bool)>,
+    /// The platform ids that the accessibility tree keeps between frames.
+    pub(crate) platform_ids: Rc<RefCell<PlatformIds>>,
 }
 
 impl Render for HostedApp {
@@ -81,9 +85,16 @@ impl Render for HostedApp {
         let host = session.cells.document.borrow();
         let top = host.tree().document_element();
         let spec = top.and_then(|id| host.style().spec(host.tree(), id));
+        let tree = window.is_a11y_active().then(|| host.accessibility_tree());
+        let a11y = tree.as_deref().map(|tree| A11yFrame {
+            document: &host,
+            tree,
+            scale: window.scale_factor(),
+            ids: Rc::clone(&self.platform_ids),
+        });
         let element = spec.as_deref().map_or_else(
             || div().into_any_element(),
-            |spec| build_element(spec, &session.dispatcher, mode, None),
+            |spec| build_element(spec, &session.dispatcher, mode, a11y.as_ref()),
         );
         // The element of the document fills the window; the walk records only its children.
         if let Some(id) = top {
@@ -183,6 +194,7 @@ pub(crate) fn open(
                         session,
                         window_config: window_config.cloned(),
                         auto_resized: Cell::new((false, false)),
+                        platform_ids: Rc::default(),
                     }
                 })
             },
