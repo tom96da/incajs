@@ -163,6 +163,10 @@ rules, with the differences below.
 - After the last node, Tab leaves nothing focused and the next Tab starts at
   the first node. Focus stays in the window.
 
+## Constraint validation
+
+A form submission fires no `invalid` event.
+
 ## Dispatching events
 
 `dispatchEvent()` sends an event that a script builds with an
