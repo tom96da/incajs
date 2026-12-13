@@ -45,6 +45,7 @@ its lifetime marker. These types derive it:
 | `WindowInstance` | `inca-bridge` | The window object | None |
 | `TokenList` | `inca-bridge` | A `classList` object | None |
 | `TokenListIterator` | `inca-bridge` | A `classList` iterator | None |
+| `ValidityInstance` | `inca-bridge` | A `ValidityState` object | None |
 | `IncaStyle` | `inca-bridge` | A `CSSStyleDeclaration` object | None |
 | `IncaSignal` | `inca-bridge` | An `AbortSignal` object | Its reason, traced |
 | `IncaController` | `inca-bridge` | An `AbortController` object | Its signal, traced |
@@ -234,6 +235,7 @@ only with the `test-support` feature of `inca-bridge`.
 | `removeAttribute` | `(nodeId: number, key: string) => void` | Remove an attribute prop. Removing `style` clears the style props. Removing a key that isn't set does nothing. The name folds as in `setAttribute`. |
 | `attributeNames` | `(nodeId: number) => string[]` | The keys of the attributes of `nodeId`, in the order they were set. |
 | `classList` | `(nodeId: number) => DOMTokenList` | The `DOMTokenList` over the `class` attribute of `nodeId`. |
+| `validityState` | `(nodeId: number) => ValidityState` | Create a `ValidityState` over the validity states of `nodeId`, read at each call. A freed node reads `valid`. |
 | `setStyle` | `(nodeId: number, key: string, value: string \| number \| boolean) => void` | Set a style prop. The `style` attribute is derived again. |
 | `removeStyle` | `(nodeId: number, key: string) => void` | Remove a style prop so it renders as if never set. Removing a key that isn't set does nothing. The `style` attribute is derived again. |
 | `styleOf` | `(nodeId: number) => CSSStyleDeclaration` | Create a `CSSStyleDeclaration` object over the style props of `nodeId`. The element keeps one object for its lifetime. |

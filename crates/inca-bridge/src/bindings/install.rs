@@ -39,6 +39,7 @@ pub fn install(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
     crate::element::install_html(&natives)?;
     crate::node::install_node(&natives)?;
     crate::token_list::install_token_list(&natives)?;
+    crate::validity_state::install_validity_state(&natives)?;
     crate::inline_style::install_style(&natives)?;
     crate::dataset::install_dataset(&natives)?;
     crate::element::install_aria(&natives)?;

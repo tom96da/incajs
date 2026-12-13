@@ -65,6 +65,29 @@ export interface HTMLInputElement extends HTMLElement {
     end: number,
     selectionMode?: SelectionMode,
   ): void;
+  /** Whether the input is a candidate for constraint validation. */
+  readonly willValidate: boolean;
+  /**
+   * The custom message when one is set, else an English sentence for the first broken constraint.
+   * It is `""` when the input is valid or is no candidate for constraint validation.
+   */
+  readonly validationMessage: string;
+  /**
+   * Fires `invalid` at the input when it is a candidate that breaks a constraint.
+   * @returns `false` when it is a candidate that breaks a constraint, else `true`.
+   */
+  checkValidity(): boolean;
+  /**
+   * Checks as `checkValidity()` does, then focuses the input when it is connected and `invalid`
+   * is not canceled. It draws no message bubble.
+   * @returns What `checkValidity()` returns.
+   */
+  reportValidity(): boolean;
+  /**
+   * Sets a message that makes the input invalid.
+   * @param error - The message, or `""` to clear it.
+   */
+  setCustomValidity(error: string): void;
 }
 
 /** What `setRangeText` selects after it replaces the text. */
@@ -166,4 +189,27 @@ export interface HTMLTextAreaElement extends HTMLElement {
    * negative value throws a `DOMException` named `IndexSizeError`.
    */
   minLength: number;
+  /** Whether the textarea is a candidate for constraint validation. */
+  readonly willValidate: boolean;
+  /**
+   * The custom message when one is set, else an English sentence for the first broken constraint.
+   * It is `""` when the textarea is valid or is no candidate for constraint validation.
+   */
+  readonly validationMessage: string;
+  /**
+   * Fires `invalid` at the textarea when it is a candidate that breaks a constraint.
+   * @returns `false` when it is a candidate that breaks a constraint, else `true`.
+   */
+  checkValidity(): boolean;
+  /**
+   * Checks as `checkValidity()` does, then focuses the textarea when it is connected and `invalid`
+   * is not canceled. It draws no message bubble.
+   * @returns What `checkValidity()` returns.
+   */
+  reportValidity(): boolean;
+  /**
+   * Sets a message that makes the textarea invalid.
+   * @param error - The message, or `""` to clear it.
+   */
+  setCustomValidity(error: string): void;
 }

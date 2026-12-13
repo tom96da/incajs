@@ -20,6 +20,7 @@ pub mod test_support;
 #[cfg(test)]
 mod tests;
 mod token_list;
+mod validity_state;
 mod window;
 
 pub use bindings::{Host, JsState, install};

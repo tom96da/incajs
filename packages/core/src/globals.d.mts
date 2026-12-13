@@ -306,6 +306,11 @@ declare global {
         | "setSelectionRange"
         | "select"
         | "setRangeText"
+        | "willValidate"
+        | "validationMessage"
+        | "checkValidity"
+        | "reportValidity"
+        | "setCustomValidity"
       >;
     [Symbol.hasInstance](value: unknown): value is HTMLInputElement;
   };
@@ -337,6 +342,11 @@ declare global {
         | "rows"
         | "maxLength"
         | "minLength"
+        | "willValidate"
+        | "validationMessage"
+        | "checkValidity"
+        | "reportValidity"
+        | "setCustomValidity"
       >;
     [Symbol.hasInstance](value: unknown): value is HTMLTextAreaElement;
   };

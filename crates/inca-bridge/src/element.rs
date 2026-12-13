@@ -22,6 +22,7 @@ mod selector;
 mod semantics;
 mod style_props;
 mod textarea;
+mod validation;
 
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use capture::install_capture;

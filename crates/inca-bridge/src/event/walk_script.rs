@@ -1,13 +1,15 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The `dispatchEvent` and `click` natives that start a walk from a script.
+//! The walks that a script starts: `dispatchEvent`, `click`, and the `invalid` event of the check
+//! and report validity steps.
 
 use std::rc::Rc;
 
 use inca_document::EventPayload;
 use inca_jsenv::callbacks;
 use inca_node::NodeId;
+use inca_node::form::{Validity, validity};
 use rquickjs::{Class, Ctx, Exception, Result as JsResult, Value};
 
 use super::walk::{listened, next_event_id, run, script_walk};
@@ -109,6 +111,50 @@ pub(crate) fn lose_focus(ctx: &Ctx<'_>, host: &Rc<Host>, target: NodeId) {
         ) {
             run(ctx, host, &walk, next_event_id(host));
         }
+    }
+}
+
+/// The most `invalid` firings that run inside one another. A deeper firing is left out without an
+/// error.
+const MAX_INVALID_DEPTH: u32 = 43;
+
+/// The answer of the check validity steps.
+pub(crate) enum Check {
+    /// The node satisfies its constraints, is barred from constraint validation or is freed.
+    Valid,
+    /// The node suffers from a constraint. `canceled` says that a listener of `invalid` canceled it.
+    Invalid { canceled: bool },
+}
+
+/// Fires `invalid` at `target` when it is a candidate that suffers from a constraint. The answer is
+/// decided before the event, and a firing past [`MAX_INVALID_DEPTH`] is left out.
+pub(crate) fn invalid(ctx: &Ctx<'_>, host: &Rc<Host>, target: NodeId) -> Check {
+    if validity(host.document.borrow().tree(), target).is_none_or(Validity::is_valid) {
+        return Check::Valid;
+    }
+    let walk = Walk {
+        name: "invalid",
+        flags: inca_document::spec_of("invalid").flags,
+        target: EventTargetId::Node(target),
+        cut: &[],
+        payload: &EventPayload::None,
+        trusted: true,
+    };
+    let heard = listened(
+        &host.document.borrow(),
+        walk.name,
+        walk.flags,
+        walk.target,
+        walk.cut,
+    );
+    if !heard || host.js.borrow().invalid_depth == MAX_INVALID_DEPTH {
+        return Check::Invalid { canceled: false };
+    }
+    host.js.borrow_mut().invalid_depth += 1;
+    let outcome = run(ctx, host, &walk, next_event_id(host));
+    host.js.borrow_mut().invalid_depth -= 1;
+    Check::Invalid {
+        canceled: outcome.canceled,
     }
 }
 

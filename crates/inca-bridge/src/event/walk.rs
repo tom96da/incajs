@@ -16,7 +16,7 @@ use inca_document::EventTargetId;
 use inca_document::Flags;
 
 pub(crate) use super::walk_click::click;
-pub(crate) use super::walk_script::{dispatch_event, lose_focus};
+pub(crate) use super::walk_script::{Check, dispatch_event, invalid, lose_focus};
 pub(crate) use super::walk_targets::fire_abort;
 pub(super) use super::walk_targets::targets_of;
 
