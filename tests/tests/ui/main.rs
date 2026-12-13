@@ -24,3 +24,4 @@ mod tabindex;
 mod template;
 mod textarea;
 mod timing;
+mod validation;
