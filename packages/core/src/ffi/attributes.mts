@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { native } from "./native.mts";
-import type { CSSStyleDeclaration, DOMTokenList } from "../element/types.mts";
+import type { CSSStyleDeclaration, DOMTokenList, ValidityState } from "../element/types.mts";
 import type { AttributeValue, NodeId, StyleProps } from "../types.mts";
 
 /**
@@ -47,6 +47,15 @@ export function getAttribute(nodeId: NodeId, key: string): AttributeValue | null
  */
 export function classList(nodeId: NodeId): DOMTokenList {
   return native().classList(nodeId);
+}
+
+/**
+ * Makes the validity states of `nodeId`, which may be freed.
+ * @param nodeId - the control to read
+ * @returns the live states
+ */
+export function validityState(nodeId: NodeId): ValidityState {
+  return native().validityState(nodeId);
 }
 
 /**

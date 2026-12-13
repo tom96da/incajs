@@ -60,6 +60,7 @@ export {
   setAttribute,
   setStyle,
   styleOf,
+  validityState,
 } from "./attributes.mts";
 export { layoutOf, scrollIntoViewNode, scrollNode, scrollOf } from "./layout.mts";
 export {

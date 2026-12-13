@@ -3,6 +3,39 @@
 
 import type { HTMLElement } from "./types.mts";
 
+/**
+ * The validity states of a form control, read live from the control. A flag is the state of the
+ * control even when the control is barred from constraint validation, except where the flag says
+ * otherwise.
+ */
+export interface ValidityState {
+  /**
+   * A required control has no value or selection. It is `false` for a disabled or read-only text
+   * control.
+   */
+  readonly valueMissing: boolean;
+  /** The value is not of the `type` of the input. */
+  readonly typeMismatch: boolean;
+  /** The value does not match the `pattern`. */
+  readonly patternMismatch: boolean;
+  /** A value the user edited is longer than `maxlength`. */
+  readonly tooLong: boolean;
+  /** A value the user edited is shorter than `minlength`. */
+  readonly tooShort: boolean;
+  /** The value is below `min`. */
+  readonly rangeUnderflow: boolean;
+  /** The value is above `max`. */
+  readonly rangeOverflow: boolean;
+  /** The value is not on the `step` grid. */
+  readonly stepMismatch: boolean;
+  /** The text of the control cannot be read as a value. */
+  readonly badInput: boolean;
+  /** A message set by `setCustomValidity()` is not empty. */
+  readonly customError: boolean;
+  /** `true` when every other flag is `false`. */
+  readonly valid: boolean;
+}
+
 /** The handle of an `<input>`. */
 export interface HTMLInputElement extends HTMLElement {
   /**
@@ -65,6 +98,8 @@ export interface HTMLInputElement extends HTMLElement {
     end: number,
     selectionMode?: SelectionMode,
   ): void;
+  /** The validity states of the input. Every read returns the same object. */
+  readonly validity: ValidityState;
   /** Whether the input is a candidate for constraint validation. */
   readonly willValidate: boolean;
   /**
@@ -189,6 +224,8 @@ export interface HTMLTextAreaElement extends HTMLElement {
    * negative value throws a `DOMException` named `IndexSizeError`.
    */
   minLength: number;
+  /** The validity states of the textarea. Every read returns the same object. */
+  readonly validity: ValidityState;
   /** Whether the textarea is a candidate for constraint validation. */
   readonly willValidate: boolean;
   /**
