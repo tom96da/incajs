@@ -138,6 +138,7 @@ takes a percentage such as `"50%"`. A key that starts with `-` is unknown.
 | Key | Value | Notes |
 | --- | --- | --- |
 | `display` | `"flex"` \| `"block"` \| `"grid"` \| `"none"` | |
+| `visibility` | `"visible"` \| `"hidden"` \| `"collapse"` | `"collapse"` hides like `"hidden"`, and a collapsed flex item keeps its space |
 | `flexDirection` | `"row"` \| `"column"` \| `"row-reverse"` \| `"column-reverse"` | |
 | `justifyContent` | `"start"` \| `"end"` \| `"flex-start"` \| `"flex-end"` \| `"center"` \| `"stretch"` | main-axis alignment |
 | `alignItems` | `"start"` \| `"end"` \| `"flex-start"` \| `"flex-end"` \| `"center"` \| `"stretch"` | cross-axis alignment |

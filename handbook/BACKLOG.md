@@ -742,13 +742,6 @@ A fixed entry is deleted and its ID is never reused.
   adds a `content-visibility` style that skips painting and the focus
   handles of the subtree, and maps `until-found` to it.
 
-- **B-142 `visibility` style is unsupported**
-  `Units: gpui,bridge · Size: M · Impact: Low`
-
-  `visibility: hidden` keeps the node painted and focusable. The fix adds a
-  `visibility` prop that skips painting and the focus handle, and descendants
-  inherit it unless they override it.
-
 - **B-140 A container with `pointer-events: none` becomes `target`**
   `Units: gpui,core · Size: M · Impact: Low`
 
