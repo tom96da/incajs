@@ -336,8 +336,7 @@ export interface CSSStyleDeclaration {
  * The properties that reflect `role` and the `aria-*` attributes. A text property reads the
  * attribute, or `null` when it is absent. Assigning `null` or `undefined` removes the attribute
  * and any other value sets its text. The element properties read the elements an attribute names
- * by ID, or the elements assigned. An assignment sets the attribute to an empty string. Nothing
- * reaches assistive technology.
+ * by ID, or the elements assigned. An assignment sets the attribute to an empty string.
  */
 export interface ARIAMixin {
   role: string | null;

@@ -2539,3 +2539,20 @@ A fixed entry is deleted and its ID is never reused.
   cause is unknown. The clip filter of AccessKit is ruled out, because nothing sets
   `ClipsChildren`. Next step: compare `Window::debug_a11y_tree_json()` with the AT-SPI walk in the
   same frame.
+
+- **B-464 Most ARIA properties of composite widgets and tables are not carried**
+  `Units: document,gpui · Size: M · Impact: Medium`
+
+  These reach no assistive technology, so a listbox or combobox that moves its active item with
+  `aria-activedescendant` announces no active item, and a virtual list announces no position:
+
+  - `aria-activedescendant`, `aria-controls`, `aria-details`, `aria-errormessage`, `aria-flowto`
+  - `aria-posinset`, `aria-setsize`, `aria-sort`
+  - `aria-colcount`, `aria-colindex`, `aria-colindextext`, `aria-colspan`
+  - `aria-rowcount`, `aria-rowindex`, `aria-rowindextext`, `aria-rowspan`
+  - `aria-autocomplete`, `aria-keyshortcuts`, `aria-multiline`, `aria-roledescription`
+  - `aria-braillelabel`, `aria-brailleroledescription`
+  - `aria-dropeffect`, `aria-grabbed`
+
+  Fix: carry each one that AccessKit has a field or a role for in the accessibility tree, and write
+  it on the platform node.

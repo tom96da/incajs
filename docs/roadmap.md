@@ -43,7 +43,7 @@ are done. Interactive visual state is not built yet.
 
 :::: in-progress Phase 5: Accessibility
 A semantics layer, platform accessibility APIs, and keyboard reachability. Element roles and ARIA
-properties are done. Platform accessibility APIs are not built yet.
+properties are done. macOS and Linux get the platform accessibility APIs; Windows does not yet.
 ::::
 
 :::: in-progress Phase 6: Runtime standard library
