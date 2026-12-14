@@ -143,6 +143,23 @@ impl Harness {
         self.settle();
     }
 
+    /// Runs `step` as [`Harness::drive`] does, after settling as the `type` request does, so the
+    /// step reaches the node that pending work focuses.
+    pub(super) fn drive_text(
+        &mut self,
+        step: impl FnOnce(
+            WindowHandle<HostedApp>,
+            AnyWindowHandle,
+            &mut App,
+            &EventDispatcher,
+        ) -> Result<(), Failure>,
+    ) {
+        self.drive(|window, any, cx, dispatcher| {
+            dev::settle(window, cx)?;
+            step(window, any, cx, dispatcher)
+        });
+    }
+
     /// Makes every render after this call take `mode` as the platform's scrollbar setting, until
     /// the next call, then settles. The test platform shows classic bars until this is called.
     pub fn scrollbars(&mut self, mode: Scrollbars) {

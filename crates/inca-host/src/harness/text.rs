@@ -18,7 +18,7 @@ impl Harness {
     /// Panics when the focused node is not a text control that takes text, or when no window is
     /// open.
     pub fn ime_mark(&mut self, text: &str) {
-        self.drive(|window, any, cx, dispatcher| dev::mark(window, any, cx, dispatcher, text));
+        self.drive_text(|window, any, cx, dispatcher| dev::mark(window, any, cx, dispatcher, text));
     }
 
     /// Inserts `text` in place of the composition of the focused text control,
@@ -29,7 +29,9 @@ impl Harness {
     /// Panics when the focused node is not a text control that takes text, or when no window is
     /// open.
     pub fn ime_commit(&mut self, text: &str) {
-        self.drive(|window, any, cx, dispatcher| dev::commit(window, any, cx, dispatcher, text));
+        self.drive_text(|window, any, cx, dispatcher| {
+            dev::commit(window, any, cx, dispatcher, text)
+        });
     }
 
     /// Ends the composition of the focused text control and keeps its text.
@@ -39,7 +41,7 @@ impl Harness {
     /// Panics when the focused node is not a text control that takes text, or when no window is
     /// open.
     pub fn ime_unmark(&mut self) {
-        self.drive(dev::unmark);
+        self.drive_text(dev::unmark);
     }
 
     /// Replaces the platform clipboard with the plain text `text`.
@@ -89,6 +91,17 @@ mod tests {
 
     /// Gives the `input` of [`FIELD`] the value `abc`.
     const ABC: &str = "n.nodeHandle(field)[0].value = 'abc';";
+
+    /// Adds a second `input`, held in `globalThis.next`, which a frame callback focuses after the
+    /// load has settled. The first `input` cancels its `keydown`.
+    const MOVING: &str = r"
+            globalThis.cb[1] = (e) => e.preventDefault();
+            listen(field, 'keydown', 1);
+            const next = n.createNode('input')[0].__node_id;
+            n.appendChild(n.bodyElement(n.documentNodeId()), next);
+            globalThis.next = next;
+            requestAnimationFrame(() => requestAnimationFrame(() => n.focusNode(next)));
+        ";
 
     fn value(h: &Harness) -> String {
         eval_string(h, "__inca_native__.nodeHandle(globalThis.field)[0].value")
@@ -142,6 +155,25 @@ mod tests {
         let mut h = load_listening(cx, &fixture);
 
         operation(&mut h);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::typed(|h| h.type_text("x"))]
+    #[case::marked(|h| h.ime_mark("x"))]
+    #[case::committed(|h| h.ime_commit("x"))]
+    fn text_goes_to_the_node_a_pending_frame_callback_focuses(
+        cx: &mut TestAppContext,
+        #[case] operation: fn(&mut Harness),
+    ) {
+        let mut h = load_listening(cx, &format!("{FIELD}{MOVING}"));
+
+        operation(&mut h);
+
+        assert_eq!(
+            eval_string(&h, "__inca_native__.nodeHandle(globalThis.next)[0].value"),
+            "x"
+        );
     }
 
     #[gpui::test]

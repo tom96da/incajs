@@ -66,7 +66,9 @@ impl Harness {
     /// Panics when `text` holds a control character other than a line feed and a tab, or when no
     /// window is open.
     pub fn type_text(&mut self, text: &str) {
-        self.drive(|window, any, cx, dispatcher| dev::type_text(window, any, cx, dispatcher, text));
+        self.drive_text(|window, any, cx, dispatcher| {
+            dev::type_text(window, any, cx, dispatcher, text)
+        });
     }
 
     /// The keystrokes of `keys`, each with the text the platform's input method gives it.
