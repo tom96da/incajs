@@ -134,7 +134,8 @@ fn a_composition_fires_start_update_and_input_pairs(cx: &mut TestAppContext) {
     );
     s.request(cx, mark("k"));
     s.request(cx, mark("か"));
-    let composition = |kind, data, value| row(kind, None, Some(data), None, true, value);
+    let composition =
+        |kind, data, cancelable, value| row(kind, None, Some(data), None, cancelable, value);
     let edit = |kind, data, cancelable, value| {
         row(
             kind,
@@ -148,11 +149,11 @@ fn a_composition_fires_start_update_and_input_pairs(cx: &mut TestAppContext) {
     assert_eq!(
         log(&s),
         [
-            composition("compositionstart", "", "ab"),
-            composition("compositionupdate", "k", "ab"),
+            composition("compositionstart", "", true, "ab"),
+            composition("compositionupdate", "k", false, "ab"),
             edit("beforeinput", "k", false, "ab"),
             edit("input", "k", false, "abk"),
-            composition("compositionupdate", "か", "abk"),
+            composition("compositionupdate", "か", false, "abk"),
             edit("beforeinput", "か", false, "abk"),
             edit("input", "か", false, "abか"),
         ]

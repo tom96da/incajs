@@ -134,8 +134,20 @@ pub const EVENTS: [EventSpec; 37] = [
         },
     ),
     spec("compositionstart", Flags::ALL),
-    spec("compositionupdate", Flags::ALL),
-    spec("compositionend", Flags::ALL),
+    spec(
+        "compositionupdate",
+        Flags {
+            cancelable: false,
+            ..Flags::ALL
+        },
+    ),
+    spec(
+        "compositionend",
+        Flags {
+            cancelable: false,
+            ..Flags::ALL
+        },
+    ),
     spec(
         "select",
         Flags {
@@ -246,8 +258,8 @@ mod tests {
     #[case::input("input", true, false, true)]
     #[case::change("change", true, false, false)]
     #[case::compositionstart("compositionstart", true, true, true)]
-    #[case::compositionupdate("compositionupdate", true, true, true)]
-    #[case::compositionend("compositionend", true, true, true)]
+    #[case::compositionupdate("compositionupdate", true, false, true)]
+    #[case::compositionend("compositionend", true, false, true)]
     #[case::unknown("custom", false, false, false)]
     fn the_flags_of_each_event_name_match_the_standard(
         #[case] name: &str,

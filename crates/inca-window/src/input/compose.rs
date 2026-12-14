@@ -179,10 +179,10 @@ mod tests {
         assert_eq!(
             log(&s),
             [
-                row("compositionupdate", None, Some("か"), None, true, "abk"),
+                row("compositionupdate", None, Some("か"), None, false, "abk"),
                 edit("beforeinput", false, "abk"),
                 edit("input", false, "abか"),
-                row("compositionend", None, Some("か"), None, true, "abか"),
+                row("compositionend", None, Some("か"), None, false, "abか"),
             ]
         );
     }
@@ -224,7 +224,7 @@ mod tests {
         assert_eq!(
             log(&s),
             [
-                row("compositionupdate", None, Some(""), None, true, "abk"),
+                row("compositionupdate", None, Some(""), None, false, "abk"),
                 row(
                     "beforeinput",
                     Some("insertCompositionText"),
@@ -241,7 +241,7 @@ mod tests {
                     false,
                     "ab"
                 ),
-                row("compositionend", None, Some(""), None, true, "ab"),
+                row("compositionend", None, Some(""), None, false, "ab"),
             ]
         );
     }
@@ -263,7 +263,7 @@ mod tests {
         s.request(cx, InputRequest::Unmark);
         assert_eq!(
             log(&s),
-            [row("compositionend", None, Some("k"), None, true, "abk")]
+            [row("compositionend", None, Some("k"), None, false, "abk")]
         );
     }
 
@@ -443,7 +443,7 @@ mod tests {
         assert_eq!(
             log(&s),
             [
-                row("compositionupdate", None, Some("cde"), None, true, "abcde"),
+                row("compositionupdate", None, Some("cde"), None, false, "abcde"),
                 row(
                     "beforeinput",
                     Some("insertCompositionText"),
@@ -460,7 +460,7 @@ mod tests {
                     false,
                     "abcd"
                 ),
-                row("compositionend", None, Some("cde"), None, true, "abcd"),
+                row("compositionend", None, Some("cde"), None, false, "abcd"),
             ]
         );
         assert_eq!(edited_text(&s), ("abcd".to_owned(), None));

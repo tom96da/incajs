@@ -60,8 +60,8 @@ fn base_fields_follow_the_spec_rows_and_prevent_default_needs_cancelable(cx: &mu
         ("input", true, false, true),
         ("change", true, false, false),
         ("compositionstart", true, true, true),
-        ("compositionupdate", true, true, true),
-        ("compositionend", true, true, true),
+        ("compositionupdate", true, false, true),
+        ("compositionend", true, false, true),
         ("select", true, false, false),
         ("selectionchange", true, false, false),
     ];

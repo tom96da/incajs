@@ -2001,13 +2001,6 @@ A fixed entry is deleted and its ID is never reused.
   `mouseup`. Chromium fires no boundary event at the release. Fix: end the drag without firing them
   and let the next pointer move report the change.
 
-- **B-375 `compositionupdate` and `compositionend` are cancelable**
-  `Units: document · Size: S · Impact: Low`
-
-  The host fires both events as cancelable, so `preventDefault()` sets `defaultPrevented` on them.
-  UI Events defines both as not cancelable. Fix: give the `compositionupdate` and `compositionend`
-  rows of `EVENTS` in `crates/inca-document/src/event/flags.rs` the flags of the standard.
-
 - **B-376 A window deactivation ends the pointer capture**
   `Units: window · Size: S · Impact: Low`
 
