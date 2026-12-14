@@ -370,6 +370,25 @@ pub(crate) const KEYED: &str = r"
             n.focusNode(box);
         ";
 
+/// `KEYED` with the listeners logging `type:key:repeat`.
+pub(crate) const REPEATED: &str = r"
+            const n = __inca_native__;
+            const box = n.createNode('div')[0].__node_id;
+            n.setStyle(box, 'width', 100);
+            n.setStyle(box, 'height', 50);
+            n.setAttribute(box, 'tabindex', '0');
+            n.appendChild(n.bodyElement(n.documentNodeId()), box);
+            globalThis.log = [];
+            globalThis.cb = {
+                0: (e) => {
+                    globalThis.log.push(`${e.type}:${e.key}:${e.repeat}`);
+                },
+            };
+            listen(box, 'keydown', 0);
+            listen(box, 'keyup', 0);
+            n.focusNode(box);
+        ";
+
 pub(crate) fn log(h: &Harness) -> String {
     h.window
         .read_with(&h.cx, |app, _| {
@@ -384,6 +403,34 @@ pub(crate) fn log(h: &Harness) -> String {
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub(crate) fn node(h: &Harness, name: &str) -> NodeId {
     eval_f64(h, &format!("globalThis.{name}")) as NodeId
+}
+
+/// The scene of the tests of the `click` request.
+pub(crate) mod automation {
+    /// A 100 x 50 box at (40, 20) whose center is (90, 45), a `<style>` element beside it, and a
+    /// log of the pointer events the box receives.
+    pub(crate) const SCENE: &str = r"
+        const n = __inca_native__;
+        const box = n.createNode('div')[0].__node_id;
+        n.setStyle(box, 'width', 100);
+        n.setStyle(box, 'height', 50);
+        n.setStyle(box, 'margin_left', 40);
+        n.setStyle(box, 'margin_top', 20);
+        n.appendChild(n.bodyElement(n.documentNodeId()), box);
+        const style = n.createNode('style')[0].__node_id;
+        n.appendChild(n.bodyElement(n.documentNodeId()), style);
+        globalThis.box = box;
+        globalThis.sty = style;
+        globalThis.log = [];
+        for (const type of ['mouseover', 'mousedown', 'mouseup', 'click']) {
+            n.addEventListener(box, type, (e) => {
+                globalThis.log.push(e.type + '@' + e.clientX + '/' + e.clientY);
+            });
+        }
+    ";
+
+    pub(crate) const CLICKED_AT_THE_CENTER: &str =
+        "mouseover@90/45,mousedown@90/45,mouseup@90/45,click@90/45";
 }
 
 /// The scenes and request helpers of the tests of the `type` request.

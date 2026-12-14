@@ -173,12 +173,6 @@ impl EventDispatcher {
             .collect()
     }
 
-    /// The nearest node that is `a`, `b` or an ancestor of both.
-    pub(super) fn common_ancestor(&self, a: NodeId, b: NodeId) -> Option<NodeId> {
-        let above_b = self.path_from(b);
-        self.path_from(a).into_iter().find(|i| above_b.contains(i))
-    }
-
     /// The nodes that receive no pointer `mousedown`, `mouseup`, `click` or
     /// `dblclick`: a disabled button, input or textarea on the path from the mouse target
     /// or the pressed target of the event, and the ancestors of that control.

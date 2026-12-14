@@ -32,7 +32,7 @@ fn log(h: &mut Harness, id: &str) -> Vec<String> {
 
 fn input_run(h: &mut Harness) {
     click(h, "field");
-    h.keystrokes("a");
+    h.key_down("a");
     click(h, "plain");
 }
 
@@ -85,7 +85,7 @@ fn keyboard_events_carry_their_bubbles_cancelable_and_composed_flags(cx: &mut Te
     let mut h = load(cx, "event-flags");
     click(&mut h, "box");
 
-    h.keystrokes("a");
+    h.key_down("a");
     h.key_up("a");
 
     assert_eq!(

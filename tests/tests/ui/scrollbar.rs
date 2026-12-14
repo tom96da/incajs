@@ -37,7 +37,7 @@ fn drag_thumb_onto_field(h: &mut Harness) {
 /// Moves to `at` with no button, then presses F9 to mark where the observed part starts.
 fn mark_at(h: &mut Harness, at: gpui::Point<gpui::Pixels>) {
     h.move_to(at, None, Modifiers::none());
-    h.keystrokes("f9");
+    h.key_down("f9");
 }
 
 /// Right-presses and releases the thumb spot of `#obox` after `wait` on the fake clock.
@@ -104,7 +104,7 @@ fn a_thumb_dragged_past_the_end_scrolls_to_the_end(cx: &mut TestAppContext) {
     let mut h = load(cx, "scrollbar");
     drag_thumb_onto_field(&mut h);
 
-    h.keystrokes("e");
+    h.key_down("e");
 
     assert_eq!(text_of(&mut h, "at-end"), "true");
 }
@@ -126,7 +126,7 @@ fn a_thumb_drag_fires_no_pointer_or_mouse_move(cx: &mut TestAppContext) {
     let middle = inset(&mut h, "box", 7.5, 50.0);
     let field = center(&mut h, "field");
     h.mouse_down(grab, MouseButton::Left, none);
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.move_to(middle, Some(MouseButton::Left), none);
     h.move_to(field, Some(MouseButton::Left), none);
@@ -159,7 +159,7 @@ fn a_thumb_dragged_by_half_its_travel_scrolls_half_the_range(cx: &mut TestAppCon
     h.mouse_down(grab, MouseButton::Left, none);
 
     h.move_to(half, Some(MouseButton::Left), none);
-    h.keystrokes("e");
+    h.key_down("e");
 
     near(text_of(&mut h, "scroll-top").parse().unwrap(), 450.0);
 }
@@ -173,10 +173,10 @@ fn a_thumb_dragged_above_the_track_scrolls_to_the_start(cx: &mut TestAppContext)
     let above = inset(&mut h, "box", 7.5, -10.0);
     h.mouse_down(grab, MouseButton::Left, none);
     h.move_to(half, Some(MouseButton::Left), none);
-    h.keystrokes("e");
+    h.key_down("e");
 
     h.move_to(above, Some(MouseButton::Left), none);
-    h.keystrokes("e");
+    h.key_down("e");
 
     assert_eq!(text_of(&mut h, "scroll-top"), "0");
 }
@@ -190,7 +190,7 @@ fn a_horizontal_thumb_dragged_past_the_end_scrolls_to_the_end(cx: &mut TestAppCo
     h.mouse_down(grab, MouseButton::Left, none);
 
     h.move_to(past, Some(MouseButton::Left), none);
-    h.keystrokes("e");
+    h.key_down("e");
 
     assert_eq!(text_of(&mut h, "h-at-end"), "true");
 }
@@ -235,7 +235,7 @@ fn a_release_over_a_strip_after_a_press_in_the_content_targets_the_container(
 fn a_canceled_pointerdown_on_a_bar_suppresses_the_mouse_events(cx: &mut TestAppContext) {
     let mut h = load(cx, "scrollbar");
     let none = Modifiers::none();
-    h.keystrokes("p");
+    h.key_down("p");
     let at = track(&mut h);
     mark_at(&mut h, at);
 
@@ -270,7 +270,7 @@ fn a_thumb_drag_release_fires_pointerup_and_mouseup_at_the_container(cx: &mut Te
     h.mouse_down(grab, MouseButton::Left, none);
     h.move_to(middle, Some(MouseButton::Left), none);
     h.move_to(field, Some(MouseButton::Left), none);
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.mouse_up(field, MouseButton::Left, none);
 
@@ -281,7 +281,7 @@ fn a_thumb_drag_release_fires_pointerup_and_mouseup_at_the_container(cx: &mut Te
 fn a_capture_set_in_a_bar_press_ends_at_the_bar_release(cx: &mut TestAppContext) {
     let mut h = load(cx, "scrollbar");
     let none = Modifiers::none();
-    h.keystrokes("k");
+    h.key_down("k");
     let at = track(&mut h);
     mark_at(&mut h, at);
 
@@ -304,7 +304,7 @@ fn a_bar_press_during_a_capture_goes_to_the_capturing_node(cx: &mut TestAppConte
     h.mouse_down(above, MouseButton::Left, none);
     h.move_to(nudged, Some(MouseButton::Left), none);
     h.move_to(at, Some(MouseButton::Left), none);
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.mouse_down(at, MouseButton::Right, none);
     h.mouse_up(at, MouseButton::Right, none);
@@ -338,7 +338,7 @@ fn an_overlay_thumb_dragged_past_the_end_scrolls_to_the_end(cx: &mut TestAppCont
     h.scrollbars(Scrollbars::Overlay);
     drag_thumb_onto_field(&mut h);
 
-    h.keystrokes("e");
+    h.key_down("e");
 
     assert_eq!(text_of(&mut h, "at-end"), "true");
 }
@@ -353,7 +353,7 @@ fn a_horizontal_overlay_thumb_dragged_past_the_end_scrolls_to_the_end(cx: &mut T
     h.mouse_down(grab, MouseButton::Left, none);
 
     h.move_to(past, Some(MouseButton::Left), none);
-    h.keystrokes("e");
+    h.key_down("e");
 
     assert_eq!(text_of(&mut h, "h-at-end"), "true");
 }

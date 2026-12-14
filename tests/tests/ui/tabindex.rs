@@ -57,8 +57,8 @@ fn tab_moves_focus_through_the_tabindex_order_from_a_node_with_tabindex_minus_on
     let mut h = load(cx, "tabindex-order");
     click(&mut h, "t4");
 
-    h.keystrokes("tab tab");
-    h.keystrokes("shift-tab");
+    h.key_down("tab tab");
+    h.key_down("shift-tab");
 
     assert_eq!(text_of(&mut h, "log"), "t4 t5 t0 t5");
 }

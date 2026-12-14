@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! What JS sees of scrolling. The scroll containers of a real `VirtualTree`, rendered through
-//! `render_tree_with_events`, scroll by `ScrollEvent`s, by script offsets and by the reveal of
+//! `render_tree`, scroll by `ScrollEvent`s, by script offsets and by the reveal of
 //! focused or scrolled-to nodes.
 
 #![allow(clippy::unwrap_used)]

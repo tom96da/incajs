@@ -81,7 +81,7 @@ fn click_stop_keeps_the_ancestor_handler_from_running(cx: &mut TestAppContext) {
 fn keydown_enter_runs_for_enter(cx: &mut TestAppContext) {
     let mut h = load(cx, "listeners-modifiers");
 
-    h.keystrokes("enter");
+    h.key_down("enter");
 
     assert_eq!(text_of(&mut h, "log"), "enter");
 }
@@ -90,7 +90,7 @@ fn keydown_enter_runs_for_enter(cx: &mut TestAppContext) {
 fn keydown_enter_skips_other_keys(cx: &mut TestAppContext) {
     let mut h = load(cx, "listeners-modifiers");
 
-    h.keystrokes("x");
+    h.key_down("x");
 
     assert_eq!(text_of(&mut h, "log"), "");
 }

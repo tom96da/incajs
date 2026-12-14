@@ -126,12 +126,15 @@ here, never in a crate or a package.
   it.
 - The `test-support` feature of `inca-host` gates its `Harness` and `snapshot` modules (`automation`
   gates `snapshot` too) and enables gpui's test platform and the `test-support` features of
-  `inca-bridge`, `inca-gpui` and `inca-window`. The `test-support` feature of `inca-bridge` exposes
-  the engine helpers its tests share and registers the natives that only tests call, and the one of
+  `inca-bridge`, `inca-gpui` and `inca-window`. The `Harness` presses keys, types text and drives
+  the input method through the functions that answer the `type` and `waitIdle` requests, so a UI
+  test and an e2e test of the same input run the same code. Its `click` runs the function that
+  answers the `click` request. The `test-support` feature of `inca-bridge` exposes the engine
+  helpers its tests share and registers the natives that only tests call, and the one of
   `inca-window` enables gpui's test platform and exposes `inca_window::test_support` (`TestRoot`,
   the cells, `mount_root`, `Frame`) with the `test-support` features of `inca-document` and
-  `inca-gpui`. The one of `inca-gpui` exposes the scrollbar setting that a dependent crate's tests
-  read. A dev-dependency turns each on.
+  `inca-gpui`. The one of `inca-gpui` exposes `render_tree` and the scrollbar setting that a
+  dependent crate's tests read. A dev-dependency turns each on.
 - The `automation` feature of `inca-host` answers `click`, `type`, `snapshot` and `waitIdle` on the
   dev protocol, in a debug build only. The e2e tests need a host built with it.
 

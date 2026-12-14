@@ -383,12 +383,9 @@ mod tests {
     use super::*;
     use crate::element::input::text_runs;
     use crate::tests::*;
-    use crate::{Scrollbars, render_tree, render_tree_with_events};
+    use crate::{Scrollbars, render_tree};
     use gpui::InputHandler as _;
-    use gpui::{
-        Context, IntoElement, Keystroke, Render, TestAppContext, TextStyle, VisualTestContext,
-        point, size,
-    };
+    use gpui::{Keystroke, TestAppContext, TextStyle, VisualTestContext, point, size};
     use inca_node::VirtualTree;
     use inca_style::StyleCache;
     use inca_style::set_style;
@@ -416,7 +413,7 @@ mod tests {
 
     fn drawn(cx: &mut VisualTestContext, probe: &Probe) {
         cx.draw(point(px(0.), px(0.)), size(px(800.), px(600.)), |_, _| {
-            render_tree_with_events(
+            render_tree(
                 &probe.tree.borrow(),
                 &StyleCache::new(),
                 0,
@@ -431,19 +428,11 @@ mod tests {
         probe.layouts_of_text_controls.borrow()[&0].clone()
     }
 
-    struct PlainView(VirtualTree);
-
-    impl Render for PlainView {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            render_tree(&self.0, &StyleCache::new(), 0).unwrap()
-        }
-    }
-
     #[gpui::test]
-    fn an_input_without_a_sink_registers_no_input_handler(cx: &mut TestAppContext) {
+    fn an_input_without_a_focus_handle_registers_no_input_handler(cx: &mut TestAppContext) {
         let mut tree = input_tree(100.0);
         tree.set_attribute(0, "placeholder", "hint").unwrap();
-        let window = cx.add_window(|_, _| PlainView(tree));
+        let window = cx.add_window(|_, _| ProbeView(probe_of(tree)));
         let mut cx = VisualTestContext::from_window(window.into(), cx);
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let handled =

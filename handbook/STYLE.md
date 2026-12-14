@@ -34,7 +34,9 @@ A convention without a rule is a review criterion.
 
 `clippy.toml` restricts each item (a type, a macro or a derive) whose use can let a value outlive
 the JS runtime that owns what it refers to, for example `rquickjs::Persistent` and `JsLifetime`. A
-value kept past its runtime aborts the process when the runtime drops.
+value kept past its runtime aborts the process when the runtime drops. It also restricts the
+`simulate_keystrokes` methods of `gpui`'s test contexts, so a test presses keys only through the
+`Harness`, the way an automation request does, or dispatches the platform key events itself.
 
 - **Scope**: lift the restriction per item, with an `allow` at the use. A type with a lifetime
   parameter sits in a module of its own, and the `allow` goes on that module. Don't lift it for a

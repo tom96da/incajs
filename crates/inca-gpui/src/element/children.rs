@@ -261,6 +261,37 @@ mod tests {
         );
     }
 
+    /// Draws two empty text children, each before a 20px box, and checks the y of the second box.
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::block_container(None, 20.)]
+    #[case::flex_column(Some(8.), 28.)]
+    fn an_empty_text_child_takes_no_space_and_adds_no_gap(
+        cx: &mut TestAppContext,
+        flex_gap: Option<f64>,
+        second_y: f32,
+    ) {
+        let mut tree = VirtualTree::new();
+        let root = boxed(&mut tree, None, 100., 100.);
+        if let Some(gap) = flex_gap {
+            set_style(&mut tree, root, "display", "flex").unwrap();
+            set_style(&mut tree, root, "flex_direction", "column").unwrap();
+            set_style(&mut tree, root, "gap", gap).unwrap();
+        }
+        for _ in 0..2 {
+            let empty = tree.create_node("#text").unwrap();
+            tree.set_data(empty, "").unwrap();
+            tree.append_child(root, empty).unwrap();
+            boxed(&mut tree, Some(root), 20., 20.);
+        }
+        let cx = cx.add_empty_window();
+        draw(cx, &tree, &probe());
+        assert_eq!(
+            f32::from(cx.debug_bounds("node-4").unwrap().origin.y),
+            second_y
+        );
+    }
+
     #[gpui::test]
     fn a_text_child_is_recorded(cx: &mut TestAppContext) {
         let mut tree = VirtualTree::new();

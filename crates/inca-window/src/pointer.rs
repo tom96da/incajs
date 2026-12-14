@@ -5,6 +5,7 @@
 
 mod bar;
 mod capture;
+mod click;
 mod mouse;
 
 pub(crate) use mouse::pointer_payload;

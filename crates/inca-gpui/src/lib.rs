@@ -6,10 +6,9 @@ pub mod event_sink;
 pub mod input;
 mod pointer;
 mod scrollbar;
-pub use element::{
-    NodeLayout, TextInputHandler, build_element, build_element_with_events, node_gutter, rect_of,
-    render_tree, render_tree_with_events,
-};
+#[cfg(any(test, feature = "test-support"))]
+pub use element::render_tree;
+pub use element::{NodeLayout, TextInputHandler, build_element, node_gutter, rect_of};
 pub use event_sink::{
     EventSink, Reveal, click_payload, context_menu_payload, is_menu_key, key_down_payload,
     key_up_payload, modifiers_of, mouse_at, mouse_down_payload, mouse_move_payload,

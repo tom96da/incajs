@@ -210,7 +210,7 @@ fn a_control_click_fires_the_press_events_the_platform_gives(cx: &mut TestAppCon
 fn a_release_on_a_sibling_clicks_their_common_parent(cx: &mut TestAppContext) {
     let mut h = load(cx, "click-two-nodes");
     let none = Modifiers::none();
-    h.keystrokes("f9");
+    h.key_down("f9");
     let a = center(&mut h, "a");
     let b = center(&mut h, "b");
     h.mouse_down(a, MouseButton::Left, none);
@@ -228,7 +228,7 @@ fn a_release_on_a_sibling_clicks_their_common_parent(cx: &mut TestAppContext) {
 fn a_release_on_the_parent_of_the_pressed_node_clicks_the_parent(cx: &mut TestAppContext) {
     let mut h = load(cx, "click-two-nodes");
     let none = Modifiers::none();
-    h.keystrokes("f9");
+    h.key_down("f9");
     let a1 = center(&mut h, "a1");
     let up = inset(&mut h, "a", 10.0, 30.0);
     h.mouse_down(a1, MouseButton::Left, none);
@@ -287,9 +287,9 @@ fn a_space_release_on_a_button_the_mouse_holds_clicks(cx: &mut TestAppContext) {
     let mut h = load(cx, "click-two-nodes");
     let btn = center(&mut h, "btn");
     click(&mut h, "btn");
-    h.keystrokes("f9");
+    h.key_down("f9");
     h.mouse_down(btn, MouseButton::Left, Modifiers::none());
-    h.keystrokes("space");
+    h.key_down("space");
 
     h.key_up("space");
 
@@ -305,9 +305,9 @@ fn the_mouse_release_after_a_space_click_clicks_again(cx: &mut TestAppContext) {
     let btn = center(&mut h, "btn");
     click(&mut h, "btn");
     h.mouse_down(btn, MouseButton::Left, Modifiers::none());
-    h.keystrokes("space");
+    h.key_down("space");
     h.key_up("space");
-    h.keystrokes("f9");
+    h.key_down("f9");
     h.move_to(btn, Some(MouseButton::Left), Modifiers::none());
 
     h.mouse_up(btn, MouseButton::Left, Modifiers::none());
@@ -322,7 +322,7 @@ fn the_mouse_release_after_a_space_click_clicks_again(cx: &mut TestAppContext) {
 fn a_pressed_button_takes_the_focus_right_after_mousedown(cx: &mut TestAppContext) {
     let mut h = load(cx, "click-two-nodes");
     let btn = center(&mut h, "btn");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.mouse_down(btn, MouseButton::Left, Modifiers::none());
     h.mouse_up(btn, MouseButton::Left, Modifiers::none());
@@ -337,7 +337,7 @@ fn a_pressed_button_takes_the_focus_right_after_mousedown(cx: &mut TestAppContex
 fn a_release_with_no_press_fires_pointerup_and_mouseup_alone(cx: &mut TestAppContext) {
     let mut h = load(cx, "click-two-nodes");
     let a = center(&mut h, "a");
-    h.keystrokes("f9");
+    h.key_down("f9");
     h.move_to(a, None, Modifiers::none());
 
     h.mouse_up(a, MouseButton::Left, Modifiers::none());

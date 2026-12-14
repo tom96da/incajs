@@ -1,22 +1,28 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The `type` automation request: key presses for text and input method steps.
+//! The key presses of the `type` automation request, for text and input method steps.
 
 use gpui::{
     AnyWindowHandle, App, InputHandler, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers,
     PlatformInput, WindowHandle,
 };
+#[cfg(any(test, feature = "automation"))]
 use inca_node::NodeId;
 use inca_window::EventDispatcher;
+#[cfg(any(test, feature = "automation"))]
 use serde::Deserialize;
+#[cfg(any(test, feature = "automation"))]
 use serde_json::Value;
 
 use super::automation::{closed, invalid, settle};
-use super::composition::{self, with_handler};
+#[cfg(any(test, feature = "automation"))]
+use super::composition;
+use super::composition::with_handler;
 use crate::app::{Failure, HostedApp};
 
 /// The `params` of `type`.
+#[cfg(any(test, feature = "automation"))]
 #[derive(Deserialize)]
 struct Params {
     node: Option<NodeId>,
@@ -24,6 +30,7 @@ struct Params {
 }
 
 /// One step of `type`.
+#[cfg(any(test, feature = "automation"))]
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum Step {
@@ -48,7 +55,21 @@ fn keystroke_of(c: char) -> Keystroke {
     }
 }
 
+/// Fails for a text that holds a control character other than a line feed and a tab.
+fn check_text(text: &str) -> Result<(), Failure> {
+    if text
+        .chars()
+        .any(|c| c.is_control() && !matches!(c, '\n' | '\t'))
+    {
+        return Err(invalid(
+            "a text holds a control character other than a line feed and a tab".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 /// Focuses `node` when given, then runs the steps in order, drawing a frame after each key.
+#[cfg(any(test, feature = "automation"))]
 pub(super) fn type_steps(
     window: WindowHandle<HostedApp>,
     cx: &mut App,
@@ -56,14 +77,10 @@ pub(super) fn type_steps(
 ) -> Result<(), Failure> {
     let Params { node, steps } = serde_json::from_value(params.unwrap_or(Value::Null))
         .map_err(|err| invalid(format!("invalid params: {err}")))?;
-    let has_control = steps.iter().any(|step| {
-        matches!(step, Step::Text { text }
-            if text.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\t')))
-    });
-    if has_control {
-        return Err(invalid(
-            "a text holds a control character other than a line feed and a tab".to_owned(),
-        ));
+    for step in &steps {
+        if let Step::Text { text } = step {
+            check_text(text)?;
+        }
     }
     settle(window, cx)?;
     if let Some(node) = node {
@@ -75,11 +92,7 @@ pub(super) fn type_steps(
     let any = AnyWindowHandle::from(window);
     for step in &steps {
         match step {
-            Step::Text { text } => {
-                for c in text.chars() {
-                    press(window, any, cx, &dispatcher, c)?;
-                }
-            }
+            Step::Text { text } => type_text(window, any, cx, &dispatcher, text)?,
             Step::Mark { text } => composition::mark(window, any, cx, &dispatcher, text)?,
             Step::Commit { text } => composition::commit(window, any, cx, &dispatcher, text)?,
             Step::Unmark => composition::unmark(window, any, cx, &dispatcher)?,
@@ -89,6 +102,7 @@ pub(super) fn type_steps(
 }
 
 /// Asks for the focus of `node` and checks that it holds it after a frame.
+#[cfg(any(test, feature = "automation"))]
 fn focus(window: WindowHandle<HostedApp>, cx: &mut App, node: NodeId) -> Result<(), Failure> {
     let connected = window
         .update(cx, |app, _, _| {
@@ -119,8 +133,22 @@ fn focus(window: WindowHandle<HostedApp>, cx: &mut App, node: NodeId) -> Result<
     Err(invalid(format!("node {node} does not take the focus")))
 }
 
-/// Presses and releases the key of `c`. Its text goes to the node that holds the focus after the
-/// `keydown`, the `keyup` to the one that holds it after the text.
+/// Types `text`, one key press per character, after checking it holds no control character.
+pub(crate) fn type_text(
+    window: WindowHandle<HostedApp>,
+    any: AnyWindowHandle,
+    cx: &mut App,
+    dispatcher: &EventDispatcher,
+    text: &str,
+) -> Result<(), Failure> {
+    check_text(text)?;
+    for c in text.chars() {
+        press(window, any, cx, dispatcher, c)?;
+    }
+    Ok(())
+}
+
+/// Presses and releases the key of `c`.
 fn press(
     window: WindowHandle<HostedApp>,
     any: AnyWindowHandle,
@@ -129,12 +157,26 @@ fn press(
     c: char,
 ) -> Result<(), Failure> {
     let keystroke = keystroke_of(c);
+    key_down(window, any, cx, dispatcher, &keystroke, false)?;
+    key_up(window, any, cx, &keystroke)
+}
+
+/// Presses `keystroke`, with `repeat` as its `is_held`. Its text goes to the node that holds the
+/// focus after the `keydown`, unless a listener canceled it.
+pub(crate) fn key_down(
+    window: WindowHandle<HostedApp>,
+    any: AnyWindowHandle,
+    cx: &mut App,
+    dispatcher: &EventDispatcher,
+    keystroke: &Keystroke,
+    repeat: bool,
+) -> Result<(), Failure> {
     let down = any
         .update(cx, |_, window, cx| {
             window.dispatch_event(
                 PlatformInput::KeyDown(KeyDownEvent {
                     keystroke: keystroke.clone(),
-                    is_held: false,
+                    is_held: repeat,
                     prefer_character_input: false,
                 }),
                 cx,
@@ -142,19 +184,33 @@ fn press(
         })
         .map_err(closed)?;
     settle(window, cx)?;
-    if down.propagate {
-        let text = c.to_string();
+    if let (true, Some(text)) = (down.propagate, &keystroke.key_char) {
         let sent = with_handler(any, cx, dispatcher, false, |handler, window, cx| {
             // A key ends a running composition and keeps its text before its own text goes in.
             handler.unmark_text(window, cx);
-            handler.replace_text_in_range(None, &text, window, cx);
+            handler.replace_text_in_range(None, text, window, cx);
         })?;
         if sent {
             settle(window, cx)?;
         }
     }
+    Ok(())
+}
+
+/// Releases `keystroke` to the node that holds the focus.
+pub(crate) fn key_up(
+    window: WindowHandle<HostedApp>,
+    any: AnyWindowHandle,
+    cx: &mut App,
+    keystroke: &Keystroke,
+) -> Result<(), Failure> {
     any.update(cx, |_, window, cx| {
-        window.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke }), cx);
+        window.dispatch_event(
+            PlatformInput::KeyUp(KeyUpEvent {
+                keystroke: keystroke.clone(),
+            }),
+            cx,
+        );
     })
     .map_err(closed)?;
     settle(window, cx)
@@ -164,10 +220,12 @@ fn press(
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use gpui::TestAppContext;
+    use gpui::{AnyWindowHandle, Keystroke, TestAppContext, WindowHandle};
     use inca_test_macros::gpui_cases;
     use serde_json::{Value, json};
 
+    use super::key_down;
+    use crate::app::HostedApp;
     use crate::tests::eval_in_window;
     use crate::tests::typing::{
         FIELD, NO_TEXT_CONTROL, OTHER, failure, id_of, log_of, mark, null_result, scene, send,
@@ -184,19 +242,51 @@ mod tests {
         assert_eq!(value_of(cx, window, "field"), "abc");
     }
 
-    #[gpui::test]
-    fn a_typed_string_is_one_undo_step(cx: &mut TestAppContext) {
-        let (window, sender, _) = scene(cx, &[FIELD]);
-        steps(cx, &sender, [text("abc")]);
+    /// Runs the keydown step of `keystroke` on the window of the scene.
+    fn key_down_of(
+        cx: &mut TestAppContext,
+        window: WindowHandle<HostedApp>,
+        keystroke: &Keystroke,
+        repeat: bool,
+    ) {
+        cx.update(|cx| {
+            let dispatcher = window
+                .update(cx, |app, _, _| app.session.dispatcher.clone())
+                .unwrap();
+            let any = AnyWindowHandle::from(window);
+            key_down(window, any, cx, &dispatcher, keystroke, repeat).unwrap();
+        });
+    }
 
-        let undo = if cfg!(target_os = "macos") {
-            "cmd-z"
-        } else {
-            "ctrl-z"
-        };
-        cx.simulate_keystrokes(window.into(), undo);
+    #[gpui::test]
+    fn a_key_without_text_sends_no_text(cx: &mut TestAppContext) {
+        let (window, _, _) = scene(cx, &[FIELD]);
+
+        key_down_of(cx, window, &Keystroke::parse("escape").unwrap(), false);
 
         assert_eq!(value_of(cx, window, "field"), "");
+        assert_eq!(log_of(cx, window), "keydown");
+    }
+
+    #[gpui::test]
+    fn a_repeated_key_fires_keydown_with_repeat_true(cx: &mut TestAppContext) {
+        let (window, _, _) = scene(cx, &[FIELD]);
+        eval_in_window(
+            cx,
+            window,
+            r"
+            __inca_native__.addEventListener(globalThis.field, 'keydown', (e) => {
+                globalThis.log.push('repeat:' + e.repeat);
+            });
+            '';
+            ",
+        );
+        let keystroke = Keystroke::parse("a").unwrap().with_simulated_ime();
+
+        key_down_of(cx, window, &keystroke, true);
+
+        assert_eq!(value_of(cx, window, "field"), "a");
+        assert_eq!(log_of(cx, window), "keydown,repeat:true,beforeinput,input");
     }
 
     #[gpui::test]

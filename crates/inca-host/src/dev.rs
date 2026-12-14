@@ -14,19 +14,23 @@
 //! opens the window at the size the config gives, else the mounted content's
 //! size, else the default size, unless the app reported a failed load.
 
-#[cfg(any(test, feature = "automation"))]
+#[cfg(any(test, feature = "automation", feature = "test-support"))]
 mod automation;
-#[cfg(any(test, feature = "automation"))]
+#[cfg(any(test, feature = "automation", feature = "test-support"))]
 mod composition;
 mod globals;
 mod reload;
 mod serve;
 mod startup;
 mod stdio;
-#[cfg(any(test, feature = "automation"))]
+#[cfg(any(test, feature = "automation", feature = "test-support"))]
 mod typing;
 mod wire;
 
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use automation::{click_node, closed, settle};
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use composition::{commit, mark, unmark};
 pub(crate) use globals::{DevSend, LoadSignal, call_dev_receive, install_dev, install_load_signal};
 pub(crate) use serve::serve_dev_protocol;
 pub(crate) use startup::fail_startup;
@@ -35,4 +39,6 @@ pub(crate) use stdio::Writer;
 pub(crate) use stdio::{
     SharedWriter, StdoutWriter, dev_send, install_panic_hook, reporter_for, send, stdin_lines,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use typing::{key_down, key_up, type_text};
 pub(crate) use wire::ErrorCode;

@@ -35,7 +35,7 @@ fn typed_in(cx: &mut TestAppContext, id: &str, keys: &str) -> Harness {
     let mut h = load(cx, "input-edit");
     click(&mut h, id);
     if !keys.is_empty() {
-        h.keystrokes(keys);
+        h.key_down(keys);
     }
     h
 }
@@ -43,7 +43,7 @@ fn typed_in(cx: &mut TestAppContext, id: &str, keys: &str) -> Harness {
 /// Sends `keys` and returns what they added to `#log`.
 fn added_by(h: &mut Harness, keys: &str) -> String {
     let before = text_of(h, "log");
-    h.keystrokes(keys);
+    h.key_down(keys);
     appended(&before, &text_of(h, "log")).to_owned()
 }
 
@@ -59,7 +59,7 @@ fn typing_into_a_v_model_input_updates_the_model(cx: &mut TestAppContext) {
     let mut h = load(cx, "input");
     click(&mut h, "field");
 
-    h.keystrokes("h i");
+    h.type_text("hi");
 
     assert_eq!(text_of(&mut h, "mirror"), "hi");
 }
@@ -68,11 +68,11 @@ fn typing_into_a_v_model_input_updates_the_model(cx: &mut TestAppContext) {
 fn a_model_change_rewrites_the_input(cx: &mut TestAppContext) {
     let mut h = load(cx, "input");
     click(&mut h, "field");
-    h.keystrokes("h i");
+    h.type_text("hi");
     click(&mut h, "clear");
     click(&mut h, "field");
 
-    h.keystrokes("x");
+    h.key_down("x");
 
     assert_eq!(text_of(&mut h, "mirror"), "x");
 }
@@ -310,7 +310,7 @@ fn cut_in_a_readonly_input_fires_no_beforeinput(cx: &mut TestAppContext) {
 fn a_click_inside_an_input_places_the_caret(cx: &mut TestAppContext) {
     let mut h = typed_in(cx, "f", "a b");
     click(&mut h, "f");
-    h.keystrokes("x");
+    h.key_down("x");
 
     assert_eq!(text_of(&mut h, "value"), "abx");
 }
@@ -319,7 +319,7 @@ fn a_click_inside_an_input_places_the_caret(cx: &mut TestAppContext) {
 fn a_control_press_inside_a_selection_keeps_what_the_platform_keeps(cx: &mut TestAppContext) {
     let mut h = typed_in(cx, "f", "a b secondary-a");
     click_with(&mut h, "f", MouseButton::Left, Modifiers::control(), 1);
-    h.keystrokes("x");
+    h.key_down("x");
 
     assert_eq!(text_of(&mut h, "value"), CTRL_PRESS_VALUE);
 }
@@ -337,7 +337,7 @@ fn copy_replaces_the_text_already_on_the_clipboard(cx: &mut TestAppContext) {
     h.set_clipboard("keep");
     click(&mut h, "field");
 
-    h.keystrokes("secondary-a secondary-c");
+    h.key_down("secondary-a secondary-c");
 
     assert_eq!(h.clipboard().as_deref(), Some("abcd"));
 }
@@ -348,7 +348,7 @@ fn copy_with_nothing_selected_keeps_the_clipboard(cx: &mut TestAppContext) {
     h.set_clipboard("keep");
     click(&mut h, "field");
 
-    h.keystrokes("end secondary-c");
+    h.key_down("end secondary-c");
 
     assert_eq!(h.clipboard().as_deref(), Some("keep"));
 }
@@ -359,7 +359,7 @@ fn cut_writes_the_selection_to_the_clipboard(cx: &mut TestAppContext) {
     h.set_clipboard("keep");
     click(&mut h, "field");
 
-    h.keystrokes("secondary-a secondary-x");
+    h.key_down("secondary-a secondary-x");
 
     assert_eq!(h.clipboard().as_deref(), Some("abcd"));
 }
@@ -369,7 +369,7 @@ fn cut_removes_the_selection_from_the_value(cx: &mut TestAppContext) {
     let mut h = load(cx, "input-clipboard");
     click(&mut h, "field");
 
-    h.keystrokes("secondary-a secondary-x");
+    h.key_down("secondary-a secondary-x");
 
     assert_eq!(text_of(&mut h, "value"), "");
 }
@@ -378,9 +378,9 @@ fn cut_removes_the_selection_from_the_value(cx: &mut TestAppContext) {
 fn cut_fires_its_input_events_as_delete_by_cut(cx: &mut TestAppContext) {
     let mut h = load(cx, "input-clipboard");
     click(&mut h, "field");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
-    h.keystrokes("secondary-a secondary-x");
+    h.key_down("secondary-a secondary-x");
 
     assert_eq!(
         text_of(&mut h, "log"),
@@ -394,7 +394,7 @@ fn cut_in_a_readonly_input_keeps_the_clipboard(cx: &mut TestAppContext) {
     h.set_clipboard("keep");
     click(&mut h, "ro");
 
-    h.keystrokes("secondary-a secondary-x");
+    h.key_down("secondary-a secondary-x");
 
     assert_eq!(h.clipboard().as_deref(), Some("keep"));
 }
@@ -404,9 +404,9 @@ fn paste_inserts_the_clipboard_text_at_the_caret(cx: &mut TestAppContext) {
     let mut h = load(cx, "input-clipboard");
     h.set_clipboard("xy");
     click(&mut h, "field");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
-    h.keystrokes("end secondary-v");
+    h.key_down("end secondary-v");
 
     assert_eq!(
         text_of(&mut h, "log"),
@@ -420,7 +420,7 @@ fn paste_turns_each_line_break_into_a_space(cx: &mut TestAppContext) {
     h.set_clipboard("x\ny");
     click(&mut h, "field");
 
-    h.keystrokes("end secondary-v");
+    h.key_down("end secondary-v");
 
     assert_eq!(text_of(&mut h, "value"), "abcdx y");
 }
@@ -430,9 +430,9 @@ fn paste_into_a_readonly_input_fires_only_its_keydown(cx: &mut TestAppContext) {
     let mut h = load(cx, "input-clipboard");
     h.set_clipboard("x");
     click(&mut h, "ro");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
-    h.keystrokes("secondary-v");
+    h.key_down("secondary-v");
 
     assert_eq!(text_of(&mut h, "log"), "keydown:v");
 }
@@ -443,7 +443,7 @@ fn copy_in_a_readonly_input_writes_the_selection(cx: &mut TestAppContext) {
     h.set_clipboard("keep");
     click(&mut h, "ro");
 
-    h.keystrokes("secondary-a secondary-c");
+    h.key_down("secondary-a secondary-c");
 
     assert_eq!(h.clipboard().as_deref(), Some("abcd"));
 }
@@ -454,7 +454,7 @@ fn paste_with_a_canceled_beforeinput_keeps_the_value(cx: &mut TestAppContext) {
     h.set_clipboard("x");
     click(&mut h, "locked");
 
-    h.keystrokes("end secondary-v f3");
+    h.key_down("end secondary-v f3");
 
     assert_eq!(text_of(&mut h, "locked-value"), "abcd");
 }
@@ -465,7 +465,7 @@ fn paste_replaces_the_selection(cx: &mut TestAppContext) {
     h.set_clipboard("xy");
     click(&mut h, "field");
 
-    h.keystrokes("secondary-a secondary-v");
+    h.key_down("secondary-a secondary-v");
 
     assert_eq!(text_of(&mut h, "value"), "xy");
 }
@@ -475,9 +475,9 @@ fn cut_with_nothing_selected_fires_no_input_event(cx: &mut TestAppContext) {
     let mut h = load(cx, "input-clipboard");
     h.set_clipboard("keep");
     click(&mut h, "field");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
-    h.keystrokes("end secondary-x");
+    h.key_down("end secondary-x");
 
     assert_eq!(text_of(&mut h, "log"), "");
 }
@@ -487,9 +487,9 @@ fn a_multi_line_paste_gives_beforeinput_the_line_breaks_and_input_spaces(cx: &mu
     let mut h = load(cx, "input-clipboard");
     h.set_clipboard("x\ny");
     click(&mut h, "field");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
-    h.keystrokes("end secondary-v");
+    h.key_down("end secondary-v");
 
     assert_eq!(text_of(&mut h, "data"), r#"beforeinput:"x\ny" input:"x y""#);
 }
@@ -498,9 +498,9 @@ fn a_multi_line_paste_gives_beforeinput_the_line_breaks_and_input_spaces(cx: &mu
 fn paste_with_an_empty_clipboard_fires_nothing(cx: &mut TestAppContext) {
     let mut h = load(cx, "input-clipboard");
     click(&mut h, "field");
-    h.keystrokes("f9");
+    h.key_down("f9");
 
-    h.keystrokes("secondary-a secondary-v");
+    h.key_down("secondary-a secondary-v");
 
     assert_eq!(text_of(&mut h, "log"), "");
 }

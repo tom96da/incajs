@@ -46,6 +46,8 @@ pub(crate) struct Probe {
     pub(crate) calls: Calls,
     /// `(event, Window::default_prevented)` at each `pointer_input`.
     pub(crate) prevented: Rc<RefCell<Vec<(String, bool)>>>,
+    /// The event whose `pointer_input` calls `Window::prevent_default`, as a canceled listener does.
+    pub(crate) cancels: Option<&'static str>,
     /// `(event, payload)` of each `pointer_input` and `fire`.
     pub(crate) payloads: Rc<RefCell<Vec<(String, EventPayload)>>>,
     pub(crate) layouts: Rc<RefCell<HashMap<NodeId, NodeLayout>>>,
@@ -142,6 +144,9 @@ impl EventSink for Probe {
         self.payloads
             .borrow_mut()
             .push((event.to_owned(), payload.clone()));
+        if self.cancels == Some(event) {
+            window.prevent_default();
+        }
     }
 
     fn pointer_released(
@@ -211,8 +216,7 @@ impl Render for ProbeView {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         self.0.renders.set(self.0.renders.get() + 1);
         let mode = self.0.mode_now.get().unwrap_or(self.0.mode);
-        render_tree_with_events(&self.0.tree.borrow(), &StyleCache::new(), 0, &self.0, mode)
-            .unwrap()
+        render_tree(&self.0.tree.borrow(), &StyleCache::new(), 0, &self.0, mode).unwrap()
     }
 }
 
@@ -229,6 +233,7 @@ pub(crate) fn probe() -> Probe {
         tracks: true,
         calls: Calls::default(),
         prevented: Rc::default(),
+        cancels: None,
         payloads: Rc::default(),
         layouts: Rc::default(),
         handles: Rc::default(),
@@ -482,9 +487,13 @@ pub(crate) fn layout(
         }
         tree.append_child(root, child).unwrap();
     }
+    let probe = Probe {
+        tracks: false,
+        ..probe()
+    };
     let cx = cx.add_empty_window();
     cx.draw(point(px(0.), px(0.)), size(px(800.), px(600.)), |_, _| {
-        render_tree(&tree, &StyleCache::new(), root).unwrap()
+        render_tree(&tree, &StyleCache::new(), root, &probe, probe.mode).unwrap()
     });
     ["node-0", "node-1", "node-2"][..=children.len()]
         .iter()
@@ -509,7 +518,7 @@ pub(crate) fn frame(cx: &mut TestAppContext, window: gpui::AnyWindowHandle) {
 
 pub(crate) fn draw(cx: &mut gpui::VisualTestContext, tree: &VirtualTree, probe: &Probe) {
     cx.draw(point(px(0.), px(0.)), size(px(800.), px(600.)), |_, _| {
-        render_tree_with_events(tree, &StyleCache::new(), 0, probe, probe.mode).unwrap()
+        render_tree(tree, &StyleCache::new(), 0, probe, probe.mode).unwrap()
     });
 }
 

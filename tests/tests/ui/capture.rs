@@ -22,7 +22,7 @@ fn capture_a(h: &mut Harness) -> Point<Pixels> {
 /// Returns the point of the pointer.
 fn move_over_b(h: &mut Harness) -> Point<Pixels> {
     capture_a(h);
-    h.keystrokes("f9");
+    h.key_down("f9");
     let b = center(h, "b");
     h.move_to(b, LEFT, Modifiers::none());
     h.move_to(nudge(b), LEFT, Modifiers::none());
@@ -34,7 +34,7 @@ fn a_capture_set_in_pointerdown_starts_at_the_next_move(cx: &mut TestAppContext)
     let mut h = load(cx, "capture");
     let a = center(&mut h, "a");
     h.mouse_down(a, MouseButton::Left, Modifiers::none());
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.move_to(nudge(a), LEFT, Modifiers::none());
 
@@ -60,7 +60,7 @@ fn a_captured_move_over_another_node_stays_at_the_capturing_node(cx: &mut TestAp
 fn the_last_release_of_a_capture_fires_lostpointercapture_before_click(cx: &mut TestAppContext) {
     let mut h = load(cx, "capture");
     let p = move_over_b(&mut h);
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.mouse_up(p, MouseButton::Left, Modifiers::none());
 
@@ -79,7 +79,7 @@ fn a_capture_of_another_node_sends_the_click_there(cx: &mut TestAppContext) {
     let c = center(&mut h, "c");
     h.mouse_down(c, MouseButton::Left, Modifiers::none());
     h.move_to(nudge(c), LEFT, Modifiers::none());
-    h.keystrokes("f9");
+    h.key_down("f9");
 
     h.mouse_up(nudge(c), MouseButton::Left, Modifiers::none());
 
@@ -96,9 +96,9 @@ fn a_capture_of_another_node_sends_the_click_there(cx: &mut TestAppContext) {
 fn a_released_capture_stays_until_the_next_pointer_event(cx: &mut TestAppContext) {
     let mut h = load(cx, "capture");
     move_over_b(&mut h);
-    h.keystrokes("f9");
+    h.key_down("f9");
 
-    h.keystrokes("r");
+    h.key_down("r");
 
     assert_eq!(text_of(&mut h, "caps"), "has:false");
 }
@@ -107,8 +107,8 @@ fn a_released_capture_stays_until_the_next_pointer_event(cx: &mut TestAppContext
 fn a_released_capture_ends_at_the_next_move_before_its_boundary_events(cx: &mut TestAppContext) {
     let mut h = load(cx, "capture");
     let p = move_over_b(&mut h);
-    h.keystrokes("f9");
-    h.keystrokes("r");
+    h.key_down("f9");
+    h.key_down("r");
 
     h.move_to(nudge(p), LEFT, Modifiers::none());
 
@@ -125,7 +125,7 @@ fn a_released_capture_ends_at_the_next_move_before_its_boundary_events(cx: &mut 
 fn removing_the_capturing_node_reports_the_loss_at_document(cx: &mut TestAppContext) {
     let mut h = load(cx, "capture");
     capture_a(&mut h);
-    h.keystrokes("x");
+    h.key_down("x");
 
     let b = center(&mut h, "b");
 
@@ -142,7 +142,7 @@ fn set_pointer_capture_with_no_button_held_does_nothing(cx: &mut TestAppContext)
     let mut h = load(cx, "capture");
     let b = center(&mut h, "b");
     h.move_to(b, None, Modifiers::none());
-    h.keystrokes("c");
+    h.key_down("c");
 
     h.move_to(nudge(b), None, Modifiers::none());
 
@@ -168,8 +168,8 @@ fn releasing_one_of_two_buttons_keeps_the_capture(cx: &mut TestAppContext) {
 fn a_capture_moved_to_another_node_fires_lost_before_got_at_the_next_move(cx: &mut TestAppContext) {
     let mut h = load(cx, "capture");
     let p = capture_a(&mut h);
-    h.keystrokes("f9");
-    h.keystrokes("c");
+    h.key_down("f9");
+    h.key_down("c");
 
     h.move_to(nudge(p), LEFT, Modifiers::none());
 
@@ -183,7 +183,7 @@ fn a_capture_moved_to_another_node_fires_lost_before_got_at_the_next_move(cx: &m
 fn a_capture_with_an_unknown_pointer_id_throws_not_found_error(cx: &mut TestAppContext) {
     let mut h = load(cx, "capture");
 
-    h.keystrokes("i");
+    h.key_down("i");
 
     assert_eq!(text_of(&mut h, "caps"), "NotFoundError");
 }
@@ -191,9 +191,9 @@ fn a_capture_with_an_unknown_pointer_id_throws_not_found_error(cx: &mut TestAppC
 #[gpui::test]
 fn a_capture_on_a_removed_node_throws_invalid_state_error(cx: &mut TestAppContext) {
     let mut h = load(cx, "capture");
-    h.keystrokes("x");
+    h.key_down("x");
 
-    h.keystrokes("d");
+    h.key_down("d");
 
     assert_eq!(text_of(&mut h, "caps"), "InvalidStateError");
 }
@@ -202,8 +202,8 @@ fn a_capture_on_a_removed_node_throws_invalid_state_error(cx: &mut TestAppContex
 fn capturing_the_node_that_holds_the_capture_fires_nothing(cx: &mut TestAppContext) {
     let mut h = load(cx, "capture");
     let p = capture_a(&mut h);
-    h.keystrokes("f9");
-    h.keystrokes("s");
+    h.key_down("f9");
+    h.key_down("s");
 
     h.move_to(nudge(p), LEFT, Modifiers::none());
 
@@ -239,7 +239,7 @@ fn a_captured_right_release_sends_auxclick_to_the_capture_target(cx: &mut TestAp
 fn a_capture_follows_its_node_when_vue_moves_it(cx: &mut TestAppContext) {
     let mut h = load(cx, "capture");
     let p = capture_a(&mut h);
-    h.keystrokes("m");
+    h.key_down("m");
 
     h.move_to(nudge(p), LEFT, Modifiers::none());
 
@@ -273,9 +273,9 @@ fn a_removed_node_with_a_pending_capture_has_no_capture(cx: &mut TestAppContext)
     let mut h = load(cx, "capture");
     let a = center(&mut h, "a");
     h.mouse_down(a, MouseButton::Left, Modifiers::none());
-    h.keystrokes("x");
+    h.key_down("x");
 
-    h.keystrokes("h");
+    h.key_down("h");
 
     assert_eq!(text_of(&mut h, "caps"), "has:false");
 }

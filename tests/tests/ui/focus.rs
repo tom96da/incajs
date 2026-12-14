@@ -59,7 +59,7 @@ fn tab_focus_is_visible_in_the_focus_handler(cx: &mut TestAppContext) {
     let mut h = load(cx, "focus-active");
     click(&mut h, "focus-a");
 
-    h.keystrokes("tab");
+    h.key_down("tab");
 
     assert_eq!(text_of(&mut h, "focus-result"), "true");
 }
@@ -106,7 +106,7 @@ fn a_key_after_a_focus_chain_reaches_the_node_that_ended_focused(cx: &mut TestAp
     settled(&mut h, 2);
     let before = text_of(&mut h, "log");
 
-    h.keystrokes("x");
+    h.key_down("x");
 
     assert_eq!(appended(&before, &text_of(&mut h, "log")), "keydown:b");
 }
@@ -115,11 +115,11 @@ fn a_key_after_a_focus_chain_reaches_the_node_that_ended_focused(cx: &mut TestAp
 fn tab_makes_the_focused_control_match_focus_visible(cx: &mut TestAppContext) {
     let mut h = load(cx, "focus-ring");
 
-    h.keystrokes("tab");
+    h.key_down("tab");
     h.key_up("tab");
     assert_eq!(text_of(&mut h, "result"), "true false");
 
-    h.keystrokes("tab");
+    h.key_down("tab");
     h.key_up("tab");
     assert_eq!(text_of(&mut h, "result"), "false true");
 }

@@ -366,7 +366,7 @@ impl Render for BarRoot {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.dispatcher.begin_frame(window, cx);
         let host = self.host.document.borrow();
-        render_tree_with_events(
+        render_tree(
             host.tree(),
             host.style(),
             self.node,

@@ -1,21 +1,19 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The mounted app: its load, the snapshot of its tree, the input of keys and of the window, and
-//! the settling after each input.
+//! The mounted app: its load, the snapshot of its tree, the input of the window, and the settling
+//! after each input.
 
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{
-    KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, PlatformInput, TestAppContext,
-    VisualTestContext, WindowHandle,
-};
+use gpui::{AnyWindowHandle, App, Modifiers, TestAppContext, VisualTestContext, WindowHandle};
 use inca_gpui::Scrollbars;
 use inca_jsenv::stderr_reporter;
-use inca_window::Cells;
+use inca_window::{Cells, EventDispatcher};
 
-use crate::app::{HostedApp, start};
+use crate::app::{Failure, HostedApp, start};
+use crate::dev;
 use crate::snapshot::{Node, drawn_box, snapshot};
 
 /// An app mounted in a test window.
@@ -67,66 +65,6 @@ impl Harness {
         .expect("the document has a drawn document element")
     }
 
-    /// Sends space-separated keystrokes, such as `"a cmd-b enter"`, to the
-    /// focused node. Each key is pressed (key-down only);
-    /// [`Harness::key_up`] releases it.
-    ///
-    /// # Panics
-    ///
-    /// Panics when a keystroke does not parse.
-    pub fn keystrokes(&mut self, keys: &str) {
-        self.cx.simulate_keystrokes(keys);
-        self.settle();
-    }
-
-    /// Releases space-separated keys, such as `"a enter"`, to the focused
-    /// node.
-    ///
-    /// # Panics
-    ///
-    /// Panics when a keystroke does not parse.
-    pub fn key_up(&mut self, keys: &str) {
-        let os = self.cx.update(|_, cx| cx.platform_info().os);
-        for keystroke in keys.split(' ').map(|key| Keystroke::parse_with_os(key, os)) {
-            self.cx.simulate_event(KeyUpEvent {
-                keystroke: keystroke.expect("a parseable keystroke"),
-            });
-        }
-        self.settle();
-    }
-
-    /// Sends space-separated keystrokes, such as `"a b"`, to the focused node
-    /// as keys the platform repeats. Each key-down has `repeat` true. When no
-    /// listener cancels it and the keystroke carries text, that text goes to the
-    /// focused `input`. No key-up is sent.
-    ///
-    /// # Panics
-    ///
-    /// Panics when a keystroke does not parse.
-    pub fn key_repeat(&mut self, keys: &str) {
-        let os = self.cx.update(|_, cx| cx.platform_info().os);
-        for keystroke in keys.split(' ').map(|key| Keystroke::parse_with_os(key, os)) {
-            let keystroke = keystroke
-                .expect("a parseable keystroke")
-                .with_simulated_ime();
-            let text = keystroke.key_char.clone();
-            let result = self.cx.update(|window, cx| {
-                window.dispatch_event(
-                    PlatformInput::KeyDown(KeyDownEvent {
-                        keystroke,
-                        is_held: true,
-                        prefer_character_input: false,
-                    }),
-                    cx,
-                )
-            });
-            if let (true, Some(text)) = (result.propagate, text) {
-                self.type_text(&text);
-            }
-        }
-        self.settle();
-    }
-
     /// Reports `modifiers` as the modifier keys held now, with caps lock off,
     /// until the next activation or deactivation. [`Modifiers::none`] reports
     /// every key released. No key event is sent apart from the ones the app
@@ -169,30 +107,57 @@ impl Harness {
         self.cx.update(|window, _| window.is_window_active())
     }
 
-    /// Runs one pass: the app's pending JS jobs, then queued work until none
-    /// is left, then the frame callbacks the app requested, then a window
-    /// draw, so [`Harness::snapshot`] reads current bounds. Jobs scheduled by
-    /// that draw and frame callbacks requested by a frame callback run on the
-    /// next call.
+    /// Turns the event loop until no ready task is left, then runs the app's pending JS jobs, the
+    /// frame callbacks the app requested and a window draw, as a `waitIdle` request does, so
+    /// [`Harness::snapshot`] reads current bounds. A frame callback requested by a frame
+    /// callback, and a timer a job sets, run on the next call.
     ///
     /// # Panics
     ///
-    /// Panics when the window has closed.
+    /// Panics when no window is open.
     pub fn settle(&mut self) {
-        self.window
-            .update(&mut self.cx, |app, window, cx| {
-                app.session.dispatcher.drain_jobs_and_refresh(window, cx);
-            })
-            .expect("the window is open");
         self.cx.run_until_parked();
-        self.window
-            .update(&mut self.cx, |app, window, cx| {
-                if app.session.host.js.borrow().frames.is_pending() {
-                    app.session.dispatcher.run_frame_callbacks(window, cx);
-                }
-            })
-            .expect("the window is open");
-        self.cx.update(|window, cx| window.draw(cx).clear(cx));
+        let window = self.window;
+        let outcome = self.cx.cx.update(|cx| dev::settle(window, cx));
+        expect_done(outcome);
+    }
+
+    /// Runs `step` as one automation request does, then settles.
+    pub(super) fn drive(
+        &mut self,
+        step: impl FnOnce(
+            WindowHandle<HostedApp>,
+            AnyWindowHandle,
+            &mut App,
+            &EventDispatcher,
+        ) -> Result<(), Failure>,
+    ) {
+        let window = self.window;
+        let outcome = self.cx.cx.update(|cx| {
+            let dispatcher = window
+                .update(cx, |app, _, _| app.session.dispatcher.clone())
+                .map_err(dev::closed)?;
+            step(window, AnyWindowHandle::from(window), cx, &dispatcher)
+        });
+        expect_done(outcome);
+        self.settle();
+    }
+
+    /// Runs `step` as [`Harness::drive`] does, after settling as the `type` request does, so the
+    /// step reaches the node that pending work focuses.
+    pub(super) fn drive_text(
+        &mut self,
+        step: impl FnOnce(
+            WindowHandle<HostedApp>,
+            AnyWindowHandle,
+            &mut App,
+            &EventDispatcher,
+        ) -> Result<(), Failure>,
+    ) {
+        self.drive(|window, any, cx, dispatcher| {
+            dev::settle(window, cx)?;
+            step(window, any, cx, dispatcher)
+        });
     }
 
     /// Makes every render after this call take `mode` as the platform's scrollbar setting, until
@@ -210,16 +175,115 @@ impl Harness {
     }
 }
 
+/// Panics with the message of a failed step.
+fn expect_done(outcome: Result<(), Failure>) {
+    outcome.unwrap_or_else(|failure| panic!("{failure:?}"));
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::float_cmp, clippy::unwrap_used)]
 
     use super::*;
+    use crate::snapshot::Bounds;
     use crate::tests::{
-        KEYED, TEST_ENTRY_PATH, body_of, eval_f64, id_where, load_listening, log, node,
+        REPEATED, TEST_ENTRY_PATH, body_of, eval_f64, eval_string, id_where, load_listening, log,
+        node,
     };
     use gpui::{point, px};
     use inca_node::NodeId;
+
+    /// A 100x50 box holding a text leaf.
+    const MOUNTED: &str = r"
+            const n = __inca_native__;
+            const box = n.createNode('div')[0].__node_id;
+            n.setStyle(box, 'width', 100);
+            n.setStyle(box, 'height', 50);
+            n.appendChild(n.bodyElement(n.documentNodeId()), box);
+            const label = n.createNode('#text')[0].__node_id;
+            n.setCharacterData(label, 'hi');
+            n.appendChild(box, label);
+        ";
+
+    /// The box a script reads for node `id`.
+    fn layout_of(h: &Harness, id: NodeId) -> Bounds {
+        let rect: Vec<f32> = serde_json::from_str(&eval_string(
+            h,
+            &format!("JSON.stringify(__inca_native__.layoutOf({id}))"),
+        ))
+        .unwrap();
+        Bounds {
+            x: rect[0],
+            y: rect[1],
+            width: rect[2],
+            height: rect[3],
+        }
+    }
+
+    #[gpui::test]
+    fn load_settles_the_layout_to_the_viewport(cx: &mut TestAppContext) {
+        let mut h = Harness::load(cx, TEST_ENTRY_PATH, MOUNTED);
+
+        let width = eval_f64(
+            &h,
+            r"
+                __inca_native__.layoutOf(
+                    __inca_native__.linkedNode(__inca_native__.documentNodeId(), 'first', true)
+                )[2]
+                ",
+        );
+        let viewport =
+            h.cx.update(|window, _| f64::from(f32::from(window.viewport_size().width)));
+
+        assert_eq!(width, viewport);
+    }
+
+    #[gpui::test]
+    fn load_mounts_the_bundle_and_reports_bounds(cx: &mut TestAppContext) {
+        let h = Harness::load(cx, TEST_ENTRY_PATH, MOUNTED);
+
+        let snap = h.snapshot();
+        let boxed = snap
+            .find(&|n| n.children.iter().any(|c| c.text.is_some()))
+            .unwrap();
+        let b = boxed.bounds.unwrap();
+        assert_eq!((b.width, b.height), (100.0, 50.0));
+        assert_eq!(boxed.children[0].text.as_deref(), Some("hi"));
+    }
+
+    #[gpui::test]
+    fn snapshot_bounds_of_an_element_and_a_text_node_are_their_layout(cx: &mut TestAppContext) {
+        let h = Harness::load(cx, TEST_ENTRY_PATH, MOUNTED);
+
+        let snap = h.snapshot();
+        let boxed = snap
+            .find(&|n| n.children.iter().any(|c| c.text.is_some()))
+            .unwrap();
+        let text = &boxed.children[0];
+
+        assert_eq!(
+            (boxed.bounds, text.bounds),
+            (Some(layout_of(&h, boxed.id)), Some(layout_of(&h, text.id)))
+        );
+    }
+
+    #[gpui::test]
+    #[should_panic(expected = "the bundle failed to start")]
+    fn load_panics_when_the_bundle_throws(cx: &mut TestAppContext) {
+        Harness::load(cx, TEST_ENTRY_PATH, "throw new Error('boom');");
+    }
+
+    #[gpui::test]
+    #[should_panic(expected = "the document has a drawn document element")]
+    fn snapshot_panics_without_a_drawn_document_element(cx: &mut TestAppContext) {
+        let h = Harness::load(cx, TEST_ENTRY_PATH, "");
+        let mut tree = inca_node::VirtualTree::new();
+        let [document, style] = ["#document", "style"].map(|tag| tree.create_node(tag).unwrap());
+        tree.append_child(document, style).unwrap();
+        tree.set_document(document);
+        *h.cells.document.borrow_mut() = inca_document::DocumentState::from_tree(tree);
+        let _ = h.snapshot();
+    }
 
     #[gpui::test]
     fn the_snapshot_of_a_new_app_is_html_over_body_alone(cx: &mut TestAppContext) {
@@ -403,37 +467,6 @@ mod tests {
     }
 
     #[gpui::test]
-    #[should_panic(expected = "InvalidKeystrokeError")]
-    fn keystrokes_panic_on_an_unparseable_key(cx: &mut TestAppContext) {
-        Harness::load(cx, TEST_ENTRY_PATH, "").keystrokes("a-b");
-    }
-
-    #[gpui::test]
-    #[should_panic(expected = "InvalidKeystrokeError")]
-    fn key_up_panics_on_an_unparseable_key(cx: &mut TestAppContext) {
-        Harness::load(cx, TEST_ENTRY_PATH, "").key_up("a-b");
-    }
-
-    /// `KEYED` with the listeners logging `type:key:repeat`.
-    const REPEATED: &str = r"
-            const n = __inca_native__;
-            const box = n.createNode('div')[0].__node_id;
-            n.setStyle(box, 'width', 100);
-            n.setStyle(box, 'height', 50);
-            n.setAttribute(box, 'tabindex', '0');
-            n.appendChild(n.bodyElement(n.documentNodeId()), box);
-            globalThis.log = [];
-            globalThis.cb = {
-                0: (e) => {
-                    globalThis.log.push(`${e.type}:${e.key}:${e.repeat}`);
-                },
-            };
-            listen(box, 'keydown', 0);
-            listen(box, 'keyup', 0);
-            n.focusNode(box);
-        ";
-
-    #[gpui::test]
     fn set_modifiers_reports_the_held_modifier_keys(cx: &mut TestAppContext) {
         let mut h = load_listening(cx, REPEATED);
 
@@ -499,48 +532,6 @@ mod tests {
     }
 
     #[gpui::test]
-    fn key_repeat_marks_each_key_as_a_repeat(cx: &mut TestAppContext) {
-        let mut h = load_listening(cx, REPEATED);
-
-        h.key_repeat("a");
-
-        assert_eq!(log(&h), "keydown:a:true");
-    }
-
-    #[gpui::test]
-    #[should_panic(expected = "InvalidKeystrokeError")]
-    fn key_repeat_panics_on_an_unparseable_key(cx: &mut TestAppContext) {
-        Harness::load(cx, TEST_ENTRY_PATH, "").key_repeat("a-b");
-    }
-
-    #[gpui::test]
-    fn key_repeat_repeats_each_key_in_order(cx: &mut TestAppContext) {
-        let mut h = load_listening(cx, REPEATED);
-
-        h.key_repeat("a b");
-
-        assert_eq!(log(&h), "keydown:a:true,keydown:b:true");
-    }
-
-    #[gpui::test]
-    fn keystrokes_press_each_key_in_order_and_release_none(cx: &mut TestAppContext) {
-        let mut h = load_listening(cx, KEYED);
-
-        h.keystrokes("a cmd-b x");
-
-        assert_eq!(log(&h), "keydown:a:false,keydown:b:true,keydown:x:false");
-    }
-
-    #[gpui::test]
-    fn key_up_releases_each_key_in_order(cx: &mut TestAppContext) {
-        let mut h = load_listening(cx, KEYED);
-
-        h.key_up("a cmd-b x");
-
-        assert_eq!(log(&h), "keyup:a:false,keyup:b:true,keyup:x:false");
-    }
-
-    #[gpui::test]
     fn activate_window_reports_the_window_active(cx: &mut TestAppContext) {
         let mut h = load_listening(cx, WINDOWED);
 
@@ -597,7 +588,7 @@ mod tests {
     }
 
     #[gpui::test]
-    #[should_panic(expected = "the window is open")]
+    #[should_panic(expected = "no window is open")]
     fn settle_panics_once_the_window_has_closed(cx: &mut TestAppContext) {
         let mut h = Harness::load(cx, TEST_ENTRY_PATH, "");
         h.cx.update(|window, _| window.remove_window());
@@ -639,6 +630,49 @@ mod tests {
         h.settle();
 
         assert_eq!(eval_f64(&h, "globalThis.frames"), 1.0);
+    }
+
+    #[gpui::test]
+    fn settle_runs_a_zero_timer_that_eval_set_before_it(cx: &mut TestAppContext) {
+        let mut h = Harness::load(cx, TEST_ENTRY_PATH, "globalThis.fired = 0;");
+        h.window
+            .read_with(&h.cx, |app, _| {
+                app.session
+                    .engine
+                    .eval::<()>("setTimeout(() => { globalThis.fired = 1; }, 0);")
+                    .unwrap();
+            })
+            .unwrap();
+        assert_eq!(eval_f64(&h, "globalThis.fired"), 0.0);
+
+        h.settle();
+
+        assert_eq!(eval_f64(&h, "globalThis.fired"), 1.0);
+    }
+
+    #[gpui::test]
+    fn a_zero_timer_a_microtask_set_fires_at_the_second_settle(cx: &mut TestAppContext) {
+        let mut h = Harness::load(cx, TEST_ENTRY_PATH, "globalThis.fired = 0;");
+        h.window
+            .read_with(&h.cx, |app, _| {
+                app.session
+                    .engine
+                    .eval::<()>(
+                        r"
+                        Promise.resolve().then(() => {
+                            setTimeout(() => { globalThis.fired = 1; }, 0);
+                        });
+                        ",
+                    )
+                    .unwrap();
+            })
+            .unwrap();
+
+        h.settle();
+        assert_eq!(eval_f64(&h, "globalThis.fired"), 0.0);
+
+        h.settle();
+        assert_eq!(eval_f64(&h, "globalThis.fired"), 1.0);
     }
 
     #[gpui::test]

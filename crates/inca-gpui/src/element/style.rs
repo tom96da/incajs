@@ -209,6 +209,7 @@ mod tests {
     use super::*;
     use crate::tests::*;
     use inca_node::AttributeValue;
+    use rstest::rstest;
 
     #[test]
     fn box_keys_reach_the_gpui_refinement() {
@@ -248,6 +249,20 @@ mod tests {
         let mut refinement = StyleRefinement::default();
         apply_style(&mut refinement, &style_of(props));
         refinement
+    }
+
+    #[rstest]
+    #[case::start("start", gpui::JustifyContent::Start)]
+    #[case::end("end", gpui::JustifyContent::End)]
+    #[case::center("center", gpui::JustifyContent::Center)]
+    #[case::stretch("stretch", gpui::JustifyContent::Stretch)]
+    fn justify_content_reaches_the_gpui_refinement(
+        #[case] keyword: &str,
+        #[case] expected: gpui::JustifyContent,
+    ) {
+        let refinement = refine(&[("justify_content", text(keyword))]);
+
+        assert_eq!(refinement.justify_content, Some(expected));
     }
 
     #[test]

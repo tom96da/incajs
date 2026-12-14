@@ -4,6 +4,7 @@
 //! Drives a mounted app headlessly: reads its tree, sends input and waits
 //! for it to go idle.
 
+mod keys;
 mod mounted;
 mod pointer;
 mod text;

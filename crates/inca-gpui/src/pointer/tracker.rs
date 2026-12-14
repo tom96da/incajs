@@ -200,7 +200,7 @@ mod tests {
 
     use super::*;
     use crate::tests::*;
-    use crate::{Scrollbars, clear_presses, pressed_target, render_tree_with_events};
+    use crate::{Scrollbars, clear_presses, pressed_target, render_tree};
     use gpui::{
         MouseButton, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px,
     };
@@ -505,7 +505,7 @@ mod tests {
                 .collect();
             ids.sort_unstable();
             self.1.borrow_mut().push(ids);
-            render_tree_with_events(
+            render_tree(
                 &self.0.tree.borrow(),
                 &StyleCache::new(),
                 0,
@@ -598,5 +598,16 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(seen.borrow().len(), renders);
+    }
+
+    #[gpui::test]
+    fn a_wheel_step_whose_wheel_event_was_canceled_moves_no_container(cx: &mut TestAppContext) {
+        let probe = Probe {
+            cancels: Some("wheel"),
+            ..probe_of(nested_bar_tree(&[("overflow", "scroll")]))
+        };
+        let mut scene = BarScene::with_probe(cx, probe);
+        scene.wheel((10., 10.), -40.);
+        assert_eq!(scene.handle(1).offset(), point(px(0.), px(0.)));
     }
 }
