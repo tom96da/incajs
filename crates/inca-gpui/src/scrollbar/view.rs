@@ -146,6 +146,9 @@ pub(crate) fn scrollbar<E: EventSink + Clone + 'static>(
     let axes = spec.style.scroll_axes();
     let gutter = gutter_of(spec.style.scroll_keyword_axes(), mode);
     let border = px(spec.style.border_width.unwrap_or(0.0) as f32);
+    // The end of a drag is reported through this sink, also when the container stops taking the
+    // pointer and its own sink and listener are left out.
+    let drag_sink = track.then(|| sink.clone());
     let sink = (track && !passes_pointer).then_some(sink);
     let (top, left) = anchor_insets(&spec.style);
     canvas(
@@ -174,8 +177,11 @@ pub(crate) fn scrollbar<E: EventSink + Clone + 'static>(
                         Axis::Horizontal => parts.x,
                         Axis::Vertical => parts.y,
                     };
-                    bar.is_none_or(|bar| bar.thumb.is_none())
+                    passes_pointer || bar.is_none_or(|bar| bar.thumb.is_none())
                 });
+                if passes_pointer {
+                    state.pressed_on_bar = false;
+                }
                 if ended {
                     state.drag = None;
                     if mode == Scrollbars::Overlay {
@@ -185,7 +191,7 @@ pub(crate) fn scrollbar<E: EventSink + Clone + 'static>(
                 ended
             });
             // The sink restyles and fires events, which a prepaint must not run.
-            if drag_ended && let Some(sink) = sink.clone() {
+            if drag_ended && let Some(sink) = drag_sink.clone() {
                 window.defer(cx, move |window, cx| sink.bar_drag(id, false, window, cx));
             }
             let (plan, rects) = {

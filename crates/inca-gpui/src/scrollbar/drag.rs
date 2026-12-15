@@ -238,6 +238,21 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_drag_ends_at_the_next_paint_when_the_container_turns_invisible(cx: &mut TestAppContext) {
+        let mut scene = classic(cx, &Y_SCROLL);
+        scene.press(THUMB, LEFT);
+        set_style(
+            &mut scene.probe.tree.borrow_mut(),
+            1,
+            "visibility",
+            "hidden",
+        )
+        .unwrap();
+        scene.frame();
+        assert_eq!(bars(&scene).last(), Some(&("bar_drag_end".to_owned(), 1)));
+    }
+
+    #[gpui::test]
     fn the_sink_hears_the_end_of_a_drag_after_the_paint_not_during_it(cx: &mut TestAppContext) {
         let mut scene = classic(cx, &Y_SCROLL);
         scene.press(THUMB, LEFT);
