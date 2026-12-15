@@ -46,6 +46,11 @@ impl EventDispatcher {
                     self.fire(node, "beforeinput", &payload, window, cx);
                 }
             }
+            // A disabled control loses its focus at the next frame, so a request to end its
+            // composition still ends it. A `readonly` one keeps it, as in Chromium.
+            InputRequest::Unmark if matches!(self.input_flags(node), Some((Some(_), _, true))) => {
+                self.apply_unmark(node, window, cx);
+            }
             _ if !self.editable(node) => {}
             InputRequest::Replace { range, text } => {
                 let composing = self.composing(node);
