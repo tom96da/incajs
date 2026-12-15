@@ -135,6 +135,20 @@ describe("replaceChild", () => {
     expect(isDestroyed(children[0]!)).toBe(false);
   });
 
+  it.each([
+    ["a node below the replaced child", false],
+    ["the replaced child itself", true],
+  ])("lists no node of a connected subtree that stays connected, as %s", (_name, itself) => {
+    const outer = host.create("div");
+    const inner = host.create("p");
+    host.natives.appendChild!(host.BODY, outer);
+    host.natives.appendChild!(outer, inner);
+
+    const [entered] = host.natives.replaceChild!(host.BODY, itself ? outer : inner, outer);
+
+    expect(entered).toEqual([null, []]);
+  });
+
   it("holds nothing when the host reports no removed node", () => {
     const { parent, children } = family(1);
     host.spies.replaceChild.mockReturnValueOnce([[null, []], []]);

@@ -178,17 +178,25 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
   };
   /** `id` and the nodes below it in pre-order, the content of a template left out. */
   const below = (id: number): number[] => [id, ...nodeOf(id).children.flatMap(below)];
-  const place = (parentId: number, nodeId: number, refId: number | null): Placed => {
-    const parent = nodeOf(parentId);
+  /** The nodes an insertion of `nodeId` moves, each with whether it is connected now. */
+  const connectivity = (nodeId: number): Map<number, boolean> => {
     const node = nodeOf(nodeId);
+    const moved = node.tag === "#fragment" ? [...node.children] : [nodeId];
+    return new Map(moved.map((id) => [id, node.tag !== "#fragment" && connected(id)]));
+  };
+  /** Inserts `nodeId`. `wasConnected` is its {@link connectivity} from before the call. */
+  const place = (
+    parentId: number,
+    nodeId: number,
+    refId: number | null,
+    wasConnected = connectivity(nodeId),
+  ): Placed => {
+    const parent = nodeOf(parentId);
     if (refId !== null && nodeOf(refId).parent !== parentId) {
       throw new DOMException("not a child", "NotFoundError");
     }
     const ref = refId === nodeId ? nextOf(nodeId) : refId;
-    const moved = node.tag === "#fragment" ? [...node.children] : [nodeId];
-    const wasConnected = new Map(
-      moved.map((id) => [id, node.tag !== "#fragment" && connected(id)]),
-    );
+    const moved = [...wasConnected.keys()];
     for (const id of moved) detach(id);
     const at = ref === null ? parent.children.length : parent.children.indexOf(ref);
     parent.children.splice(at, 0, ...moved);
@@ -272,8 +280,9 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
         throw new DOMException("not a child", "NotFoundError");
       let ref = nextOf(childId);
       if (ref === nodeId) ref = nextOf(nodeId);
+      const wasConnected = connectivity(nodeId);
       detach(childId);
-      const placed = place(parentId, nodeId, ref);
+      const placed = place(parentId, nodeId, ref, wasConnected);
       return [placed, nodeOf(childId).parent === null ? [below(childId)] : []];
     }),
     cloneNode: vi.fn<Native["cloneNode"]>((id, deep) => standInNodeHandle(copyOf(id, deep))),
