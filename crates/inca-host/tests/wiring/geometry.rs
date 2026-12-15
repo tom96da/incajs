@@ -78,5 +78,24 @@ fn a_scroll_box_reports_the_client_width_its_scrollbars_leave(
         .unwrap();
 
     assert_eq!(boxed[7], gutter);
-    assert_eq!(client_width, boxed[2] - 2.0 * boxed[4] - gutter);
+    assert_eq!(client_width, boxed[2] - 2.0 * 4.0 - gutter);
+}
+
+#[gpui::test]
+fn the_scroll_height_of_a_box_grows_with_an_appended_child(cx: &mut TestAppContext) {
+    let (host, [container, _]) = one_container();
+    let mut scene = Scene::new(cx, host, "");
+    let read = format!("__inca_native__.nodeHandle({container})[0].scrollHeight");
+    assert_eq!(scene.engine.eval::<f64>(&read).unwrap(), 300.0);
+
+    scene.js(&format!(
+        r"
+        const added = __inca_native__.createNode('div')[0].__node_id;
+        __inca_native__.setStyle(added, 'height', 100);
+        __inca_native__.appendChild({container}, added);
+        "
+    ));
+    scene.draw();
+
+    assert_eq!(scene.engine.eval::<f64>(&read).unwrap(), 400.0);
 }
