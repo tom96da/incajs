@@ -272,7 +272,7 @@ pub(crate) fn install<'js>(ctx: &Ctx<'js>, performance_proto: &Object<'js>) -> J
         "PerformanceMeasure",
         0,
         illegal_constructor(
-            "a PerformanceMeasure cannot be constructed. call performance.measure()",
+            "a PerformanceMeasure cannot be constructed. call performance.measure(name)",
         ),
     )?;
     measure_class.set_prototype(Some(&entry_class))?;
@@ -344,7 +344,7 @@ mod tests {
     )]
     #[case::measure(
         "PerformanceMeasure",
-        "a PerformanceMeasure cannot be constructed. call performance.measure()"
+        "a PerformanceMeasure cannot be constructed. call performance.measure(name)"
     )]
     fn the_constructor_throws_its_own_message(#[case] class: &str, #[case] message: &str) {
         assert_eq!(
