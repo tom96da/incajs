@@ -79,8 +79,8 @@ The host keeps a retained tree of nodes. JS names each node by a `u32` id.
   stands for its children.
 - `removeChild`, `replaceChild`, `insertNodes`, `setInnerHtml`, `setOuterHtml` and `replaceWithText`
   return the removed subtrees: one array for each node the call left without a parent, with the ids
-  of its subtree in pre-order and the node first. A node that the call inserts is never listed, and
-  neither is a descendant it moves out of a removed node.
+  of its subtree in pre-order and the node first, the content of a template left out. A node that
+  the call inserts is never listed, and neither is a descendant it moves out of a removed node.
 - Detaching, moving, replacing or destroying a node drops the focus its subtree
   holds at the call. Detaching, moving or replacing a node sets the scroll offsets of its subtree
   to 0.
@@ -250,7 +250,7 @@ only with the `test-support` feature of `inca-bridge`.
 | `setPointerCapture` | `(nodeId: number, pointerId: number) => void` | Test support only. Make `nodeId` the pending pointer capture while a button is held, see [Pointer events](#pointer-events). Throws `NotFoundError` for a `pointerId` other than 1 and `InvalidStateError` for a node outside the mounted tree or that names no node. |
 | `templateContent` | `(nodeId: number) => number \| null` | The id of the content fragment of the template `nodeId`, the same id on every call. `null` for a node that is no template. Throws a `TypeError` for an unknown node. |
 | `destroyNode` | `(nodeId: number) => number[]` | Test support only. Free `nodeId` and its subtree, and the content of a template, release the table entries of every `callbackId` registered in it and return the ids. An unknown id returns `[]`. Destroying the document throws. Also drops the hold and the waiting `scrollIntoViewNode` calls of the destroyed nodes. |
-| `removeNode` | `(nodeId: number) => number[]` | Detach `nodeId` from its parent (see `removeChild`), hold it (see `holdNode`) and return the ids of `nodeId` and every node below it in pre-order. The content of a template and its nodes follow the template, before its children. The listeners stay. The nodes stay readable until the host frees them. An unknown id returns `[]`. |
+| `removeNode` | `(nodeId: number) => number[]` | Detach `nodeId` from its parent (see `removeChild`), hold it (see `holdNode`) and return the ids of `nodeId` and every node below it in pre-order, the content of a template left out. The listeners stay. The nodes stay readable until the host frees them. An unknown id returns `[]`. |
 | `closest` | `(nodeId: number, selector: string) => number \| null` | The id of the nearest element at or above `nodeId` that matches. A `#text` node starts at its nearest element ancestor and a `#comment` start gives `null`. Throws a `SyntaxError` for an invalid selector, checked first. An unknown node gives `null`. |
 | `querySelector` | `(nodeId: number, selector: string) => number \| null` | The id of the first descendant of `nodeId` that matches the selector list, in document order. `nodeId` is never a result. `:scope` and a top-level `&` are `nodeId`, and the whole tree takes part in the match. The document has no scope element, so `:scope` selects the element of the document. A `#fragment` start finds its descendants, and `:scope` selects no element there, so a selector that starts with `:scope` finds nothing. Text and `#comment` nodes are never results, and a `#text` or `#comment` start finds nothing. Throws a `SyntaxError` for an invalid selector, also for a `#text` or `#comment` start, an unknown node gives `null` after the selector check. |
 | `querySelectorAll` | `(nodeId: number, selector: string) => number[]` | The ids of every descendant of `nodeId` that matches, each once, in document order. Follows the rules of `querySelector`; an unknown node gives `[]` after the selector check. |

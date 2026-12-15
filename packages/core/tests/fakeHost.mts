@@ -274,7 +274,7 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
       if (ref === nodeId) ref = nextOf(nodeId);
       detach(childId);
       const placed = place(parentId, nodeId, ref);
-      return [placed, nodeOf(childId).parent === null ? [subtree(childId)] : []];
+      return [placed, nodeOf(childId).parent === null ? [below(childId)] : []];
     }),
     cloneNode: vi.fn<Native["cloneNode"]>((id, deep) => standInNodeHandle(copyOf(id, deep))),
     linkedNode: vi.fn<Native["linkedNode"]>((id, link, elementOnly) =>
@@ -293,7 +293,7 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
       if (!nodes.has(id)) return [];
       detach(id);
       held.add(id);
-      return subtree(id);
+      return below(id);
     }),
     holdNode: vi.fn<Native["holdNode"]>((id) => {
       nodeOf(id);
@@ -310,7 +310,7 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
         throw new DOMException("not a child", "NotFoundError");
       }
       detach(childId);
-      return [subtree(childId)];
+      return [below(childId)];
     }),
   };
 
@@ -352,7 +352,7 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
         place(id, textId, null);
       }
       for (const child of old) detach(child);
-      return [textId, old.map((child) => subtree(child))];
+      return [textId, old.map((child) => below(child))];
     },
     rootOf(id) {
       let at = id;

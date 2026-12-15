@@ -30,13 +30,14 @@ pub(crate) fn install_mutation(n: &Natives<'_, '_>) -> JsResult<()> {
 }
 
 /// The removed subtrees of a change: for each of `candidates` that has no parent after the change,
-/// the ids of its subtree in pre-order with the node first. A candidate that has a parent, or is
-/// unknown, is skipped, so a node the change inserted is never listed.
+/// the ids of its subtree in pre-order with the node first, the content of a template left out. A
+/// candidate that has a parent, or is unknown, is skipped, so a node the change inserted is never
+/// listed.
 pub(crate) fn removed_lists(tree: &VirtualTree, candidates: &[NodeId]) -> Vec<Vec<NodeId>> {
     candidates
         .iter()
         .filter(|&&id| tree.get(id).is_some_and(|node| node.parent().is_none()))
-        .map(|&id| tree.subtree_with_content(id))
+        .map(|&id| tree.subtree(id))
         .collect()
 }
 
@@ -170,7 +171,7 @@ fn remove_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<V
         document
             .hold(node_id)
             .map_err(|err| throw_tree_error(&ctx, err))?;
-        Ok(document.tree().subtree_with_content(node_id))
+        Ok(document.tree().subtree(node_id))
     }
 }
 
@@ -326,6 +327,29 @@ mod tests {
         let x: u32 = engine.eval("x").unwrap();
         let host = host.document.borrow();
         assert!(host.tree().get(x).unwrap().parent().is_some());
+    }
+
+    #[rstest]
+    #[case::remove_node("n.removeNode(t)")]
+    #[case::remove_child("n.removeChild(p, t)[0]")]
+    fn a_removed_template_lists_its_own_tree_without_its_content(#[case] call: &str) {
+        let (engine, _host) = engine_with_family();
+
+        let listed: String = engine
+            .eval(&format!(
+                r"
+                const t = n.createNode('template')[0].__node_id;
+                n.appendChild(p, t);
+                const content = n.templateContent(t);
+                const inside = n.createNode('i')[0].__node_id;
+                n.appendChild(content, inside);
+                const ids = {call};
+                JSON.stringify([ids.includes(t), ids.includes(content), ids.includes(inside)]);
+                "
+            ))
+            .unwrap();
+
+        assert_eq!(listed, "[true,false,false]");
     }
 
     #[test]
@@ -518,25 +542,6 @@ mod tests {
     }
 
     #[test]
-    fn remove_node_includes_the_content_of_a_template() {
-        let (engine, _host) = engine_with_family();
-
-        let got: Vec<Vec<u32>> = engine
-            .eval(
-                r"
-                const template = n.createNode('template')[0].__node_id;
-                const content = n.templateContent(template);
-                const inner = n.createNode('div')[0].__node_id;
-                n.appendChild(content, inner);
-                [n.removeNode(template), [template, content, inner]];
-                ",
-            )
-            .unwrap();
-
-        assert_eq!(got[0], got[1]);
-    }
-
-    #[test]
     fn remove_node_of_an_unknown_id_returns_an_empty_list() {
         let (engine, _host) = engine_with_family();
 
@@ -635,27 +640,6 @@ mod tests {
             .unwrap();
 
         assert_eq!(got, r#"[["a"]]"#);
-    }
-
-    #[test]
-    fn a_removed_template_lists_its_content_before_its_children() {
-        let (engine, _host) = engine_with_family();
-
-        let got: String = engine
-            .eval(
-                r"
-                const template = n.createNode('template')[0].__node_id;
-                const content = n.templateContent(template);
-                const inner = n.createNode('div')[0].__node_id;
-                n.appendChild(content, inner);
-                n.appendChild(p, template);
-                const removed = n.removeChild(p, template)[0];
-                JSON.stringify(removed.map((id) => [template, content, inner].indexOf(id)));
-                ",
-            )
-            .unwrap();
-
-        assert_eq!(got, "[0,1,2]");
     }
 
     #[rstest]

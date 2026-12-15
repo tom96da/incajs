@@ -507,6 +507,28 @@ describe("which handle keeps a handle", () => {
     expect(template).toBeDefined();
   });
 
+  it("lets a template that left a removed tree go with its new tree", async () => {
+    const host = installFakeHost();
+    const parent = createElementNode("div");
+    const first = createElementNode("div");
+    const templateId = (() => {
+      const template = createElementNode("template") as HTMLTemplateElement;
+      insert(first, parent);
+      insert(template, first);
+      const content = host.create("p");
+      host.natives.appendChild!(template.content.__node_id, content);
+      handleOf(content);
+      leftSubtrees(host.natives.removeChild!(parent.__node_id, first.__node_id));
+      insert(template, createElementNode("div"));
+      return template.__node_id;
+    })();
+
+    await collectGarbage(() => nodeOf(templateId) === undefined);
+
+    expect(first).toBeDefined();
+    expect(nodeOf(templateId)).toBeUndefined();
+  });
+
   it.each([
     [
       "remove",
