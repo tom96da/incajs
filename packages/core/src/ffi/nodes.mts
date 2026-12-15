@@ -183,7 +183,8 @@ export function replaceChild(parentId: NodeId, nodeId: NodeId, childId: NodeId):
  * @throws {DOMException} `HierarchyRequestError` when the insertion would give a text node or a
  *   comment a child, put a node inside itself, or give the document text or a second element;
  *   `NotFoundError` when the node after `"after"` left its parent in the same call
- * @throws {TypeError} when an id names no node, a string holds a lone surrogate or the ids run out
+ * @throws {TypeError} when an id names no node or a string holds a lone surrogate
+ * @throws {RangeError} when the ids run out
  */
 export function insertNodes(
   nodeId: NodeId,
