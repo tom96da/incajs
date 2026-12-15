@@ -138,13 +138,20 @@ impl<'a> Walk<'a> {
         if cx.control == Some(id) {
             return Part::new("", Source::LeftOut);
         }
-        // A skipped node stays unconsulted, so a later reference can still read it.
+        // A skipped node stays unconsulted, and so does an invisible one that only its children
+        // are read for, so a later reference can still read the node itself.
         let exclusion = self.exclusion(id, cx);
-        if exclusion == Exclusion::Excluded || !self.consulted.insert(id) {
+        if exclusion == Exclusion::Excluded {
             return Part::empty();
         }
         if exclusion == Exclusion::Invisible {
+            if self.consulted.contains(&id) {
+                return Part::empty();
+            }
             return self.content(id, cx, false);
+        }
+        if !self.consulted.insert(id) {
+            return Part::empty();
         }
         self.compute(id, cx, None)
     }
@@ -411,6 +418,13 @@ mod tests {
             r#"<div id="l" style="visibility: hidden">x</div>"#,
         ),
         "x"
+    )]
+    #[case::referenced_inside_a_reference(
+        concat!(
+            r#"<button id="t" aria-labelledby="a b"></button>"#,
+            r#"<span id="a"><span id="b" style="visibility: hidden" aria-label="B"></span></span>"#,
+        ),
+        "B"
     )]
     #[case::label(
         r#"<label for="t" style="visibility: hidden">Name</label><input id="t">"#,
