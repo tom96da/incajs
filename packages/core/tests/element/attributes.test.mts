@@ -3,7 +3,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import { markFreed, markRemoved } from "../../src/element/lifecycle.mts";
+import { markFreed } from "../../src/element/lifecycle.mts";
 import { adoptElement } from "../adopt.mts";
 import { nativeStub } from "../setup.mts";
 import type { Element } from "../../src/element/types.mts";
@@ -416,7 +416,6 @@ describe("a removed node", () => {
   /** A removed node over a host that holds `a`. */
   function removed() {
     const { el } = setup({ a: "1" });
-    markRemoved([el.__node_id]);
     return el;
   }
 

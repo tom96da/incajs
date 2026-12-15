@@ -19,7 +19,7 @@ use rquickjs::{Ctx, Function};
 
 pub(crate) use crate::test_support::RECORDER;
 use crate::test_support::{
-    Clocked, LISTEN_JS, Reported, TestView, capture_reporter, engine_for, engine_on_clock,
+    Clocked, Reported, TestView, capture_reporter, engine_for, engine_on_clock,
     engine_with_bindings, engine_with_view,
 };
 use crate::{Host, JsScript};
@@ -313,7 +313,6 @@ pub(crate) fn engine_with_family() -> (Engine, Rc<Host>) {
 
 pub(crate) fn engine_with_family_view() -> (Engine, Rc<Host>, Rc<RefCell<TestView>>) {
     let (engine, host, view) = engine_with_view();
-    engine.eval::<()>(LISTEN_JS).unwrap();
     engine.eval::<()>(FAMILY_SETUP).unwrap();
     (engine, host, view)
 }
@@ -386,7 +385,7 @@ pub(crate) fn result_past_index_setters(setup: &str, call: &str, id: &str) -> se
             }}
             JSON.stringify([
                 [result[0].__node_id, {id}],
-                [calls, result[0].nodeName, result[1], result[2]],
+                [calls, result[0].nodeName, result[1] === null ? null : result[1] === result[0].__node_id ? 'own' : 'other', result[2]],
             ]);
             "
         ))
@@ -399,10 +398,9 @@ pub(crate) fn result_past_index_setters(setup: &str, call: &str, id: &str) -> se
     result
 }
 
-/// [`engine_with_bindings`] after `LISTEN_JS` and `setup` ran.
+/// [`engine_with_bindings`] after `setup` ran.
 pub(crate) fn engine_with_setup(setup: &str) -> (Engine, Rc<Host>) {
     let (engine, host) = engine_with_bindings();
-    engine.eval::<()>(LISTEN_JS).unwrap();
     engine.eval::<()>(setup).unwrap();
     (engine, host)
 }
@@ -495,7 +493,7 @@ const SIGNAL_OPTION_SETUP: &str = r"
     globalThis.c = new AbortController();
     globalThis.s = c.signal;
     globalThis.add = (target, fn, signal, capture = false) =>
-        n.addEventListener(target, 'click', fn, capture, false, signal);
+        __inca_test_add__(target, 'click', fn, capture, false, signal);
     ";
 
 /// A [`Clocked`] engine after [`SIGNAL_OPTION_SETUP`].

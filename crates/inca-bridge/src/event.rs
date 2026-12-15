@@ -20,6 +20,7 @@
 
 mod construct;
 mod construct_init;
+mod listener_removal;
 mod listeners;
 mod members;
 mod object;

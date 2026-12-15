@@ -25,7 +25,7 @@ fn a_stale_callback_id_is_skipped_rather_than_reported(cx: &mut TestAppContext) 
     dispatcher
         .engine
         .eval::<()>(&format!(
-            "__inca_native__.addEventListener({node_id}, 'click', () => {{}});"
+            "__inca_test_add__({node_id}, 'click', () => {{}});"
         ))
         .unwrap();
     dispatcher
@@ -402,7 +402,7 @@ fn a_listener_with_a_signal_stops_hearing_events_after_the_abort(cx: &mut TestAp
             const listener = () => {{
                 count += 1;
             }};
-            __inca_native__.addEventListener(
+            __inca_test_add__(
                 {node}, 'click', listener, false, false, controller.signal
             );
             "

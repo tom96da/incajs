@@ -216,16 +216,17 @@ A fixed entry is deleted and its ID is never reused.
 
   Many natives build their results with [[Set]], which runs a setter inherited by the object. After
   `Object.defineProperty(Array.prototype, 0, { set() {}, configurable: true })`, `insertMarkup`
-  returns `[null, 11]`, `insertNodes` and `removeNode` return `[null, []]`, and `childNodeIds` of a
-  parent with one child returns `[]`, so core sees no children and no inserted range. `getAll` of
-  `URLSearchParams` returns an empty array. A `done` getter on `Object.prototype` ends the iterators
-  of `URLSearchParams` at once, a `value` setter makes `[...el.classList]` read `[null, null]`, and
+  returns `[null, 11]`, `removeNode` returns `[]`, and `childNodeIds` of a parent with one child
+  returns `[]`, so core sees no children and no inserted range. `getAll` of `URLSearchParams`
+  returns an empty array. A `done` getter on `Object.prototype` ends the iterators of
+  `URLSearchParams` at once, a `value` setter makes `[...el.classList]` read `[null, null]`, and
   a `name` or `timeOrigin` setter drops the key from the `toJSON` of a mark and of `performance`.
   Chromium keeps every result. The places are `crates/inca-bridge/src/node/mutation.rs`,
-  `node/insert_nodes.rs`, `node/insert_markup.rs`, `abort/statics.rs`, `token_list/iterator.rs`,
-  every native that returns a `Vec<NodeId>`, and in `inca-jsenv` `url/iterator.rs`,
-  `url/params.rs`, `timeline/entries.rs`, `time.rs` and `structured_clone/buffer.rs`. `array_of`
-  (`crates/inca-bridge/src/event/object.rs`) and `geometry.rs` already define their properties.
+  `node/insert_markup.rs`, `abort/statics.rs`, `token_list/iterator.rs`, every native that returns
+  a `Vec<NodeId>`, and in `inca-jsenv` `url/iterator.rs`, `url/params.rs`, `timeline/entries.rs`,
+  `time.rs` and `structured_clone/buffer.rs`. `array_of` (`crates/inca-bridge/src/event/object.rs`)
+  and `geometry.rs` already define their properties, as do `insertNodes` and the removed subtrees
+  that `removeChild`, `setInnerHtml` and `setOuterHtml` return.
   Fix: one helper that defines an own data property and one that builds an array of own elements,
   used by every place.
 
@@ -1172,17 +1173,6 @@ A fixed entry is deleted and its ID is never reused.
   reads the bundle location from `INCA_BUNDLE_PATH`, so the launcher can sit
   away from the bundle. A launcher that finds no bundle must say so itself,
   since the host would report a search beside the unpacked binary.
-
-- **B-246 A removed element drops its listeners**
-  `Units: core,bridge · Size: M · Impact: Low`
-
-  A browser keeps the listeners of a detached element, and `dispatchEvent()` on
-  it runs them. Removing an element releases its listeners, because the
-  callback table holds each listener strongly and a kept listener would pin the
-  element. Fix: keep the element and its listeners alive while JS holds a
-  reference to it. The callback table holds its listeners weakly, so a
-  detached element with a listener is collected once JS drops it, and a removal by a template
-  stops releasing listeners.
 
 - **B-248 The platform packages ship no notice for their MIT and Apache-2.0 dependencies**
   `Units: cli,host · Size: M · Impact: Low`

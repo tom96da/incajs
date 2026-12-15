@@ -224,7 +224,7 @@ describe("incajs/vue renderer, driven end to end through real core internals", (
     expect(reordered).toEqual([originalOrder[2], originalOrder[0], originalOrder[1]]);
   });
 
-  it("releases every callback inside a removed subtree and keeps its nodes", async () => {
+  it("keeps the callbacks and the nodes of a removed subtree", async () => {
     const state = reactive({ shown: true });
     const App = {
       setup() {
@@ -249,7 +249,7 @@ describe("incajs/vue renderer, driven end to end through real core internals", (
       nodes.has(leafId),
       "Vue removes only the subtree's root, so the descendant leaves with it",
     ).toBe(true);
-    expect(host.callbacks.size).toBe(0);
+    expect(host.callbacks.size).toBe(1);
   });
 
   it("registers .capture and .passive handlers with the host's phase and passivity", async () => {

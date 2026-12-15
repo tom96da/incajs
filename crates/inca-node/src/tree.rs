@@ -35,6 +35,7 @@ mod lifetime;
 mod links;
 mod name;
 mod node;
+mod placed;
 mod props;
 mod relations;
 mod state;
@@ -49,6 +50,7 @@ pub use integer::{
     parse_integer, parse_integer_saturating, parse_non_negative_saturating, parse_wide_integer,
 };
 pub use lifetime::Removal;
+pub use placed::Placed;
 pub use props::valid_attribute_name;
 pub use relations::Link;
 pub use style_key::{

@@ -84,13 +84,13 @@ fn a_removed_ref_keeps_its_attributes(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_removed_ref_runs_no_listener_on_dispatch(cx: &mut TestAppContext) {
+fn a_removed_ref_runs_its_listener_on_dispatch(cx: &mut TestAppContext) {
     let mut h = load(cx, "node-mutation-removed");
     click(&mut h, "remove");
 
     click(&mut h, "poke");
 
-    assert_eq!(text_of(&mut h, "dispatch"), "true:false");
+    assert_eq!(text_of(&mut h, "dispatch"), "true:true");
 }
 
 #[gpui::test]

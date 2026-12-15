@@ -275,7 +275,7 @@ mod tests {
             cx,
             window,
             r"
-            __inca_native__.addEventListener(globalThis.field, 'keydown', (e) => {
+            __inca_test_add__(globalThis.field, 'keydown', (e) => {
                 globalThis.log.push('repeat:' + e.repeat);
             });
             '';
@@ -313,7 +313,7 @@ mod tests {
             cx,
             &[
                 FIELD,
-                "n.addEventListener(field, 'keydown', (e) => e.preventDefault());",
+                "__inca_test_add__(field, 'keydown', (e) => e.preventDefault());",
             ],
         );
 
@@ -328,7 +328,7 @@ mod tests {
             cx,
             &[
                 FIELD,
-                "n.addEventListener(field, 'keydown', (e) => e.preventDefault());",
+                "__inca_test_add__(field, 'keydown', (e) => e.preventDefault());",
             ],
         );
 
@@ -515,7 +515,7 @@ mod tests {
             &[
                 FIELD,
                 OTHER,
-                "n.addEventListener(field, 'keydown', () => n.focusNode(other));",
+                "__inca_test_add__(field, 'keydown', () => n.focusNode(other));",
             ],
         );
 
@@ -530,7 +530,7 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         let listener = r"
-            n.addEventListener(field, 'input', () => {
+            __inca_test_add__(field, 'input', () => {
                 handles[field].value = handles[field].value.toUpperCase();
             });
         ";
@@ -546,7 +546,7 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         let listener = r"
-            n.addEventListener(field, 'keydown', (e) => {
+            __inca_test_add__(field, 'keydown', (e) => {
                 e.preventDefault();
                 n.focusNode(other);
             });
@@ -565,7 +565,7 @@ mod tests {
     ) {
         let listener = r"
             watch(other, ['keyup'], 'other:');
-            n.addEventListener(field, 'keydown', (e) => {
+            __inca_test_add__(field, 'keydown', (e) => {
                 e.preventDefault();
                 n.focusNode(other);
             });
@@ -583,7 +583,7 @@ mod tests {
     ) {
         let listener = r"
             watch(other, ['keyup'], 'other:');
-            n.addEventListener(field, 'input', () => n.focusNode(other));
+            __inca_test_add__(field, 'input', () => n.focusNode(other));
         ";
         let (window, sender, _) = scene(cx, &[FIELD, OTHER, listener]);
 

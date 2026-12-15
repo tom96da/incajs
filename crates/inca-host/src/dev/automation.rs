@@ -272,12 +272,12 @@ mod tests {
             const names = { [box]: 'box', [parent]: 'parent' };
             globalThis.box = box;
             globalThis.log = [];
-            n.addEventListener(box, 'mouseover', () => {
+            __inca_test_add__(box, 'mouseover', () => {
                 n.setStyle(box, 'display', 'none');
             });
             for (const type of ['mouseover', 'mousedown', 'mouseup', 'click']) {
                 for (const node of [box, parent]) {
-                    n.addEventListener(node, type, (e) => {
+                    __inca_test_add__(node, type, (e) => {
                         globalThis.log.push(
                             e.type + '@' + names[e.currentTarget] + ':' + names[e.target]
                         );
@@ -320,7 +320,7 @@ mod tests {
             n.appendChild(n.bodyElement(n.documentNodeId()), box);
             globalThis.box = box;
             globalThis.log = [];
-            n.addEventListener(box, 'click', () => {
+            __inca_test_add__(box, 'click', () => {
                 globalThis.log.push('click');
             });
             '';

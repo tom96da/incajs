@@ -9,11 +9,10 @@ import {
 } from "../ffi/index.mts";
 import { installInterfaces } from "./interfaces.mts";
 import {
-  entered,
   existingContent,
-  hold,
   nodeOf,
   registerNode,
+  settle,
   withState,
   HTML_ELEMENT_RULE,
   receiverNode,
@@ -74,14 +73,14 @@ export function adoptHandle(id: NodeId): HandleNode {
 }
 
 /**
- * Completes a built handle and keeps it: strong when its node has a parent, else weak and held.
+ * Completes a built handle and keeps it: strong when its node is connected, weak and held when it
+ * has no parent, and otherwise kept by the handle of the top of its tree.
  * @param built - what a native that makes a node or `nodeHandle` gave for the node
  * @returns the handle
  */
 function placeBuilt(built: NodeHandleResult): HandleNode {
   const handle = finishHandle(built);
-  if (built[1]) entered(handle);
-  else hold(handle);
+  settle(handle, built[1]);
   return handle;
 }
 
@@ -156,8 +155,8 @@ function adoptWindow(): Window {
 
 /**
  * Looks up the handle of a node by id, the document handle included, and builds it when none is
- * live. A built handle of a node with a parent is strong, and a built handle of a node with none
- * is weak and held.
+ * live. A built handle of a connected node is strong, a built handle of a node with no parent is
+ * weak and held, and any other is kept by the handle of the top of its tree.
  * @param id - the native node's id
  * @returns the handle, or `undefined` for an id the host no longer has
  */

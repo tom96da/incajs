@@ -4,7 +4,7 @@
 import { vi } from "vitest";
 
 import { KINDS, declareNode, nativeStub, standInNodeHandle } from "./setup.mts";
-import type { HostCallback } from "../src/ffi/index.mts";
+import type { HostCallback, Placed } from "../src/ffi/index.mts";
 import type { StubNatives } from "./setup.mts";
 
 /** The host object core calls. */
@@ -163,19 +163,48 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
     siblings.splice(siblings.indexOf(id), 1);
     node.parent = null;
   };
-  const place = (parentId: number, nodeId: number, refId: number | null): number => {
-    const parent = nodeOf(parentId);
+  const connected = (id: number): boolean => {
+    for (let at: number | null = id; at !== null; at = nodes.get(at)?.parent ?? null) {
+      if (at === DOCUMENT) return true;
+    }
+    return false;
+  };
+  /** The top of the tree of `id`: `null` when connected, else the root of its parent chain. */
+  const topOf = (id: number): number | null => {
+    if (connected(id)) return null;
+    let at = id;
+    while (nodeOf(at).parent !== null) at = nodeOf(at).parent!;
+    return at;
+  };
+  /** `id` and the nodes below it in pre-order, the content of a template left out. */
+  const below = (id: number): number[] => [id, ...nodeOf(id).children.flatMap(below)];
+  /** The nodes an insertion of `nodeId` moves, each with whether it is connected now. */
+  const connectivity = (nodeId: number): Map<number, boolean> => {
     const node = nodeOf(nodeId);
+    const moved = node.tag === "#fragment" ? [...node.children] : [nodeId];
+    return new Map(moved.map((id) => [id, node.tag !== "#fragment" && connected(id)]));
+  };
+  /** Inserts `nodeId`. `wasConnected` is its {@link connectivity} from before the call. */
+  const place = (
+    parentId: number,
+    nodeId: number,
+    refId: number | null,
+    wasConnected = connectivity(nodeId),
+  ): Placed => {
+    const parent = nodeOf(parentId);
     if (refId !== null && nodeOf(refId).parent !== parentId) {
       throw new DOMException("not a child", "NotFoundError");
     }
     const ref = refId === nodeId ? nextOf(nodeId) : refId;
-    const moved = node.tag === "#fragment" ? [...node.children] : [nodeId];
+    const moved = [...wasConnected.keys()];
     for (const id of moved) detach(id);
     const at = ref === null ? parent.children.length : parent.children.indexOf(ref);
     parent.children.splice(at, 0, ...moved);
     for (const id of moved) nodeOf(id).parent = parentId;
-    return at;
+    return [
+      topOf(parentId),
+      moved.filter((id) => !(wasConnected.get(id) && connected(id))).flatMap(below),
+    ];
   };
   const subtree = (id: number): number[] => {
     const node = nodes.get(id);
@@ -184,16 +213,6 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
     if (node.content !== null) ids.push(...subtree(node.content));
     for (const child of node.children) ids.push(...subtree(child));
     return ids;
-  };
-  const dropListeners = (ids: number[]): number[] => {
-    const dropped: number[] = [];
-    for (const id of ids) {
-      const node = nodeOf(id);
-      dropped.push(...node.listeners);
-      for (const callbackId of node.listeners) forget(callbackId);
-      node.listeners = [];
-    }
-    return dropped;
   };
   const linked = (id: number, link: string, elementOnly: boolean): number | null => {
     const node = nodeOf(id);
@@ -261,11 +280,12 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
         throw new DOMException("not a child", "NotFoundError");
       let ref = nextOf(childId);
       if (ref === nodeId) ref = nextOf(nodeId);
+      const wasConnected = connectivity(nodeId);
       detach(childId);
-      place(parentId, nodeId, ref);
-      return nodeOf(childId).parent === null ? [subtree(childId)] : [];
+      const placed = place(parentId, nodeId, ref, wasConnected);
+      return [placed, nodeOf(childId).parent === null ? [below(childId)] : []];
     }),
-    cloneNode: vi.fn<Native["cloneNode"]>((id, deep) => standInNodeHandle(copyOf(id, deep), false)),
+    cloneNode: vi.fn<Native["cloneNode"]>((id, deep) => standInNodeHandle(copyOf(id, deep))),
     linkedNode: vi.fn<Native["linkedNode"]>((id, link, elementOnly) =>
       linked(id, link, elementOnly === true),
     ),
@@ -279,11 +299,10 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
       (id, index, elementOnly) => childrenOf(id, elementOnly)[index] ?? null,
     ),
     removeNode: vi.fn<Native["removeNode"]>((id) => {
-      if (!nodes.has(id)) return [[], []];
+      if (!nodes.has(id)) return [];
       detach(id);
       held.add(id);
-      const ids = subtree(id);
-      return [dropListeners(ids), ids];
+      return below(id);
     }),
     holdNode: vi.fn<Native["holdNode"]>((id) => {
       nodeOf(id);
@@ -300,7 +319,7 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
         throw new DOMException("not a child", "NotFoundError");
       }
       detach(childId);
-      return [subtree(childId)];
+      return [below(childId)];
     }),
   };
 
@@ -329,7 +348,7 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
     createElementNS: (namespace, name) => [create(name), name, namespace, null, name],
     // An id the test never created gets a handle too, as a test adopts a handle by any id.
     nodeHandle: (id) =>
-      freed.has(id) ? null : standInNodeHandle(id, (nodes.get(id)?.parent ?? null) !== null),
+      freed.has(id) ? null : standInNodeHandle(id, nodes.has(id) ? topOf(id) : id),
     templateContent: (id) => nodeOf(id).content,
     appendChild: spies.appendChild,
     removeChild: spies.removeChild,
@@ -342,7 +361,7 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
         place(id, textId, null);
       }
       for (const child of old) detach(child);
-      return [textId, old.map((child) => subtree(child))];
+      return [textId, old.map((child) => below(child))];
     },
     rootOf(id) {
       let at = id;
@@ -360,7 +379,9 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
     addEventListener(id, event, callback, capture = false, passive = false) {
       const callbackId = nextCallbackId++;
       nodeOf(id as number).listeners.push(callbackId);
-      callbacks.set(callbackId, callback);
+      // A node entry is weak, as the host's callback table keeps it.
+      const weak = new WeakRef(callback);
+      callbacks.set(callbackId, (...args) => weak.deref()?.(...args));
       registrations.set(callbackId, { event, capture, passive });
       return callbackId;
     },
@@ -387,7 +408,7 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
       const tail = create("#text");
       const node = nodeOf(id);
       if (node.parent !== null) place(node.parent, tail, nextOf(id));
-      return standInNodeHandle(tail, node.parent !== null);
+      return standInNodeHandle(tail, topOf(tail));
     },
     cloneNode: spies.cloneNode,
     linkedNode: spies.linkedNode,

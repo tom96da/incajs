@@ -12,7 +12,7 @@ import { keep } from "./keep.mts";
 import "../src/targets.mts";
 import { declareNode, nativeStub, standInNodeHandle } from "./setup.mts";
 import type { Element } from "../src/element/types.mts";
-import type { HostCallback, NodeHandleResult, NodeLink } from "../src/ffi/index.mts";
+import type { HostCallback, NodeHandleResult, NodeLink, Placed } from "../src/ffi/index.mts";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
@@ -81,7 +81,7 @@ const native = {
     data[nodeId] = text;
   }),
   setStyle: vi.fn<() => void>(),
-  appendChild: vi.fn<(parentId: number, childId: number) => number>(() => 0),
+  appendChild: vi.fn<(parentId: number, childId: number) => Placed>(() => [null, []]),
   removeChild: vi.fn<(parentId: number, childId: number) => number[][]>(() => []),
   replaceWithText: vi.fn<(nodeId: number, text: string) => [number | null, number[][]]>(() => [
     nextId++,

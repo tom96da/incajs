@@ -3,29 +3,62 @@
 
 //! The callback table: the functions a script registered, kept in the vault under ids.
 
-use rquickjs::{Ctx, Object, Result as JsResult, Value};
+use rquickjs::{Ctx, Function, Object, Result as JsResult, Value};
 
 use crate::vault::vault;
 
-/// The vault key of the table.
+/// The vault key of the table of strong entries.
 const TABLE: &str = "callbacks";
+/// The vault key of the table of weak entries.
+const WEAK: &str = "weakCallbacks";
+/// The vault key of the helper that makes and reads a weak reference.
+const WEAK_HELPER: &str = "weakHelper";
 /// The vault key of the id the next [`store`] hands out.
 const NEXT: &str = "nextCallback";
 /// The last id [`store`] returns. A script reads an id as `id | 0`, which keeps every id up to
 /// this one.
 pub const LAST_ID: u32 = 0x7fff_ffff;
 
-/// Creates the empty table and starts the ids at 1.
+/// Makes the helper. The functions bind the built-ins once, so no call of the helper reads a
+/// property that a script can replace.
+const HELPER_JS: &str = r"
+    (() => {
+        const Weak = WeakRef;
+        const deref = WeakRef.prototype.deref;
+        const apply = Reflect.apply;
+        return Object.freeze({
+            __proto__: null,
+            make: (value) => new Weak(value),
+            read: (ref) => apply(deref, ref, []),
+        });
+    })()
+    ";
+
+/// The tables of one realm.
+pub struct Table<'js> {
+    strong: Object<'js>,
+    weak: Object<'js>,
+    read: Function<'js>,
+}
+
+/// Creates the empty tables and starts the ids at 1.
 ///
 /// # Errors
 ///
 /// Returns an error if the realm has no vault.
 pub(crate) fn install(ctx: &Ctx<'_>) -> JsResult<()> {
+    let vault = vault(ctx)?;
+    vault.set(TABLE, empty(ctx)?)?;
+    vault.set(WEAK, empty(ctx)?)?;
+    vault.set(WEAK_HELPER, ctx.eval::<Object, _>(HELPER_JS)?)?;
+    vault.set(NEXT, 1)
+}
+
+/// An object with no prototype.
+fn empty<'js>(ctx: &Ctx<'js>) -> JsResult<Object<'js>> {
     let table = Object::new(ctx.clone())?;
     table.set_prototype(None)?;
-    let vault = vault(ctx)?;
-    vault.set(TABLE, table)?;
-    vault.set(NEXT, 1)
+    Ok(table)
 }
 
 /// Sets the allocator so that the next [`store`] finds no id left.
@@ -38,6 +71,16 @@ pub fn exhaust_ids(ctx: &Ctx<'_>) -> JsResult<()> {
     vault(ctx)?.set(NEXT, LAST_ID + 1)
 }
 
+/// Takes the next id, `None` after the id [`LAST_ID`].
+fn next_id(vault: &Object<'_>) -> JsResult<Option<u32>> {
+    let next: i64 = vault.get(NEXT)?;
+    let Some(id) = u32::try_from(next).ok().filter(|&id| id <= LAST_ID) else {
+        return Ok(None);
+    };
+    vault.set(NEXT, next + 1)?;
+    Ok(Some(id))
+}
+
 /// Stores `value` under the next id and returns it. Ids start at 1 and are never reused in one
 /// context. `None` after the id [`LAST_ID`].
 ///
@@ -46,16 +89,35 @@ pub fn exhaust_ids(ctx: &Ctx<'_>) -> JsResult<()> {
 /// Returns an error if the realm has no vault.
 pub fn store<'js>(ctx: &Ctx<'js>, value: Value<'js>) -> JsResult<Option<u32>> {
     let vault = vault(ctx)?;
-    let next: i64 = vault.get(NEXT)?;
-    let Some(id) = u32::try_from(next).ok().filter(|&id| id <= LAST_ID) else {
+    let Some(id) = next_id(&vault)? else {
         return Ok(None);
     };
-    vault.set(NEXT, next + 1)?;
     vault.get::<_, Object>(TABLE)?.set(id, value)?;
     Ok(Some(id))
 }
 
-/// The value stored under `id`, or `None` for an id that was never stored or was released.
+/// Stores a weak reference to `value` under the next id of the allocator [`store`] uses, and
+/// returns it. The entry reads as long as the engine keeps `value` alive. `None` after the id
+/// [`LAST_ID`].
+///
+/// # Errors
+///
+/// Returns an error if the realm has no vault.
+pub fn store_weak<'js>(ctx: &Ctx<'js>, value: Object<'js>) -> JsResult<Option<u32>> {
+    let vault = vault(ctx)?;
+    let Some(id) = next_id(&vault)? else {
+        return Ok(None);
+    };
+    let reference: Value = vault
+        .get::<_, Object>(WEAK_HELPER)?
+        .get::<_, Function>("make")?
+        .call((value,))?;
+    vault.get::<_, Object>(WEAK)?.set(id, reference)?;
+    Ok(Some(id))
+}
+
+/// The value stored under `id`, or `None` for an id that was never stored, was released, or
+/// whose weak entry was collected.
 ///
 /// # Errors
 ///
@@ -64,13 +126,18 @@ pub fn get<'js>(ctx: &Ctx<'js>, id: u32) -> JsResult<Option<Value<'js>>> {
     get_in(&table(ctx)?, id)
 }
 
-/// The table itself, for a caller that reads several ids in one call with [`get_in`].
+/// The tables, for a caller that reads several ids in one call with [`get_in`].
 ///
 /// # Errors
 ///
 /// Returns an error if the realm has no vault.
-pub fn table<'js>(ctx: &Ctx<'js>) -> JsResult<Object<'js>> {
-    vault(ctx)?.get(TABLE)
+pub fn table<'js>(ctx: &Ctx<'js>) -> JsResult<Table<'js>> {
+    let vault = vault(ctx)?;
+    Ok(Table {
+        strong: vault.get(TABLE)?,
+        weak: vault.get(WEAK)?,
+        read: vault.get::<_, Object>(WEAK_HELPER)?.get("read")?,
+    })
 }
 
 /// The value `table` holds under `id`, as [`get`] returns it.
@@ -78,19 +145,30 @@ pub fn table<'js>(ctx: &Ctx<'js>) -> JsResult<Object<'js>> {
 /// # Errors
 ///
 /// Returns an error if `table` throws on the read.
-pub fn get_in<'js>(table: &Object<'js>, id: u32) -> JsResult<Option<Value<'js>>> {
-    let value: Value = table.get(id)?;
+pub fn get_in<'js>(table: &Table<'js>, id: u32) -> JsResult<Option<Value<'js>>> {
+    let value: Value = table.strong.get(id)?;
+    if !value.is_undefined() {
+        return Ok(Some(value));
+    }
+    let reference: Value = table.weak.get(id)?;
+    if reference.is_undefined() {
+        return Ok(None);
+    }
+    let value: Value = table.read.call((reference,))?;
     Ok((!value.is_undefined()).then_some(value))
 }
 
-/// Drops the values stored under `ids`. An id nothing holds does nothing.
+/// Drops the values stored under `ids`, strong and weak alike. An id nothing holds does nothing.
 ///
 /// # Errors
 ///
 /// Returns an error if the realm has no vault.
 pub fn release(ctx: &Ctx<'_>, ids: &[u32]) -> JsResult<()> {
     let table = table(ctx)?;
-    ids.iter().try_for_each(|&id| table.remove(id))
+    ids.iter().try_for_each(|&id| {
+        table.strong.remove(id)?;
+        table.weak.remove(id)
+    })
 }
 
 #[cfg(test)]
@@ -211,5 +289,113 @@ mod tests {
         let second = Engine::new().unwrap();
 
         assert_eq!(stored(&second, 0), Some(1));
+    }
+
+    /// The id `store_weak` returns for the function `() => n`, which nothing else holds.
+    fn stored_weak(engine: &Engine, n: i32) -> Option<u32> {
+        engine.with(|ctx| {
+            let function: Object = ctx.eval(format!("() => {n}")).unwrap();
+            store_weak(&ctx, function).unwrap()
+        })
+    }
+
+    /// The result of calling the object under `id`, `None` when nothing is stored there.
+    fn called(engine: &Engine, id: u32) -> Option<i32> {
+        engine.with(|ctx| {
+            let function = get(&ctx, id).unwrap()?.into_function()?;
+            Some(function.call::<_, i32>(()).unwrap())
+        })
+    }
+
+    fn collect(engine: &Engine) {
+        engine.with(|ctx| ctx.run_gc());
+    }
+
+    #[test]
+    fn a_weak_entry_gives_its_object_while_the_object_lives() {
+        let engine = Engine::new().unwrap();
+        engine.eval::<()>("globalThis.kept = () => 5;").unwrap();
+        let id = engine.with(|ctx| {
+            let kept: Object = ctx.globals().get("kept").unwrap();
+            store_weak(&ctx, kept).unwrap().unwrap()
+        });
+
+        collect(&engine);
+
+        assert_eq!(called(&engine, id), Some(5));
+    }
+
+    #[test]
+    fn a_weak_entry_gives_none_after_its_object_is_collected() {
+        let engine = Engine::new().unwrap();
+        let id = stored_weak(&engine, 5).unwrap();
+
+        collect(&engine);
+
+        assert_eq!(called(&engine, id), None);
+    }
+
+    #[test]
+    fn strong_and_weak_entries_share_one_allocator() {
+        let engine = Engine::new().unwrap();
+
+        let ids = [
+            stored(&engine, 0),
+            stored_weak(&engine, 0),
+            stored(&engine, 0),
+            stored_weak(&engine, 0),
+        ];
+
+        assert_eq!(ids, [Some(1), Some(2), Some(3), Some(4)]);
+    }
+
+    #[test]
+    fn store_weak_after_the_last_id_returns_none() {
+        let engine = Engine::new().unwrap();
+        engine.with(|ctx| exhaust_ids(&ctx).unwrap());
+
+        assert_eq!(stored_weak(&engine, 2), None);
+    }
+
+    #[test]
+    fn release_drops_a_weak_entry() {
+        let engine = Engine::new().unwrap();
+        engine.eval::<()>("globalThis.kept = () => 5;").unwrap();
+        let id = engine.with(|ctx| {
+            let kept: Object = ctx.globals().get("kept").unwrap();
+            store_weak(&ctx, kept).unwrap().unwrap()
+        });
+
+        engine.with(|ctx| release(&ctx, &[id]).unwrap());
+
+        assert_eq!(called(&engine, id), None);
+    }
+
+    #[test]
+    fn get_in_gives_none_for_an_id_in_neither_table() {
+        let engine = Engine::new().unwrap();
+
+        assert!(engine.with(|ctx| get(&ctx, 99).unwrap().is_none()));
+    }
+
+    #[test]
+    fn a_weak_entry_reads_after_the_script_replaced_weakref() {
+        let engine = Engine::new().unwrap();
+        engine.eval::<()>("globalThis.kept = () => 5;").unwrap();
+        engine
+            .eval::<()>(
+                r"
+                const original = WeakRef;
+                globalThis.WeakRef = class {};
+                original.prototype.deref = () => undefined;
+                ",
+            )
+            .unwrap();
+        let id = engine.with(|ctx| {
+            let kept: Object = ctx.globals().get("kept").unwrap();
+            store_weak(&ctx, kept).unwrap().unwrap()
+        });
+
+        assert_eq!(called(&engine, id), Some(5));
     }
 }

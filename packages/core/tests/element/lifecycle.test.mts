@@ -12,27 +12,28 @@ import {
   NODE_RULE,
   PARENT_NODE_RULE,
   TEXT_RULE,
-  entered,
   leftSubtrees,
+  placed,
   receiverOf,
   stateOf,
   isDestroyed,
-  isRemoved,
   markFreed,
-  markRemoved,
   nodeOf,
   prototypes,
   registerNode,
+  settle,
   withState,
 } from "../../src/element/lifecycle.mts";
+import { insert, remove } from "../../src/element/treeOps.mts";
 import { adoptElement } from "../adopt.mts";
 import { installFakeHost } from "../fakeHost.mts";
-import { collectGarbage } from "../gc.mts";
+import { collectGarbage, collectSentinel } from "../gc.mts";
 import { declareNode, nativeStub, standInNodeHandle } from "../setup.mts";
 import type { Receiver } from "../../src/element/lifecycle.mts";
 import type { Node } from "../../src/element/nodeTypes.mts";
 import type { Element, HTMLTemplateElement } from "../../src/element/types.mts";
 import type { InterfacePrototypes } from "../../src/ffi/index.mts";
+import type { FakeHost } from "../fakeHost.mts";
 import type { Declared } from "../setup.mts";
 
 /** A stand-in handle with the given node id and kind. */
@@ -54,14 +55,14 @@ describe("the node table", () => {
     const first = standIn(34);
     const el = standIn(34);
     registerNode(first);
-    entered(first);
+    placed([null, [first.__node_id]]);
     registerNode(el);
 
     expect(nodeOf(34)).toBe(el);
   });
 
   it.each([
-    ["attached", (handle: Node) => entered(handle)],
+    ["attached", (handle: Node) => placed([null, [handle.__node_id]])],
     ["parentless", () => {}],
   ] as const)(
     "reads a freed %s handle as destroyed and gives no handle for its id",
@@ -77,7 +78,7 @@ describe("the node table", () => {
   );
 
   it.each([
-    ["attached", (handle: Node) => entered(handle)],
+    ["attached", (handle: Node) => placed([null, [handle.__node_id]])],
     ["parentless", () => {}],
   ] as const)("reads a live %s handle as not destroyed", (_state, prepare) => {
     const text = standIn(43, "text");
@@ -108,14 +109,6 @@ describe("a template", () => {
     markFreed([owner.__node_id, content.__node_id]);
 
     expect(isDestroyed(content)).toBe(true);
-  });
-
-  it("marks its content handle removed when it leaves the tree", () => {
-    const { owner, content } = template();
-
-    markRemoved([owner.__node_id, content.__node_id]);
-
-    expect(isRemoved(content)).toBe(true);
   });
 });
 
@@ -204,14 +197,14 @@ describe("a handle built on demand", () => {
     ["closest", (parent) => parent.closest("p")],
   ];
 
-  /** Installs a host that reports `CHILD` as parented or not, and returns the handle of `PARENT`. */
-  function installHost(parented: boolean): Element {
+  /** Installs a host that reports `top` as the top of the tree of `CHILD`, and returns the handle of `PARENT`. */
+  function installHost(top: number | null): Element {
     holdNode.mockClear();
     vi.stubGlobal(
       "__inca_native__",
       nativeStub({
         holdNode,
-        nodeHandle: (id: number) => standInNodeHandle(id, parented),
+        nodeHandle: (id: number) => standInNodeHandle(id, top),
         linkedNode: () => CHILD,
         querySelector: () => CHILD,
         closest: () => CHILD,
@@ -219,7 +212,7 @@ describe("a handle built on demand", () => {
     );
     declareNode(CHILD, { kind: "element", name: "div" });
     const parent = adoptElement(PARENT, "div");
-    entered(parent);
+    settle(parent, null);
     return parent;
   }
 
@@ -238,8 +231,8 @@ describe("a handle built on demand", () => {
     markFreed([PARENT, CHILD]);
   });
 
-  it.each(PATHS)("is strong when reached by %s and its node has a parent", (_name, reach) => {
-    const parent = installHost(true);
+  it.each(PATHS)("is strong when reached by %s and its node is connected", (_name, reach) => {
+    const parent = installHost(null);
 
     reach(parent);
 
@@ -249,12 +242,24 @@ describe("a handle built on demand", () => {
   it.each(PATHS)(
     "is weak and held when reached by %s and its node has no parent",
     (_name, reach) => {
-      const parent = installHost(false);
+      const parent = installHost(CHILD);
 
       reach(parent);
 
       expect(nodeOf(CHILD)).toBeUndefined();
       expect(holdNode).toHaveBeenCalledWith(CHILD);
+    },
+  );
+
+  it.each(PATHS)(
+    "is weak and not held when reached by %s in a detached tree whose top has no handle",
+    (_name, reach) => {
+      const parent = installHost(PARENT + 1000);
+
+      reach(parent);
+
+      expect(nodeOf(CHILD)).toBeUndefined();
+      expect(holdNode).not.toHaveBeenCalled();
     },
   );
 });
@@ -327,7 +332,7 @@ describe("the subtrees a host call removed", () => {
     const inner = (() => {
       const handle = createElementNode("div");
       host.natives.appendChild!(top, handle.__node_id);
-      entered(handle);
+      placed([null, [handle.__node_id]]);
       leftSubtrees([[top, handle.__node_id]]);
       return new WeakRef(handle);
     })();
@@ -342,7 +347,7 @@ describe("the subtrees a host call removed", () => {
     const parent = host.create("div");
     const handle = createElementNode("div");
     host.natives.appendChild!(parent, handle.__node_id);
-    entered(handle);
+    placed([null, [handle.__node_id]]);
 
     leftSubtrees([[handle.__node_id]]);
 
@@ -355,9 +360,9 @@ describe("the subtrees a host call removed", () => {
     const top = createElementNode("div");
     const below = createElementNode("p");
     host.natives.appendChild!(parent, top.__node_id);
-    entered(top);
+    placed([null, [top.__node_id]]);
     host.natives.appendChild!(top.__node_id, below.__node_id);
-    entered(below);
+    placed([null, [below.__node_id]]);
 
     leftSubtrees([[top.__node_id, below.__node_id]]);
 
@@ -372,4 +377,195 @@ describe("the subtrees a host call removed", () => {
 
     expect(host.spies.holdNode).not.toHaveBeenCalledWith(top);
   });
+});
+
+describe("which handle keeps a handle", () => {
+  /** Whether the handle of `id` is alive after a collection that ran. */
+  async function aliveAfterCollection(id: number): Promise<boolean> {
+    await collectSentinel();
+    return nodeOf(id) !== undefined;
+  }
+
+  it("keeps a handle built in a detached tree by the handle of its top", async () => {
+    const host = installFakeHost();
+    const top = handleOf(host.create("div"))!;
+    const below = host.create("p");
+    host.natives.appendChild!(top.__node_id, below);
+    handleOf(below);
+
+    expect(await aliveAfterCollection(below)).toBe(true);
+    expect(top).toBeDefined();
+  });
+
+  it("frees the handle below a detached top once the script drops the top", async () => {
+    const host = installFakeHost();
+    const [topId, belowId] = (() => {
+      const top = handleOf(host.create("div"))!;
+      const below = host.create("p");
+      host.natives.appendChild!(top.__node_id, below);
+      handleOf(below);
+      return [top.__node_id, below];
+    })();
+
+    await collectGarbage(() => nodeOf(belowId) === undefined);
+
+    expect([nodeOf(topId), nodeOf(belowId)]).toEqual([undefined, undefined]);
+  });
+
+  it("leaves a handle weak when the top of its tree has no live handle", async () => {
+    const host = installFakeHost();
+    const top = host.create("div");
+    const below = host.create("p");
+    host.natives.appendChild!(top, below);
+    handleOf(below);
+
+    await collectGarbage(() => nodeOf(below) === undefined);
+
+    expect(nodeOf(below)).toBeUndefined();
+  });
+
+  it("takes a kept handle out of its top set when it moves under a top with no handle", async () => {
+    const host = installFakeHost();
+    const first = handleOf(host.create("div"))!;
+    const below = (() => {
+      const id = host.create("p");
+      host.natives.appendChild!(first.__node_id, id);
+      handleOf(id);
+      return id;
+    })();
+    const gone = host.create("div");
+    host.natives.appendChild!(gone, below);
+    placed([gone, [below]]);
+
+    await collectGarbage(() => nodeOf(below) === undefined);
+
+    expect(first).toBeDefined();
+    expect(nodeOf(below)).toBeUndefined();
+  });
+
+  it("lets the old top be freed once a handle it kept is inserted into the document", async () => {
+    const host = installFakeHost();
+    const [firstId, belowHandle] = (() => {
+      const first = handleOf(host.create("div"))!;
+      const id = host.create("p");
+      host.natives.appendChild!(first.__node_id, id);
+      const handle = handleOf(id)!;
+      host.natives.appendChild!(host.BODY, id);
+      placed([null, [id]]);
+      return [first.__node_id, handle];
+    })();
+
+    await collectGarbage(() => nodeOf(firstId) === undefined);
+
+    expect(nodeOf(firstId)).toBeUndefined();
+    expect(belowHandle).toBeDefined();
+  });
+
+  it("makes every live handle of a subtree inserted into the document strong", async () => {
+    const host = installFakeHost();
+    const [outer, inner] = (() => {
+      const top = createElementNode("div");
+      const below = createElementNode("div");
+      host.natives.appendChild!(top.__node_id, below.__node_id);
+      host.natives.appendChild!(host.BODY, top.__node_id);
+      placed([null, [top.__node_id, below.__node_id]]);
+      return [top.__node_id, below.__node_id];
+    })();
+
+    expect([await aliveAfterCollection(outer!), await aliveAfterCollection(inner!)]).toEqual([
+      true,
+      true,
+    ]);
+  });
+
+  it("takes a handle that moved to another detached tree out of the first top", async () => {
+    const host = installFakeHost();
+    const first = handleOf(host.create("div"))!;
+    const moved = (() => {
+      const second = handleOf(host.create("div"))!;
+      const below = host.create("p");
+      host.natives.appendChild!(first.__node_id, below);
+      handleOf(below);
+      placed(host.natives.appendChild!(second.__node_id, below));
+      return { second: second.__node_id, below };
+    })();
+
+    await collectGarbage(() => nodeOf(moved.below) === undefined);
+
+    expect(first).toBeDefined();
+    expect([nodeOf(moved.second), nodeOf(moved.below)]).toEqual([undefined, undefined]);
+  });
+
+  it("keeps the handle of a template content node by the content handle", async () => {
+    const host = installFakeHost();
+    const template = createElementNode("template") as HTMLTemplateElement;
+    const below = host.create("p");
+    host.natives.appendChild!(template.content.__node_id, below);
+    handleOf(below);
+
+    expect(await aliveAfterCollection(below)).toBe(true);
+    expect(template).toBeDefined();
+  });
+
+  it("lets a template that left a removed tree go with its new tree", async () => {
+    const host = installFakeHost();
+    const parent = createElementNode("div");
+    const first = createElementNode("div");
+    const templateId = (() => {
+      const template = createElementNode("template") as HTMLTemplateElement;
+      insert(first, parent);
+      insert(template, first);
+      const content = host.create("p");
+      host.natives.appendChild!(template.content.__node_id, content);
+      handleOf(content);
+      leftSubtrees(host.natives.removeChild!(parent.__node_id, first.__node_id));
+      insert(template, createElementNode("div"));
+      return template.__node_id;
+    })();
+
+    await collectGarbage(() => nodeOf(templateId) === undefined);
+
+    expect(first).toBeDefined();
+    expect(nodeOf(templateId)).toBeUndefined();
+  });
+
+  it.each([
+    [
+      "remove",
+      (host: FakeHost, top: Element, child: Element) => {
+        remove(child);
+      },
+    ],
+    [
+      "replaceChild",
+      (host: FakeHost, top: Element, child: Element) => {
+        const [entered, removed] = host.natives.replaceChild!(
+          top.__node_id,
+          host.create("i"),
+          child.__node_id,
+        );
+        placed(entered);
+        leftSubtrees(removed);
+      },
+    ],
+  ])(
+    "leaves the set of the old top when %s takes a node out of a detached tree",
+    async (_name, take) => {
+      const host = installFakeHost();
+      const top = createElementNode("div");
+      const removed = (() => {
+        const child = createElementNode("div");
+        const below = createElementNode("p");
+        insert(child, top);
+        insert(below, child);
+        take(host, top, child);
+        return child.__node_id;
+      })();
+
+      await collectGarbage(() => nodeOf(removed) === undefined);
+
+      expect(top).toBeDefined();
+      expect(nodeOf(removed)).toBeUndefined();
+    },
+  );
 });

@@ -385,9 +385,6 @@ mod tests {
     #[case::remove_listener(|d: &mut DocumentState, node, _| {
         d.remove_listener(EventTargetId::Node(node), "click", 1);
     })]
-    #[case::release_listeners(|d: &mut DocumentState, node, _| {
-        let _ = d.release_listeners(&[node]);
-    })]
     #[case::remove_abort_registrations(|d: &mut DocumentState, _, signal| {
         let _ = d.remove_abort_registrations(signal);
     })]
@@ -401,16 +398,7 @@ mod tests {
         let node = document.create_node("#text").unwrap();
         let signal = document.create_signal().unwrap();
         let listened = EventTargetId::Node(node);
-        document
-            .add_listener(
-                listened,
-                "click".to_owned(),
-                false,
-                None,
-                Some(signal),
-                || Ok::<_, std::convert::Infallible>(1),
-            )
-            .unwrap();
+        document.add_listener(listened, "click".to_owned(), false, None, Some(signal), 1);
         document.add_plain_listener(EventTargetId::Signal(signal), "abort", 2);
         let before = document.revision();
 

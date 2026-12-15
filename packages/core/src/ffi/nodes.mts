@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { native } from "./native.mts";
-import type { CallbackId, NodeId, TagName } from "../types.mts";
+import type { NodeId, TagName } from "../types.mts";
 import type {
   InsertionPlace,
   InterfacePrototypes,
@@ -10,6 +10,7 @@ import type {
   NodeHandleResult,
   NodeLink,
   NodeRange,
+  Placed,
   RemovedSubtrees,
 } from "./native.mts";
 
@@ -79,8 +80,8 @@ export function createElementNS(namespace: string | null, qualifiedName: string)
  * Makes the handle of a node: a new instance of the host class on the prototype of the node's
  * interface, with the own property `__node_id`. The call records nothing in the host.
  * @param nodeId - the node to build the handle of
- * @returns the handle, whether the node has a parent, and `"template"` for an HTML `template`,
- *   `null` for any other node; or `null` when `nodeId` names no node
+ * @returns the handle, the top of the node's tree (`null` for a connected node), and `"template"`
+ *   for an HTML `template`, `null` for any other node; or `null` when `nodeId` names no node
  */
 export function nodeHandle(nodeId: NodeId): NodeHandleResult | null {
   return native().nodeHandle(nodeId);
@@ -114,10 +115,10 @@ export function createNode(tag: TagName, data?: string): NodeHandleResult {
  * {@link insertBefore} with no anchor.
  * @param parentId - the container to attach to
  * @param nodeId - the node being attached, or a fragment whose children are attached
- * @returns the position of the first attached node among the children of `parentId`
+ * @returns where the nodes entered, as {@link insertBefore} gives it
  * @throws {DOMException} `HierarchyRequestError` as {@link insertBefore} does
  */
-export function appendChild(parentId: NodeId, nodeId: NodeId): number {
+export function appendChild(parentId: NodeId, nodeId: NodeId): Placed {
   return native().appendChild(parentId, nodeId);
 }
 
@@ -127,14 +128,15 @@ export function appendChild(parentId: NodeId, nodeId: NodeId): number {
  * @param parentId - the container to attach to
  * @param nodeId - the node being attached, or a fragment whose children are attached
  * @param refId - the sibling to insert before, or `null` to append at the end
- * @returns the position of the first attached node among the children of `parentId`
+ * @returns where the nodes entered: `top` is `null` when `parentId` is connected and otherwise the
+ *   top of its tree, and `ids` lists every node of each attached subtree whose keeper changes
  * @throws {DOMException} `HierarchyRequestError` when `parentId` is a text node or a comment,
  *   `nodeId` is `parentId` or an ancestor of it, `nodeId` is the document, or `parentId` is the
  *   document and the insertion gives it text or a second element;
  *   `NotFoundError` when `refId` is not a child of `parentId`
  * @throws {TypeError} when an id names no node
  */
-export function insertBefore(parentId: NodeId, nodeId: NodeId, refId: NodeId | null): number {
+export function insertBefore(parentId: NodeId, nodeId: NodeId, refId: NodeId | null): Placed {
   return native().insertBefore(parentId, nodeId, refId);
 }
 
@@ -159,12 +161,17 @@ export function removeChild(parentId: NodeId, childId: NodeId): RemovedSubtrees 
  * @param parentId - the container that holds `childId`
  * @param nodeId - the node being attached, or a fragment whose children are attached
  * @param childId - the child being replaced
- * @returns the subtree of `childId`, or none when `nodeId` is `childId`
+ * @returns where the nodes entered, as {@link insertBefore} gives it, and the subtree of `childId`,
+ *   or none when `nodeId` is `childId`
  * @throws {DOMException} `HierarchyRequestError` and `NotFoundError` as {@link insertBefore} does,
  *   with `childId` as the node that has to be a child
  * @throws {TypeError} when an id names no node
  */
-export function replaceChild(parentId: NodeId, nodeId: NodeId, childId: NodeId): RemovedSubtrees {
+export function replaceChild(
+  parentId: NodeId,
+  nodeId: NodeId,
+  childId: NodeId,
+): [placed: Placed, removed: RemovedSubtrees] {
   return native().replaceChild(parentId, nodeId, childId);
 }
 
@@ -178,8 +185,9 @@ export function replaceChild(parentId: NodeId, nodeId: NodeId, childId: NodeId):
  * @param nodeId - the node that names the place
  * @param place - where the nodes go
  * @param nodes - the node ids and the strings, in order
- * @returns the ids of the new text nodes in order and the subtree of each node the call removed
- *   from the tree, and `null` when `place` is next to a node that has no parent
+ * @returns the ids of the new text nodes in order, the subtree of each node the call removed from
+ *   the tree and where the nodes entered as {@link insertBefore} gives it, and `null` when `place`
+ *   is next to a node that has no parent
  * @throws {DOMException} `HierarchyRequestError` when the insertion would give a text node or a
  *   comment a child, put a node inside itself, or give the document text or a second element;
  *   `NotFoundError` when the node after `"after"` left its parent in the same call
@@ -190,7 +198,7 @@ export function insertNodes(
   nodeId: NodeId,
   place: InsertionPlace,
   nodes: (NodeId | string)[],
-): [textIds: NodeId[], removed: RemovedSubtrees] | null {
+): [textIds: NodeId[], removed: RemovedSubtrees, placed: Placed] | null {
   return native().insertNodes(nodeId, place, nodes);
 }
 
@@ -340,13 +348,13 @@ export function isEqualNode(nodeId: NodeId, otherId: NodeId): boolean {
 }
 
 /**
- * Takes `nodeId` out of its parent, holds it, and drops every event listener registered on it and
- * on the nodes below it. The nodes stay in the host. An unknown id does nothing.
+ * Takes `nodeId` out of its parent and holds it. The nodes and their listeners stay in the host. An
+ * unknown id does nothing.
  * @param nodeId - the root of the subtree
- * @returns the callback ids of the dropped listeners and the ids of `nodeId` and every node below
- *   it in pre-order, the content of a template and its nodes before the template's children
+ * @returns the ids of `nodeId` and every node below it in pre-order, the content of a template and
+ *   its nodes before the template's children
  */
-export function removeNode(nodeId: NodeId): [callbackIds: CallbackId[], nodeIds: NodeId[]] {
+export function removeNode(nodeId: NodeId): NodeId[] {
   return native().removeNode(nodeId);
 }
 

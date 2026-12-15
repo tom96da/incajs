@@ -5,13 +5,14 @@
 
 use std::rc::Rc;
 
-use rquickjs::{Array, Ctx, Exception, FromJs, Result as JsResult, Value};
+use rquickjs::{Ctx, Exception, FromJs, Result as JsResult, Value};
 
-use inca_node::{InsertArg, Inserted, NodeId, Placement};
+use inca_node::{InsertArg, Inserted, NodeId, Placed, Placement, VirtualNode};
 
-use super::mutation::removed_subtrees;
+use super::mutation::{placed_array, removed_array, removed_lists};
 use crate::bindings::convert::{JsNodeId, throw_tree_error};
 use crate::bindings::{Host, Natives};
+use crate::event::array_of;
 
 /// `insertNodes`: the one native behind `append`, `prepend`, `before`, `after`, `replaceWith`,
 /// `replaceChildren` and `remove`. Each moved or removed node drops the focus it held, moves the
@@ -68,24 +69,35 @@ impl<'js> FromJs<'js> for JsPlacement {
 }
 
 /// Plans, checks and applies the insertion of `nodes` at `placement` of `node_id`, and settles the
-/// nodes that leave their place. Returns `None` without a change for `Before`, `After` and
-/// `ReplaceWith` on a node without a parent.
+/// nodes that leave their place. Returns what the insertion made and where it left the nodes, or
+/// `None` without a change for `Before`, `After` and `ReplaceWith` on a node without a parent.
 pub(super) fn insert_planned(
     ctx: &Ctx<'_>,
     host: &Host,
     node_id: NodeId,
     placement: Placement,
     nodes: &[InsertArg],
-) -> JsResult<Option<Inserted>> {
-    host.document
-        .borrow_mut()
+) -> JsResult<Option<(Inserted, Placed)>> {
+    let mut document = host.document.borrow_mut();
+    let parent = match placement {
+        Placement::Before | Placement::After | Placement::ReplaceWith => {
+            document.tree().get(node_id).and_then(VirtualNode::parent)
+        }
+        Placement::Append | Placement::Prepend | Placement::ReplaceChildren => Some(node_id),
+    };
+    let inserted = document
         .insert_nodes(&*host.window.borrow(), node_id, placement, nodes)
-        .map_err(|err| throw_tree_error(ctx, err))
+        .map_err(|err| throw_tree_error(ctx, err))?;
+    Ok(inserted.zip(parent).map(|(inserted, parent)| {
+        let placed = document.tree().placed(parent, &inserted.moving);
+        (inserted, placed)
+    }))
 }
 
 /// Inserts `nodes` at `place` of `node_id` after checking the whole insertion. Returns
-/// `[textIds, removedSubtrees]`: the ids of the new text nodes in order and, for each node that
-/// left the tree, the ids of its subtree in pre-order with the node first. Returns `null` without
+/// `[textIds, removedSubtrees, placed]`: the ids of the new text nodes in order, for each node that
+/// left the tree the ids of its subtree in pre-order with the node first, and `[top, ids]` for
+/// where the nodes entered. Returns `null` without
 /// a change for `before`, `after` and `replaceWith` on a node without a parent. A failed check
 /// throws and changes nothing. A removed node keeps its listeners.
 fn insert_nodes<'js>(
@@ -93,14 +105,19 @@ fn insert_nodes<'js>(
 ) -> impl Fn(Ctx<'js>, JsNodeId, JsPlacement, Vec<JsInsertArg>) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id), JsPlacement(placement), nodes| {
         let nodes: Vec<InsertArg> = nodes.into_iter().map(|JsInsertArg(arg)| arg).collect();
-        let Some(inserted) = insert_planned(&ctx, &host, node_id, placement, &nodes)? else {
+        let Some((inserted, placed)) = insert_planned(&ctx, &host, node_id, placement, &nodes)?
+        else {
             return Ok(Value::new_null(ctx.clone()));
         };
-        let array = Array::new(ctx.clone())?;
-        array.set(0, inserted.texts)?;
-        array.set(
-            1,
-            removed_subtrees(&ctx, host.document.borrow().tree(), &inserted.removed)?,
+        let removed = removed_lists(host.document.borrow().tree(), &inserted.removed);
+        let texts = array_of(&ctx, inserted.texts)?.into_value();
+        let array = array_of(
+            &ctx,
+            [
+                texts,
+                removed_array(&ctx, &removed)?.into_value(),
+                placed_array(&ctx, &placed)?.into_value(),
+            ],
         )?;
         Ok(array.into_value())
     }
@@ -290,7 +307,7 @@ mod tests {
         let id: u32 = engine
             .eval(
                 r"
-                n.addEventListener(b, 'click', () => {});
+                __inca_test_add__(b, 'click', () => {});
                 n.insertNodes(b, 'replaceWith', []);
                 b;
                 ",

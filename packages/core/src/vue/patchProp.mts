@@ -199,7 +199,7 @@ const entryKeyOf = ({ event, capture, passive }: ParsedEventKey): string =>
 function sync(core: RendererCore, el: Element, entryKey: string, entry: Entry): void {
   let live = false;
   for (const slot of entry.slots.values()) if (!slot.fired) live = true;
-  if (live && !entry.registered && !core.isRemoved(el)) {
+  if (live && !entry.registered && !core.isDestroyed(el)) {
     core.addEventListener(el.__node_id, entry.event, entry.dispatcher, entry.options);
     entry.registered = true;
   } else if (!live && entry.registered) {

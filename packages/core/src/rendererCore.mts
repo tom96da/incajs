@@ -13,7 +13,7 @@ export {
   documentHandle,
   setElementText,
 } from "./element/handle.mts";
-export { isRemoved } from "./element/lifecycle.mts";
+export { isDestroyed } from "./element/lifecycle.mts";
 /** @internal */
 export { releaseWhenCollected } from "./element/lifecycle.mts";
 export {

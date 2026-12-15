@@ -17,14 +17,14 @@ const core: Pick<
   | "addEventListener"
   | "removeEventListener"
   | "latestEventId"
-  | "isRemoved"
+  | "isDestroyed"
   | "setAttribute"
   | "removeAttribute"
 > = {
   addEventListener: vi.fn<RendererCore["addEventListener"]>(),
   removeEventListener: vi.fn<RendererCore["removeEventListener"]>(),
   latestEventId: vi.fn<() => number>(() => 0),
-  isRemoved: () => false,
+  isDestroyed: () => false,
   setAttribute: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
   removeAttribute: vi.fn<(nodeId: number, key: string) => void>(),
 };
@@ -230,7 +230,7 @@ describe("onXxx values", () => {
     addEventListener: vi.fn<RendererCore["addEventListener"]>(),
     removeEventListener: vi.fn<RendererCore["removeEventListener"]>(),
     latestEventId: vi.fn<() => number>(() => 0),
-    isRemoved: () => false,
+    isDestroyed: () => false,
     setAttribute: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
     removeAttribute: vi.fn<(nodeId: number, key: string) => void>(),
   };

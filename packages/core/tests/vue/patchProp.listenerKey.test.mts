@@ -3,6 +3,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+import { markFreed } from "../../src/element/lifecycle.mts";
 import * as rendererCore from "../../src/rendererCore.mts";
 import { createNodeOps } from "../../src/vue/nodeOps.mts";
 import { createPatchProp } from "../../src/vue/patchProp.mts";
@@ -11,32 +12,42 @@ import type { Element } from "../../src/rendererCore.mts";
 
 describe("patchProp on a removed element", () => {
   const core = rendererCore;
+  const addEventListener = vi.fn<(id: number) => number>(() => 0);
 
-  it("adds a listener slot without reaching the host", () => {
-    const released = new Set<number>();
+  /** A `view` element that `remove` took out of its parent, over a host that counts registrations. */
+  function removed(): Element {
     vi.stubGlobal(
       "__inca_native__",
       nativeStub({
         createNode: vi.fn<() => number>(() => 2),
         holdNode: vi.fn<() => void>(),
         releaseNode: vi.fn<() => void>(),
-        removeNode: vi.fn<(id: number) => [number[], number[]]>((id) => {
-          released.add(id);
-          return [[], [id]];
-        }),
-        addEventListener: vi.fn<(id: number) => number>((id) => {
-          if (released.has(id)) throw new TypeError(`node ${id} is not live`);
-          return 0;
-        }),
+        removeNode: vi.fn<(id: number) => number[]>((id) => [id]),
+        addEventListener,
         removeEventListener: vi.fn<() => boolean>(() => true),
       } as never),
     );
-    const ops = createNodeOps(core);
-    const el = ops.createElement("view") as Element;
-    ops.remove(el);
+    const el = createNodeOps(core).createElement("view") as Element;
+    createNodeOps(core).remove(el);
+    return el;
+  }
 
-    const patch = createPatchProp(core);
+  it("registers a listener slot with the host", () => {
+    addEventListener.mockClear();
+    const el = removed();
 
-    expect(() => patch(el, "onClick", null, () => {}, undefined, null)).not.toThrow();
+    createPatchProp(core)(el, "onClick", null, () => {}, undefined, null);
+
+    expect(addEventListener).toHaveBeenCalledTimes(1);
+  });
+
+  it("registers no listener slot on a freed element", () => {
+    addEventListener.mockClear();
+    const el = removed();
+    markFreed([el.__node_id]);
+
+    createPatchProp(core)(el, "onClick", null, () => {}, undefined, null);
+
+    expect(addEventListener).not.toHaveBeenCalled();
   });
 });

@@ -101,15 +101,7 @@ pub fn host_on_executor_clock(cx: &TestAppContext) -> Rig {
     Rig::on_clock(Rc::new(move || executor.now()))
 }
 
-/// Defines `__inca_test_listen__(target, type, fn, capture, passive)`, which registers `fn` through
-/// `__inca_native__.addEventListener`.
-const LISTEN_JS: &str = r"
-    globalThis.__inca_test_listen__ = (target, type, fn, capture = false, passive = false) => {
-        __inca_native__.addEventListener(target, type, fn, capture, passive);
-    };
-    ";
-
-/// An engine with the bindings installed on the host of `rig` and `__inca_test_listen__` defined.
+/// An engine with the bindings installed on the host of `rig` and the test listener helpers defined.
 #[must_use]
 pub fn engine_for(rig: &Rig) -> Rc<Engine> {
     engine_on_clock(rig, inca_jsenv::system_clock())
@@ -124,7 +116,9 @@ pub fn engine_for(rig: &Rig) -> Rc<Engine> {
 pub fn engine_on_clock(rig: &Rig, clock: Clock) -> Rc<Engine> {
     let engine = Rc::new(Engine::builder().clock(clock).build().unwrap());
     engine.with(|ctx| install(&ctx, &rig.host)).unwrap();
-    engine.eval::<()>(LISTEN_JS).unwrap();
+    engine
+        .eval::<()>(inca_bridge::test_support::LISTEN_JS)
+        .unwrap();
     engine
 }
 
@@ -351,7 +345,7 @@ impl Rig {
         Self { host, cells }
     }
 
-    /// An engine with the bindings installed on the host and `__inca_test_listen__` defined.
+    /// An engine with the bindings installed on the host and the test listener helpers defined.
     #[must_use]
     pub fn engine(&self) -> Rc<Engine> {
         engine_for(self)

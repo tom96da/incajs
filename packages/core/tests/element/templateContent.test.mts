@@ -8,6 +8,7 @@ import { createElementNode } from "../../src/element/handle.mts";
 import { markFreed } from "../../src/element/lifecycle.mts";
 import { declareNode, nativeStub } from "../setup.mts";
 import type { HTMLTemplateElement } from "../../src/element/types.mts";
+import type { Placed } from "../../src/ffi/index.mts";
 
 let nextId = 1;
 /** The ids of the templates in the fake host. Each content takes the id after its template. */
@@ -26,7 +27,7 @@ const host = {
   templateContent: vi.fn<(nodeId: number) => number | null>((id) =>
     templates.has(id) ? id + 1 : null,
   ),
-  appendChild: vi.fn<() => number>(() => 0),
+  appendChild: vi.fn<() => Placed>(() => [null, []]),
   setAttribute: vi.fn<() => void>(),
   setStyle: vi.fn<() => void>(),
   holdNode: vi.fn<(nodeId: number) => void>(),

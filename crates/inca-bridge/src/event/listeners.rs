@@ -7,9 +7,7 @@ use inca_jsenv::callbacks;
 use rquickjs::function::Opt;
 use rquickjs::{Ctx, Exception, Result as JsResult, Value};
 
-use crate::bindings::convert::{
-    Flag, JsCallbackId, JsEventTargetId, JsNodeId, existing_node, or_null,
-};
+use crate::bindings::convert::{Flag, JsEventTargetId, JsNodeId, existing_node, or_null};
 use crate::bindings::{Host, Natives};
 use crate::event::HookTarget;
 use inca_document::EventTargetId;
@@ -18,7 +16,7 @@ use inca_document::EventTargetId;
 /// from script.
 pub(crate) fn install_events(n: &Natives<'_, '_>) -> JsResult<()> {
     n.set("addEventListener", add_event_listener)?;
-    n.set("removeEventListener", remove_event_listener)?;
+    super::listener_removal::install_removal(n)?;
     n.set("dispatchEvent", dispatch_event)?;
     n.set("windowTargetId", window_target_id)?;
     n.set("click", click)
@@ -34,8 +32,8 @@ const NOT_A_SIGNAL: &str =
     "the signal option is not an AbortSignal. pass the signal of an AbortController";
 
 /// `addEventListener(target, event, callback, capture, passive, signal)`: registers `callback`
-/// and returns its id, or `null` when `signal` is aborted already, which stores nothing. A
-/// registration with a signal is removed when the signal aborts.
+/// and returns its id, or `null` when `signal` is aborted already, which releases the stored id
+/// and leaves no table entry. A registration with a signal is removed when the signal aborts.
 fn add_event_listener<'js>(
     host: Rc<Host>,
 ) -> impl Fn(
@@ -48,16 +46,15 @@ fn add_event_listener<'js>(
     Opt<Value<'js>>,
 ) -> JsResult<Value<'js>> {
     move |ctx, JsEventTargetId(target), event, callback, capture, passive, signal| {
-        let mut host = host.document.borrow_mut();
         if let EventTargetId::Node(node_id) = target {
-            existing_node(&ctx, host.tree(), node_id)?;
+            existing_node(&ctx, host.document.borrow().tree(), node_id)?;
         }
-        if !callback.is_function() {
+        let Some(callback) = callback.into_function() else {
             return Err(Exception::throw_type(
                 &ctx,
                 "addEventListener takes a function. pass a function as the callback",
             ));
-        }
+        };
         let signal = match signal.0.filter(|value| !value.is_undefined()) {
             Some(value) => Some(
                 crate::abort::signal_id(&value)
@@ -65,40 +62,29 @@ fn add_event_listener<'js>(
             ),
             None => None,
         };
-        let added = host.add_listener(
+        // A node entry is weak, since the node's handle holds the function and a strong entry
+        // would keep a node that its own listener reaches alive for good.
+        let stored = match target {
+            EventTargetId::Node(_) => callbacks::store_weak(&ctx, callback.into_inner())?,
+            _ => callbacks::store(&ctx, callback.into_value())?,
+        };
+        let id = stored.ok_or_else(|| {
+            Exception::throw_range(&ctx, "callback ids are exhausted. restart the app")
+        })?;
+        let added = host.document.borrow_mut().add_listener(
             target,
             event,
             capture.0.flatten().unwrap_or(false),
             passive.0.flatten(),
             signal,
-            || {
-                callbacks::store(&ctx, callback)?.ok_or_else(|| {
-                    Exception::throw_range(&ctx, "callback ids are exhausted. restart the app")
-                })
-            },
-        )?;
+            id,
+        );
         let Some(added) = added else {
+            callbacks::release(&ctx, &[id])?;
             return or_null::<u32>(&ctx, None);
         };
         crate::abort::pin(&ctx, &added.pin)?;
-        or_null(&ctx, Some(added.callback))
-    }
-}
-
-fn remove_event_listener<'js>(
-    host: Rc<Host>,
-) -> impl Fn(Ctx<'js>, JsEventTargetId, String, JsCallbackId) -> JsResult<bool> {
-    move |ctx, JsEventTargetId(target), event, JsCallbackId(callback_id)| {
-        let released = host
-            .document
-            .borrow_mut()
-            .remove_listener(target, &event, callback_id);
-        let Some(released) = released else {
-            return Ok(false);
-        };
-        crate::abort::unpin(&ctx, &released.unpin)?;
-        callbacks::release(&ctx, &released.callbacks)?;
-        Ok(true)
+        or_null(&ctx, Some(id))
     }
 }
 
@@ -138,10 +124,10 @@ mod tests {
             .eval::<()>(
                 r"
                 const n = __inca_native__.createNode('div')[0].__node_id;
-                __inca_native__.addEventListener(n, 'a', () => {});
-                __inca_native__.addEventListener(n, 'a', () => {}, true);
-                __inca_native__.addEventListener(n, 'a', () => {}, false, true);
-                __inca_native__.addEventListener(n, 'a', () => {}, true, true);
+                __inca_test_add__(n, 'a', () => {});
+                __inca_test_add__(n, 'a', () => {}, true);
+                __inca_test_add__(n, 'a', () => {}, false, true);
+                __inca_test_add__(n, 'a', () => {}, true, true);
                 __inca_native__.removeEventListener(n, 'a', 4);
                 ",
             )
@@ -166,7 +152,7 @@ mod tests {
             .eval::<()>(
                 r"
                 const n = __inca_native__.createNode('div')[0].__node_id;
-                __inca_native__.addEventListener(n, 'a', () => {}, undefined, undefined);
+                __inca_test_add__(n, 'a', () => {}, undefined, undefined);
                 ",
             )
             .unwrap();
@@ -190,8 +176,8 @@ mod tests {
                 const body = n.bodyElement(n.documentNodeId());
                 const div = n.createNode('div')[0].__node_id;
                 n.appendChild(body, div);
-                n.addEventListener(body, 'wheel', () => {});
-                n.addEventListener(div, 'wheel', () => {});
+                __inca_test_add__(body, 'wheel', () => {});
+                __inca_test_add__(div, 'wheel', () => {});
                 [body, div]
                 ",
             )
@@ -215,9 +201,9 @@ mod tests {
                 r"
                 const first = __inca_native__.createNode('div')[0].__node_id;
                 const second = __inca_native__.createNode('div')[0].__node_id;
-                __inca_native__.addEventListener(first, 'click', () => {});
-                __inca_native__.addEventListener(second, 'click', () => {}, true);
-                __inca_native__.addEventListener(first, 'focus', () => {}, false, true);
+                __inca_test_add__(first, 'click', () => {});
+                __inca_test_add__(second, 'click', () => {}, true);
+                __inca_test_add__(first, 'focus', () => {}, false, true);
                 ",
             )
             .unwrap();
@@ -250,9 +236,9 @@ mod tests {
             .eval(
                 r"
                 const n = __inca_native__.createNode('div')[0].__node_id;
-                [__inca_native__.addEventListener(n, 'a', () => {}),
-                 __inca_native__.addEventListener(n, 'b', () => {}, true),
-                 __inca_native__.addEventListener(n, 'a', () => {})]
+                [__inca_test_add__(n, 'a', () => {}),
+                 __inca_test_add__(n, 'b', () => {}, true),
+                 __inca_test_add__(n, 'a', () => {})]
                 ",
             )
             .unwrap();
@@ -305,7 +291,7 @@ mod tests {
 
         assert_eq!(
             engine
-                .eval::<u32>("__inca_native__.addEventListener(n, 'click', () => {})")
+                .eval::<u32>("__inca_test_add__(n, 'click', () => {})")
                 .unwrap(),
             1
         );
@@ -346,9 +332,16 @@ mod tests {
         let thrown: String = engine
             .eval(
                 r"
-                (() => { const n = __inca_native__.createNode('div')[0].__node_id;
-                try { __inca_native__.addEventListener(n, 'click', () => {}); return 'none'; }
-                catch (e) { return e.name + ': ' + e.message; } })()
+                (() => {
+                    const n = __inca_native__.createNode('div')[0].__node_id;
+                    try {
+                        __inca_native__.addEventListener(n, 'click', () => {});
+                        return 'none';
+                    }
+                    catch (e) {
+                        return e.name + ': ' + e.message;
+                    }
+                })()
                 ",
             )
             .unwrap();
@@ -358,6 +351,86 @@ mod tests {
             "RangeError: callback ids are exhausted. restart the app"
         );
         assert!(host.document.borrow().listeners().is_empty());
+    }
+
+    #[test]
+    fn add_event_listener_on_the_window_throws_range_error_once_the_ids_run_out() {
+        let (engine, host) = engine_with_bindings();
+        engine.with(|ctx| {
+            callbacks::exhaust_ids(&ctx).unwrap();
+        });
+
+        let range_error: bool = engine
+            .eval(
+                r"
+                (() => {
+                    try {
+                        __inca_native__.addEventListener('$window', 'click', () => {});
+                        return false;
+                    }
+                    catch (e) {
+                        return e instanceof RangeError;
+                    }
+                })()
+                ",
+            )
+            .unwrap();
+
+        assert!(range_error);
+        assert!(host.document.borrow().listeners().is_empty());
+    }
+
+    #[test]
+    fn a_node_listener_whose_function_the_script_drops_is_gone_after_a_collection() {
+        let (engine, _host) = engine_with_bindings();
+        engine
+            .eval::<()>(
+                r"
+                const node = __inca_native__.createNode('div')[0].__node_id;
+                __inca_native__.addEventListener(node, 'click', () => {});
+                ",
+            )
+            .unwrap();
+
+        for _ in 0..2 {
+            engine.with(|ctx| ctx.run_gc());
+            drop(engine.run_jobs());
+        }
+
+        assert!(!callback_stored(&engine, 1));
+    }
+
+    #[rstest]
+    #[case::window("'$window'", "click")]
+    #[case::signal("s", "abort")]
+    fn a_listener_runs_after_a_collection_without_a_script_reference(
+        #[case] target: &str,
+        #[case] event: &str,
+    ) {
+        let (engine, _host) = engine_with_bindings();
+        engine
+            .eval::<()>(&format!(
+                r"
+                globalThis.log = [];
+                globalThis.s = new AbortController().signal;
+                __inca_native__.addEventListener({target}, '{event}', () => log.push('ran'));
+                "
+            ))
+            .unwrap();
+
+        for _ in 0..2 {
+            engine.with(|ctx| ctx.run_gc());
+            drop(engine.run_jobs());
+        }
+        engine
+            .eval::<()>(&format!(
+                r"
+                __inca_native__.dispatchEvent({target}, new Event('{event}'));
+                "
+            ))
+            .unwrap();
+
+        assert_eq!(crate::test_support::json_of(&engine, "log"), json!(["ran"]));
     }
 
     #[test]
@@ -390,7 +463,7 @@ mod tests {
                 r"
                 const n = __inca_native__.createNode('div')[0].__node_id;
                 __inca_native__.addEventListener('$window', 'click', () => {});
-                __inca_native__.addEventListener(n, 'click', () => {});
+                __inca_test_add__(n, 'click', () => {});
                 __inca_native__.destroyNode(n)
                 ",
             )
@@ -406,140 +479,6 @@ mod tests {
             callback_ids(host.listeners(), EventTargetId::Window, "click"),
             [1]
         );
-    }
-
-    #[test]
-    fn remove_event_listener_drops_the_registration() {
-        let (engine, host) = engine_with_bindings();
-
-        let removed: bool = engine
-            .eval(
-                r"
-                const node = __inca_native__.createNode('div')[0].__node_id;
-                const id = __inca_native__.addEventListener(node, 'click', () => {});
-                __inca_native__.removeEventListener(node, 'click', id);
-                ",
-            )
-            .unwrap();
-
-        assert!(removed);
-        assert_eq!(
-            callback_ids(
-                host.document.borrow().listeners(),
-                EventTargetId::Node(4),
-                "click"
-            ),
-            Vec::<u32>::new()
-        );
-    }
-
-    #[test]
-    fn remove_event_listener_releases_the_table_entry() {
-        let (engine, _host) = engine_with_bindings();
-
-        engine
-            .eval::<()>(
-                r"
-                const node = __inca_native__.createNode('div')[0].__node_id;
-                const id = __inca_native__.addEventListener(node, 'click', () => {});
-                __inca_native__.removeEventListener(node, 'click', id);
-                ",
-            )
-            .unwrap();
-
-        assert!(!callback_stored(&engine, 1));
-    }
-
-    #[test]
-    fn removing_a_callback_id_that_is_not_registered_keeps_the_table_entry() {
-        let (engine, _host) = engine_with_bindings();
-
-        engine
-            .eval::<()>(
-                r"
-                const node = __inca_native__.createNode('div')[0].__node_id;
-                __inca_native__.addEventListener(node, 'click', () => {});
-                __inca_native__.removeEventListener(node, 'focus', 1);
-                ",
-            )
-            .unwrap();
-
-        assert!(callback_stored(&engine, 1));
-    }
-
-    #[test]
-    fn remove_event_listener_on_a_gone_node_is_not_an_error() {
-        let (engine, _host) = engine_with_bindings();
-
-        let removed: bool = engine
-            .eval(
-                r"
-                const node = __inca_native__.createNode('div')[0].__node_id;
-                __inca_native__.destroyNode(node);
-                __inca_native__.removeEventListener(node, 'click', 3);
-                ",
-            )
-            .unwrap();
-
-        assert!(
-            !removed,
-            "removing after a destroy races normal teardown and must not throw"
-        );
-    }
-
-    #[rstest]
-    #[case::nan("NaN")]
-    #[case::fractional("1.5")]
-    #[case::negative("-1")]
-    #[case::infinity("Infinity")]
-    #[case::above_u32("2 ** 32")]
-    #[case::numeric_string("'1'")]
-    fn a_callback_id_that_is_not_a_whole_u32_throws_type_error_and_removes_nothing(
-        #[case] bad: &str,
-    ) {
-        let (engine, host) = engine_with_bindings();
-
-        let script = format!(
-            r"
-            const node = __inca_native__.createNode('div')[0].__node_id;
-            __inca_native__.addEventListener(node, 'click', () => {{}});
-            __inca_native__.addEventListener(node, 'click', () => {{}});
-            let caught = false;
-            try {{
-                __inca_native__.removeEventListener(node, 'click', {bad});
-            }} catch (e) {{
-                caught = e instanceof TypeError;
-            }}
-            caught;
-            "
-        );
-
-        assert!(engine.eval::<bool>(&script).unwrap(), "{bad}");
-        assert_eq!(
-            callback_ids(
-                host.document.borrow().listeners(),
-                EventTargetId::Node(4),
-                "click"
-            ),
-            [1, 2],
-            "{bad}"
-        );
-    }
-
-    #[test]
-    fn the_largest_u32_callback_id_is_accepted() {
-        let (engine, _host) = engine_with_bindings();
-
-        let removed: bool = engine
-            .eval(
-                r"
-                const node = __inca_native__.createNode('div')[0].__node_id;
-                __inca_native__.removeEventListener(node, 'click', 4294967295);
-                ",
-            )
-            .unwrap();
-
-        assert!(!removed);
     }
 
     #[test]
@@ -576,7 +515,8 @@ mod tests {
 
         let got = f.json("(c.abort(), [add(node, () => {}, s), add(node, () => {})])");
 
-        assert_eq!(got, json!([null, 1]));
+        assert_eq!(got, json!([null, 2]));
+        assert!(!callback_stored(&f.engine, 1));
     }
 
     #[rstest]

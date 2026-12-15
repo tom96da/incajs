@@ -87,7 +87,7 @@ fn create_node<'js>(
             }
         }
         .map_err(|err| throw_tree_error(&ctx, err))?;
-        handle_result(&ctx, proto, &parts, id, false)
+        handle_result(&ctx, proto, &parts, id, Some(id))
     }
 }
 
@@ -146,14 +146,16 @@ fn template_content<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsRes
 #[cfg(any(test, feature = "test-support"))]
 fn destroy_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Vec<u32>> {
     move |ctx, JsNodeId(node_id)| {
-        let mut document = host.document.borrow_mut();
-        if node_id == document.document() {
-            return Err(Exception::throw_type(
-                &ctx,
-                "the document belongs to the host. it cannot be destroyed",
-            ));
-        }
-        let released = document.destroy_node(&mut *host.window.borrow_mut(), node_id);
+        let released = {
+            let mut document = host.document.borrow_mut();
+            if node_id == document.document() {
+                return Err(Exception::throw_type(
+                    &ctx,
+                    "the document belongs to the host. it cannot be destroyed",
+                ));
+            }
+            document.destroy_node(&mut *host.window.borrow_mut(), node_id)
+        };
         crate::abort::unpin(&ctx, &released.unpin)?;
         inca_jsenv::callbacks::release(&ctx, &released.callbacks)?;
         Ok(released.callbacks)
@@ -252,8 +254,8 @@ mod tests {
                 const leaf = __inca_native__.createNode('#text')[0].__node_id;
                 __inca_native__.appendChild(body, branch);
                 __inca_native__.appendChild(branch, leaf);
-                __inca_native__.addEventListener(branch, 'click', () => {});
-                __inca_native__.addEventListener(leaf, 'click', () => {});
+                __inca_test_add__(branch, 'click', () => {});
+                __inca_test_add__(leaf, 'click', () => {});
 
                 __inca_native__.destroyNode(branch);
                 ",
@@ -276,8 +278,8 @@ mod tests {
         const leaf = __inca_native__.createNode('div')[0].__node_id;
         __inca_native__.appendChild(body, branch);
         __inca_native__.appendChild(branch, leaf);
-        __inca_native__.addEventListener(branch, 'click', () => {});
-        __inca_native__.addEventListener(leaf, 'click', () => {});
+        __inca_test_add__(branch, 'click', () => {});
+        __inca_test_add__(leaf, 'click', () => {});
         ";
 
     #[test]
@@ -309,8 +311,8 @@ mod tests {
                 const leaf = __inca_native__.createNode('#text')[0].__node_id;
                 __inca_native__.appendChild(body, branch);
                 __inca_native__.appendChild(branch, leaf);
-                __inca_native__.addEventListener(branch, 'click', () => {});
-                __inca_native__.addEventListener(leaf, 'click', () => {});
+                __inca_test_add__(branch, 'click', () => {});
+                __inca_test_add__(leaf, 'click', () => {});
 
                 __inca_native__.destroyNode(branch);
                 branch;
@@ -615,22 +617,20 @@ mod tests {
         assert_eq!(f.host.document.borrow().listeners().links().len(), 0);
     }
 
-    #[rstest]
-    #[case::remove_node("n.removeNode(node);")]
-    #[case::destroy_node("n.destroyNode(node);")]
-    fn freeing_a_node_unpins_the_dependent_its_listener_names(#[case] free: &str) {
+    #[test]
+    fn freeing_a_node_unpins_the_dependent_its_listener_names() {
         let f = clocked_with_signal_option();
         f.engine
-            .eval::<()>(&format!(
+            .eval::<()>(
                 r"
-                (() => {{
+                (() => {
                     const dependent = AbortSignal.any([s]);
-                    add(node, () => {{}}, dependent);
+                    add(node, () => {}, dependent);
                     globalThis.w = new WeakRef(dependent);
-                }})();
-                {free}
-                "
-            ))
+                })();
+                n.destroyNode(node);
+                ",
+            )
             .unwrap();
 
         for _ in 0..2 {
@@ -734,7 +734,7 @@ mod tests {
     fn create_node_defines_its_result_past_an_index_setter() {
         assert_eq!(
             result_past_index_setters("", "n.createNode('input')", "next"),
-            json!([0, "INPUT", false, null])
+            json!([0, "INPUT", "own", null])
         );
     }
 }

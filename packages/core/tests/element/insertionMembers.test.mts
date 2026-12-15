@@ -11,6 +11,7 @@ import { installFakeHost } from "../fakeHost.mts";
 import { collectGarbage, collectSentinel } from "../gc.mts";
 import type { Node } from "../../src/element/nodeTypes.mts";
 import type { Element } from "../../src/element/types.mts";
+import type { Placed } from "../../src/ffi/index.mts";
 import type { FakeHost } from "../fakeHost.mts";
 
 type Native = typeof globalThis.__inca_native__;
@@ -26,9 +27,9 @@ beforeEach(() => {
 
 const div = () => createElementNode("div");
 const fragment = () => adoptFragment(host.create("#fragment"));
-/** The reply of the native: the new text ids and the removed subtrees. */
-const reply = (texts: number[] = [], removed: number[][] = []) =>
-  insertNodes.mockReturnValue([texts, removed]);
+/** The reply of the native: the new text ids, the removed subtrees and where the nodes entered. */
+const reply = (texts: number[] = [], removed: number[][] = [], placed: Placed = [null, []]) =>
+  insertNodes.mockReturnValue([texts, removed, placed]);
 /** Calls the member `name` of `target`. */
 const call = (target: object, name: string, ...args: unknown[]): unknown =>
   Reflect.apply((target as Record<string, () => unknown>)[name]!, target, args);
@@ -134,7 +135,7 @@ describe("the node table", () => {
       "an inserted node",
       () => {
         const child = div();
-        reply();
+        reply([], [], [null, [child.__node_id]]);
         div().append(child);
         return child.__node_id;
       },

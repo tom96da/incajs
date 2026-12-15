@@ -29,7 +29,7 @@ pub(super) fn clone_node<'js>(
             .borrow_mut()
             .clone_node(node_id, deep)
             .map_err(|err| throw_tree_error(&ctx, err))?;
-        handle_result(&ctx, proto, &parts, copy, false)
+        handle_result(&ctx, proto, &parts, copy, Some(copy))
     }
 }
 
@@ -47,21 +47,37 @@ mod tests {
     };
 
     #[test]
-    fn clone_node_returns_an_unparented_handle_of_a_copy_named_as_the_original() {
+    fn clone_node_returns_a_copy_handle_with_its_own_id_as_top() {
         let (engine, _host) = engine_with_family();
 
         let got: String = engine
             .eval(
                 r"
                 n.appendChild(a, t);
-                const [handle, parented, special] = n.cloneNode(a, true);
+                const [handle, top, special] = n.cloneNode(a, true);
                 const copy = handle.__node_id;
-                JSON.stringify([![p, a, b, t].includes(copy), n.attributeKey(copy, 'X'), parented, special]);
+                JSON.stringify([![p, a, b, t].includes(copy), top === copy, special]);
                 ",
             )
             .unwrap();
 
-        assert_eq!(got, r#"[true,"x",false,null]"#);
+        assert_eq!(got, "[true,true,null]");
+    }
+
+    #[test]
+    fn clone_node_copy_keeps_the_attributes_of_the_original() {
+        let (engine, _host) = engine_with_family();
+
+        let got: String = engine
+            .eval(
+                r"
+                const [handle] = n.cloneNode(a, true);
+                n.attributeKey(handle.__node_id, 'X');
+                ",
+            )
+            .unwrap();
+
+        assert_eq!(got, "x");
     }
 
     #[test]
@@ -224,7 +240,7 @@ mod tests {
                 "n.cloneNode(field, false)",
                 "next"
             ),
-            json!([0, "INPUT", false, null])
+            json!([0, "INPUT", "own", null])
         );
     }
 }

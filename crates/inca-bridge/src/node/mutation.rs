@@ -8,13 +8,13 @@ use std::rc::Rc;
 
 use rquickjs::{Array, Ctx, Result as JsResult, Value};
 
-use inca_jsenv::callbacks;
-use inca_node::{InsertArg, NodeId, Placement, VirtualTree};
+use inca_node::{InsertArg, NodeId, Placed, Placement, VirtualTree};
 
 use super::clone_node::clone_node;
 use super::insert_nodes::insert_planned;
-use crate::bindings::convert::{JsNodeId, throw_tree_error};
+use crate::bindings::convert::{JsNodeId, or_null, throw_tree_error};
 use crate::bindings::{Host, Natives};
+use crate::event::array_of;
 
 /// The mutation members: `appendChild`, `insertBefore`, `removeChild`, `removeNode`,
 /// `replaceChild`, `replaceWithText` and `cloneNode`. Each moved or removed node drops the focus it
@@ -30,24 +30,44 @@ pub(crate) fn install_mutation(n: &Natives<'_, '_>) -> JsResult<()> {
 }
 
 /// The removed subtrees of a change: for each of `candidates` that has no parent after the change,
-/// the ids of its subtree in pre-order with the node first. A candidate that has a parent, or is
-/// unknown, is skipped, so a node the change inserted is never listed.
+/// the ids of its subtree in pre-order with the node first, the content of a template left out. A
+/// candidate that has a parent, or is unknown, is skipped, so a node the change inserted is never
+/// listed.
+pub(crate) fn removed_lists(tree: &VirtualTree, candidates: &[NodeId]) -> Vec<Vec<NodeId>> {
+    candidates
+        .iter()
+        .filter(|&&id| tree.get(id).is_some_and(|node| node.parent().is_none()))
+        .map(|&id| tree.subtree(id))
+        .collect()
+}
+
+/// The array of `lists`, each an array of ids. Needs no borrow of the document.
+pub(crate) fn removed_array<'js>(ctx: &Ctx<'js>, lists: &[Vec<NodeId>]) -> JsResult<Array<'js>> {
+    let arrays = lists
+        .iter()
+        .map(|ids| Ok(array_of(ctx, ids.iter().copied())?.into_value()))
+        .collect::<JsResult<Vec<_>>>()?;
+    array_of(ctx, arrays)
+}
+
+/// [`removed_lists`] as an array.
 pub(crate) fn removed_subtrees<'js>(
     ctx: &Ctx<'js>,
     tree: &VirtualTree,
     candidates: &[NodeId],
 ) -> JsResult<Array<'js>> {
-    let array = Array::new(ctx.clone())?;
-    let tops = candidates
-        .iter()
-        .filter(|&&id| tree.get(id).is_some_and(|node| node.parent().is_none()));
-    for (index, &id) in tops.enumerate() {
-        array.set(index, tree.subtree_with_content(id))?;
-    }
-    Ok(array)
+    removed_array(ctx, &removed_lists(tree, candidates))
 }
 
-fn append_child<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId, JsNodeId) -> JsResult<usize> {
+/// The array `[top, ids]` of an insertion's [`Placed`].
+pub(crate) fn placed_array<'js>(ctx: &Ctx<'js>, placed: &Placed) -> JsResult<Array<'js>> {
+    let ids = array_of(ctx, placed.ids.iter().copied())?.into_value();
+    array_of(ctx, [or_null(ctx, placed.top)?, ids])
+}
+
+fn append_child<'js>(
+    host: Rc<Host>,
+) -> impl Fn(Ctx<'js>, JsNodeId, JsNodeId) -> JsResult<Array<'js>> {
     move |ctx, JsNodeId(parent_id), JsNodeId(node_id)| {
         insert_child(&ctx, &host, parent_id, node_id, None)
     }
@@ -55,23 +75,37 @@ fn append_child<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId, JsNodeId) ->
 
 fn insert_before<'js>(
     host: Rc<Host>,
-) -> impl Fn(Ctx<'js>, JsNodeId, JsNodeId, Option<JsNodeId>) -> JsResult<usize> {
+) -> impl Fn(Ctx<'js>, JsNodeId, JsNodeId, Option<JsNodeId>) -> JsResult<Array<'js>> {
     move |ctx, JsNodeId(parent_id), JsNodeId(node_id), reference_id| {
         let reference_id = reference_id.map(|JsNodeId(id)| id);
         insert_child(&ctx, &host, parent_id, node_id, reference_id)
     }
 }
 
-/// Puts `node_id` in the place of `child_id` under `parent_id` and returns the removed subtrees.
+/// Puts `node_id` in the place of `child_id` under `parent_id` and returns
+/// `[placed, removedSubtrees]`.
 fn replace_child<'js>(
     host: Rc<Host>,
 ) -> impl Fn(Ctx<'js>, JsNodeId, JsNodeId, JsNodeId) -> JsResult<Array<'js>> {
     move |ctx, JsNodeId(parent_id), JsNodeId(node_id), JsNodeId(child_id)| {
-        let mut document = host.document.borrow_mut();
-        document
-            .replace_child(&*host.window.borrow(), parent_id, node_id, child_id)
-            .map_err(|err| throw_tree_error(&ctx, err))?;
-        removed_subtrees(&ctx, document.tree(), &[child_id])
+        let (placed, removed) = {
+            let mut document = host.document.borrow_mut();
+            let moving = document.tree().moving(&[node_id]);
+            document
+                .replace_child(&*host.window.borrow(), parent_id, node_id, child_id)
+                .map_err(|err| throw_tree_error(&ctx, err))?;
+            (
+                document.tree().placed(parent_id, &moving),
+                removed_lists(document.tree(), &[child_id]),
+            )
+        };
+        array_of(
+            &ctx,
+            [
+                placed_array(&ctx, &placed)?.into_value(),
+                removed_array(&ctx, &removed)?.into_value(),
+            ],
+        )
     }
 }
 
@@ -99,7 +133,8 @@ fn replace_with_text<'js>(
         } else {
             vec![InsertArg::Text(text)]
         };
-        let inserted = insert_planned(&ctx, &host, node_id, Placement::ReplaceChildren, &nodes)?;
+        let inserted = insert_planned(&ctx, &host, node_id, Placement::ReplaceChildren, &nodes)?
+            .map(|(inserted, _)| inserted);
         let array = Array::new(ctx.clone())?;
         let (text_id, removed) = inserted.map_or((None, Vec::new()), |made| {
             (made.texts.first().copied(), made.removed)
@@ -116,10 +151,9 @@ fn replace_with_text<'js>(
     }
 }
 
-/// Takes `node_id` out of its parent when it has one, holds it, drops the listeners of its
-/// subtree and returns `[callbackIds, nodeIds]`: the callback ids of those listeners and the ids
-/// of the subtree in pre-order. An unknown id returns two empty lists.
-fn remove_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Array<'js>> {
+/// Takes `node_id` out of its parent when it has one, holds it and returns the ids of its subtree
+/// in pre-order. Its listeners stay. An unknown id returns an empty list.
+fn remove_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Vec<u32>> {
     move |ctx, JsNodeId(node_id)| {
         let mut document = host.document.borrow_mut();
         let Some(parent_id) = document
@@ -127,7 +161,7 @@ fn remove_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<A
             .get(node_id)
             .map(inca_node::VirtualNode::parent)
         else {
-            return pair(&ctx, &[], &[]);
+            return Ok(Vec::new());
         };
         if let Some(parent_id) = parent_id {
             document
@@ -137,35 +171,28 @@ fn remove_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<A
         document
             .hold(node_id)
             .map_err(|err| throw_tree_error(&ctx, err))?;
-        let node_ids = document.tree().subtree_with_content(node_id);
-        let released = document.release_listeners(&node_ids);
-        crate::abort::unpin(&ctx, &released.unpin)?;
-        callbacks::release(&ctx, &released.callbacks)?;
-        pair(&ctx, &released.callbacks, &node_ids)
+        Ok(document.tree().subtree(node_id))
     }
 }
 
-/// The array `[first, second]` of two id lists.
-fn pair<'js>(ctx: &Ctx<'js>, first: &[u32], second: &[u32]) -> JsResult<Array<'js>> {
-    let array = Array::new(ctx.clone())?;
-    array.set(0, first.to_vec())?;
-    array.set(1, second.to_vec())?;
-    Ok(array)
-}
-
 /// Inserts `node_id` under `parent_id` before `reference_id`, or last without one, and returns
-/// the position of the first inserted node.
-fn insert_child(
-    ctx: &Ctx<'_>,
+/// where the nodes entered as `[top, ids]`.
+fn insert_child<'js>(
+    ctx: &Ctx<'js>,
     host: &Host,
     parent_id: NodeId,
     node_id: NodeId,
     reference_id: Option<NodeId>,
-) -> JsResult<usize> {
-    host.document
-        .borrow_mut()
-        .insert_before(&*host.window.borrow(), parent_id, node_id, reference_id)
-        .map_err(|err| throw_tree_error(ctx, err))
+) -> JsResult<Array<'js>> {
+    let placed = {
+        let mut document = host.document.borrow_mut();
+        let moving = document.tree().moving(&[node_id]);
+        document
+            .insert_before(&*host.window.borrow(), parent_id, node_id, reference_id)
+            .map_err(|err| throw_tree_error(ctx, err))?;
+        document.tree().placed(parent_id, &moving)
+    };
+    placed_array(ctx, &placed)
 }
 
 #[cfg(test)]
@@ -206,18 +233,44 @@ mod tests {
     }
 
     #[rstest]
-    #[case::append("n.appendChild(p, loose)", 2)]
-    #[case::insert_in_the_middle("n.insertBefore(p, loose, b)", 1)]
-    #[case::insert_with_null("n.insertBefore(p, loose, null)", 2)]
-    #[case::insert_with_undefined("n.insertBefore(p, loose, undefined)", 2)]
-    #[case::fragment_with_children("n.insertBefore(p, g, b)", 1)]
-    #[case::empty_fragment("n.appendChild(p, f)", 2)]
-    fn a_native_returns_the_position_of_the_inserted_node(#[case] call: &str, #[case] want: u32) {
+    #[case::append("n.appendChild(p, loose)", r#"["p",["loose"]]"#)]
+    #[case::insert_in_the_middle("n.insertBefore(p, loose, b)", r#"["p",["loose"]]"#)]
+    #[case::insert_with_null("n.insertBefore(p, loose, null)", r#"["p",["loose"]]"#)]
+    #[case::insert_with_undefined("n.insertBefore(p, loose, undefined)", r#"["p",["loose"]]"#)]
+    #[case::fragment_with_children("n.insertBefore(p, g, b)", r#"["p",["g1","g2"]]"#)]
+    #[case::empty_fragment("n.appendChild(p, f)", r#"["p",[]]"#)]
+    #[case::into_the_document("n.appendChild(body, loose)", r#"[null,["loose"]]"#)]
+    #[case::subtree_into_the_document("n.appendChild(body, p)", r#"[null,["p","a","b"]]"#)]
+    #[case::connected_node_moved_within_the_document(
+        "(n.appendChild(body, loose), n.appendChild(body, loose))",
+        "[null,[]]"
+    )]
+    #[case::replace_child("n.replaceChild(p, loose, a)[0]", r#"["p",["loose"]]"#)]
+    #[case::insert_nodes("n.insertNodes(p, 'append', [loose])[2]", r#"["p",["loose"]]"#)]
+    #[case::insert_nodes_before("n.insertNodes(b, 'before', [loose])[2]", r#"["p",["loose"]]"#)]
+    #[case::insert_nodes_of_a_repeated_node(
+        "n.insertNodes(p, 'append', [loose, loose, loose])[2]",
+        r#"["p",["loose"]]"#
+    )]
+    #[case::insert_nodes_of_a_fragment(
+        "n.insertNodes(p, 'prepend', [g])[2]",
+        r#"["p",["g1","g2"]]"#
+    )]
+    fn a_native_returns_where_the_inserted_nodes_entered(#[case] call: &str, #[case] want: &str) {
         let (engine, _host) = engine_with_family();
 
-        let position: u32 = engine.eval(call).unwrap();
+        let got: String = engine
+            .eval(&format!(
+                r"
+                const body = n.bodyElement(n.documentNodeId());
+                const names = {{ [p]: 'p', [a]: 'a', [b]: 'b', [loose]: 'loose', [g1]: 'g1', [g2]: 'g2' }};
+                const [top, ids] = {call};
+                JSON.stringify([top === null ? null : names[top], ids.map((id) => names[id] ?? 'other')]);
+                "
+            ))
+            .unwrap();
 
-        assert_eq!(position, want);
+        assert_eq!(got, want);
     }
 
     #[test]
@@ -274,6 +327,29 @@ mod tests {
         let x: u32 = engine.eval("x").unwrap();
         let host = host.document.borrow();
         assert!(host.tree().get(x).unwrap().parent().is_some());
+    }
+
+    #[rstest]
+    #[case::remove_node("n.removeNode(t)")]
+    #[case::remove_child("n.removeChild(p, t)[0]")]
+    fn a_removed_template_lists_its_own_tree_without_its_content(#[case] call: &str) {
+        let (engine, _host) = engine_with_family();
+
+        let listed: String = engine
+            .eval(&format!(
+                r"
+                const t = n.createNode('template')[0].__node_id;
+                n.appendChild(p, t);
+                const content = n.templateContent(t);
+                const inside = n.createNode('i')[0].__node_id;
+                n.appendChild(content, inside);
+                const ids = {call};
+                JSON.stringify([ids.includes(t), ids.includes(content), ids.includes(inside)]);
+                "
+            ))
+            .unwrap();
+
+        assert_eq!(listed, "[true,false,false]");
     }
 
     #[test]
@@ -379,9 +455,9 @@ mod tests {
         n.appendChild(kid, deep);
         n.appendChild(top, sibling);
         globalThis.listeners = [
-            n.addEventListener(top, 'click', () => {}),
-            n.addEventListener(kid, 'click', () => {}),
-            n.addEventListener(deep, 'click', () => {}),
+            __inca_test_add__(top, 'click', () => {}),
+            __inca_test_add__(kid, 'click', () => {}),
+            __inca_test_add__(deep, 'click', () => {}),
         ];
         ";
 
@@ -425,65 +501,27 @@ mod tests {
     }
 
     #[test]
-    fn remove_node_drops_the_listeners_of_the_subtree() {
+    fn remove_node_keeps_the_registrations_and_table_entries_of_the_subtree() {
         let (engine, host) = engine_with_family();
-        let ids: Vec<u32> = engine
+        let lists: Vec<Vec<u32>> = engine
             .eval(&format!(
                 r"
                 {REMOVABLE}
                 n.appendChild(p, top);
                 n.removeNode(top);
-                [top, kid, deep];
+                [[top, kid, deep], listeners];
                 "
             ))
             .unwrap();
 
-        let host = host.document.borrow();
-        for id in ids {
+        let document = host.document.borrow();
+        for (&id, &callback) in lists[0].iter().zip(&lists[1]) {
             assert_eq!(
-                callback_ids(host.listeners(), EventTargetId::Node(id), "click"),
-                Vec::<u32>::new()
+                callback_ids(document.listeners(), EventTargetId::Node(id), "click"),
+                [callback]
             );
+            assert!(callback_stored(&engine, callback));
         }
-    }
-
-    #[test]
-    fn remove_node_releases_the_table_entries_of_the_subtree() {
-        let (engine, _host) = engine_with_family();
-
-        let ids: Vec<u32> = engine
-            .eval(&format!(
-                r"
-                {REMOVABLE}
-                n.appendChild(p, top);
-                n.removeNode(top);
-                listeners;
-                "
-            ))
-            .unwrap();
-
-        assert!(ids.iter().all(|&id| !callback_stored(&engine, id)));
-    }
-
-    #[test]
-    fn remove_node_returns_the_callback_ids_of_the_subtree() {
-        let (engine, _host) = engine_with_family();
-
-        let mut lists: Vec<Vec<u32>> = engine
-            .eval(&format!(
-                r"
-                {REMOVABLE}
-                n.appendChild(p, top);
-                [n.removeNode(top)[0], listeners];
-                "
-            ))
-            .unwrap();
-
-        let mut expected = lists.pop().unwrap();
-        let mut returned = lists.pop().unwrap();
-        expected.sort_unstable();
-        returned.sort_unstable();
-        assert_eq!(returned, expected);
     }
 
     #[test]
@@ -495,7 +533,7 @@ mod tests {
                 r"
                 {REMOVABLE}
                 n.appendChild(p, top);
-                [n.removeNode(top)[1], [top, kid, deep, sibling]];
+                [n.removeNode(top), [top, kid, deep, sibling]];
                 "
             ))
             .unwrap();
@@ -504,34 +542,12 @@ mod tests {
     }
 
     #[test]
-    fn remove_node_includes_the_content_of_a_template() {
-        let (engine, _host) = engine_with_family();
-
-        let got: Vec<Vec<u32>> = engine
-            .eval(
-                r"
-                const template = n.createNode('template')[0].__node_id;
-                const content = n.templateContent(template);
-                const inner = n.createNode('div')[0].__node_id;
-                n.appendChild(content, inner);
-                const id = n.addEventListener(inner, 'click', () => {});
-                const [callbackIds, nodeIds] = n.removeNode(template);
-                [callbackIds, [id], nodeIds, [template, content, inner]];
-                ",
-            )
-            .unwrap();
-
-        assert_eq!(got[0], got[1]);
-        assert_eq!(got[2], got[3]);
-    }
-
-    #[test]
-    fn remove_node_of_an_unknown_id_returns_two_empty_lists() {
+    fn remove_node_of_an_unknown_id_returns_an_empty_list() {
         let (engine, _host) = engine_with_family();
 
         let got: String = engine.eval("JSON.stringify(n.removeNode(999))").unwrap();
 
-        assert_eq!(got, "[[],[]]");
+        assert_eq!(got, "[]");
     }
 
     #[test]
@@ -585,7 +601,7 @@ mod tests {
 
     #[rstest]
     #[case::remove_child("() => n.removeChild(p, a)", r#"[["a","k"]]"#)]
-    #[case::replace_child("() => n.replaceChild(p, loose, a)", r#"[["a","k"]]"#)]
+    #[case::replace_child("() => n.replaceChild(p, loose, a)[1]", r#"[["a","k"]]"#)]
     #[case::unknown_child_removed("() => n.removeChild(p, 999)", "[]")]
     fn a_removing_native_returns_the_pre_order_subtree_of_the_removed_node(
         #[case] call: &str,
@@ -600,8 +616,8 @@ mod tests {
     }
 
     #[rstest]
-    #[case::replace_child_with_itself("() => n.replaceChild(p, a, a)", "[]")]
-    #[case::node_of_another_parent("() => n.replaceChild(p, x, b)", r#"[["b"]]"#)]
+    #[case::replace_child_with_itself("() => n.replaceChild(p, a, a)[1]", "[]")]
+    #[case::node_of_another_parent("() => n.replaceChild(p, x, b)[1]", r#"[["b"]]"#)]
     fn a_node_the_call_inserts_is_not_listed_as_removed(
         #[case] call: &str,
         #[case] expected: &str,
@@ -620,31 +636,10 @@ mod tests {
         engine.eval::<()>(NAMED).unwrap();
 
         let got: String = engine
-            .eval("listed(() => n.replaceChild(p, k, a))")
+            .eval("listed(() => n.replaceChild(p, k, a)[1])")
             .unwrap();
 
         assert_eq!(got, r#"[["a"]]"#);
-    }
-
-    #[test]
-    fn a_removed_template_lists_its_content_before_its_children() {
-        let (engine, _host) = engine_with_family();
-
-        let got: String = engine
-            .eval(
-                r"
-                const template = n.createNode('template')[0].__node_id;
-                const content = n.templateContent(template);
-                const inner = n.createNode('div')[0].__node_id;
-                n.appendChild(content, inner);
-                n.appendChild(p, template);
-                const removed = n.removeChild(p, template)[0];
-                JSON.stringify(removed.map((id) => [template, content, inner].indexOf(id)));
-                ",
-            )
-            .unwrap();
-
-        assert_eq!(got, "[0,1,2]");
     }
 
     #[rstest]
@@ -699,5 +694,37 @@ mod tests {
 
         let count: u32 = engine.eval("n.childNodeIds(p).length").unwrap();
         assert_eq!(count, 2);
+    }
+
+    #[rstest]
+    #[case::append_child("n.appendChild(p, loose)")]
+    #[case::insert_before("n.insertBefore(p, loose, b)")]
+    #[case::replace_child("n.replaceChild(p, loose, a)")]
+    #[case::insert_nodes("n.insertNodes(p, 'replaceChildren', ['x', loose])")]
+    fn an_insertion_result_runs_no_index_setter_of_the_array_prototype(#[case] call: &str) {
+        let (engine, _host) = engine_with_family();
+
+        let calls: u32 = engine
+            .eval(&format!(
+                r"
+                let calls = 0;
+                for (const index of [0, 1, 2]) {{
+                    Object.defineProperty(Array.prototype, index, {{
+                        set() {{
+                            calls += 1;
+                        }},
+                        configurable: true,
+                    }});
+                }}
+                {call};
+                for (const index of [0, 1, 2]) {{
+                    delete Array.prototype[index];
+                }}
+                calls;
+                "
+            ))
+            .unwrap();
+
+        assert_eq!(calls, 0);
     }
 }

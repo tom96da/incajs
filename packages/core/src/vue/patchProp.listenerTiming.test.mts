@@ -7,11 +7,6 @@ import * as rendererCore from "../rendererCore.mts";
 import { createPatchProp } from "./patchProp.mts";
 import type { RendererCore, Element } from "../rendererCore.mts";
 
-/** What the host calls: it passes the event object first. */
-type Callback = (...args: unknown[]) => void;
-
-type Native = typeof globalThis.__inca_native__;
-
 /** The function a registration call received, callable with any event. */
 const listenerOf = (call: readonly unknown[]): ((...args: unknown[]) => void) =>
   call[2] as (...args: unknown[]) => void;
@@ -21,7 +16,7 @@ const core: RendererCore = {
   addEventListener: vi.fn<RendererCore["addEventListener"]>(),
   removeEventListener: vi.fn<RendererCore["removeEventListener"]>(),
   latestEventId: vi.fn<() => number>(() => 0),
-  isRemoved: () => false,
+  isDestroyed: () => false,
 };
 
 const patchProp = createPatchProp(core);
@@ -153,51 +148,5 @@ describe("a listener attached while an event is handled", () => {
     expect(attachedInner).not.toHaveBeenCalled();
     send(7);
     expect(attachedInner).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("with the event tracker of the events layer", () => {
-  let nextCallbackId = 0;
-  const addEventListener = vi.fn<(nodeId: number, event: string, callback: Callback) => number>(
-    () => nextCallbackId++,
-  );
-  const real = createPatchProp({
-    ...core,
-    addEventListener: rendererCore.addEventListener,
-    removeEventListener: rendererCore.removeEventListener,
-    latestEventId: rendererCore.latestEventId,
-  });
-  const other = { ...makeEl(), __node_id: 2 };
-
-  const native: Pick<Native, "addEventListener"> = { addEventListener };
-
-  beforeEach(() => {
-    addEventListener.mockClear();
-    vi.stubGlobal("__inca_native__", native as unknown as Native);
-  });
-
-  // Delivers event `eventId` to the newest registration for `nodeId`.
-  const send = (nodeId: number, eventId: number): void => {
-    const index = addEventListener.mock.calls.findLastIndex(([id]) => id === nodeId);
-    addEventListener.mock.calls[index]![2]({ eventId });
-  };
-
-  it("skips a listener attached by an earlier node's handler until the next event", () => {
-    const late = vi.fn<() => void>();
-    const event = rendererCore.latestEventId() + 1;
-    real(
-      el,
-      "onClick",
-      null,
-      () => real(other, "onClick", null, late, undefined, null),
-      undefined,
-      null,
-    );
-
-    send(1, event);
-    send(2, event);
-    expect(late).not.toHaveBeenCalled();
-    send(2, event + 1);
-    expect(late).toHaveBeenCalledTimes(1);
   });
 });

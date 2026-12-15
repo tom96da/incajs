@@ -162,7 +162,7 @@ mod tests {
         globalThis.listen = (fn, capture = false) =>
             __inca_native__.addEventListener(s, 'abort', fn, capture);
         globalThis.add = (target, fn, signal, capture = false) =>
-            n.addEventListener(target, 'click', fn, capture, false, signal);
+            __inca_test_add__(target, 'click', fn, capture, false, signal);
         ";
 
     /// `expr` after [`SETUP`], as JSON.

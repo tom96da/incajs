@@ -8,14 +8,18 @@ import * as core from "../../src/rendererCore.mts";
 import { createNodeOps } from "../../src/vue/nodeOps.mts";
 import { installFakeHost } from "../fakeHost.mts";
 import { nativeStub } from "../setup.mts";
+import type { Placed } from "../../src/ffi/index.mts";
 
 let nextId = 1;
 
 /** The host bindings the element handles call. */
 const native = {
   createNode: vi.fn<(tag: string, data?: string) => number>(() => nextId++),
-  appendChild: vi.fn<(parentId: number, childId: number) => number>(() => 0),
-  insertBefore: vi.fn<(parentId: number, childId: number, refId: number | null) => number>(() => 0),
+  appendChild: vi.fn<(parentId: number, childId: number) => Placed>(() => [null, []]),
+  insertBefore: vi.fn<(parentId: number, childId: number, refId: number | null) => Placed>(() => [
+    null,
+    [],
+  ]),
   removeChild: vi.fn<(parentId: number, childId: number) => void>(),
   setAttribute: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
   setCharacterData: vi.fn<(nodeId: number, data: string) => void>(),

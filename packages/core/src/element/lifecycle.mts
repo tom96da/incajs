@@ -3,7 +3,7 @@
 
 import { holdNode, interfacePrototypes, releaseNode } from "../ffi/index.mts";
 import { createIdTable } from "../idTable.mts";
-import type { InterfacePrototypes, NodeHandleResult } from "../ffi/index.mts";
+import type { InterfacePrototypes, NodeHandleResult, Placed } from "../ffi/index.mts";
 import type { Document, NodeId } from "../types.mts";
 import type { HandleNode } from "./handleNode.mts";
 import type { Node } from "./nodeTypes.mts";
@@ -239,10 +239,7 @@ export function isNode(value: unknown): value is HandleNode {
   return state !== undefined && state.kind !== "window";
 }
 
-/**
- * The handle of each node that entered a parent and was not removed since. The entry keeps the
- * handle alive.
- */
+/** The handle of each connected node. The entry keeps the handle alive. */
 const strong = createIdTable<Node>();
 
 /** A weak reference to every live handle, made when the handle is recorded. */
@@ -258,39 +255,100 @@ export function registerNode(node: Node): void {
 }
 
 /**
- * Makes the handle of `node` strong, so it lives while the node has a parent. A fragment's
- * insertion moves its children, which are strong already, so its own handle stays as it is.
- * @param node - the handle of a node the host put under a parent
+ * The handles each handle keeps alive: the handles of a detached tree below its top. A handle has
+ * at most one keeper.
  */
-export function entered(node: Node): void {
-  if ((node as HandleNode).kind !== "fragment") strong.set(node.__node_id, node);
+const keeps = new WeakMap<Node, Set<Node>>();
+
+/** The handle that keeps each kept handle. */
+const keeperOf = new WeakMap<Node, Node>();
+
+/**
+ * Takes `handle` out of the set of its keeper.
+ * @param handle - the handle that loses its keeper
+ */
+function leave(handle: Node): void {
+  const keeper = keeperOf.get(handle);
+  if (keeper === undefined) return;
+  keeps.get(keeper)?.delete(handle);
+  keeperOf.delete(handle);
 }
 
 /**
- * The handles `leftHeld` recorded below each removed node at its last removal, which live as long as
- * the handle of that node. A handle moved out of the subtree later stays in the list until the top
- * is collected. The host frees a removed subtree at a frame after the handle of its top is
- * collected.
+ * Lets the handle of the top of a detached tree keep `handle`, which leaves its old keeper.
+ * @param top - the handle of the top of the tree
+ * @param handle - the handle of a node below it
  */
-const kept = new WeakMap<Node, Node[]>();
+function keep(top: Node, handle: Node): void {
+  leave(handle);
+  let set = keeps.get(top);
+  if (set === undefined) keeps.set(top, (set = new Set()));
+  set.add(handle);
+  keeperOf.set(handle, top);
+}
+
+/**
+ * Makes `handle` strong, which leaves its keeper.
+ * @param handle - the handle of a connected node
+ */
+function connect(handle: Node): void {
+  strong.set(handle.__node_id, handle);
+  leave(handle);
+}
+
+/**
+ * Keeps the table in step with an insertion. With a `top` of `null` the nodes are connected and
+ * their live handles become strong. Otherwise each live handle loses its strong entry and is kept by
+ * the handle of `top`, or by nothing when that handle is gone, so nothing holds the tree and the
+ * host frees it at a frame.
+ * @param result - where the host left the inserted nodes
+ */
+export function placed(result: Placed): void {
+  const [top, ids] = result;
+  for (const id of ids) {
+    const handle = nodeOf(id);
+    if (handle !== undefined) settle(handle, top);
+  }
+}
+
+/**
+ * Keeps the handle of a node that was built or inserted by where its tree is: strong for a
+ * connected node, held for a node with no parent, and otherwise kept by the handle of the top of
+ * its tree, or by nothing when that handle is gone.
+ * @param handle - the handle of the node
+ * @param top - the top of the node's tree, `null` for a connected node
+ */
+export function settle(handle: Node, top: NodeId | null): void {
+  if (top === null) {
+    connect(handle);
+    return;
+  }
+  if (top === handle.__node_id) {
+    hold(handle);
+    return;
+  }
+  unparent(handle);
+  const keeper = nodeOf(top);
+  if (keeper === undefined) leave(handle);
+  else keep(keeper, handle);
+}
 
 /**
  * Makes the handle of a node that has no parent weak, for a node that {@link hold} or the host
- * holds already. Every live handle below it loses its strong entry, if it had one, and lives as long
- * as `node`'s handle. The release of the node registers on the collection of the handle.
+ * holds already. It leaves the keeper it had. Every live handle below it loses its strong entry and
+ * is kept by `node`'s handle. The release of the node registers on the collection of the handle.
  * @param node - the handle of a node that `removeNode` took out of its parent, or that `hold` holds
  * @param nodeIds - the ids of `node` and every node below it
  */
 export function leftHeld(node: Node, nodeIds: readonly NodeId[]): void {
   unparent(node);
-  const below: Node[] = [];
+  leave(node);
   for (const id of nodeIds) {
     const handle = nodeOf(id);
     if (handle === undefined || handle === node) continue;
     unparent(handle);
-    below.push(handle);
+    keep(node, handle);
   }
-  kept.set(node, below);
   if (!isHeld(node)) releaseWhenCollected(node);
 }
 
@@ -307,7 +365,9 @@ export function leftSubtrees(removed: readonly (readonly NodeId[])[]): void {
     if (top === undefined) {
       for (const id of ids) {
         const handle = nodeOf(id);
-        if (handle !== undefined) unparent(handle);
+        if (handle === undefined) continue;
+        unparent(handle);
+        leave(handle);
       }
       continue;
     }
@@ -318,7 +378,7 @@ export function leftSubtrees(removed: readonly (readonly NodeId[])[]): void {
 
 /**
  * Drops the strong entry of `node`, which leaves the weak entry it keeps for its life.
- * @param node - the handle of a node that has no parent, or sits below a removed node
+ * @param node - the handle of a node that has no parent, or sits below the top of a detached tree
  */
 function unparent(node: Node): void {
   strong.delete(node.__node_id);
@@ -370,30 +430,6 @@ export function existingContent(node: HandleNode): DocumentFragment | undefined 
 export function storeContent(template: Element, content: DocumentFragment): void {
   contents.set(template, content);
   owners.set(content, template);
-}
-
-const removed = new WeakSet<Node>();
-
-/**
- * Whether `node` left the tree for good, removed or freed. A removed node stays in the host and
- * its listeners are gone.
- * @param node - the handle to check
- * @returns `true` after {@link markRemoved} reached `node`, or when the host freed it
- */
-export function isRemoved(node: Node): boolean {
-  return removed.has(node) || isDestroyed(node);
-}
-
-/**
- * Records that the nodes of a removed subtree left the tree. An id with no live handle is
- * skipped.
- * @param nodeIds - the ids of the removed node and every node below it
- */
-export function markRemoved(nodeIds: readonly NodeId[]): void {
-  for (const id of nodeIds) {
-    const node = nodeOf(id);
-    if (node) removed.add(node);
-  }
 }
 
 /**

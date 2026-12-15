@@ -19,7 +19,7 @@ const core: RendererCore = {
   addEventListener: vi.fn<RendererCore["addEventListener"]>(),
   removeEventListener: vi.fn<RendererCore["removeEventListener"]>(),
   latestEventId: vi.fn<() => number>(() => 0),
-  isRemoved: () => false,
+  isDestroyed: () => false,
 };
 
 const patchProp = createPatchProp(core);
@@ -56,7 +56,7 @@ describe("errors thrown by an event handler", () => {
         "__inca_native__",
         nativeStub({
           createNode: () => ++id,
-          insertBefore: () => {},
+          insertBefore: () => [null, []],
           linkedNode: () => null,
         } as never),
       );

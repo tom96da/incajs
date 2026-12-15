@@ -166,9 +166,7 @@ mod tests {
     use serde_json::json;
 
     use crate::Host;
-    use crate::test_support::{
-        HTML, LISTEN_JS, MATHML, SVG, engine_with_bindings, error_name, member_json,
-    };
+    use crate::test_support::{HTML, MATHML, SVG, engine_with_bindings, error_name, member_json};
 
     /// `host` is a `div` under `body`. `rows(id)` lists the descendants of `id` in pre-order as
     /// `[tag, index of the parent row or -1, namespace, data]`.
@@ -207,7 +205,6 @@ mod tests {
 
     fn engine() -> (Engine, Rc<Host>) {
         let (engine, host) = engine_with_bindings();
-        engine.eval::<()>(LISTEN_JS).unwrap();
         engine.eval::<()>(SETUP).unwrap();
         (engine, host)
     }

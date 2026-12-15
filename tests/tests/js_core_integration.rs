@@ -174,3 +174,116 @@ fn a_member_throws_a_type_error_for_a_lone_surrogate(#[case] statement: &str) {
 
     assert_eq!(outcome, r#"["TypeError","a",0]"#);
 }
+
+/// Collects garbage until the engine ran the finalizers of dropped handles, then frees what the
+/// host held for them.
+fn collect_and_sweep(engine: &Engine, host: &Host) -> (Vec<u32>, Vec<u32>) {
+    for _ in 0..3 {
+        engine.with(|ctx| ctx.run_gc());
+        drop(engine.run_jobs());
+    }
+    let released = host
+        .document
+        .borrow_mut()
+        .sweep(&mut *host.window.borrow_mut())
+        .unwrap();
+    (released.nodes, released.callbacks)
+}
+
+/// Runs `script`, which leaves the ids of its nodes in `globalThis.ids`, drops every handle of it,
+/// and returns the nodes and the callback ids that the sweep frees.
+fn freed_after_dropping(script: &str) -> (Vec<u32>, Vec<u32>, Vec<u32>) {
+    let (engine, host) = engine_with_core();
+    engine
+        .eval::<()>(&format!("(() => {{ {script} }})();"))
+        .unwrap();
+    let mut ids: Vec<u32> = engine.eval("globalThis.ids").unwrap();
+    let (mut nodes, callbacks) = collect_and_sweep(&engine, &host);
+    ids.sort_unstable();
+    nodes.sort_unstable();
+    (ids, nodes, callbacks)
+}
+
+#[test]
+fn a_removed_element_whose_listener_captures_it_is_freed_once_the_script_drops_it() {
+    let (ids, nodes, callbacks) = freed_after_dropping(
+        r#"
+        const el = core.createElementNode("div");
+        core.insert(el, core.documentHandle().body);
+        el.addEventListener("click", () => el);
+        core.remove(el);
+        globalThis.ids = [el.__node_id];
+        "#,
+    );
+
+    assert_eq!((nodes, callbacks), (ids, vec![1]));
+}
+
+#[test]
+fn an_attached_element_whose_handle_the_script_dropped_keeps_its_listener() {
+    let (engine, _host) = engine_with_core();
+    engine
+        .eval::<()>(
+            r#"
+            (() => {
+                const el = core.createElementNode("div");
+                core.insert(el, core.documentHandle().body);
+                el.addEventListener("click", () => {
+                    globalThis.hits = (globalThis.hits ?? 0) + 1;
+                });
+            })();
+            "#,
+        )
+        .unwrap();
+    for _ in 0..3 {
+        engine.with(|ctx| ctx.run_gc());
+        drop(engine.run_jobs());
+    }
+
+    let hits: u32 = engine
+        .eval(
+            r#"
+            core.documentHandle().body.firstChild.dispatchEvent(new Event("click"));
+            globalThis.hits;
+            "#,
+        )
+        .unwrap();
+
+    assert_eq!(hits, 1);
+}
+
+#[test]
+fn a_tree_that_was_never_inserted_is_freed_once_the_script_drops_its_top() {
+    let (ids, nodes, callbacks) = freed_after_dropping(
+        r#"
+        const top = core.createElementNode("div");
+        const inner = core.createElementNode("span");
+        top.append(inner);
+        core.holdNode(top.__node_id);
+        core.releaseWhenCollected(top);
+        inner.addEventListener("click", () => top);
+        globalThis.ids = [top.__node_id, inner.__node_id];
+        "#,
+    );
+
+    assert_eq!((nodes, callbacks), (ids, vec![1]));
+}
+
+#[test]
+fn a_clone_of_a_removed_subtree_is_freed_with_the_listener_of_its_first_child() {
+    let (ids, nodes, callbacks) = freed_after_dropping(
+        r#"
+        const top = core.createElementNode("div");
+        top.append(core.createElementNode("span"));
+        core.insert(top, core.documentHandle().body);
+        core.remove(top);
+        const copy = top.cloneNode(true);
+        core.holdNode(copy.__node_id);
+        core.releaseWhenCollected(copy);
+        copy.firstChild.addEventListener("click", () => copy);
+        globalThis.ids = [top.__node_id, top.firstChild.__node_id, copy.__node_id, copy.firstChild.__node_id];
+        "#,
+    );
+
+    assert_eq!((nodes, callbacks), (ids, vec![1]));
+}

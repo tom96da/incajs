@@ -1,7 +1,8 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { addCallback, callbackIdFor, groupOf, releaseCallback } from "./callbacks.mts";
+import { addCallback, callbackIdFor, releaseCallback } from "./callbacks.mts";
+import { nodeOf } from "./element/lifecycle.mts";
 import { addListener, removeListener } from "./ffi/index.mts";
 import { signalTargetOf } from "./signalTarget.mts";
 import type { EventTargetId, HostCallback, SignalTarget } from "./ffi/index.mts";
@@ -53,8 +54,9 @@ export function addEventListener(
     );
   }
   if (listener === null || listener === undefined) return;
-  const group = groupOf(target, event, options.capture);
-  if (callbackIdFor(group, listener) !== undefined) return;
+  // The handle holds the registration, so a node the host freed registers nothing.
+  if (typeof target === "number" && nodeOf(target) === undefined) return;
+  if (callbackIdFor(target, event, options.capture, listener) !== undefined) return;
 
   // The id is recorded before the listener runs, so a listener it attaches skips this event.
   const call: HostCallback = (...args) => {
@@ -75,7 +77,7 @@ export function addEventListener(
     signal as SignalTarget | undefined,
   );
   if (callbackId === null) return;
-  addCallback(group, listener, callbackId);
+  addCallback(target, event, options.capture, listener, callbackId, run);
 }
 
 /**
@@ -113,7 +115,7 @@ export function removeEventListener(
   options: Pick<AddEventListenerOptions, "capture"> = {},
 ): void {
   if (listener === null || listener === undefined) return;
-  const callbackId = callbackIdFor(groupOf(target, event, options.capture), listener);
+  const callbackId = callbackIdFor(target, event, options.capture, listener);
   if (callbackId === undefined) return;
 
   removeListener(target, event, callbackId);

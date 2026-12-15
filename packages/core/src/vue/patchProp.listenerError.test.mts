@@ -18,7 +18,7 @@ const core: RendererCore = {
   addEventListener: vi.fn<RendererCore["addEventListener"]>(),
   removeEventListener: vi.fn<RendererCore["removeEventListener"]>(),
   latestEventId: vi.fn<() => number>(() => 0),
-  isRemoved: () => false,
+  isDestroyed: () => false,
 };
 
 const patchProp = createPatchProp(core);
@@ -347,7 +347,7 @@ describe("with a production build of Vue", () => {
     addEventListener: vi.fn<RendererCore["addEventListener"]>(),
     removeEventListener: vi.fn<RendererCore["removeEventListener"]>(),
     latestEventId: vi.fn<() => number>(() => 0),
-    isRemoved: () => false,
+    isDestroyed: () => false,
     setAttribute: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
     removeAttribute: vi.fn<(nodeId: number, key: string) => void>(),
   };

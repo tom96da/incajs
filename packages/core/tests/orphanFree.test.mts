@@ -13,7 +13,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Component } from "@vue/runtime-core";
 
-import { callbackIdFor, groupOf, registeredGroupCount } from "../src/callbacks.mts";
+import { callbackIdFor, registeredGroupCount } from "../src/callbacks.mts";
 import { createElementNode, createTextNode } from "../src/element/handle.mts";
 import { isDestroyed, nodeOf } from "../src/element/lifecycle.mts";
 import { createIncaApp } from "../src/vue/index.mts";
@@ -225,7 +225,6 @@ describe("a host that frees orphans, driven by the Inca renderer", () => {
     };
     const App = { render: () => h("div", [h("span", { onClick: () => {} }), h(Bad)]) };
 
-    const groups = registeredGroupCount();
     try {
       mountApp(App);
     } catch {
@@ -236,12 +235,13 @@ describe("a host that frees orphans, driven by the Inca renderer", () => {
     const span = nodeOf(spanId)!;
     const callbackIds = [...host.nodes.get(spanId)!.listeners];
     expect(callbackIds).toHaveLength(1);
+    expect(registeredGroupCount(span)).toBe(1);
     expect(host.orphans().length).toBeGreaterThan(0);
 
     frame();
 
     expect(host.nodes.has(spanId)).toBe(false);
-    expect(registeredGroupCount()).toBe(groups);
+    expect(registeredGroupCount(span)).toBe(0);
     expect(isDestroyed(span)).toBe(true);
     expect([...host.nodes.values()].map((node) => node.tag)).toEqual([
       "#document",
@@ -272,7 +272,7 @@ describe("__inca_released__", () => {
 
     globalThis.__inca_released__([el.__node_id, 9999], [callbackId]);
 
-    expect(callbackIdFor(groupOf(el.__node_id, "click", false), listener)).toBeUndefined();
+    expect(callbackIdFor(el.__node_id, "click", false, listener)).toBeUndefined();
   });
 
   it("marks the handles of the freed ids destroyed", () => {

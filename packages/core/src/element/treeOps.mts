@@ -4,10 +4,9 @@
 // The tree operations a renderer calls. The host holds the tree, and these functions keep the node
 // table in step with it.
 
-import { releaseCallbacks } from "../callbacks.mts";
 import { insertBefore, insertCopies, insertMarkup, linkedNode, removeNode } from "../ffi/index.mts";
 import { createTextNode, handleOf } from "./handle.mts";
-import { entered, isDestroyed, leftHeld, markRemoved } from "./lifecycle.mts";
+import { isDestroyed, leftHeld, placed } from "./lifecycle.mts";
 import { notFound } from "./nodeMutation.mts";
 import type { HandleNode } from "./handleNode.mts";
 import type { Node, ParentNode } from "./nodeTypes.mts";
@@ -25,8 +24,7 @@ import type { Element } from "./types.mts";
  */
 export function insert(child: HandleNode, parent: Element, anchor?: Node | null): void {
   if (anchor && isDestroyed(anchor)) throw notFound();
-  insertBefore(parent.__node_id, child.__node_id, anchor?.__node_id ?? null);
-  entered(child);
+  placed(insertBefore(parent.__node_id, child.__node_id, anchor?.__node_id ?? null));
 }
 
 /**
@@ -62,26 +60,21 @@ export function insertStaticContent(
   const range = copied ?? insertMarkup(parentId, anchorId, markup, namespace ?? null);
   if (range) return [handleOf(range[0])!, handleOf(range[1])!];
   const empty = createTextNode("");
-  insertBefore(parentId, empty.__node_id, anchorId);
-  entered(empty);
+  placed(insertBefore(parentId, empty.__node_id, anchorId));
   return [empty, empty];
 }
 
 /**
- * Removes `child` for good: the native node leaves its parent and keeps its
- * subtree, and every event listener registered in the subtree is released. The
- * handles stay readable: the node is held until its handle is collected. A freed
- * `child` changes nothing.
+ * Removes `child`: the native node leaves its parent and keeps its subtree and its listeners.
+ * The handles stay readable: the node is held until its handle is collected. A freed `child`
+ * changes nothing.
  *
  * A caller that removes a subtree calls this on its root alone.
  * @param child - the node being removed
  */
 export function remove(child: Node): void {
   if (isDestroyed(child)) return;
-  const [callbackIds, nodeIds] = removeNode(child.__node_id);
-  releaseCallbacks(callbackIds);
-  markRemoved(nodeIds);
-  leftHeld(child, nodeIds);
+  leftHeld(child, removeNode(child.__node_id));
 }
 
 /**
