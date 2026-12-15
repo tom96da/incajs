@@ -247,6 +247,10 @@ mod tests {
     #[case::replace_child("n.replaceChild(p, loose, a)[0]", r#"["p",["loose"]]"#)]
     #[case::insert_nodes("n.insertNodes(p, 'append', [loose])[2]", r#"["p",["loose"]]"#)]
     #[case::insert_nodes_before("n.insertNodes(b, 'before', [loose])[2]", r#"["p",["loose"]]"#)]
+    #[case::insert_nodes_of_a_repeated_node(
+        "n.insertNodes(p, 'append', [loose, loose, loose])[2]",
+        r#"["p",["loose"]]"#
+    )]
     #[case::insert_nodes_of_a_fragment(
         "n.insertNodes(p, 'prepend', [g])[2]",
         r#"["p",["g1","g2"]]"#

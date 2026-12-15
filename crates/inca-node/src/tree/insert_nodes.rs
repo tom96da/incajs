@@ -67,11 +67,18 @@ impl Planned {
 }
 
 impl Insertion {
+    /// The ids of the existing nodes that the insertion moves.
+    #[must_use]
+    pub fn moved(&self) -> Vec<NodeId> {
+        self.group.iter().filter_map(Planned::node).collect()
+    }
+
     /// The ids of the existing nodes that the insertion moves or removes.
     #[must_use]
     pub fn leaving(&self) -> Vec<NodeId> {
-        let moved = self.group.iter().filter_map(Planned::node);
-        moved.chain(self.removed.iter().copied()).collect()
+        let mut ids = self.moved();
+        ids.extend(self.removed.iter().copied());
+        ids
     }
 }
 
@@ -84,6 +91,9 @@ pub struct Inserted {
     pub removed: Vec<NodeId>,
     /// The removals of the moved and the removed nodes, as they were before the call.
     pub removals: Vec<Removal>,
+    /// The nodes the group moved, as they were before the call, each with whether it is
+    /// connected. A node given more than once is listed once, and a fragment gives its children.
+    pub moving: Vec<(NodeId, bool)>,
 }
 
 impl VirtualTree {
@@ -311,6 +321,7 @@ impl VirtualTree {
     /// plan made by [`plan_insertion`](Self::plan_insertion) from the current state never fails.
     pub fn apply_insertion(&mut self, insertion: Insertion) -> Result<Inserted, TreeError> {
         let removals = self.removals(&insertion.leaving());
+        let moving = self.moving(&insertion.moved());
         let Insertion {
             parent,
             group,
@@ -353,6 +364,7 @@ impl VirtualTree {
             texts: text_ids,
             removed,
             removals,
+            moving,
         })
     }
 }
@@ -549,6 +561,19 @@ mod tests {
 
         assert_eq!(s.names("p"), expected);
         assert_eq!(labels(&s.tree, &inserted.removed), removed);
+    }
+
+    #[test]
+    fn a_node_given_more_than_once_is_listed_once_as_moving() {
+        let mut s = scene();
+        let (e, b) = (s.id("e"), s.id("b"));
+
+        let inserted = s
+            .run("x", Placement::Append, &[n(e), n(e), n(b), n(e)])
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(inserted.moving, [(b, true), (e, false)]);
     }
 
     #[test]

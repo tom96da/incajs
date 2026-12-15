@@ -85,19 +85,11 @@ pub(super) fn insert_planned(
         }
         Placement::Append | Placement::Prepend | Placement::ReplaceChildren => Some(node_id),
     };
-    let ids: Vec<NodeId> = nodes
-        .iter()
-        .filter_map(|arg| match arg {
-            InsertArg::Node(id) => Some(*id),
-            InsertArg::Text(_) => None,
-        })
-        .collect();
-    let moving = document.tree().moving(&ids);
     let inserted = document
         .insert_nodes(&*host.window.borrow(), node_id, placement, nodes)
         .map_err(|err| throw_tree_error(ctx, err))?;
     Ok(inserted.zip(parent).map(|(inserted, parent)| {
-        let placed = document.tree().placed(parent, &moving);
+        let placed = document.tree().placed(parent, &inserted.moving);
         (inserted, placed)
     }))
 }
