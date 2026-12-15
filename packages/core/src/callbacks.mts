@@ -110,11 +110,13 @@ export function releaseCallback(callbackId: CallbackId): void {
   ownerById.delete(callbackId);
   if ("node" in owner) {
     const handle = nodeOf(owner.node);
-    const records = handle && nodeRecords.get(handle as Node)?.get(owner.key);
+    const keys = handle && nodeRecords.get(handle as Node);
+    const records = keys?.get(owner.key);
     if (records === undefined) return;
     for (const [listener, record] of records) {
       if (record.id === callbackId) records.delete(listener);
     }
+    if (records.size === 0) keys?.delete(owner.key);
     return;
   }
   const ids = otherRecords.get(owner.group);
@@ -153,14 +155,12 @@ const targetKey = (target: EventTargetId): string | number =>
 /**
  * @param handles - handles whose groups count as well
  * @returns how many `(target, event, capture)` groups of the window and the signals, and of
- * `handles`, hold a registration
+ * `handles`, exist
  * @internal
  */
 export function registeredGroupCount(...handles: readonly Node[]): number {
   let count = otherRecords.size;
-  for (const handle of handles) {
-    for (const records of nodeRecords.get(handle)?.values() ?? []) if (records.size > 0) count++;
-  }
+  for (const handle of handles) count += nodeRecords.get(handle)?.size ?? 0;
   return count;
 }
 
