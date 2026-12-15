@@ -303,8 +303,9 @@ A `refId` equal to `nodeId` stands for the next sibling of `nodeId`.
 a failure changes nothing and creates no node.
 
 - `TypeError`: a string with a lone surrogate, a value that is no number or string, a malformed id,
-  an unknown place, a `nodeId` or a node argument that names no node, and fewer free ids than
-  strings. The first four throw also for a node without a parent.
+  an unknown place, and a `nodeId` or a node argument that names no node. The first four throw
+  also for a node without a parent.
+- `RangeError`: fewer free ids than strings.
 - `HierarchyRequestError`: a document argument, a `#text` or `#comment` parent, a group that holds
   the parent or one of its ancestors, and a document parent that would hold a text or a second
   element. `replaceChildren` keeps every child that is no argument. With several arguments, a
