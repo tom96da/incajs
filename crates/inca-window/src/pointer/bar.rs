@@ -107,6 +107,29 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_bar_press_during_a_capture_goes_to_the_capturing_node(cx: &mut TestAppContext) {
+        let mut s = scene(cx);
+        s.capture_on_pointerdown(s.a);
+        s.down(s.a, 0);
+        s.moved_held(s.a, (5.0, 5.0));
+        s.take();
+
+        s.bar_down(s.b, 2);
+        s.bar_up(s.b, 2);
+
+        let a = s.a;
+        assert_eq!(
+            s.take(),
+            [
+                format!("pointermove@{a}"),
+                format!("mousedown@{a}"),
+                format!("pointermove@{a}"),
+                format!("mouseup@{a}"),
+            ]
+        );
+    }
+
+    #[gpui::test]
     fn a_canceled_pointerdown_on_a_bar_suppresses_the_mouse_events(cx: &mut TestAppContext) {
         let mut s = scene(cx);
         s.cancel("pointerdown", std::rc::Rc::new(std::cell::Cell::new(true)));

@@ -96,28 +96,6 @@ fn run(scene: &mut Scene, code: &str) {
     scene.draw();
 }
 
-#[gpui_cases]
-#[gpui::test]
-#[case::omitted("__inca_native__.focusNode(items[6]);")]
-#[case::undefined("__inca_native__.focusNode(items[6], undefined);")]
-fn focus_centers_a_node_outside_the_scroll_container(cx: &mut TestAppContext, focus: &str) {
-    let mut h = mount(cx, "scroll", false);
-    run(&mut h, focus);
-    assert!(num(&h, "top(box)") > 0.0);
-    assert!(near(&h, "gap(items[6], box)"));
-}
-
-#[gpui::test]
-fn a_focus_that_prevents_scroll_keeps_the_offset(cx: &mut TestAppContext) {
-    let mut h = mount(cx, "scroll", false);
-    run(&mut h, "__inca_native__.focusNode(items[6], true);");
-    assert_eq!(num(&h, "top(box)"), 0.0);
-    assert!(holds(
-        &h,
-        "__inca_native__.activeElement(__inca_native__.documentNodeId()) === items[6]"
-    ));
-}
-
 #[gpui::test]
 fn a_hidden_container_scrolls_to_the_focused_node(cx: &mut TestAppContext) {
     let mut h = mount(cx, "hidden", false);

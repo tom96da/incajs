@@ -197,6 +197,19 @@ mod tests {
         assert_eq!((key.key.as_str(), key.printed.as_str()), ("ß", "s"));
     }
 
+    #[rstest]
+    #[case::held(true)]
+    #[case::pressed_once(false)]
+    fn a_key_down_payload_marks_a_held_key_as_repeat(#[case] is_held: bool) {
+        let event = KeyDownEvent {
+            keystroke: option_s(),
+            is_held,
+            prefer_character_input: false,
+        };
+
+        assert_eq!(key_of(key_down_payload(&event)).repeat, is_held);
+    }
+
     fn wheel_of(payload: EventPayload) -> WheelPayload {
         match payload {
             EventPayload::Wheel(wheel) => wheel,

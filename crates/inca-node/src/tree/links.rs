@@ -535,12 +535,12 @@ mod tests {
     #[test]
     fn replace_child_puts_the_next_sibling_where_the_child_was() {
         let mut tree = VirtualTree::new();
-        let (parent, kids) = family(&mut tree, 3);
+        let (parent, kids) = family(&mut tree, 4);
 
         let (position, _) = tree.replace_child(parent, kids[2], kids[1]).unwrap();
 
         assert_eq!(position, 1);
-        assert_eq!(children(&tree, parent), [kids[0], kids[2]]);
+        assert_eq!(children(&tree, parent), [kids[0], kids[2], kids[3]]);
     }
 
     #[test]

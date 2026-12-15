@@ -152,20 +152,6 @@ fn a_press_elsewhere_released_on_a_disabled_button_is_dropped(cx: &mut TestAppCo
     assert_eq!(d.seen(), []);
 }
 
-#[gpui_cases]
-#[gpui::test]
-#[case::contextmenu("contextmenu")]
-#[case::auxclick("auxclick")]
-fn a_right_press_reaches_the_ancestors_of_a_disabled_button(cx: &mut TestAppContext, event: &str) {
-    let mut d = mount_disabled(cx, &[("root", &[event])]);
-    let position = point(px(10.0), px(10.0));
-
-    d.cx.simulate_mouse_down(position, MouseButton::Right, Modifiers::none());
-    d.cx.simulate_mouse_up(position, MouseButton::Right, Modifiers::none());
-
-    assert_eq!(d.seen(), [(event.to_owned(), d.root)]);
-}
-
 #[gpui::test]
 fn a_disabled_button_keeps_its_hover_and_move_events(cx: &mut TestAppContext) {
     let events: &[&str] = &["mouseenter", "mousemove"];

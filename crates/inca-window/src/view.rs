@@ -406,7 +406,7 @@ mod tests {
 
     use crate::test_support::body;
     use gpui::{Bounds, point, px};
-    use inca_document::{ScrollRange, View};
+    use inca_document::{Align, ScrollRange, View};
 
     use crate::test_support::cells;
 
@@ -513,5 +513,122 @@ mod tests {
                 .borrow()
                 .contains_key(&orphan)
         );
+    }
+
+    #[gpui::test]
+    fn a_reveal_brings_a_node_below_a_bordered_container_into_its_client_rect(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let (dispatcher, cells, _fake) = crate::tests::fake_dispatcher();
+        let (root, scroller, items) = {
+            let mut document = cells.document.borrow_mut();
+            let view = cells.window.borrow();
+            let [root, scroller] = ["div", "div"].map(|tag| document.create_node(tag).unwrap());
+            for (node, prop, value) in [
+                (scroller, "width", 226.0),
+                (scroller, "height", 126.0),
+                (scroller, "padding", 10.0),
+                (scroller, "border_width", 3.0),
+            ] {
+                document.set_style_prop(node, prop, value).unwrap();
+            }
+            document
+                .set_style_prop(scroller, "overflow_y", "scroll")
+                .unwrap();
+            document.append_child(&*view, root, scroller).unwrap();
+            let items: Vec<_> = (0..30)
+                .map(|_| {
+                    let item = document.create_node("div").unwrap();
+                    document.set_style_prop(item, "width", 200.0).unwrap();
+                    document.set_style_prop(item, "height", 30.0).unwrap();
+                    document.append_child(&*view, scroller, item).unwrap();
+                    item
+                })
+                .collect();
+            let html = body(&document);
+            document.append_child(&*view, html, root).unwrap();
+            (root, scroller, items)
+        };
+        crate::test_support::mount_root(cx, &dispatcher, root);
+
+        let revealed = cells.reveal(items[20], Align::End, Align::Center);
+
+        let window = cells.window.borrow();
+        let item = window.layout_of(items[20]).unwrap().bounds;
+        let client = window.layout_of(scroller).unwrap().client_rect();
+        assert!(revealed);
+        assert!(f32::from(item.top()) >= client.y);
+        assert!(f32::from(item.bottom()) <= client.y + client.height);
+    }
+
+    #[gpui::test]
+    fn a_write_past_the_end_moves_the_container_to_the_clamped_offset(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let (dispatcher, cells, _fake) = crate::tests::fake_dispatcher();
+        let (root, scroller) = {
+            let mut document = cells.document.borrow_mut();
+            let view = cells.window.borrow();
+            let [root, scroller] = ["div", "div"].map(|tag| document.create_node(tag).unwrap());
+            for (prop, value) in [("width", 100.0), ("height", 100.0)] {
+                document.set_style_prop(scroller, prop, value).unwrap();
+            }
+            document
+                .set_style_prop(scroller, "overflow_y", "scroll")
+                .unwrap();
+            document.append_child(&*view, root, scroller).unwrap();
+            for _ in 0..3 {
+                let item = document.create_node("div").unwrap();
+                document.set_style_prop(item, "width", 80.0).unwrap();
+                document.set_style_prop(item, "height", 60.0).unwrap();
+                document.append_child(&*view, scroller, item).unwrap();
+            }
+            let parent = body(&document);
+            document.append_child(&*view, parent, root).unwrap();
+            document.add_plain_listener(inca_document::EventTargetId::Node(scroller), "scroll", 1);
+            (root, scroller)
+        };
+        crate::test_support::mount_root(cx, &dispatcher, root);
+        cells.scrolled_nodes();
+
+        cells
+            .window
+            .borrow()
+            .scroll_handle(scroller)
+            .set_offset(point(px(0.0), px(-999.0)));
+
+        assert_eq!(cells.scrolled_nodes(), [scroller]);
+        assert_eq!(
+            cells.window.borrow().scroll_range(scroller).offset,
+            (0.0, 80.0)
+        );
+    }
+
+    #[gpui::test]
+    fn a_viewport_scroll_reports_the_document_with_the_new_offset(cx: &mut gpui::TestAppContext) {
+        let (dispatcher, cells, _fake) = crate::tests::fake_dispatcher();
+        let (document, html) = {
+            let mut state = cells.document.borrow_mut();
+            let view = cells.window.borrow();
+            let html = state.tree().document_element().unwrap();
+            let tall = state.create_node("div").unwrap();
+            state.set_style_prop(tall, "height", 3000.0).unwrap();
+            let parent = body(&state);
+            state.append_child(&*view, parent, tall).unwrap();
+            let document = state.document();
+            state.add_plain_listener(inca_document::EventTargetId::Node(document), "scroll", 1);
+            (document, html)
+        };
+        crate::test_support::mount_root(cx, &dispatcher, html);
+        cells.scrolled_nodes();
+
+        cells
+            .window
+            .borrow()
+            .scroll_handle(html)
+            .set_offset(point(px(0.0), px(-30.0)));
+
+        assert_eq!(cells.scrolled_nodes(), [document]);
+        assert_eq!(cells.window.borrow().scroll_range(html).offset, (0.0, 30.0));
     }
 }

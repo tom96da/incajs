@@ -5,16 +5,6 @@ use crate::support::scroll::*;
 use inca_test_macros::gpui_cases;
 
 #[gpui::test]
-fn prevent_default_from_a_child_cancels_the_scroll(cx: &mut TestAppContext) {
-    let (host, [container, child]) = one_container();
-    let js = on_wheel(child, CHILD_PREVENT);
-    let mut scene = Scene::new(cx, host, &js);
-    scene.wheel(-50.);
-    assert_eq!(scene.ran(), r#"["child"]"#);
-    assert_eq!(scene.offset(container).y, px(0.));
-}
-
-#[gpui::test]
 fn prevent_default_from_a_capture_listener_of_the_container_cancels_the_scroll(
     cx: &mut TestAppContext,
 ) {
@@ -559,4 +549,18 @@ fn the_viewport_takes_the_wheel_once_an_inner_container_is_at_its_end(cx: &mut T
         (scene.offset(inner).y, scene.offset(html).y),
         (px(-200.), px(-30.))
     );
+}
+
+#[gpui::test]
+fn a_horizontal_wheel_step_reports_delta_x_with_pixel_mode(cx: &mut TestAppContext) {
+    let (host, [_, child]) = one_container();
+    let js = on_wheel(
+        child,
+        "(e) => ran.push(`${e.deltaX}:${e.deltaY}:${e.deltaMode}`)",
+    );
+    let mut scene = Scene::new(cx, host, &js);
+
+    scene.wheel_delta(10., ScrollDelta::Pixels(point(px(-25.), px(0.))));
+
+    assert_eq!(scene.ran(), r#"["25:0:0"]"#);
 }

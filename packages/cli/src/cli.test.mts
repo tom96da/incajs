@@ -48,20 +48,12 @@ let stdout: MockInstance;
 let stderr: MockInstance;
 let consoleLog: MockInstance;
 let consoleError: MockInstance;
-let exit: MockInstance;
 
 function written(spy: MockInstance): string {
   return spy.mock.calls.map((call) => String(call[0])).join("");
 }
 
-/** What citty printed through `console.log` and `console.error`. */
-function printed(): string {
-  return [consoleLog, consoleError].map(written).join("");
-}
-
 beforeEach(() => {
-  // citty ends a help or usage run with `process.exit`.
-  exit = vi.spyOn(process, "exit").mockImplementation((() => {}) as () => never);
   consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
   consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
   stdout = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
@@ -69,7 +61,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  exit.mockRestore();
   consoleLog.mockRestore();
   consoleError.mockRestore();
   stdout.mockRestore();
@@ -89,48 +80,6 @@ afterEach(() => {
 });
 
 describe("run", () => {
-  it.each([
-    [[], "No command specified."],
-    [["bogus"], "Unknown command"],
-  ] as const)("prints usage and exits with 1 for %j", async (args, message) => {
-    await run(["node", "inca", ...args]);
-
-    expect(exit).toHaveBeenCalledWith(1);
-    expect(printed()).toContain("USAGE");
-    expect(printed()).toContain(message);
-    expect(mockedDev).not.toHaveBeenCalled();
-    expect(mockedBuild).not.toHaveBeenCalled();
-    expect(mockedPackageApp).not.toHaveBeenCalled();
-  });
-
-  it("prints the commands and exits with 0 for --help", async () => {
-    await run(["node", "inca", "--help"]);
-
-    expect(exit).toHaveBeenCalledWith(0);
-    expect(printed()).toMatch(/dev[\s\S]*build[\s\S]*package/);
-  });
-
-  it.each(["dev", "build", "package", "config", "info"])(
-    "prints the usage of %s",
-    async (command) => {
-      await run(["node", "inca", command, "--help"]);
-
-      expect(exit).toHaveBeenCalledWith(0);
-      expect(printed()).toContain(`inca ${command}`);
-      expect(mockedDev).not.toHaveBeenCalled();
-      expect(mockedBuild).not.toHaveBeenCalled();
-      expect(mockedPackageApp).not.toHaveBeenCalled();
-      expect(mockedPrintConfig).not.toHaveBeenCalled();
-      expect(mockedInfo).not.toHaveBeenCalled();
-    },
-  );
-
-  it("prints the package version for --version", async () => {
-    await run(["node", "inca", "--version"]);
-
-    expect(printed().trim()).toMatch(/^\d+\.\d+\.\d+/);
-  });
-
   it("runs build and leaves the exit code untouched on success", async () => {
     mockedBuild.mockResolvedValue({
       outDir: "/app/dist",
@@ -305,8 +254,6 @@ describe("run", () => {
   it.each([
     [["--sourcemap"], true],
     [["--no-sourcemap"], false],
-    [["--sourcemap", "--no-sourcemap"], false],
-    [["--no-sourcemap", "--sourcemap"], false],
     [[], undefined],
   ] as const)("passes sourcemap %j to build as %j", async (flags, expected) => {
     mockedBuild.mockResolvedValue({

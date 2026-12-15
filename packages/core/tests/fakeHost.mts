@@ -22,6 +22,15 @@ interface FakeNode {
   data: string | null;
   /** The attributes by name. */
   attrs: Map<string, unknown>;
+  /** The inline style props by key. */
+  style: Record<string, unknown>;
+}
+
+/** What the host keeps for a registration beyond its node. */
+export interface Registration {
+  event: string;
+  capture: boolean;
+  passive: boolean;
 }
 
 /** The fake host and what a test reads from it. */
@@ -36,6 +45,10 @@ export interface FakeHost {
   readonly held: Set<number>;
   /** The function the host keeps for each registration. */
   readonly callbacks: Map<number, HostCallback>;
+  /** The event and phase of each registration, by the id of its callback. */
+  readonly registrations: Map<number, Registration>;
+  /** The node `activeElement` reports, or null for the default one. */
+  focused: number | null;
   /** The natives, which a test spreads into `nativeStub` after its own mocks. */
   readonly natives: StubNatives;
   /** Spies over the natives a test counts calls of. */
@@ -44,6 +57,8 @@ export interface FakeHost {
     readonly childNodeIds: ReturnType<typeof vi.fn<Native["childNodeIds"]>>;
     readonly childCount: ReturnType<typeof vi.fn<Native["childCount"]>>;
     readonly childAt: ReturnType<typeof vi.fn<Native["childAt"]>>;
+    readonly appendChild: ReturnType<typeof vi.fn<Native["appendChild"]>>;
+    readonly replaceChild: ReturnType<typeof vi.fn<Native["replaceChild"]>>;
     readonly removeNode: ReturnType<typeof vi.fn<Native["removeNode"]>>;
     readonly holdNode: ReturnType<typeof vi.fn<Native["holdNode"]>>;
     readonly releaseNode: ReturnType<typeof vi.fn<Native["releaseNode"]>>;
@@ -83,8 +98,14 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
   const held = new Set<number>();
   const freed = new Set<number>();
   const callbacks = new Map<number, HostCallback>();
+  const registrations = new Map<number, Registration>();
+  const forget = (callbackId: number): void => {
+    callbacks.delete(callbackId);
+    registrations.delete(callbackId);
+  };
   const [DOCUMENT, HTML, HEAD, BODY] = [DOCUMENT_ID, HTML_ID, HEAD_ID, BODY_ID];
   let nextCallbackId = 1;
+  let focused: number | null = null;
 
   const create = (tag: string): number => {
     const id = nextId++;
@@ -96,6 +117,7 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
       content: null,
       data: null,
       attrs: new Map(),
+      style: {},
     });
     declareNode(id, KINDS[tag] ?? { kind: "element", name: tag });
     if (tag === "template") {
@@ -113,6 +135,7 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
       content: null,
       data: null,
       attrs: new Map(),
+      style: {},
     });
     declareNode(id, KINDS[tag] ?? { kind: "element", name: tag });
   };
@@ -167,7 +190,7 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
     for (const id of ids) {
       const node = nodeOf(id);
       dropped.push(...node.listeners);
-      for (const callbackId of node.listeners) callbacks.delete(callbackId);
+      for (const callbackId of node.listeners) forget(callbackId);
       node.listeners = [];
     }
     return dropped;
@@ -232,6 +255,16 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
   const childrenOf = (id: number, elementOnly: boolean): number[] =>
     (nodes.get(id)?.children ?? []).filter((child) => !elementOnly || isElement(child));
   const spies = {
+    appendChild: vi.fn<Native["appendChild"]>((parentId, nodeId) => place(parentId, nodeId, null)),
+    replaceChild: vi.fn<Native["replaceChild"]>((parentId, nodeId, childId) => {
+      if (nodeOf(childId).parent !== parentId)
+        throw new DOMException("not a child", "NotFoundError");
+      let ref = nextOf(childId);
+      if (ref === nodeId) ref = nextOf(nodeId);
+      detach(childId);
+      place(parentId, nodeId, ref);
+      return nodeOf(childId).parent === null ? [subtree(childId)] : [];
+    }),
     cloneNode: vi.fn<Native["cloneNode"]>((id, deep) => standInNodeHandle(copyOf(id, deep), false)),
     linkedNode: vi.fn<Native["linkedNode"]>((id, link, elementOnly) =>
       linked(id, link, elementOnly === true),
@@ -285,7 +318,7 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
     bodyElement: (id) => htmlChild(id, ["body", "frameset"]),
     activeElement: (id) =>
       nodeOf(id).tag === "#document"
-        ? (htmlChild(id, ["body", "frameset"]) ?? linked(id, "first", true))
+        ? (focused ?? htmlChild(id, ["body", "frameset"]) ?? linked(id, "first", true))
         : null,
     createNode(tag, data) {
       const id = create(tag);
@@ -298,17 +331,9 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
     nodeHandle: (id) =>
       freed.has(id) ? null : standInNodeHandle(id, (nodes.get(id)?.parent ?? null) !== null),
     templateContent: (id) => nodeOf(id).content,
-    appendChild: (parentId, nodeId) => place(parentId, nodeId, null),
+    appendChild: spies.appendChild,
     removeChild: spies.removeChild,
-    replaceChild(parentId, nodeId, childId) {
-      if (nodeOf(childId).parent !== parentId)
-        throw new DOMException("not a child", "NotFoundError");
-      let ref = nextOf(childId);
-      if (ref === nodeId) ref = nextOf(nodeId);
-      detach(childId);
-      place(parentId, nodeId, ref);
-      return nodeOf(childId).parent === null ? [subtree(childId)] : [];
-    },
+    replaceChild: spies.replaceChild,
     replaceWithText(id, text) {
       const old = [...nodeOf(id).children];
       const textId = text === "" ? null : create("#text");
@@ -332,20 +357,21 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
     },
     querySelector: (id, selector) => matching(id, selector)[0] ?? null,
     querySelectorAll: (id, selector) => matching(id, selector),
-    addEventListener(id, _event, callback) {
+    addEventListener(id, event, callback, capture = false, passive = false) {
       const callbackId = nextCallbackId++;
       nodeOf(id as number).listeners.push(callbackId);
       callbacks.set(callbackId, callback);
+      registrations.set(callbackId, { event, capture, passive });
       return callbackId;
     },
     removeEventListener(id, _event, callbackId) {
       const listeners = nodeOf(id as number).listeners;
       const at = listeners.indexOf(callbackId);
       if (at !== -1) listeners.splice(at, 1);
-      callbacks.delete(callbackId);
+      forget(callbackId);
       return at !== -1;
     },
-    attributeNames: (id) => (nodeOf(id), []),
+    attributeNames: (id) => [...nodeOf(id).attrs.keys()],
     layoutOf: () => null,
     scrollOf: () => null,
     getAttribute: (id, key) => (nodeOf(id).attrs.get(key) ?? null) as never,
@@ -354,9 +380,9 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
     setCharacterData(id, data) {
       nodeOf(id).data = data;
     },
-    removeAttribute: (id) => void nodeOf(id),
-    setStyle: (id) => void nodeOf(id),
-    removeStyle: (id) => void nodeOf(id),
+    removeAttribute: (id, key) => void nodeOf(id).attrs.delete(key),
+    setStyle: (id, key, value) => void (nodeOf(id).style[key] = value),
+    removeStyle: (id, key) => void delete nodeOf(id).style[key],
     splitText(id) {
       const tail = create("#text");
       const node = nodeOf(id);
@@ -383,6 +409,13 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
     nodes,
     held,
     callbacks,
+    registrations,
+    get focused() {
+      return focused;
+    },
+    set focused(id: number | null) {
+      focused = id;
+    },
     natives,
     spies,
     create,
@@ -395,7 +428,7 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
         if (!nodes.has(id)) continue;
         for (const gone of subtree(id)) {
           listeners.push(...nodeOf(gone).listeners);
-          for (const callbackId of nodeOf(gone).listeners) callbacks.delete(callbackId);
+          for (const callbackId of nodeOf(gone).listeners) forget(callbackId);
           nodes.delete(gone);
           held.delete(gone);
           freed.add(gone);

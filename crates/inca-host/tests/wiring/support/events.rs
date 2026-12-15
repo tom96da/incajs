@@ -45,32 +45,6 @@ pub fn seen_rows(dispatcher: &Wired) -> Vec<Vec<serde_json::Value>> {
     serde_json::from_value(seen(dispatcher)).unwrap()
 }
 
-/// Gives every node one object `{ node }` and counts the calls.
-pub const HOOK: &str = r"
-    globalThis.calls = 0;
-    globalThis.objs = {};
-    globalThis.nodeOf = (o) => (o === null ? null : o.node);
-    globalThis.__inca_targets__ = (ids) => {
-        globalThis.calls += 1;
-        return ids.map((id) => (globalThis.objs[id] ??= { node: id }));
-    };
-    ";
-
-/// Records `[label, target, currentTarget, eventPhase, path]` of the event it hears.
-pub fn note_walk(label: &str) -> String {
-    format!(
-        r"
-        (e) => out.push([
-            '{label}',
-            nodeOf(e.target),
-            nodeOf(e.currentTarget),
-            e.eventPhase,
-            e.composedPath().map(nodeOf),
-        ])
-        "
-    )
-}
-
 pub fn mouse_button(button: u8) -> EventPayload {
     EventPayload::Mouse(MousePayload {
         button,

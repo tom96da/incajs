@@ -621,3 +621,30 @@ fn a_key_event_reports_its_key_fields(cx: &mut TestAppContext, held: bool) {
         format!(r#"["keydown:A:0:false:{held}:1:0:0:0","keyup:b:0:false:false:0:1:0:0"]"#)
     );
 }
+
+/// The click Enter makes on a focused button reaches the button first and its ancestors next, as a
+/// trusted bubbling event whose target is the button.
+#[gpui::test]
+fn an_enter_key_click_reaches_the_ancestors_as_a_trusted_event(cx: &mut TestAppContext) {
+    let s = js_scene(cx);
+    s.focus(cx, s.first);
+    listen(
+        &s.dispatcher,
+        s.parent,
+        "click",
+        "(e) => out.push(`parent:${e.target}:${e.isTrusted}:${e.bubbles}`)",
+    );
+
+    s.press(cx, "enter");
+
+    assert_eq!(
+        s.dispatcher
+            .engine
+            .eval::<String>("JSON.stringify(out)")
+            .unwrap(),
+        format!(
+            r#"["click:{first}:true","parent:{first}:true:true"]"#,
+            first = s.first
+        )
+    );
+}
