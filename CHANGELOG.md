@@ -10,6 +10,12 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Changed
+
+- the error of a class that cannot be constructed names the class and where to get an instance ([b548df44](https://github.com/tom96da/incajs/commit/b548df44))
+- an error of an event, a constructor, `scrollIntoView` or an insertion says what to do in its own sentence ([140f9840](https://github.com/tom96da/incajs/commit/140f9840))
+- an exhausted node id throws a `RangeError` that says to restart the app ([55f6bbe3](https://github.com/tom96da/incajs/commit/55f6bbe3))
+
 ### Fixed
 
 - `compositionupdate` and `compositionend` are not cancelable ([fdba8e9e](https://github.com/tom96da/incajs/commit/fdba8e9e))
