@@ -495,6 +495,128 @@ mod tests {
         assert_eq!(key_walks(&s), [format!("keydown@{body}:Control")]);
     }
 
+    /// The `keydown` and `keyup` walks as `type@target:key:shiftKey:controlKey`.
+    fn modifier_walks(s: &Scene) -> Vec<String> {
+        s.walks()
+            .iter()
+            .filter_map(|walked| match &walked.payload {
+                EventPayload::Key(key) => Some(format!(
+                    "{}:{}:{}:{}",
+                    walked.label(),
+                    key.key,
+                    key.modifiers.shift(),
+                    key.modifiers.control()
+                )),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Reports `modifiers` as the held ones, after a baseline of none.
+    fn hold(s: &Scene, cx: &mut TestAppContext, modifiers: &[Modifiers]) {
+        s.in_window(cx, |s, window, cx| {
+            s.dispatcher
+                .modifiers_changed(Modifiers::none(), window, cx);
+            for modifiers in modifiers {
+                s.dispatcher.modifiers_changed(*modifiers, window, cx);
+            }
+        });
+    }
+
+    fn shift() -> Modifiers {
+        Modifiers {
+            shift: true,
+            ..Modifiers::none()
+        }
+    }
+
+    fn shift_control() -> Modifiers {
+        Modifiers {
+            control: true,
+            ..shift()
+        }
+    }
+
+    #[gpui::test]
+    fn releasing_shift_fires_keyup_with_shift_false(cx: &mut TestAppContext) {
+        let s = scene(cx);
+        s.focus(cx, s.first);
+        hold(&s, cx, &[shift()]);
+        s.forget();
+
+        s.in_window(cx, |s, window, cx| {
+            s.dispatcher
+                .modifiers_changed(Modifiers::none(), window, cx);
+        });
+
+        assert_eq!(
+            modifier_walks(&s),
+            [format!("keyup@{}:Shift:false:false", s.first)]
+        );
+    }
+
+    #[gpui::test]
+    fn a_modifier_keydown_reports_the_modifiers_already_held(cx: &mut TestAppContext) {
+        let s = scene(cx);
+        s.focus(cx, s.first);
+        hold(&s, cx, &[shift()]);
+        s.forget();
+
+        s.in_window(cx, |s, window, cx| {
+            s.dispatcher.modifiers_changed(shift_control(), window, cx);
+        });
+
+        assert_eq!(
+            modifier_walks(&s),
+            [format!("keydown@{}:Control:true:true", s.first)]
+        );
+    }
+
+    #[gpui::test]
+    fn modifiers_changed_together_fire_shift_before_control(cx: &mut TestAppContext) {
+        let s = scene(cx);
+        s.focus(cx, s.first);
+        hold(&s, cx, &[]);
+        s.forget();
+
+        s.in_window(cx, |s, window, cx| {
+            s.dispatcher.modifiers_changed(shift_control(), window, cx);
+        });
+
+        let first = s.first;
+        assert_eq!(
+            modifier_walks(&s),
+            [
+                format!("keydown@{first}:Shift:true:true"),
+                format!("keydown@{first}:Control:true:true"),
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn a_modifier_released_while_inactive_fires_keydown_when_pressed_again(
+        cx: &mut TestAppContext,
+    ) {
+        let s = scene(cx);
+        s.focus(cx, s.first);
+        hold(&s, cx, &[shift()]);
+        s.in_window(cx, |s, window, cx| {
+            s.dispatcher.window_activated(false, window, cx);
+            // The test window reports no modifier held.
+            s.dispatcher.window_activated(true, window, cx);
+        });
+        s.forget();
+
+        s.in_window(cx, |s, window, cx| {
+            s.dispatcher.modifiers_changed(shift(), window, cx);
+        });
+
+        assert_eq!(
+            modifier_walks(&s),
+            [format!("keydown@{}:Shift:true:false", s.first)]
+        );
+    }
+
     #[gpui::test]
     fn a_key_after_the_focused_node_left_the_tree_targets_body(cx: &mut TestAppContext) {
         let s = scene(cx);

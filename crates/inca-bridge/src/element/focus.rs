@@ -458,6 +458,27 @@ mod tests {
         assert_eq!(read, ["x"]);
     }
 
+    #[rstest]
+    #[case::omitted("el.focus()", 1)]
+    #[case::false_("el.focus({ preventScroll: false })", 1)]
+    #[case::true_("el.focus({ preventScroll: true })", 0)]
+    fn focus_reveals_the_node_unless_it_prevents_scroll(#[case] call: &str, #[case] fresh: usize) {
+        let (engine, host) = with_connected_button();
+
+        let id: u32 = engine.eval("el.__node_id").unwrap();
+        engine.eval::<()>(call).unwrap();
+        let mut document = host.document.borrow_mut();
+        let _plan = document.plan_focus_frame();
+
+        let nodes: Vec<u32> = document
+            .take_reveals()
+            .fresh
+            .iter()
+            .map(|reveal| reveal.node)
+            .collect();
+        assert_eq!(nodes, vec![id; fresh]);
+    }
+
     #[test]
     fn click_of_a_never_inserted_element_runs_its_listener() {
         let (engine, _host) = engine_with_bindings();

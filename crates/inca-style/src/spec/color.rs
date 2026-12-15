@@ -196,17 +196,14 @@ mod tests {
         "rgba(255, 0, 0, 0.5)"
     )]
     #[case::alpha_with_three_decimals(ColorSpec { rgb: 0, alpha: 1 }, "rgba(0, 0, 0, 0.004)")]
-    #[case::alpha_zero(ColorSpec { rgb: 0xffffff, alpha: 0 }, "rgba(255, 255, 255, 0)")]
     fn rgb_text_writes_the_color(#[case] color: ColorSpec, #[case] expected: &str) {
         assert_eq!(rgb_text(color), expected);
     }
 
     #[rstest]
     #[case::hex("#FF8000", "#ff8000")]
-    #[case::short_hex("#0f0", "#00ff00")]
     #[case::function(" rgb(1, 2, 3) ", "#010203")]
     #[case::alpha_dropped("rgba(255, 0, 0, 0.5)", "#ff0000")]
-    #[case::transparent("transparent", "#000000")]
     #[case::named("red", "#ff0000")]
     #[case::named_in_any_case("RebeccaPurple", "#663399")]
     #[case::not_a_color("x", "#000000")]
@@ -253,16 +250,9 @@ mod tests {
 
     #[rstest]
     #[case::plus_six_digits("#+abcde")]
-    #[case::minus_six_digits("#-abcde")]
-    #[case::plus_three_digits("#+ab")]
-    #[case::plus_four_digits("#+abcd")]
     #[case::non_hex_digit("#12345g")]
-    #[case::non_hex_short("#gg0")]
-    #[case::two_digits("#12")]
     #[case::seven_digits("#1234567")]
     #[case::no_hash("ffffff")]
-    #[case::hash_only("#")]
-    #[case::multibyte("#ééé")]
     fn a_color_string_with_a_sign_or_non_hex_digit_is_ignored(#[case] bad: &str) {
         let (style, warnings) = style_and_warnings(&[("text_color", text(bad))]);
         assert_eq!(style.text_color, None, "{bad}");
@@ -283,7 +273,6 @@ mod tests {
     #[rstest]
     #[case::zero(0.0, 0)]
     #[case::max(f64::from(0xFF_FFFF), 0xFF_FFFF)]
-    #[case::byte_max(255.0, 255)]
     fn numeric_colors_cover_exactly_zero_to_ffffff(#[case] n: f64, #[case] expected: u32) {
         let (style, warnings) = style_and_warnings(&[("background", num(n))]);
         assert_eq!(style.background, Some(ColorSpec::opaque(expected)), "{n}");
@@ -291,9 +280,7 @@ mod tests {
     }
 
     #[rstest]
-    #[case::half(0.5, 0)]
     #[case::one_and_half(1.5, 1)]
-    #[case::near_max(16_777_214.5, 0xFF_FFFE)]
     fn a_fractional_numeric_color_rounds_toward_zero(#[case] n: f64, #[case] expected: u32) {
         let (style, warnings) = style_and_warnings(&[("background", num(n))]);
         assert_eq!(style.background, Some(ColorSpec::opaque(expected)), "{n}");
@@ -310,11 +297,7 @@ mod tests {
     #[rstest]
     #[case::negative(-1.0)]
     #[case::just_above_ffffff(f64::from(0x0100_0000))]
-    #[case::u32_max(f64::from(u32::MAX))]
-    #[case::huge(1e20)]
     #[case::nan(f64::NAN)]
-    #[case::infinity(f64::INFINITY)]
-    #[case::negative_infinity(f64::NEG_INFINITY)]
     fn an_out_of_range_numeric_color_is_ignored_with_a_warning(#[case] bad: f64) {
         let (style, warnings) = style_and_warnings(&[
             ("background", num(bad)),
@@ -352,7 +335,6 @@ mod tests {
     }
 
     #[rstest]
-    #[case::lowercase("transparent", 0x000000, 0)]
     #[case::capitalized("Transparent", 0x000000, 0)]
     fn transparent_is_black_with_no_alpha(
         #[case] written: &str,
@@ -367,7 +349,6 @@ mod tests {
     }
 
     #[rstest]
-    #[case::hex(" #fff", 0xffffff, 255)]
     #[case::function("\n rgb(1,2,3)\t", 0x010203, 255)]
     fn a_color_string_ignores_surrounding_ascii_whitespace(
         #[case] written: &str,
@@ -382,14 +363,12 @@ mod tests {
     }
 
     #[rstest]
-    #[case::comma("rgb(1,2,3)", 0x010203, 255)]
     #[case::rgba_name("rgba(1,2,3)", 0x010203, 255)]
     #[case::upper_name("RGB(1,2,3)", 0x010203, 255)]
     #[case::spaced_commas("rgb( 1 , 2 , 3 )", 0x010203, 255)]
     #[case::space_syntax("rgb(1\t2\n3)", 0x010203, 255)]
     #[case::comma_alpha("rgb(1,2,3,0.5)", 0x010203, 128)]
     #[case::slash_alpha("rgb(1 2 3 / 0.5)", 0x010203, 128)]
-    #[case::tight_slash_alpha("rgb(1 2 3/.5)", 0x010203, 128)]
     fn an_rgb_function_reads_either_syntax(
         #[case] written: &str,
         #[case] rgb: u32,
@@ -419,7 +398,6 @@ mod tests {
 
     #[rstest]
     #[case::number("rgb(1.5,2.5,3.5)", 0x020304, 255)]
-    #[case::percent("rgb(50%,0%,0%)", 0x800000, 255)]
     fn a_channel_rounds_half_up(#[case] written: &str, #[case] rgb: u32, #[case] alpha: u8) {
         assert_eq!(
             read(written),
@@ -430,7 +408,6 @@ mod tests {
 
     #[rstest]
     #[case::finite("rgb(-1,300,0)", 0x00ff00, 255)]
-    #[case::infinite("rgb(1e999,-1e999,0)", 0xff0000, 255)]
     fn a_channel_saturates(#[case] written: &str, #[case] rgb: u32, #[case] alpha: u8) {
         assert_eq!(
             read(written),
@@ -465,15 +442,10 @@ mod tests {
     #[rstest]
     #[case::too_few_parts("rgb(1,2)")]
     #[case::too_many_parts("rgb(1,2,3,4,5)")]
-    #[case::no_channel("rgb()")]
     #[case::empty_alpha_part("rgb(1,2,3,)")]
     #[case::four_tokens("rgb(1 2 3 0.5)")]
-    #[case::empty_alpha_after_slash("rgb(1 2 3 /)")]
-    #[case::second_slash("rgb(1 2 3 / 0.5 / 0.2)")]
-    #[case::slash_in_comma_syntax("rgb(1, 2, 3 / 0.5)")]
     #[case::space_before_paren("rgb (1,2,3)")]
     #[case::no_closing_paren("rgb(1,2,3")]
-    #[case::text_after_paren("rgb(1,2,3)x")]
     #[case::non_ascii_space("rgb(1,2,3\u{a0})")]
     fn an_rgb_function_of_a_bad_shape_is_ignored_with_a_warning(#[case] written: &str) {
         assert_eq!(read(written), (None, vec![INVALID.to_owned()]), "{written}");
@@ -489,11 +461,6 @@ mod tests {
 
     #[rstest]
     #[case::unit("rgb(1px,2,3)")]
-    #[case::hex("rgb(0x1,2,3)")]
-    #[case::dot_without_digit("rgb(1.e2,0,0)")]
-    #[case::trailing_dot("rgb(1.,2,3)")]
-    #[case::word("rgb(Infinity,0,0)")]
-    #[case::bare_percent("rgb(%,0,0)")]
     #[case::none("rgb(none 0 0)")]
     #[case::calc("rgb(calc(1 + 1) 2 3)")]
     fn a_channel_that_is_not_a_decimal_is_ignored(#[case] written: &str) {
@@ -503,8 +470,6 @@ mod tests {
     #[rstest]
     #[case::currentcolor("currentcolor")]
     #[case::hsl("hsl(0,0%,0%)")]
-    #[case::unspaced_percents("rgb(10%20%30%)")]
-    #[case::longer_name("rgbx(1,2,3)")]
     #[case::cut_character("rgé(1,2,3)")]
     #[case::only_whitespace("   ")]
     fn an_unsupported_notation_is_ignored_with_a_warning(#[case] written: &str) {

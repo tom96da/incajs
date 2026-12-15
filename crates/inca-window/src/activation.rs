@@ -344,4 +344,16 @@ mod tests {
 
         assert!(!state(&cells.document.borrow(), node, ":active"));
     }
+
+    #[gpui::test]
+    fn deactivating_the_window_keeps_the_active_element(cx: &mut TestAppContext) {
+        let (dispatcher, cells, _fake, window, node) = fake_focus_scene(cx);
+        cells.document.borrow_mut().request_focus(node, true);
+        draw(cx, window);
+
+        set_active(cx, window, &dispatcher, false);
+
+        let document = cells.document.borrow();
+        assert_eq!(document.active_element(document.document()), Some(node));
+    }
 }

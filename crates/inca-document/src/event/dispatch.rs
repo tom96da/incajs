@@ -162,6 +162,7 @@ mod tests {
 
     use super::*;
     use crate::new_document_tree;
+    use crate::tests::{BODY, DOCUMENT_ELEMENT, rooted_tree};
 
     type Action = Box<dyn Fn(&Fake)>;
 
@@ -546,6 +547,52 @@ mod tests {
 
         assert_eq!(path, [EventTargetId::Signal(5)]);
         assert_eq!(bubble_targets(flags, &path), [EventTargetId::Signal(5)]);
+    }
+
+    /// A tree of `body > parent > child` and a node that was never attached.
+    fn nested() -> (VirtualTree, [NodeId; 3]) {
+        let (mut tree, ids) = rooted_tree(1);
+        let child = tree.create_node("div").unwrap();
+        tree.append_child(ids[0], child).unwrap();
+        let loose = tree.create_node("div").unwrap();
+        (tree, [ids[0], child, loose])
+    }
+
+    #[test]
+    fn the_path_of_a_connected_node_runs_from_it_to_the_document_then_window() {
+        let (tree, [parent, child, _]) = nested();
+        let document = tree.document().unwrap();
+
+        let path = path_from(&tree, EventTargetId::Node(child));
+
+        assert_eq!(
+            path,
+            [child, parent, BODY, DOCUMENT_ELEMENT, document]
+                .map(EventTargetId::Node)
+                .into_iter()
+                .chain([EventTargetId::Window])
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn the_path_of_a_node_outside_the_document_never_reaches_window() {
+        let (mut tree, [parent, child, loose]) = nested();
+        tree.append_child(loose, parent).unwrap();
+
+        let path = path_from(&tree, EventTargetId::Node(child));
+
+        assert_eq!(path, [child, parent, loose].map(EventTargetId::Node));
+    }
+
+    #[test]
+    fn the_path_of_window_is_window_alone() {
+        let tree = new_document_tree();
+
+        assert_eq!(
+            path_from(&tree, EventTargetId::Window),
+            [EventTargetId::Window]
+        );
     }
 
     #[test]

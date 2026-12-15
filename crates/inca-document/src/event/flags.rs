@@ -134,8 +134,20 @@ pub const EVENTS: [EventSpec; 37] = [
         },
     ),
     spec("compositionstart", Flags::ALL),
-    spec("compositionupdate", Flags::ALL),
-    spec("compositionend", Flags::ALL),
+    spec(
+        "compositionupdate",
+        Flags {
+            cancelable: false,
+            ..Flags::ALL
+        },
+    ),
+    spec(
+        "compositionend",
+        Flags {
+            cancelable: false,
+            ..Flags::ALL
+        },
+    ),
     spec(
         "select",
         Flags {
@@ -218,6 +230,48 @@ mod tests {
                 spec.movement
             ),
             (bubbles, cancelable, composed, movement)
+        );
+    }
+
+    #[rstest]
+    #[case::click("click", true, true, true)]
+    #[case::dblclick("dblclick", true, true, true)]
+    #[case::auxclick("auxclick", true, true, true)]
+    #[case::contextmenu("contextmenu", true, true, true)]
+    #[case::mousedown("mousedown", true, true, true)]
+    #[case::mouseup("mouseup", true, true, true)]
+    #[case::mousemove("mousemove", true, true, true)]
+    #[case::mouseover("mouseover", true, true, true)]
+    #[case::mouseout("mouseout", true, true, true)]
+    #[case::mouseenter("mouseenter", false, false, false)]
+    #[case::mouseleave("mouseleave", false, false, false)]
+    #[case::wheel("wheel", true, true, true)]
+    #[case::scroll("scroll", false, false, false)]
+    #[case::keydown("keydown", true, true, true)]
+    #[case::keypress("keypress", true, true, true)]
+    #[case::keyup("keyup", true, true, true)]
+    #[case::focus("focus", false, false, true)]
+    #[case::blur("blur", false, false, true)]
+    #[case::focusin("focusin", true, false, true)]
+    #[case::focusout("focusout", true, false, true)]
+    #[case::beforeinput("beforeinput", true, true, true)]
+    #[case::input("input", true, false, true)]
+    #[case::change("change", true, false, false)]
+    #[case::compositionstart("compositionstart", true, true, true)]
+    #[case::compositionupdate("compositionupdate", true, false, true)]
+    #[case::compositionend("compositionend", true, false, true)]
+    #[case::unknown("custom", false, false, false)]
+    fn the_flags_of_each_event_name_match_the_standard(
+        #[case] name: &str,
+        #[case] bubbles: bool,
+        #[case] cancelable: bool,
+        #[case] composed: bool,
+    ) {
+        let flags = flags_of(name, None);
+
+        assert_eq!(
+            (flags.bubbles, flags.cancelable, flags.composed),
+            (bubbles, cancelable, composed)
         );
     }
 

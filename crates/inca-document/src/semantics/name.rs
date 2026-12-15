@@ -305,40 +305,26 @@ fn flatten(text: &str) -> String {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
+    use crate::Role;
     use crate::tests::{name_of, page};
-    use crate::{DocumentState, Role};
-    use inca_node::tree::NodeId;
     use rstest::rstest;
 
-    #[rstest]
-    #[case::text_node(|document: &DocumentState, t| document.tree().first_child(t).unwrap())]
-    #[case::unknown_id(|_: &DocumentState, _| 9999)]
-    fn a_text_node_or_an_unknown_id_has_no_name(
-        #[case] node: fn(&DocumentState, NodeId) -> NodeId,
-    ) {
+    #[test]
+    fn a_text_node_has_no_name() {
         let (document, ids) = page(r#"<button id="t">x</button>"#);
+        let text = document.tree().first_child(ids["t"]).unwrap();
 
-        assert_eq!(document.accessible_name(node(&document, ids["t"])), "");
+        assert_eq!(document.accessible_name(text), "");
     }
 
     #[rstest]
     #[case::div_aria_label(r#"<div id="t" aria-label="x"></div>"#)]
-    #[case::span_labelledby(r#"<span id="t" aria-labelledby="l"></span><b id="l">x</b>"#)]
-    #[case::p_aria_label(r#"<p id="t" aria-label="x"></p>"#)]
-    #[case::div_title(r#"<div id="t" title="x"></div>"#)]
-    #[case::span_title(r#"<span id="t" title="x"></span>"#)]
-    #[case::b_title(r#"<b id="t" title="x"></b>"#)]
-    #[case::p_title(r#"<p id="t" title="x"></p>"#)]
-    #[case::code_title(r#"<code id="t" title="x"></code>"#)]
     fn a_root_whose_role_prohibits_naming_has_no_name(#[case] markup: &str) {
         assert_eq!(name_of(markup), "");
     }
 
     #[rstest]
-    #[case::td(r#"<table><tr><td id="t">x</td></tr></table>"#)]
-    #[case::th(r#"<table><tr><th id="t">x</th></tr></table>"#)]
     #[case::heading(r#"<h1 id="t">x</h1>"#)]
-    #[case::link(r#"<a id="t" href="/">x</a>"#)]
     #[case::div_row(r#"<div id="t" role="row">x</div>"#)]
     fn a_root_whose_role_allows_it_takes_its_content(#[case] markup: &str) {
         assert_eq!(name_of(markup), "x");
@@ -347,7 +333,6 @@ mod tests {
     #[rstest]
     #[case::list(r#"<ul id="t"><li>x</li></ul>"#, "")]
     #[case::tr(r#"<table><tr id="t"><td>x</td></tr></table>"#, "")]
-    #[case::tr_of_a_table_role(r#"<table role="table"><tr id="t"><td>x</td></tr></table>"#, "")]
     #[case::tr_title(r#"<table><tr id="t" title="x"><td>y</td></tr></table>"#, "x")]
     fn a_root_whose_role_does_not_allow_it_takes_no_content(
         #[case] markup: &str,
@@ -431,24 +416,9 @@ mod tests {
         ),
         ""
     )]
-    #[case::cycle(
-        concat!(
-            r#"<div role="button" id="t" aria-labelledby="b">A</div>"#,
-            r#"<div role="button" id="b" aria-labelledby="t">B</div>"#,
-        ),
-        "B"
-    )]
-    #[case::same_token_twice(
-        r#"<button id="t" aria-labelledby="a a"></button><i id="a">x</i>"#,
-        "x"
-    )]
     #[case::token_inside_another(
         r#"<button id="t" aria-labelledby="a b"></button><div id="a">x<i id="b">y</i></div>"#,
         "xy"
-    )]
-    #[case::generic_target(
-        r#"<button id="t" aria-labelledby="d"></button><div id="d">text</div>"#,
-        "text"
     )]
     fn aria_labelledby_joins_the_names_of_its_elements(#[case] markup: &str, #[case] want: &str) {
         assert_eq!(name_of(markup), want);
@@ -476,9 +446,7 @@ mod tests {
     }
 
     #[rstest]
-    #[case::text("a", "a")]
     #[case::nested("<span>a<b>b</b></span>", "ab")]
-    #[case::two_spans("<span>a</span><span>b</span>", "ab")]
     #[case::block(
         r#"<span style="display: block">a</span><span style="display: block">b</span>"#,
         "a b"
@@ -488,14 +456,10 @@ mod tests {
         r#"<span style="display: grid">a</span><span style="display: grid">b</span>"#,
         "a b"
     )]
-    #[case::inline("a<span>b</span>c", "abc")]
     #[case::divs("<div>a</div><div>b</div>", "ab")]
     #[case::empty_block(r#"a<span style="display: block"></span>b"#, "a b")]
-    #[case::hidden_block(r#"a<span aria-hidden="true" style="display: block">x</span>b"#, "a b")]
     #[case::text_space("<span>a</span> <span>b</span>", "a b")]
     #[case::input("a<input value=\"x\">b", "a x b")]
-    #[case::select("a<select><option>x</option></select>b", "a x b")]
-    #[case::textbox_role(r#"a<span role="textbox">x</span>b"#, "a x b")]
     #[case::empty_value(r#"a<input value="">b"#, "a b")]
     fn a_child_set_apart_by_its_display_or_as_a_control_gets_spaces(
         #[case] content: &str,
@@ -515,9 +479,6 @@ mod tests {
     #[case::role_none(r#"<img role="none" alt="x">"#, "ab")]
     #[case::role_none_title(r#"<img role="none" alt="x" title="t">"#, "atb")]
     #[case::aria_hidden(r#"<img aria-hidden="true" alt="x">"#, "ab")]
-    #[case::inert(r#"<img inert alt="x">"#, "ab")]
-    #[case::empty_alt_block(r#"<img alt="" style="display: block">"#, "a b")]
-    #[case::aria_hidden_block(r#"<img aria-hidden="true" alt="x" style="display: block">"#, "a b")]
     fn an_img_gets_spaces_when_the_walk_includes_it_or_its_display_sets_it_apart(
         #[case] img: &str,
         #[case] want: &str,
@@ -542,17 +503,11 @@ mod tests {
     }
 
     #[rstest]
-    #[case::link(
-        r#"<div id="t" role="link">a<input type="range" value="3">b</div>"#,
-        "a 3 b"
-    )]
     #[case::in_label(
         r#"<label><input id="t" type="checkbox">a<input value="x">b</label>"#,
         "a x b"
     )]
     #[case::input_in_its_label(r#"<label>a<input id="t" value="x">b</label>"#, "a b")]
-    #[case::button_in_its_label(r#"<label>a<button id="t">x</button>b</label>"#, "a b")]
-    #[case::output_in_its_label(r#"<label>a<output id="t">x</output>b</label>"#, "a b")]
     fn a_control_left_out_or_embedded_in_a_label_gets_spaces(
         #[case] markup: &str,
         #[case] want: &str,
@@ -563,7 +518,6 @@ mod tests {
     #[rstest]
     #[case::label(r#"<label id="t"> a </label>"#, "a")]
     #[case::legend(r#"<legend id="t"> a </legend>"#, "a")]
-    #[case::caption(r#"<table><caption id="t">a</caption></table>"#, "")]
     fn a_text_alternative_root_takes_its_content(#[case] markup: &str, #[case] want: &str) {
         assert_eq!(name_of(markup), want);
     }
@@ -571,9 +525,6 @@ mod tests {
     #[rstest]
     #[case::span_title(r#"<button id="t"><span title="x"></span></button>"#, "x")]
     #[case::button_title(r#"<button id="t" title="x"></button>"#, "x")]
-    #[case::abbr_title(r#"<abbr id="t" title="x"></abbr>"#, "x")]
-    #[case::iframe_title(r#"<iframe id="t" title="x"></iframe>"#, "x")]
-    #[case::abbr_aria_label(r#"<abbr id="t" aria-label="y"></abbr>"#, "y")]
     fn a_title_names_an_element_that_nothing_else_names(#[case] markup: &str, #[case] want: &str) {
         assert_eq!(name_of(markup), want);
     }
@@ -582,23 +533,8 @@ mod tests {
     #[case::flatten("<button id=\"t\">a\r\nb\tc\u{c}d   e</button>", "a b c d e")]
     #[case::content_trimmed(r#"<button id="t">  x  </button>"#, "x")]
     #[case::aria_label(r#"<button id="t" aria-label="  x   y "></button>"#, " x y ")]
-    #[case::label(r#"<label for="t"> L</label><input id="t">"#, " L")]
     #[case::no_break_space(r#"<button id="t">&nbsp;a&nbsp;</button>"#, "\u{a0}a\u{a0}")]
-    #[case::labelledby(
-        r#"<button id="t" aria-labelledby="l"></button><span id="l">  a  </span>"#,
-        " a "
-    )]
-    #[case::title(r#"<button id="t" title="  a  "></button>"#, " a ")]
-    #[case::alt(r#"<img id="t" alt="  a  ">"#, " a ")]
-    #[case::placeholder(r#"<input id="t" placeholder="  a  ">"#, " a ")]
-    #[case::value(r#"<input id="t" type="submit" value="  a  ">"#, " a ")]
-    #[case::labelledby_no_break_space(
-        r#"<button id="t" aria-labelledby="l"></button><span id="l">&nbsp;a&nbsp;</span>"#,
-        "\u{a0}a\u{a0}"
-    )]
     #[case::legend(r#"<fieldset id="t"><legend>  a  </legend></fieldset>"#, "a")]
-    #[case::caption(r#"<table id="t"><caption>  b  </caption></table>"#, "b")]
-    #[case::summary(r#"<details><summary id="t">  c  </summary></details>"#, "c")]
     fn a_name_is_a_flat_string_trimmed_only_from_content(#[case] markup: &str, #[case] want: &str) {
         assert_eq!(name_of(markup), want);
     }

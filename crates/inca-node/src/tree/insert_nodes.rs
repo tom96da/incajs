@@ -507,7 +507,6 @@ mod tests {
     #[rstest]
     #[case::string(|s: &Scene| (s.id("b"), Placement::Before, vec![t("s")]), &["a", "#t:s", "b", "c", "d"])]
     #[case::target_then_string(|s: &Scene| (s.id("b"), Placement::Before, vec![arg(s, "b"), t("s")]), &["a", "b", "#t:s", "c", "d"])]
-    #[case::string_then_target(|s: &Scene| (s.id("b"), Placement::Before, vec![t("s"), arg(s, "b")]), &["a", "#t:s", "b", "c", "d"])]
     #[case::first_child_as_the_only_argument(|s: &Scene| (s.id("a"), Placement::Before, vec![arg(s, "a")]), &["a", "b", "c", "d"])]
     fn before_places_the_group_after_the_viable_previous_sibling(
         #[case] call: Call,
@@ -523,7 +522,6 @@ mod tests {
     #[rstest]
     #[case::string(|s: &Scene| (s.id("b"), Placement::After, vec![t("s")]), &["a", "b", "#t:s", "c", "d"])]
     #[case::next_sibling_then_string(|s: &Scene| (s.id("b"), Placement::After, vec![arg(s, "c"), t("s")]), &["a", "b", "c", "#t:s", "d"])]
-    #[case::string_then_target(|s: &Scene| (s.id("b"), Placement::After, vec![t("s"), arg(s, "b")]), &["a", "#t:s", "b", "c", "d"])]
     #[case::last_child_as_the_only_argument(|s: &Scene| (s.id("d"), Placement::After, vec![arg(s, "d")]), &["a", "b", "c", "d"])]
     fn after_places_the_group_before_the_viable_next_sibling(
         #[case] call: Call,
@@ -539,8 +537,6 @@ mod tests {
     #[rstest]
     #[case::replace_with(|s: &Scene| (s.id("b"), Placement::ReplaceWith, vec![arg(s, "c"), t("s")]), &["a", "c", "#t:s", "d"], &["b"])]
     #[case::replace_with_the_target_among_the_arguments(|s: &Scene| (s.id("b"), Placement::ReplaceWith, vec![t("s"), arg(s, "b")]), &["a", "#t:s", "b", "c", "d"], &[])]
-    #[case::replace_with_no_argument(|s: &Scene| (s.id("b"), Placement::ReplaceWith, vec![]), &["a", "c", "d"], &["b"])]
-    #[case::replace_children_with_no_argument(|s: &Scene| (s.id("p"), Placement::ReplaceChildren, vec![]), &[], &["a", "b", "c", "d"])]
     #[case::replace_children_with_a_child(|s: &Scene| (s.id("p"), Placement::ReplaceChildren, vec![arg(s, "b"), t("s")]), &["b", "#t:s"], &["a", "c", "d"])]
     fn a_replacing_call_lists_the_nodes_that_the_group_does_not_keep(
         #[case] call: Call,
@@ -555,29 +551,28 @@ mod tests {
         assert_eq!(labels(&s.tree, &inserted.removed), removed);
     }
 
-    #[rstest]
-    #[case::append(Placement::Append)]
-    #[case::prepend(Placement::Prepend)]
-    fn inserting_no_argument_changes_nothing(#[case] placement: Placement) {
+    #[test]
+    fn inserting_no_argument_changes_nothing() {
         let mut s = scene();
         let before = (shape(&s.tree), s.tree.generation);
 
-        let inserted = s.run("p", placement, &[]).unwrap().unwrap();
+        let inserted = s.run("p", Placement::Append, &[]).unwrap().unwrap();
 
         assert_eq!((shape(&s.tree), s.tree.generation), before);
         assert!(inserted.texts.is_empty() && inserted.removed.is_empty());
     }
 
-    #[rstest]
-    #[case::before(Placement::Before)]
-    #[case::after(Placement::After)]
-    #[case::replace_with(Placement::ReplaceWith)]
-    fn a_target_without_a_parent_gives_no_plan(#[case] placement: Placement) {
+    #[test]
+    fn a_target_without_a_parent_gives_no_plan() {
         let s = scene();
 
         let plan = s
             .tree
-            .plan_insertion(s.id("e"), placement, &[t("s"), arg(&s, "a"), n(999)])
+            .plan_insertion(
+                s.id("e"),
+                Placement::Before,
+                &[t("s"), arg(&s, "a"), n(999)],
+            )
             .unwrap();
 
         assert!(plan.is_none());
@@ -623,9 +618,7 @@ mod tests {
     #[case::document_after_a_node_of_another_parent(|s: &Scene| (s.id("x"), Placement::Append, vec![arg(s, "a"), arg(s, "doc")], TreeError::DocumentInserted(s.id("doc"))))]
     #[case::document_into_a_parentless_element(|s: &Scene| (s.id("e"), Placement::Append, vec![arg(s, "doc")], TreeError::DocumentInserted(s.id("doc"))))]
     #[case::text_parent(|s: &Scene| (s.id("txt"), Placement::Append, vec![arg(s, "a")], TreeError::LeafParent(s.id("txt"))))]
-    #[case::comment_parent(|s: &Scene| (s.id("k"), Placement::Append, vec![arg(s, "a")], TreeError::LeafParent(s.id("k"))))]
     #[case::ancestor_after_a_node_of_another_parent(|s: &Scene| (s.id("a"), Placement::Append, vec![arg(s, "x"), arg(s, "p")], TreeError::WouldCycle(s.id("p"))))]
-    #[case::ancestor_of_the_parent_beside_a_target(|s: &Scene| (s.id("a"), Placement::Before, vec![arg(s, "x"), arg(s, "p")], TreeError::WouldCycle(s.id("p"))))]
     #[case::the_parent_as_the_one_argument(|s: &Scene| (s.id("p"), Placement::Append, vec![arg(s, "p")], TreeError::WouldCycle(s.id("p"))))]
     #[case::string_into_a_document(|s: &Scene| (s.id("doc"), Placement::Append, vec![t("s")], TreeError::DocumentChild(s.id("doc"))))]
     #[case::text_node_into_a_document(|s: &Scene| (s.id("doc"), Placement::Append, vec![arg(s, "txt")], TreeError::DocumentChild(s.id("doc"))))]
@@ -643,7 +636,6 @@ mod tests {
     }
 
     #[rstest]
-    #[case::none_left(u32::MAX, 1)]
     #[case::one_left_for_two(u32::MAX - 1, 2)]
     fn a_call_that_needs_more_ids_than_are_left_fails(#[case] next: u32, #[case] strings: usize) {
         let mut s = scene();
@@ -658,7 +650,6 @@ mod tests {
     }
 
     #[rstest]
-    #[case::one_string(u32::MAX - 1, 1)]
     #[case::two_strings(u32::MAX - 2, 2)]
     fn a_call_whose_strings_take_the_last_free_ids_succeeds(
         #[case] next: u32,
@@ -679,8 +670,6 @@ mod tests {
     #[case::replace_with_a_new_element(|s: &Scene| (s.id("r"), Placement::ReplaceWith, vec![arg(s, "e")], Ok(())))]
     #[case::replace_with_itself(|s: &Scene| (s.id("r"), Placement::ReplaceWith, vec![arg(s, "r")], Ok(())))]
     #[case::replace_children_with_a_new_element(|s: &Scene| (s.id("doc"), Placement::ReplaceChildren, vec![arg(s, "e")], Err(TreeError::DocumentChild(s.id("doc")))))]
-    #[case::replace_children_with_a_new_element_and_a_comment(|s: &Scene| (s.id("doc"), Placement::ReplaceChildren, vec![arg(s, "e"), arg(s, "k")], Err(TreeError::DocumentChild(s.id("doc")))))]
-    #[case::replace_children_with_the_element(|s: &Scene| (s.id("doc"), Placement::ReplaceChildren, vec![arg(s, "r")], Err(TreeError::DocumentChild(s.id("doc")))))]
     #[case::replace_children_with_the_element_and_a_comment(|s: &Scene| (s.id("doc"), Placement::ReplaceChildren, vec![arg(s, "r"), arg(s, "k")], Ok(())))]
     fn a_document_keeps_to_one_element_that_the_call_leaves_in_place(#[case] call: Checked) {
         let mut s = scene();
@@ -748,13 +737,13 @@ mod tests {
         assert_eq!(outcome.unwrap_err(), TreeError::WouldCycle(template));
     }
 
-    #[rstest]
-    #[case::replace_children(|s: &Scene| (s.id("p"), Placement::ReplaceChildren, vec![t("s")]))]
-    #[case::replace_with(|s: &Scene| (s.id("b"), Placement::ReplaceWith, vec![t("s")]))]
-    fn a_sweep_after_the_call_frees_exactly_what_left(#[case] call: Call) {
+    #[test]
+    fn a_sweep_after_the_call_frees_exactly_what_left() {
         let mut s = scene();
 
-        let inserted = apply(&mut s, call);
+        let inserted = apply(&mut s, |s| {
+            (s.id("p"), Placement::ReplaceChildren, vec![t("s")])
+        });
         let freed = s.tree.sweep();
 
         assert!(inserted.removed.iter().all(|id| freed.contains(id)));

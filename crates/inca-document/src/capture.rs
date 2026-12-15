@@ -91,6 +91,25 @@ mod tests {
     }
 
     #[test]
+    fn cancelling_drops_the_capture_request_of_any_node() {
+        let (mut document, view, node) = mounted();
+        assert!(document.request_capture(&view, node));
+
+        document.cancel_capture_request();
+
+        assert!(!document.has_capture_request(node));
+    }
+
+    #[test]
+    fn a_capture_request_of_a_connected_node_stays_through_the_stale_check() {
+        let (mut document, view, node) = mounted();
+        assert!(document.request_capture(&view, node));
+
+        assert_eq!(document.drop_stale_capture_request(), Some(node));
+        assert!(document.has_capture_request(node));
+    }
+
+    #[test]
     fn a_capture_request_of_a_node_that_left_the_tree_is_dropped() {
         let (mut document, view, node) = mounted();
         assert!(document.request_capture(&view, node));

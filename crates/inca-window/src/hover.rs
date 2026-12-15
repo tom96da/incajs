@@ -710,4 +710,54 @@ mod tests {
 
         assert_eq!(redrawn, expected);
     }
+
+    #[gpui::test]
+    fn entering_a_child_fires_mouseenter_at_the_child_only(cx: &mut TestAppContext) {
+        let (rig, [_, b, c, _]) = hover_tree();
+        rig.hover(cx, Some(b));
+
+        let got = rig.hover(cx, Some(c));
+
+        assert_eq!(
+            got,
+            [
+                format!("mouseout@{b}/{c}"),
+                format!("mouseover@{c}/{b}"),
+                format!("mouseenter@{c}/{b}"),
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn leaving_a_child_for_its_parent_fires_mouseleave_at_the_child_only(cx: &mut TestAppContext) {
+        let (rig, [_, b, c, _]) = hover_tree();
+        rig.hover(cx, Some(c));
+
+        let got = rig.hover(cx, Some(b));
+
+        assert_eq!(
+            got,
+            [
+                format!("mouseout@{c}/{b}"),
+                format!("mouseleave@{c}/{b}"),
+                format!("mouseover@{b}/{c}"),
+            ]
+        );
+    }
+
+    #[gpui::test]
+    fn hovering_a_node_again_after_leaving_the_window_fires_over_and_enter(
+        cx: &mut TestAppContext,
+    ) {
+        let (rig, [a, ..]) = hover_tree();
+        rig.hover(cx, Some(a));
+        rig.hover(cx, None);
+
+        let got = rig.hover(cx, Some(a));
+
+        assert_eq!(
+            got,
+            [format!("mouseover@{a}/x"), format!("mouseenter@{a}/x")]
+        );
+    }
 }

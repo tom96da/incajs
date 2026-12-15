@@ -647,4 +647,63 @@ mod tests {
         s.mouse_down(cx, s.field);
         assert_eq!(s.focused(cx), None);
     }
+
+    #[gpui::test]
+    fn a_press_on_a_button_focuses_it_right_after_mousedown(cx: &mut TestAppContext) {
+        let s = scene(cx);
+        s.mouse_down(cx, s.first);
+        assert_eq!(
+            s.types(s.first, &["mousedown", "focus"]),
+            ["mousedown", "focus"]
+        );
+        assert_eq!(s.focused(cx), Some(s.first));
+    }
+
+    #[gpui::test]
+    fn a_press_on_a_disabled_button_with_no_focusable_ancestor_blurs(cx: &mut TestAppContext) {
+        let s = scene(cx);
+        s.disable(s.first);
+        s.focus(cx, s.second);
+        s.mouse_down(cx, s.first);
+        assert_eq!(s.focused(cx), None);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::enter("enter", &["keydown", "keypress", "click", "keyup"])]
+    #[case::space("space", &["keydown", "keypress", "keyup", "click"])]
+    fn a_key_clicks_a_button_in_its_place_among_the_key_events(
+        cx: &mut TestAppContext,
+        key: &str,
+        want: &[&str],
+    ) {
+        let s = scene(cx);
+        s.focus(cx, s.first);
+        s.forget();
+        s.press(cx, key);
+        s.release(cx, key);
+        assert_eq!(
+            s.types(s.first, &["keydown", "keypress", "click", "keyup"]),
+            want
+        );
+    }
+
+    #[gpui::test]
+    fn a_canceled_keypress_of_enter_clicks_nothing(cx: &mut TestAppContext) {
+        let s = scene(cx);
+        s.cancel_at(s.first, "keypress");
+        s.focus(cx, s.first);
+        s.press(cx, "enter");
+        s.release(cx, "enter");
+        assert_eq!(s.clicks(), Vec::<u32>::new());
+    }
+
+    #[gpui::test]
+    fn a_canceled_enter_up_leaves_the_click_of_the_key_down(cx: &mut TestAppContext) {
+        let s = scene(cx);
+        s.focus(cx, s.first);
+        s.key(cx, "enter", false, false);
+        s.key(cx, "enter", true, true);
+        assert_eq!(s.clicks(), [s.first]);
+    }
 }

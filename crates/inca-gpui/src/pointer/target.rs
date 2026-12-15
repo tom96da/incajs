@@ -253,6 +253,7 @@ mod tests {
     use crate::tests::*;
     use gpui::{MouseButton, TestAppContext};
     use inca_document::EventPayload;
+    use inca_node::tree::VirtualTree;
     use inca_test_macros::gpui_cases;
     use rstest::rstest;
 
@@ -292,6 +293,24 @@ mod tests {
         platform: false,
         function: false,
     };
+
+    #[gpui::test]
+    fn a_node_under_the_pointer_reports_hovered_then_unhovered(cx: &mut TestAppContext) {
+        let mut tree = VirtualTree::new();
+        let outer = boxed(&mut tree, None, 200., 200.);
+        let inner = boxed(&mut tree, Some(outer), 100., 100.);
+        let probe = probe_of(tree);
+        let hovers = std::rc::Rc::clone(&probe.hovers);
+        let window = cx.add_window(|_, _| ProbeView(probe));
+        let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
+        for pos in [LEAF, (150., 150.)] {
+            cx.simulate_mouse_move(at(pos), None, Modifiers::none());
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+        }
+        let hovers = hovers.borrow();
+        assert!(hovers.contains(&(inner, true)), "{hovers:?}");
+        assert!(hovers.contains(&(inner, false)), "{hovers:?}");
+    }
 
     #[rstest]
     #[case::macos_rewritten(

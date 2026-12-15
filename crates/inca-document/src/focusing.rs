@@ -397,4 +397,56 @@ mod tests {
         let document = state.document();
         assert_eq!(state.active_element(document) == Some(ids["t"]), focusable);
     }
+
+    fn nodes_of(reveals: Vec<crate::Reveal>) -> Vec<inca_node::NodeId> {
+        reveals.into_iter().map(|reveal| reveal.node).collect()
+    }
+
+    #[rstest]
+    #[case::asking_for_a_scroll(true, 1)]
+    #[case::asking_for_none(false, 0)]
+    fn the_frame_queues_the_reveal_of_a_focus_that_asks_for_a_scroll(
+        #[case] scroll: bool,
+        #[case] queued: usize,
+    ) {
+        let (mut state, [button]) = state_with_buttons();
+        let _ = state.plan_focus_frame();
+        state.request_focus(button, scroll);
+
+        let _ = state.plan_focus_frame();
+
+        assert_eq!(state.take_reveals().fresh.len(), queued);
+    }
+
+    #[test]
+    fn a_tab_move_drops_the_pending_reveals_and_a_retry() {
+        let (mut state, [button, _]) = state_with_buttons();
+        let _ = state.plan_focus_frame();
+        state.request_focus(button, true);
+        let _ = state.plan_focus_frame();
+        state.retry_reveal(crate::Reveal::focus(button));
+
+        let _ = state.plan_tab(false);
+
+        let reveals = state.take_reveals();
+        assert_eq!(
+            (nodes_of(reveals.retries), nodes_of(reveals.fresh)),
+            (vec![], vec![])
+        );
+    }
+
+    #[test]
+    fn dropping_focus_in_a_node_drops_the_reveals_of_it_and_below() {
+        let (mut state, ids) = page(concat!(
+            r#"<div id="p" tabindex="0"><button id="c" tabindex="0"></button></div>"#,
+            r#"<button id="k" tabindex="0"></button>"#,
+        ));
+        for id in ["p", "c", "k"] {
+            state.retry_reveal(crate::Reveal::focus(ids[id]));
+        }
+
+        state.drop_focus_in(ids["p"]);
+
+        assert_eq!(nodes_of(state.take_reveals().retries), vec![ids["k"]]);
+    }
 }

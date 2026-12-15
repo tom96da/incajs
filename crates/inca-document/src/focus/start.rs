@@ -101,7 +101,8 @@ mod tests {
 
     use super::*;
     use crate::tests::{
-        BODY, FakeWindow, apply_frame, drawn, focusable, press, rooted_tree, tab_first, tracked,
+        BODY, DOCUMENT_ELEMENT as DOCUMENT, FakeWindow, apply_frame, drawn, focusable, press,
+        rooted_tree, tab, tab_first, tracked,
     };
 
     #[rstest::rstest]
@@ -237,5 +238,59 @@ mod tests {
         let _ = apply_frame(&mut model, &tree, &mut window);
 
         assert_eq!(drawn(&model, &tree), (Some(button), true));
+    }
+
+    /// A focus request for `node` and a blur of it, each on a frame of its own.
+    fn focus_then_blur(
+        model: &mut FocusModel,
+        tree: &VirtualTree,
+        window: &mut FakeWindow,
+        node: NodeId,
+    ) {
+        model.request_focus(node, false);
+        let _ = apply_frame(model, tree, window);
+        model.request_blur(node);
+        let _ = apply_frame(model, tree, window);
+    }
+
+    #[test]
+    fn a_press_on_the_document_element_forgets_the_start() {
+        let (tree, ids) = rooted_tree(3);
+        let (mut model, mut window) = tracked(&tree, &ids);
+        model.press_start(ids[1], DOCUMENT, None);
+        model.press_start(DOCUMENT, DOCUMENT, None);
+
+        assert_eq!(tab(&mut model, &tree, &mut window, true), Some(ids[2]));
+    }
+
+    #[test]
+    fn a_press_that_focuses_a_node_stays_the_start() {
+        let (tree, ids) = rooted_tree(2);
+        let (mut model, mut window) = tracked(&tree, &ids);
+        model.press_start(ids[0], DOCUMENT, Some(ids[0]));
+        focus_then_blur(&mut model, &tree, &mut window, ids[0]);
+
+        assert_eq!(tab(&mut model, &tree, &mut window, true), Some(ids[0]));
+    }
+
+    #[test]
+    fn a_later_focus_of_the_pressed_node_becomes_the_start() {
+        let (tree, ids) = rooted_tree(2);
+        let (mut model, mut window) = tracked(&tree, &ids);
+        model.press_start(ids[0], DOCUMENT, Some(ids[0]));
+        focus_then_blur(&mut model, &tree, &mut window, ids[0]);
+        focus_then_blur(&mut model, &tree, &mut window, ids[0]);
+
+        assert_eq!(tab(&mut model, &tree, &mut window, true), None);
+    }
+
+    #[test]
+    fn a_start_outside_the_leaving_subtree_stays() {
+        let (tree, ids) = rooted_tree(3);
+        let (mut model, mut window) = tracked(&tree, &ids);
+        model.press_start(ids[1], DOCUMENT, None);
+        model.start_leaves(&tree, ids[0], tree.preceding(ids[0]));
+
+        assert_eq!(tab(&mut model, &tree, &mut window, false), Some(ids[2]));
     }
 }

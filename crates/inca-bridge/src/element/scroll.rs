@@ -330,6 +330,36 @@ mod tests {
         assert_eq!(offset(), (0.0, 0.0));
     }
 
+    #[rstest]
+    #[case::left("el.scrollLeft", 3.0)]
+    #[case::top("el.scrollTop", 4.0)]
+    fn a_scroll_offset_getter_reads_the_offset_of_the_drawn_frame(
+        #[case] read: &str,
+        #[case] want: f64,
+    ) {
+        let (engine, _host, view, id) = with_box_view([0.0; 9]);
+        view.borrow_mut().max.insert(id, (50.0, 50.0));
+        view.borrow().offsets.borrow_mut().insert(id, (3.0, 4.0));
+
+        assert_eq!(engine.eval::<f64>(read).unwrap(), want);
+    }
+
+    // The client size is the box minus the border and the gutter: 100 - 2 * 2 - 5 and
+    // 80 - 2 * 2 - 3.
+    #[rstest]
+    #[case::width("el.scrollWidth", 91.0 + 40.0)]
+    #[case::height("el.scrollHeight", 73.0 + 21.0)]
+    fn a_scroll_size_getter_adds_the_rounded_maximum_offset_to_the_client_size(
+        #[case] read: &str,
+        #[case] want: f64,
+    ) {
+        let (engine, _host, view, id) =
+            with_box_view([0.0, 0.0, 100.0, 80.0, 2.0, 0.0, 0.0, 5.0, 3.0]);
+        view.borrow_mut().max.insert(id, (40.4, 20.5));
+
+        assert_eq!(engine.eval::<f64>(read).unwrap(), want);
+    }
+
     #[test]
     fn scroll_by_adds_to_the_current_offset() {
         let (engine, _host, view, id) = with_box_view([0.0; 9]);

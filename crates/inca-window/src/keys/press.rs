@@ -623,4 +623,16 @@ mod tests {
         s.focus(cx, s.parent);
         assert!(!s.key(cx, "ctrl-tab"));
     }
+
+    #[gpui::test]
+    fn a_typed_key_with_nothing_focused_fires_its_key_events_at_body(cx: &mut TestAppContext) {
+        let s = scene(cx);
+        let body = crate::test_support::body(&s.cells.document.borrow());
+        s.key(cx, "x->x", false, false);
+        s.key(cx, "x", true, false);
+        assert_eq!(
+            s.types(body, &["keydown", "keypress", "keyup"]),
+            ["keydown", "keypress", "keyup"]
+        );
+    }
 }

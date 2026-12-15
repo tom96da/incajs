@@ -126,6 +126,72 @@ mod tests {
         }
     }
 
+    fn plan(reveal: FocusReveal) -> FocusPlan {
+        FocusPlan {
+            reveal,
+            ..FocusPlan::default()
+        }
+    }
+
+    #[test]
+    fn a_focus_reveal_aligns_the_block_to_reveal_and_the_inline_to_center_outside() {
+        assert_eq!(
+            Reveal::focus(4),
+            Reveal {
+                node: 4,
+                block: Align::Reveal,
+                inline: Align::CenterOutside,
+                origin: RevealOrigin::Focus
+            }
+        );
+    }
+
+    #[test]
+    fn a_replacing_plan_drops_the_focus_reveals_and_queues_the_new_one() {
+        let mut queue = RevealQueue::default();
+        queue.queue(Reveal::focus(1));
+        queue.retry(Reveal::focus(2));
+        queue.queue(script(3));
+
+        queue.follow_plan(&plan(FocusReveal::Replace(Some(4))));
+
+        assert_eq!(
+            queue.take(),
+            Reveals {
+                retries: vec![],
+                fresh: vec![script(3), Reveal::focus(4)]
+            }
+        );
+    }
+
+    #[test]
+    fn a_replacing_plan_without_a_node_drops_the_focus_reveals_alone() {
+        let mut queue = RevealQueue::default();
+        queue.queue(Reveal::focus(1));
+        queue.queue(script(3));
+
+        queue.follow_plan(&plan(FocusReveal::Replace(None)));
+
+        assert_eq!(queue.take().fresh, [script(3)]);
+    }
+
+    #[test]
+    fn a_plan_that_keeps_the_reveal_leaves_the_queue_alone() {
+        let mut queue = RevealQueue::default();
+        queue.queue(Reveal::focus(1));
+        queue.retry(Reveal::focus(2));
+
+        queue.follow_plan(&plan(FocusReveal::Keep));
+
+        assert_eq!(
+            queue.take(),
+            Reveals {
+                retries: vec![Reveal::focus(2)],
+                fresh: vec![Reveal::focus(1)]
+            }
+        );
+    }
+
     #[test]
     fn a_reveal_retry_comes_back_as_a_retry() {
         let mut queue = RevealQueue::default();

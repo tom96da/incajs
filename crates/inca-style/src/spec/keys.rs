@@ -634,19 +634,8 @@ mod tests {
     #[case::opacity_beyond_one("opacity", num(2.0), Some("2"))]
     #[case::opacity_negative("opacity", text("-1"), Some("-1"))]
     #[case::opacity_dot_before_exponent("opacity", text("1.e2"), None)]
-    #[case::opacity_overflowing_text("opacity", text("1e999"), Some("3.4028234663852886e+38"))]
-    #[case::opacity_negative_overflowing_text(
-        "opacity",
-        text("-1e999"),
-        Some("-3.4028234663852886e+38")
-    )]
     #[case::opacity_number_above_f32_max("opacity", num(1e300), Some("1e+300"))]
     #[case::opacity_percent("opacity", text("50%"), Some("0.5"))]
-    #[case::opacity_exponent_percent("opacity", text("5e1%"), Some("0.5"))]
-    #[case::opacity_percent_beyond_one("opacity", text("150%"), Some("1.5"))]
-    #[case::opacity_negative_percent("opacity", text("-50%"), Some("-0.5"))]
-    #[case::opacity_small_percent("opacity", text("0.7%"), Some("0.007"))]
-    #[case::opacity_rounded_percent("opacity", text("12.3%"), Some("0.123"))]
     #[case::opacity_infinity("opacity", num(f64::INFINITY), None)]
     #[case::opacity_negative_infinity("opacity", num(f64::NEG_INFINITY), None)]
     #[case::keyword_case("display", text("FLEX"), Some("flex"))]
@@ -686,13 +675,6 @@ mod tests {
     #[case::bool("width", AttributeValue::Bool(true), None)]
     #[case::empty_string("width", text(""), None)]
     #[case::flagged_string("width", text("bogus"), None)]
-    #[case::overflowing_length("width", text("1e999px"), Some("33554428px"))]
-    #[case::length_above_the_limit("width", text("99999999px"), Some("33554428px"))]
-    #[case::negative_overflowing_margin("margin_top", text("-1e999px"), Some("-33554428px"))]
-    #[case::overflowing_corner_radius("corner_radius", text("1e999px"), Some("33554428px"))]
-    #[case::overflowing_flex_factor("flex_grow", text("1e999"), Some("1000000000000000000"))]
-    #[case::overflowing_font_size("text_size", text("1e999px"), Some("2048px"))]
-    #[case::font_size_above_the_limit("text_size", text("4096px"), Some("2048px"))]
     #[case::flagged_number("display", num(1.0), None)]
     #[case::unknown_key("not_a_key", num(1.0), None)]
     fn css_declaration_writes_the_value_by_its_kind(

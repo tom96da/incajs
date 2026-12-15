@@ -154,219 +154,221 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use crate::tests::focus::Registry;
+    use crate::Cells;
+    use crate::test_support::body;
     use crate::tests::*;
     use gpui::TestAppContext;
-    use inca_node::AttributeValue;
-    use inca_style::StyleCache;
-    use inca_test_macros::gpui_cases;
+    use std::rc::Rc;
+
+    #[gpui::test]
+    fn a_frame_gives_a_handle_to_the_nodes_with_a_tab_index_only(cx: &mut TestAppContext) {
+        let cx = cx.add_empty_window();
+        let (cells, ids) = stops(2);
+        cells
+            .document
+            .borrow_mut()
+            .remove_attribute(ids[1], "tabindex")
+            .unwrap();
+
+        frame(cx, &cells);
+
+        assert!(cells.focus_handle(ids[0]).is_some());
+        assert!(cells.focus_handle(ids[1]).is_none());
+    }
+
+    #[gpui::test]
+    fn a_focus_request_for_a_node_without_a_handle_is_ignored(cx: &mut TestAppContext) {
+        let cx = cx.add_empty_window();
+        let (cells, ids) = stops(1);
+        cells
+            .document
+            .borrow_mut()
+            .remove_attribute(ids[0], "tabindex")
+            .unwrap();
+        cells.document.borrow_mut().request_focus(ids[0], true);
+
+        let transitions = frame(cx, &cells);
+
+        assert!(transitions.is_empty());
+        assert_eq!(held(cx, &cells), None);
+    }
 
     #[gpui::test]
     fn changing_tabindex_keeps_the_focused_handle(cx: &mut TestAppContext) {
         let cx = cx.add_empty_window();
-        let (mut tree, id) = tree_with("div", Some(AttributeValue::from("0")));
-        let mut registry = Registry::default();
-        registry.mark_tab_dirty(id);
-        registry.request_focus(id, true);
-        cx.update(|window, cx| {
-            let _ = registry.apply_pending(&tree, &StyleCache::new(), window, cx);
-        });
-        let before = registry.handle(id).unwrap();
+        let (cells, ids) = stops(1);
+        cells.document.borrow_mut().request_focus(ids[0], true);
+        frame(cx, &cells);
+        let before = cells.focus_handle(ids[0]).unwrap();
 
-        tree.set_attribute(id, "tabindex", "-1").unwrap();
-        registry.mark_tab_dirty(id);
-        let transitions =
-            cx.update(|window, cx| registry.apply_pending(&tree, &StyleCache::new(), window, cx));
+        cells
+            .document
+            .borrow_mut()
+            .set_attribute(ids[0], "tabindex", "-1")
+            .unwrap();
+        let transitions = frame(cx, &cells);
 
-        let after = registry.handle(id).unwrap();
-        assert_eq!(before, after);
+        assert_eq!(cells.focus_handle(ids[0]), Some(before));
         assert!(transitions.is_empty());
-        assert!(cx.update(|window, _| after.is_focused(window)));
+        assert!(handle_focused(cx, &cells, ids[0]));
     }
 
     #[gpui::test]
-    fn removing_tabindex_drops_the_focus_handle(cx: &mut TestAppContext) {
+    fn removing_tabindex_drops_the_handle_and_releases_the_window(cx: &mut TestAppContext) {
         let cx = cx.add_empty_window();
-        let (mut tree, id) = tree_with("div", Some(AttributeValue::from("0")));
-        let mut registry = Registry::default();
-        registry.mark_tab_dirty(id);
-        registry.request_focus(id, true);
-        cx.update(|window, cx| {
-            let _ = registry.apply_pending(&tree, &StyleCache::new(), window, cx);
-        });
-        let held = registry.handle(id).unwrap();
-        assert!(cx.update(|window, _| held.is_focused(window)));
+        let (cells, ids) = stops(1);
+        cells.document.borrow_mut().request_focus(ids[0], true);
+        frame(cx, &cells);
+        let held_handle = cells.focus_handle(ids[0]).unwrap();
 
-        tree.remove_attribute(id, "tabindex").unwrap();
-        registry.mark_tab_dirty(id);
-        let _ =
-            cx.update(|window, cx| registry.apply_pending(&tree, &StyleCache::new(), window, cx));
+        cells
+            .document
+            .borrow_mut()
+            .remove_attribute(ids[0], "tabindex")
+            .unwrap();
+        let transitions = frame(cx, &cells);
 
-        assert!(registry.handle(id).is_none());
+        assert!(cells.focus_handle(ids[0]).is_none());
+        assert!(!cx.update(|window, _| held_handle.is_focused(window)));
+        assert_eq!(events(&transitions), [(Some(ids[0]), None)]);
+    }
+
+    /// Focuses the only stop, removes it and appends it again before the next frame.
+    fn remove_and_add_before_a_frame(
+        cx: &mut gpui::VisualTestContext,
+    ) -> (Rc<Cells>, NodeId, FocusHandle, Vec<FocusTransition>) {
+        let (cells, ids) = stops(1);
+        cells.document.borrow_mut().request_focus(ids[0], false);
+        frame(cx, &cells);
+        let before = cells.focus_handle(ids[0]).unwrap();
+
+        let parent = body(&cells.document.borrow());
+        let mut document = cells.document.borrow_mut();
+        document
+            .remove_child(&*cells.window.borrow(), parent, ids[0])
+            .unwrap();
+        document
+            .append_child(&*cells.window.borrow(), parent, ids[0])
+            .unwrap();
+        drop(document);
+        let transitions = frame(cx, &cells);
+        (cells, ids[0], before, transitions)
     }
 
     #[gpui::test]
-    fn focus_on_an_untracked_node_is_ignored(cx: &mut TestAppContext) {
+    fn a_node_removed_and_added_before_a_frame_keeps_its_handle(cx: &mut TestAppContext) {
         let cx = cx.add_empty_window();
-        let (tree, id) = tree_with("div", None);
-        let mut registry = Registry::default();
-        registry.request_focus(id, true);
-        let transitions =
-            cx.update(|window, cx| registry.apply_pending(&tree, &StyleCache::new(), window, cx));
+        let (cells, id, before, _) = remove_and_add_before_a_frame(cx);
+
+        assert_eq!(cells.focus_handle(id), Some(before));
+    }
+
+    #[gpui::test]
+    fn a_node_removed_and_added_before_a_frame_loses_the_focus(cx: &mut TestAppContext) {
+        let cx = cx.add_empty_window();
+        let (cells, id, _, transitions) = remove_and_add_before_a_frame(cx);
+
         assert!(transitions.is_empty());
-        assert!(registry.handle(id).is_none());
+        assert!(!handle_focused(cx, &cells, id));
     }
 
     #[gpui::test]
-    fn a_node_that_gains_its_tab_index_and_a_focus_in_one_frame_takes_it(cx: &mut TestAppContext) {
+    fn a_destroyed_node_loses_its_handle_and_takes_no_focus(cx: &mut TestAppContext) {
         let cx = cx.add_empty_window();
-        let (tree, ids) = rooted_tree(1);
-        let mut registry = Registry::default();
-        registry.mark_tab_dirty(ids[0]);
-        registry.request_focus(ids[0], false);
+        let (cells, ids) = stops(1);
+        frame(cx, &cells);
+        let parent = body(&cells.document.borrow());
+        let mut document = cells.document.borrow_mut();
+        document
+            .remove_child(&*cells.window.borrow(), parent, ids[0])
+            .unwrap();
+        let _ = document.destroy_node(&mut *cells.window.borrow_mut(), ids[0]);
+        document.request_focus(ids[0], false);
+        drop(document);
 
-        let transitions =
-            cx.update(|window, cx| registry.apply_pending(&tree, &StyleCache::new(), window, cx));
+        let transitions = frame(cx, &cells);
 
-        let events: Vec<_> = transitions
-            .iter()
-            .map(|t| (t.blurred(), t.focused()))
-            .collect();
-        assert_eq!(events, [(None, Some(ids[0]))]);
-        assert_eq!(
-            cx.update(|window, cx| registry.focused_node(window, cx)),
-            Some(ids[0])
-        );
+        assert!(cells.focus_handle(ids[0]).is_none());
+        assert!(transitions.is_empty());
+        assert_eq!(held(cx, &cells), None);
     }
 
     #[gpui::test]
-    fn a_node_removed_and_added_again_before_a_frame_keeps_its_handle_and_focus(
+    fn a_frame_parks_the_window_focus_without_a_transition_or_a_node(cx: &mut TestAppContext) {
+        let cx = cx.add_empty_window();
+        let (cells, _) = stops(0);
+
+        for _ in 0..2 {
+            assert!(frame(cx, &cells).is_empty());
+            assert!(cx.update(|window, cx| window.focused(cx).is_some()));
+            assert_eq!(held(cx, &cells), None);
+        }
+    }
+
+    #[gpui::test]
+    fn dropping_the_focus_of_a_node_releases_the_window_silently_at_the_next_frame(
         cx: &mut TestAppContext,
     ) {
         let cx = cx.add_empty_window();
-        let (mut tree, ids) = rooted_tree(1);
-        let id = ids[0];
-        let mut registry = Registry::default();
-        focus_all(cx, &mut registry, &tree, &ids, id);
-        let before = registry.handle(id).unwrap();
+        let (cells, ids) = stops(2);
+        cells.document.borrow_mut().request_focus(ids[0], false);
+        frame(cx, &cells);
+        observe(cx, &cells);
+        cells.document.borrow_mut().drop_focus_in(ids[0]);
 
-        tree.remove_child(BODY, id).unwrap();
-        tree.append_child(BODY, id).unwrap();
-        registry.mark_tab_dirty(id);
-        let transitions =
-            cx.update(|window, cx| registry.apply_pending(&tree, &StyleCache::new(), window, cx));
+        let transitions = frame(cx, &cells);
 
         assert!(transitions.is_empty());
-        assert_eq!(registry.handle(id), Some(before.clone()));
-        assert!(cx.update(|window, _| before.is_focused(window)));
+        assert!(!handle_focused(cx, &cells, ids[0]));
+        assert!(cells.focus_handle(ids[1]).is_some());
     }
 
     #[gpui::test]
-    fn a_mixed_frame_leaves_a_handle_for_exactly_the_nodes_that_take_focus(
-        cx: &mut TestAppContext,
-    ) {
+    fn a_node_focused_elsewhere_after_a_drop_keeps_its_focus(cx: &mut TestAppContext) {
         let cx = cx.add_empty_window();
-        let (mut tree, ids) = rooted_tree(5);
-        let [kept, lost, gone, gained, never] = [ids[0], ids[1], ids[2], ids[3], ids[4]];
-        tree.remove_attribute(gained, "tabindex").unwrap();
-        tree.remove_attribute(never, "tabindex").unwrap();
-        let mut registry = Registry::default();
-        focus_all(cx, &mut registry, &tree, &ids, kept);
+        let (cells, ids) = stops(2);
+        cells.document.borrow_mut().request_focus(ids[0], false);
+        frame(cx, &cells);
+        observe(cx, &cells);
+        cells.document.borrow_mut().drop_focus_in(ids[0]);
+        // Focus moves outside the frame.
+        let other = cells.focus_handle(ids[1]).unwrap();
+        cx.update(|window, cx| other.focus(window, cx));
 
-        tree.remove_attribute(lost, "tabindex").unwrap();
-        tree.remove_child(BODY, gone).unwrap();
-        tree.set_attribute(gained, "tabindex", "0").unwrap();
-        for id in ids.iter().copied() {
-            registry.mark_tab_dirty(id);
-        }
-        let _ =
-            cx.update(|window, cx| registry.apply_pending(&tree, &StyleCache::new(), window, cx));
+        frame(cx, &cells);
 
-        let with_handle: Vec<bool> = [kept, lost, gone, gained, never]
-            .iter()
-            .map(|&id| registry.handle(id).is_some())
-            .collect();
-        assert_eq!(with_handle, [true, false, false, true, false]);
-        assert_eq!(
-            cx.update(|window, cx| registry.focused_node(window, cx)),
-            Some(kept)
-        );
+        assert!(handle_focused(cx, &cells, ids[1]));
     }
 
     #[gpui::test]
-    fn a_click_focus_then_a_request_for_another_node_reports_the_request(cx: &mut TestAppContext) {
+    fn a_drop_on_an_inactive_window_leaves_nothing_owed_after_the_frame(cx: &mut TestAppContext) {
         let cx = cx.add_empty_window();
-        let (tree, ids) = rooted_tree(2);
-        let (clicked, requested) = (ids[0], ids[1]);
-        let mut registry = Registry::default();
-        for &id in &ids {
-            registry.mark_tab_dirty(id);
-        }
-        let _ =
-            cx.update(|window, cx| registry.apply_pending(&tree, &StyleCache::new(), window, cx));
-        let held = registry.handle(clicked).unwrap();
-        // Focus moved outside the registry, as a click does.
-        cx.update(|window, cx| held.focus(window, cx));
-        registry.request_focus(requested, false);
+        let (cells, ids) = stops(1);
+        cells.document.borrow_mut().request_focus(ids[0], false);
+        frame(cx, &cells);
+        observe(cx, &cells);
+        cells.document.borrow_mut().set_window_blurred(true);
+        cells.document.borrow_mut().drop_focus_in(ids[0]);
 
-        let transitions =
-            cx.update(|window, cx| registry.apply_pending(&tree, &StyleCache::new(), window, cx));
+        let first = frame(cx, &cells);
+        cells.document.borrow_mut().set_window_blurred(false);
+        let handle = cells.focus_handle(ids[0]).unwrap();
+        cx.update(|window, cx| handle.focus(window, cx));
+        let second = frame(cx, &cells);
 
-        let events: Vec<_> = transitions
-            .iter()
-            .map(|t| (t.blurred(), t.focused()))
-            .collect();
-        assert_eq!(events, [(None, Some(requested))]);
-        assert_eq!(
-            cx.update(|window, cx| registry.focused_node(window, cx)),
-            Some(requested)
-        );
-    }
-
-    #[gpui::test]
-    fn a_node_whose_handle_was_forgotten_takes_no_focus(cx: &mut TestAppContext) {
-        let cx = cx.add_empty_window();
-        let (tree, ids) = rooted_tree(1);
-        let id = ids[0];
-        let mut registry = Registry::default();
-        registry.mark_tab_dirty(id);
-        let _ =
-            cx.update(|window, cx| registry.apply_pending(&tree, &StyleCache::new(), window, cx));
-        registry.forget(id);
-        registry.request_focus(id, false);
-
-        let transitions =
-            cx.update(|window, cx| registry.apply_pending(&tree, &StyleCache::new(), window, cx));
-
-        assert!(transitions.is_empty());
-        assert!(registry.handle(id).is_none());
-        assert_eq!(
-            cx.update(|window, cx| registry.focused_node(window, cx)),
-            None
-        );
-    }
-
-    #[gpui::test]
-    fn forget_clears_a_queued_tab_check(cx: &mut TestAppContext) {
-        let cx = cx.add_empty_window();
-        let (tree, id) = tree_with("div", Some(AttributeValue::from("0")));
-        let mut registry = Registry::default();
-        registry.mark_tab_dirty(id);
-        registry.forget(id);
-        cx.update(|window, cx| {
-            let _ = registry.apply_pending(&tree, &StyleCache::new(), window, cx);
-        });
-        assert!(registry.handle(id).is_none());
+        assert!(first.is_empty());
+        assert_eq!(events(&second), [(None, Some(ids[0]))]);
+        assert!(handle_focused(cx, &cells, ids[0]));
     }
 
     #[gpui::test]
     fn get_or_create_reuses_the_same_handle_for_one_node(cx: &mut TestAppContext) {
-        let mut registry = Registry::default();
+        let mut registry = FocusRegistry::default();
         let cx = cx.add_empty_window();
 
         let (first, second) = cx.update(|_, cx| {
-            let first = get_or_create(&mut registry.handles.handles, 1, cx);
-            let second = get_or_create(&mut registry.handles.handles, 1, cx);
+            let first = get_or_create(&mut registry.handles, 1, cx);
+            let second = get_or_create(&mut registry.handles, 1, cx);
             (first, second)
         });
 
@@ -375,168 +377,14 @@ mod tests {
 
     #[gpui::test]
     fn forget_lets_a_later_call_mint_a_new_handle(cx: &mut TestAppContext) {
-        let mut registry = Registry::default();
+        let mut registry = FocusRegistry::default();
         let cx = cx.add_empty_window();
 
-        let before = cx.update(|_, cx| get_or_create(&mut registry.handles.handles, 1, cx));
+        let before = cx.update(|_, cx| get_or_create(&mut registry.handles, 1, cx));
         registry.forget(1);
-        let after = cx.update(|_, cx| get_or_create(&mut registry.handles.handles, 1, cx));
+        let after = cx.update(|_, cx| get_or_create(&mut registry.handles, 1, cx));
 
         assert_ne!(before, after);
         assert!(registry.handle(1).is_some());
-    }
-
-    #[gpui::test]
-    fn focused_node_names_the_node_holding_focus(cx: &mut TestAppContext) {
-        let cx = cx.add_empty_window();
-        let (tree, id) = tree_with("div", Some(AttributeValue::from("0")));
-        let mut registry = Registry::default();
-        registry.mark_tab_dirty(id);
-        cx.update(|window, cx| {
-            let _ = registry.apply_pending(&tree, &StyleCache::new(), window, cx);
-            assert_eq!(registry.focused_node(window, cx), None);
-            registry.request_focus(id, true);
-            let _ = registry.apply_pending(&tree, &StyleCache::new(), window, cx);
-            assert_eq!(registry.focused_node(window, cx), Some(id));
-        });
-    }
-
-    #[gpui::test]
-    fn observe_takes_the_node_the_window_focuses(cx: &mut TestAppContext) {
-        let cx = cx.add_empty_window();
-        let (tree, id) = tree_with("div", Some(AttributeValue::from("0")));
-        let mut registry = Registry::default();
-        registry.mark_tab_dirty(id);
-        cx.update(|window, cx| {
-            let _ = registry.apply_pending(&tree, &StyleCache::new(), window, cx);
-            registry.handle(id).unwrap().focus(window, cx);
-            registry.observe(window, cx);
-        });
-        assert_eq!(registry.active_node(&tree, &StyleCache::new()), Some(id));
-    }
-
-    #[gpui::test]
-    fn a_pending_focus_on_a_node_with_a_handle_is_active(cx: &mut TestAppContext) {
-        let cx = cx.add_empty_window();
-        let (tree, id) = tree_with("div", Some(AttributeValue::from("0")));
-        let mut registry = Registry::default();
-        registry.mark_tab_dirty(id);
-        cx.update(|window, cx| {
-            let _ = registry.apply_pending(&tree, &StyleCache::new(), window, cx);
-        });
-        registry.request_focus(id, true);
-        assert_eq!(registry.active_node(&tree, &StyleCache::new()), Some(id));
-    }
-
-    /// Parking the window focus on the top element reports no transition,
-    /// maps to no node and does not flip per frame.
-    #[gpui::test]
-    fn the_parked_focus_fires_no_focus_event(cx: &mut TestAppContext) {
-        let cx = cx.add_empty_window();
-        let (tree, _root) = tree_with("div", None);
-        let mut registry = Registry::default();
-        cx.update(|window, cx| {
-            for _ in 0..2 {
-                let transitions = registry.apply_pending(&tree, &StyleCache::new(), window, cx);
-                assert!(transitions.is_empty());
-                assert!(window.focused(cx).is_some());
-                assert_eq!(registry.focused_node(window, cx), None);
-            }
-        });
-    }
-
-    #[gpui::test]
-    fn dropping_focus_is_silent(cx: &mut TestAppContext) {
-        let cx = cx.add_empty_window();
-        let (tree, ids) = rooted_tree(2);
-        let gone = ids[0];
-        let mut registry = Registry::default();
-        focus_all(cx, &mut registry, &tree, &ids, gone);
-        cx.update(|window, cx| registry.observe(window, cx));
-        registry.request_focus(gone, false);
-
-        registry.drop_focus_in(&tree, gone);
-
-        assert_eq!(registry.active_node(&tree, &StyleCache::new()), None);
-        let transitions =
-            cx.update(|window, cx| registry.apply_pending(&tree, &StyleCache::new(), window, cx));
-        assert!(transitions.is_empty());
-    }
-
-    #[gpui::test]
-    fn dropping_focus_in_an_unrelated_subtree_keeps_the_focus(cx: &mut TestAppContext) {
-        let cx = cx.add_empty_window();
-        let (tree, ids) = rooted_tree(2);
-        let mut registry = Registry::default();
-        focus_all(cx, &mut registry, &tree, &ids, ids[0]);
-        cx.update(|window, cx| registry.observe(window, cx));
-
-        registry.drop_focus_in(&tree, ids[1]);
-
-        assert_eq!(
-            registry.active_node(&tree, &StyleCache::new()),
-            Some(ids[0])
-        );
-        let held = registry.handle(ids[0]).unwrap();
-        let _ =
-            cx.update(|window, cx| registry.apply_pending(&tree, &StyleCache::new(), window, cx));
-        assert!(cx.update(|window, _| held.is_focused(window)));
-    }
-
-    #[gpui::test]
-    fn a_node_focused_elsewhere_after_a_drop_keeps_its_focus(cx: &mut TestAppContext) {
-        let cx = cx.add_empty_window();
-        let (tree, ids) = rooted_tree(2);
-        let (gone, other) = (ids[0], ids[1]);
-        let mut registry = Registry::default();
-        focus_all(cx, &mut registry, &tree, &ids, gone);
-        cx.update(|window, cx| registry.observe(window, cx));
-        registry.drop_focus_in(&tree, gone);
-        // Focus moved outside the registry, as a click does.
-        let held = registry.handle(other).unwrap();
-        cx.update(|window, cx| held.focus(window, cx));
-
-        let _ =
-            cx.update(|window, cx| registry.apply_pending(&tree, &StyleCache::new(), window, cx));
-
-        assert!(cx.update(|window, _| held.is_focused(window)));
-    }
-
-    #[gpui_cases]
-    #[gpui::test]
-    #[case::focus(|registry, id| registry.request_focus(id, true))]
-    #[case::blur(|registry, id| registry.request_blur(id))]
-    #[case::tab_dirty(|registry, id| registry.mark_tab_dirty(id))]
-    fn queued_work_is_reported_until_the_frame_applies_it(
-        cx: &mut TestAppContext,
-        queue: fn(&mut Registry, u32),
-    ) {
-        let cx = cx.add_empty_window();
-        let (tree, ids) = rooted_tree(1);
-        let mut registry = Registry::default();
-        assert!(!registry.has_queued_work());
-
-        queue(&mut registry, ids[0]);
-        assert!(registry.has_queued_work());
-        let _ =
-            cx.update(|window, cx| registry.apply_pending(&tree, &StyleCache::new(), window, cx));
-
-        assert!(!registry.has_queued_work());
-    }
-
-    #[gpui::test]
-    fn a_blur_owed_after_a_drop_is_queued_work_until_applied(cx: &mut TestAppContext) {
-        let cx = cx.add_empty_window();
-        let (tree, ids) = rooted_tree(1);
-        let mut registry = Registry::default();
-        focus_all(cx, &mut registry, &tree, &ids, ids[0]);
-        cx.update(|window, cx| registry.observe(window, cx));
-        registry.drop_focus_in(&tree, ids[0]);
-        assert!(registry.has_queued_work());
-
-        let _ =
-            cx.update(|window, cx| registry.apply_pending(&tree, &StyleCache::new(), window, cx));
-
-        assert!(!registry.has_queued_work());
     }
 }

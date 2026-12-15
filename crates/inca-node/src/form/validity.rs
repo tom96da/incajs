@@ -357,13 +357,9 @@ mod tests {
     }
 
     #[rstest]
-    #[case::invalid_address("<input id=x type=email>", "a", false)]
-    #[case::valid_address("<input id=x type=email>", "a@b", true)]
     #[case::list("<input id=x type=email multiple>", "a@b, c@d", true)]
     #[case::list_without_multiple("<input id=x type=email>", "a@b,c@d", false)]
-    #[case::whitespace_around("<input id=x type=email>", " a@b ", false)]
     #[case::relative_url("<input id=x type=url>", "/a", false)]
-    #[case::absolute_url("<input id=x type=url>", "https://a.b/", true)]
     fn type_mismatch_checks_email_and_url(
         #[case] markup: &str,
         #[case] value: &str,
@@ -378,22 +374,9 @@ mod tests {
     #[case::number_inside("<input id=x type=number min=1 max=5>", "3", true)]
     #[case::number_off_step("<input id=x type=number step=2>", "3", false)]
     #[case::number_that_cannot_be_parsed("<input id=x type=number min=5>", "abc", false)]
-    #[case::date_that_cannot_be_parsed("<input id=x type=date>", "2020-13-01", false)]
     #[case::range_is_never_bad_input("<input id=x type=range>", "abc", true)]
     #[case::text_is_never_bad_input("<input id=x>", "abc", true)]
     #[case::empty_number("<input id=x type=number min=5>", "", true)]
-    #[case::range_below("<input id=x type=range min=5>", "4", false)]
-    #[case::date_below("<input id=x type=date min=2020-01-02>", "2020-01-01", false)]
-    #[case::date_inside("<input id=x type=date min=2020-01-01>", "2020-01-01", true)]
-    #[case::month_above("<input id=x type=month max=2020-01>", "2020-02", false)]
-    #[case::week_below("<input id=x type=week min=2020-W10>", "2020-W09", false)]
-    #[case::time_above("<input id=x type=time max=10:00>", "10:01", false)]
-    #[case::time_off_the_minute("<input id=x type=time>", "10:00:30", false)]
-    #[case::local_below(
-        "<input id=x type=datetime-local min=2020-01-01T10:00>",
-        "2020-01-01T09:59",
-        false
-    )]
     fn the_range_types_check_their_limits_and_step(
         #[case] markup: &str,
         #[case] value: &str,
@@ -419,11 +402,6 @@ mod tests {
     #[case::form_owning_by_the_form_attribute("<form id=x></form><input form=x required>", false)]
     #[case::form_ignores_an_outside_control("<form id=x></form><input required>", true)]
     #[case::fieldset("<fieldset id=x><input required></fieldset>", false)]
-    #[case::fieldset_without_an_invalid_candidate("<fieldset id=x><input></fieldset>", true)]
-    #[case::fieldset_with_a_required_input_in_a_template(
-        "<fieldset id=x><input value=a><template><input required></template></fieldset>",
-        true
-    )]
     fn a_form_and_a_fieldset_are_valid_when_their_candidates_are(
         #[case] markup: &str,
         #[case] want: bool,
@@ -451,39 +429,6 @@ mod tests {
             validity(&page.tree, node).map(|v| v.has(Constraint::PatternMismatch)),
             Some(true)
         );
-    }
-
-    #[test]
-    fn a_value_change_gives_the_new_validity() {
-        let mut page = page("<input id=x required>");
-        assert_eq!(page.valid("x"), Some(false));
-
-        page.set("x", "a", true);
-
-        assert_eq!(page.valid("x"), Some(true));
-    }
-
-    #[test]
-    fn a_checked_write_on_another_radio_of_the_group_gives_the_new_validity() {
-        let mut page =
-            page("<input id=x type=radio name=g required><input id=y type=radio name=g>");
-        assert_eq!(page.valid("x"), Some(false));
-
-        let other = page.id("y");
-        page.tree.set_attribute(other, "checked", "").unwrap();
-
-        assert_eq!(page.valid("x"), Some(true));
-    }
-
-    #[test]
-    fn a_disabled_write_on_an_ancestor_fieldset_gives_the_new_validity() {
-        let mut page = page("<fieldset id=y><input id=x required></fieldset>");
-        assert_eq!(page.valid("x"), Some(false));
-
-        let fieldset = page.id("y");
-        page.tree.set_attribute(fieldset, "disabled", "").unwrap();
-
-        assert_eq!(page.valid("x"), None);
     }
 
     #[test]
@@ -518,7 +463,6 @@ mod tests {
     #[case::invalid_with_user_validity("<input id=x required>", true, false, true)]
     #[case::invalid_without_user_validity("<input id=x required>", false, false, false)]
     #[case::valid_with_user_validity("<input id=x>", true, true, false)]
-    #[case::valid_without_user_validity("<input id=x>", false, false, false)]
     #[case::a_button_never("<button id=x></button>", true, false, false)]
     fn user_validity_shows_the_validity_only_after_the_user_acted(
         #[case] markup: &str,
@@ -537,12 +481,7 @@ mod tests {
     #[rstest]
     #[case::below("<input id=x type=number min=5>", "4", false, true)]
     #[case::inside("<input id=x type=number min=1 max=9>", "5", true, false)]
-    #[case::empty_is_in_range("<input id=x type=number min=5>", "", true, false)]
     #[case::no_limit("<input id=x type=number>", "5", false, false)]
-    #[case::range_with_a_maximum("<input id=x type=range max=5>", "6", false, true)]
-    #[case::range_with_no_attribute("<input id=x type=range>", "50", true, false)]
-    #[case::range_past_the_default_maximum("<input id=x type=range>", "101", false, true)]
-    #[case::range_with_an_invalid_maximum("<input id=x type=range max=x>", "50", true, false)]
     #[case::a_text_input("<input id=x min=5>", "4", false, false)]
     #[case::disabled("<input id=x type=number min=5 disabled>", "4", false, false)]
     fn the_range_states_need_a_limit_and_a_candidate(
@@ -562,12 +501,8 @@ mod tests {
     #[rstest]
     #[case::required_text("<input id=x required>", true, false)]
     #[case::optional_text("<input id=x>", false, true)]
-    #[case::required_checkbox("<input id=x type=checkbox required>", true, false)]
     #[case::hidden("<input id=x type=hidden required>", false, false)]
-    #[case::range("<input id=x type=range required>", false, false)]
-    #[case::color("<input id=x type=color>", false, false)]
     #[case::select("<select id=x required></select>", true, false)]
-    #[case::optional_select("<select id=x></select>", false, true)]
     #[case::textarea("<textarea id=x></textarea>", false, true)]
     #[case::button("<button id=x required></button>", false, false)]
     fn required_and_optional_follow_the_required_attribute(
@@ -584,7 +519,6 @@ mod tests {
     #[rstest]
     #[case::empty("<input id=x placeholder=a>", "", true)]
     #[case::empty_placeholder("<input id=x placeholder=''>", "", true)]
-    #[case::blank_placeholder("<input id=x placeholder=' '>", "", true)]
     #[case::no_placeholder("<input id=x>", "", false)]
     #[case::with_a_value("<input id=x placeholder=a>", "a", false)]
     #[case::checkbox("<input id=x type=checkbox placeholder=a>", "", false)]

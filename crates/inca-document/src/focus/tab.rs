@@ -138,7 +138,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use crate::tests::{BODY, DOCUMENT_ELEMENT, FakeWindow, apply_frame, rooted_tree};
+    use crate::tests::{BODY, DOCUMENT_ELEMENT, FakeWindow, apply_frame, rooted_tree, tracked};
     use rstest::rstest;
 
     // Nodes 1 to 6 have tabindex 3, 1, 0, 0, -1 and the largest value.
@@ -228,10 +228,7 @@ mod tests {
         (tree, _, model, surface): &mut (VirtualTree, [NodeId; 3], FocusModel, FakeWindow),
         backward: bool,
     ) -> Option<NodeId> {
-        model.observe_node(surface.focus);
-        let (target, plan) = model.plan_tab(tree, &StyleCache::new(), BODY, backward);
-        surface.apply(&plan);
-        target
+        crate::tests::tab(model, tree, surface, backward)
     }
 
     #[rstest]
@@ -316,6 +313,191 @@ mod tests {
         assert_eq!(
             crate::tests::drawn(&stops.2, &stops.0),
             (Some(second), true)
+        );
+    }
+
+    #[test]
+    fn a_press_after_a_tab_move_leaves_the_focus_of_the_tab_indicated() {
+        let mut stops = three_stops();
+        let first = stops.1[0];
+        tab(&mut stops, false);
+        stops.2.press_start(first, DOCUMENT_ELEMENT, None);
+        stops.2.press_input(&stops.0, first, None);
+        let _ = apply_frame(&mut stops.2, &stops.0, &mut stops.3);
+
+        assert_eq!(crate::tests::drawn(&stops.2, &stops.0), (Some(first), true));
+    }
+
+    type Spec<'a> = (&'a str, &'a [(&'a str, &'a str)]);
+
+    /// Nodes of `spec` under `body`, in order, each tracked by a model that applied them.
+    fn nodes(spec: &[Spec]) -> (VirtualTree, Vec<NodeId>, FocusModel, FakeWindow) {
+        let (mut tree, _) = rooted_tree(0);
+        let ids: Vec<NodeId> = spec
+            .iter()
+            .map(|&(tag, attributes)| {
+                let id = tree.create_node(tag).unwrap();
+                tree.append_child(BODY, id).unwrap();
+                for &(key, value) in attributes {
+                    tree.set_attribute(id, key, value).unwrap();
+                }
+                id
+            })
+            .collect();
+        let (model, surface) = tracked(&tree, &ids);
+        (tree, ids, model, surface)
+    }
+
+    const STOP: Spec = ("div", &[("tabindex", "0")]);
+    const PLAIN: Spec = ("div", &[]);
+    const NEGATIVE: Spec = ("div", &[("tabindex", "-1")]);
+    const POSITIVE: Spec = ("div", &[("tabindex", "1")]);
+
+    #[rstest]
+    #[case::next_stop(&[STOP, PLAIN, STOP], 1, false, Some(2))]
+    #[case::previous_stop(&[STOP, PLAIN, STOP], 1, true, Some(0))]
+    #[case::none_after_the_last_stop(&[STOP, STOP], 1, false, None)]
+    #[case::first_stop_after_a_trailing_node(&[STOP, STOP, PLAIN], 2, false, Some(0))]
+    #[case::none_before_the_first_stop_backward(&[PLAIN, STOP, STOP], 0, true, None)]
+    #[case::forward_skips_a_negative_stop(&[PLAIN, NEGATIVE, STOP], 0, false, Some(2))]
+    #[case::backward_skips_a_negative_stop(&[STOP, NEGATIVE, PLAIN], 2, true, Some(0))]
+    #[case::first_stop_after_a_trailing_negative_stop(&[STOP, NEGATIVE], 1, false, Some(0))]
+    #[case::ignores_a_positive_tabindex(&[PLAIN, STOP, POSITIVE], 0, false, Some(1))]
+    fn tab_after_a_press_follows_the_tree_order_from_the_pressed_node(
+        #[case] tabindex: &[Spec],
+        #[case] pressed: usize,
+        #[case] backward: bool,
+        #[case] expected: Option<usize>,
+    ) {
+        let (tree, ids, mut model, mut surface) = nodes(tabindex);
+        model.press_start(ids[pressed], DOCUMENT_ELEMENT, None);
+
+        let target = crate::tests::tab(&mut model, &tree, &mut surface, backward);
+
+        assert_eq!(target, expected.map(|at| ids[at]));
+    }
+
+    #[test]
+    fn tab_from_a_focused_node_ignores_the_press_start() {
+        let (tree, ids, mut model, mut surface) = nodes(&[STOP, STOP, STOP]);
+        model.request_focus(ids[0], false);
+        let _ = apply_frame(&mut model, &tree, &mut surface);
+        model.press_start(ids[2], DOCUMENT_ELEMENT, None);
+
+        assert_eq!(
+            crate::tests::tab(&mut model, &tree, &mut surface, false),
+            Some(ids[1])
+        );
+    }
+
+    #[test]
+    fn tab_after_a_blur_continues_from_the_blurred_node() {
+        let (tree, ids, mut model, mut surface) = nodes(&[STOP, STOP, STOP]);
+        model.request_focus(ids[1], false);
+        let _ = apply_frame(&mut model, &tree, &mut surface);
+        model.request_blur(ids[1]);
+        let _ = apply_frame(&mut model, &tree, &mut surface);
+
+        assert_eq!(
+            crate::tests::tab(&mut model, &tree, &mut surface, false),
+            Some(ids[2])
+        );
+    }
+
+    #[test]
+    fn a_dropped_focus_leaves_no_node_active() {
+        let (tree, ids, mut model, mut surface) = nodes(&[STOP, STOP]);
+        model.request_focus(ids[1], false);
+        let _ = apply_frame(&mut model, &tree, &mut surface);
+        model.observe_node(surface.focus);
+
+        model.drop_focus_in(&tree, ids[1]);
+
+        assert_eq!(model.active_node(&tree, &StyleCache::new()), None);
+    }
+
+    #[test]
+    fn tab_after_a_drop_continues_after_the_dropped_node() {
+        let (tree, ids, mut model, mut surface) = nodes(&[STOP, STOP, STOP]);
+        model.request_focus(ids[1], false);
+        let _ = apply_frame(&mut model, &tree, &mut surface);
+        model.observe_node(surface.focus);
+        model.drop_focus_in(&tree, ids[1]);
+
+        assert_eq!(
+            crate::tests::tab(&mut model, &tree, &mut surface, false),
+            Some(ids[2])
+        );
+    }
+
+    const LINK_BETWEEN_BUTTONS: &[Spec] =
+        &[("button", &[]), ("a", &[("href", "u")]), ("button", &[])];
+    const LINK_LAST: &[Spec] = &[("button", &[]), ("a", &[("href", "u")])];
+    const LINK_FIRST: &[Spec] = &[("a", &[("href", "u")]), ("button", &[])];
+    const POSITIVES: &[Spec] = &[
+        ("button", &[("tabindex", "1")]),
+        ("div", &[("tabindex", "0")]),
+        ("button", &[]),
+        ("button", &[("tabindex", "2")]),
+    ];
+    const DIV_BETWEEN_BUTTONS: &[Spec] = &[
+        ("button", &[]),
+        ("div", &[("tabindex", "0")]),
+        ("button", &[]),
+    ];
+
+    #[rstest]
+    #[case::link_forward(LINK_BETWEEN_BUTTONS, (1, "href"), false, Some(2))]
+    #[case::link_backward(LINK_BETWEEN_BUTTONS, (1, "href"), true, Some(0))]
+    #[case::div_forward(DIV_BETWEEN_BUTTONS, (1, "tabindex"), false, Some(2))]
+    #[case::none_after_forward(LINK_LAST, (1, "href"), false, Some(0))]
+    #[case::none_before_backward(LINK_FIRST, (0, "href"), true, None)]
+    #[case::positive_after_removed(POSITIVES, (1, "tabindex"), false, Some(2))]
+    fn a_tab_move_from_a_node_that_lost_its_stop_continues_in_tree_order(
+        #[case] spec: &[Spec],
+        #[case] lost: (usize, &str),
+        #[case] backward: bool,
+        #[case] expected: Option<usize>,
+    ) {
+        let (mut tree, ids, mut model, mut surface) = nodes(spec);
+        model.request_focus(ids[lost.0], false);
+        let _ = apply_frame(&mut model, &tree, &mut surface);
+        tree.remove_attribute(ids[lost.0], lost.1).unwrap();
+        model.mark_tab_dirty(ids[lost.0]);
+        let _ = apply_frame(&mut model, &tree, &mut surface);
+
+        let target = crate::tests::tab(&mut model, &tree, &mut surface, backward);
+
+        assert_eq!(target, expected.map(|at| ids[at]));
+    }
+
+    #[test]
+    fn a_second_tab_after_the_wrap_to_the_first_stop_focuses_nothing() {
+        let (mut tree, ids, mut model, mut surface) =
+            nodes(&[("button", &[]), ("a", &[("href", "u")])]);
+        model.request_focus(ids[1], false);
+        let _ = apply_frame(&mut model, &tree, &mut surface);
+        tree.remove_attribute(ids[1], "href").unwrap();
+        model.mark_tab_dirty(ids[1]);
+        let _ = apply_frame(&mut model, &tree, &mut surface);
+
+        let first = crate::tests::tab(&mut model, &tree, &mut surface, false);
+        let _ = apply_frame(&mut model, &tree, &mut surface);
+        let second = crate::tests::tab(&mut model, &tree, &mut surface, false);
+
+        assert_eq!((first, second), (Some(ids[0]), None));
+    }
+
+    #[test]
+    fn a_tab_move_from_a_focused_a_that_lost_href_before_the_frame_continues_after_it() {
+        let (mut tree, ids, mut model, mut surface) = nodes(LINK_BETWEEN_BUTTONS);
+        model.request_focus(ids[1], false);
+        let _ = apply_frame(&mut model, &tree, &mut surface);
+        tree.remove_attribute(ids[1], "href").unwrap();
+
+        assert_eq!(
+            crate::tests::tab(&mut model, &tree, &mut surface, false),
+            Some(ids[2])
         );
     }
 }
