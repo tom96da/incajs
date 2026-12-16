@@ -8,7 +8,8 @@ use crate::tree::{AttributeValue, VirtualNode};
 
 pub(super) const DAY_MS: f64 = 86_400_000.0;
 const WEEK_MS: f64 = 604_800_000.0;
-/// The grid values tried on one side of a value for one that the control can hold.
+/// The grid values tried on one side of a value for one the control can hold, which a step with
+/// no whole-unit multiple near the value never reaches.
 const MAX_STEPS_SEARCHED: u32 = 1_000;
 /// The Monday of week 1 of 1970, in milliseconds since the epoch.
 const WEEK_STEP_BASE: f64 = -259_200_000.0;
@@ -343,9 +344,10 @@ pub fn step_mismatch(node: &VirtualNode, kind: InputKind, value: f64) -> bool {
     (steps - steps.round()).abs() > error
 }
 
-/// The values of the step grid of `node` just below and just above `value` that the control can
-/// hold, each `None` when it lies outside the `min` and `max` limits or, for a time, outside the day. Both are `None` for
-/// `step="any"`.
+/// The values of the step grid of `node` just below and just above `value`, each one the
+/// control can hold. A neighbor is `None` when it lies outside the `min` and `max` limits or,
+/// for a time, outside the day, and when no such grid value lies within
+/// [`MAX_STEPS_SEARCHED`] steps. Both are `None` for `step="any"`.
 #[must_use]
 pub fn nearest_step_values(
     node: &VirtualNode,
@@ -362,24 +364,23 @@ pub fn nearest_step_values(
             && limits.min.is_none_or(|min| at >= min)
             && limits.max.is_none_or(|max| at <= max)
     };
-    // A date, a month, a week and a time hold whole units, so a grid value between two of them
-    // is no value the control can take.
+    // A grid value within the float error of a unit is given as that unit, since the display
+    // would floor the float just below it to the unit before.
     let whole = |at: f64| {
         let (unit, from) = match kind {
             InputKind::Date => (DAY_MS, 0.0),
             InputKind::Week => (WEEK_MS, WEEK_STEP_BASE),
             InputKind::Month | InputKind::Time | InputKind::LocalDateTime => (1.0, 0.0),
-            _ => return true,
+            _ => return Some(at),
         };
-        let units = (at - from) / unit;
-        // Only the error of the float itself is let through, so a grid value a few
-        // milliseconds off a unit is no unit.
-        (units - units.round()).abs() * unit <= 8.0 * f64::EPSILON * at.abs().max(width)
+        let units = ((at - from) / unit).round();
+        let snapped = from + units * unit;
+        ((at - snapped).abs() <= 8.0 * f64::EPSILON * at.abs().max(width)).then_some(snapped)
     };
     let nearest = |first: f64, direction: f64| {
         (0..MAX_STEPS_SEARCHED)
             .map(|n| base + (first + direction * f64::from(n)) * width)
-            .find(|&at| whole(at))
+            .find_map(whole)
             .filter(|&at| inside(at))
     };
     (nearest(steps.floor(), -1.0), nearest(steps.ceil(), 1.0))
@@ -601,6 +602,12 @@ mod tests {
         InputKind::LocalDateTime,
         36_000_001.0,
         (Some(36_000_000.0), Some(36_000_003.0))
+    )]
+    #[case::date_gives_a_unit_not_the_float_just_below_it(
+        &[("min", "1970-01-01"), ("step", "1.4")],
+        InputKind::Date,
+        6.0 * DAY_MS,
+        (Some(0.0), Some(7.0 * DAY_MS))
     )]
     #[case::date_skips_a_grid_value_a_few_ms_short_of_a_day(
         &[("min", "2026-01-01"), ("step", "1.00001")],
