@@ -136,7 +136,9 @@ mod tests {
     use inca_style::MatchFocus;
 
     use crate::Host;
-    use crate::test_support::{engine_with_bindings, json_of, member_error, member_json};
+    use crate::test_support::{
+        engine_with_bindings, json_of, member_error, member_json, member_json_with_the_host_stack,
+    };
 
     /// The focused node and whether its focus is indicated, with the queued requests applied.
     fn focus_of(host: &Host) -> (Option<NodeId>, bool) {
@@ -503,7 +505,7 @@ mod tests {
     #[case::check_validity("checkValidity")]
     #[case::report_validity("reportValidity")]
     fn invalid_nests_43_times_and_then_fires_no_more(#[case] method: &str) {
-        let (got, host) = member_json(&format!(
+        let (got, depth) = member_json_with_the_host_stack(&format!(
             r"
             const input = mk('input');
             input.setAttribute('required', '');
@@ -522,7 +524,7 @@ mod tests {
 
         assert_eq!(got[0], json!([false, 43, 43, false]));
         assert_eq!(got[1], json!(43));
-        assert_eq!(host.js.borrow().invalid_depth, 0);
+        assert_eq!(depth, 0);
     }
 
     #[test]
