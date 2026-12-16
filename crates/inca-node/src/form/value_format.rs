@@ -1,11 +1,11 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The fixed `en-US` text of a date or time value.
+//! The text of a value: the fixed `en-US` text of a date or time, and the text of a number.
 
 use super::kind::InputKind;
-use super::value_parse::{DAY_MS, step_grid};
-use crate::tree::VirtualNode;
+use super::value_parse::{DAY_MS, parse_float, step_grid};
+use crate::tree::{AttributeValue, VirtualNode};
 
 const MONTHS: [&str; 12] = [
     "January",
@@ -118,10 +118,176 @@ pub(super) fn format_value(node: &VirtualNode, kind: InputKind, value: f64) -> S
     }
 }
 
+/// The number of fraction digits of a number text, at most 400.
+fn fraction_digits(text: &str) -> usize {
+    let (mantissa, exponent) = text.split_once(['e', 'E']).unwrap_or((text, "0"));
+    let fraction = mantissa
+        .split_once('.')
+        .map_or(0, |(_, digits)| digits.len());
+    let shift = exponent.parse::<i64>().unwrap_or(0);
+    usize::try_from(i64::try_from(fraction).unwrap_or(0).saturating_sub(shift))
+        .unwrap_or(0)
+        .min(400)
+}
+
+/// The fraction digits a step neighbor is written with: the most of the `step` and the base
+/// texts.
+pub(super) fn step_decimals(node: &VirtualNode) -> usize {
+    let number = |name| {
+        node.attributes()
+            .get(name)
+            .map(AttributeValue::text)
+            .filter(|text| parse_float(text).is_some())
+    };
+    // The current value stays out, since its digits would bring the f64 error into the text.
+    [number("step"), number("min").or_else(|| number("value"))]
+        .into_iter()
+        .flatten()
+        .map(|text| fraction_digits(&text))
+        .max()
+        .unwrap_or(0)
+}
+
+/// `number` with `digits` fraction digits and no trailing zero, and at most 15 significant
+/// digits, so the error of a float stays out. A number below a millionth, or of 1e18 and more, is
+/// written with an exponent, such as `2e-7` and `1e+18`.
+pub(super) fn decimal(number: f64, digits: usize) -> String {
+    let places = number_exponent(number)
+        .map(|exponent| {
+            i64::try_from(digits)
+                .unwrap_or(i64::MAX)
+                .saturating_add(exponent)
+        })
+        .filter(|&places| places >= 0);
+    let Some(places) = places else {
+        // The number rounds to the last fraction digit or to zero, so no float error shows.
+        return fixed(number, digits);
+    };
+    let text = format!(
+        "{number:.places$e}",
+        places = usize::try_from(places.min(14)).unwrap_or(0)
+    );
+    let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
+    let exponent: i64 = exponent.parse().unwrap_or(0);
+    let negative = mantissa.starts_with('-');
+    let digits = mantissa.replace(['-', '.'], "");
+    let digits = digits.trim_end_matches('0');
+    let sign = if negative { "-" } else { "" };
+    if !(-6..18).contains(&exponent) {
+        let (first, rest) = digits.split_at(1);
+        let fraction = if rest.is_empty() {
+            String::new()
+        } else {
+            format!(".{rest}")
+        };
+        let plus = if exponent < 0 { "" } else { "+" };
+        return format!("{sign}{first}{fraction}e{plus}{exponent}");
+    }
+    let whole = usize::try_from(exponent + 1).unwrap_or(0);
+    match exponent {
+        0.. if digits.len() <= whole => {
+            format!("{sign}{digits}{}", "0".repeat(whole - digits.len()))
+        }
+        0.. => format!("{sign}{}.{}", &digits[..whole], &digits[whole..]),
+        _ => format!(
+            "{sign}0.{}{digits}",
+            "0".repeat(usize::try_from(-exponent - 1).unwrap_or(0))
+        ),
+    }
+}
+
+/// `number` rounded to `digits` fraction digits, with no trailing zero and no negative zero.
+fn fixed(number: f64, digits: usize) -> String {
+    let text = format!("{number:.digits$}");
+    let text = if text.contains('.') {
+        text.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        &text
+    };
+    if text == "-0" {
+        "0".to_owned()
+    } else {
+        text.to_owned()
+    }
+}
+
+/// The decimal exponent of the first digit of `number`, or `None` for zero and a non-finite one.
+fn number_exponent(number: f64) -> Option<i64> {
+    if number == 0.0 || !number.is_finite() {
+        return None;
+    }
+    format!("{number:e}").split_once('e')?.1.parse().ok()
+}
+
+/// The text of a number text the way a decimal number type writes it: at most 18 digits are
+/// read and 15 are written after a fraction, a trailing zero of a fraction is dropped, and a
+/// number is written with an exponent when its text had one that is not negative, or when it is
+/// below a millionth. `text` is a valid floating-point number.
+pub(super) fn decimal_text(text: &str) -> String {
+    let (mantissa, exponent) = text.split_once(['e', 'E']).unwrap_or((text, "0"));
+    let negative = mantissa.starts_with('-');
+    let unsigned = mantissa.trim_start_matches('-');
+    let (whole, fraction) = unsigned.split_once('.').unwrap_or((unsigned, ""));
+    let mut exponent = exponent
+        .parse::<i64>()
+        .unwrap_or(0)
+        .saturating_sub(i64::try_from(fraction.len()).unwrap_or(0));
+    let digits = format!("{whole}{fraction}");
+    let mut digits = digits.trim_start_matches('0').to_owned();
+    if digits.is_empty() {
+        return "0".to_owned();
+    }
+    if digits.len() > 18 {
+        exponent += i64::try_from(digits.len() - 18).unwrap_or(0);
+        digits.truncate(18);
+    }
+    if exponent < 0 {
+        let mut last = b'0';
+        while digits.len() > 15 {
+            last = digits.pop().map_or(b'0', |digit| digit as u8);
+            exponent += 1;
+        }
+        if last >= b'5' {
+            digits = (digits.parse::<u64>().unwrap_or(0) + 1).to_string();
+        }
+        while exponent < 0 && digits.ends_with('0') {
+            digits.pop();
+            exponent += 1;
+        }
+    }
+    let sign = if negative { "-" } else { "" };
+    let adjusted = exponent + i64::try_from(digits.len()).unwrap_or(0) - 1;
+    if exponent <= 0 && adjusted >= -6 {
+        let split = usize::try_from(adjusted + 1).unwrap_or(0);
+        return match adjusted {
+            _ if exponent == 0 => format!("{sign}{digits}"),
+            0.. => format!("{sign}{}.{}", &digits[..split], &digits[split..]),
+            _ => format!(
+                "{sign}0.{}{digits}",
+                "0".repeat(usize::try_from(-adjusted - 1).unwrap_or(0))
+            ),
+        };
+    }
+    let (first, rest) = digits.split_at(1);
+    let rest = rest.trim_end_matches('0');
+    let fraction = if rest.is_empty() {
+        String::new()
+    } else {
+        format!(".{rest}")
+    };
+    let suffix = match adjusted {
+        0 => String::new(),
+        ..0 => format!("e{adjusted}"),
+        _ => format!("e+{adjusted}"),
+    };
+    format!("{sign}{first}{fraction}{suffix}")
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
 
+    use super::*;
     use crate::form::validation_message;
     use crate::tests::page;
     use rstest::rstest;
@@ -221,5 +387,61 @@ mod tests {
         page.set("x", value, false);
 
         assert_eq!(validation_message(&page.tree, page.id("x")), want);
+    }
+
+    #[rstest]
+    #[case::float_error_goes(0.300_000_000_000_000_04, 1, "0.3")]
+    #[case::fraction_of_a_large_number(12_345_678.123, 1, "12345678.1")]
+    #[case::fixed_up_to_17_places(1e17, 0, "100000000000000000")]
+    #[case::fixed_down_to_a_millionth(2e-6, 6, "0.000002")]
+    #[case::exponent_below_a_millionth(2e-7, 7, "2e-7")]
+    #[case::exponent_with_a_fraction(1.5e-7, 8, "1.5e-7")]
+    #[case::exponent_from_18_places(1e18, 0, "1e+18")]
+    #[case::trailing_zero_of_the_digits_goes(0.5, 2, "0.5")]
+    #[case::at_most_15_digits(0.1, 20, "0.1")]
+    #[case::rounds_to_the_last_fraction_digit(0.06, 1, "0.1")]
+    #[case::rounds_to_zero_without_a_sign(-0.04, 1, "0")]
+    fn a_number_is_written_in_its_fraction_digits_and_an_exponent_outside_a_millionth_to_17_places(
+        #[case] number: f64,
+        #[case] digits: usize,
+        #[case] want: &str,
+    ) {
+        assert_eq!(decimal(number, digits), want);
+    }
+
+    #[rstest]
+    #[case::trailing_zero_of_a_fraction("1.50", "1.5")]
+    #[case::exponent_of_the_text("5e1", "5e+1")]
+    #[case::below_a_millionth("0.0000001", "1e-7")]
+    #[case::a_millionth("0.000001", "0.000001")]
+    #[case::cut_at_15_digits("0.1234567890123456789", "0.123456789012346")]
+    #[case::cut_at_18_digits("123456789012345678901", "1.23456789012345678e+20")]
+    #[case::zero("0.00", "0")]
+    fn a_number_text_is_written_as_a_decimal_number(#[case] text: &str, #[case] want: &str) {
+        assert_eq!(decimal_text(text), want);
+    }
+
+    #[rstest]
+    #[case::step("<input id=x type=number step=0.1>", 1)]
+    #[case::step_with_an_exponent("<input id=x type=number step=1e-1>", 1)]
+    #[case::the_most_of_step_and_minimum("<input id=x type=number step=0.1 min=0.05>", 2)]
+    #[case::value_attribute_as_the_base("<input id=x type=number step=0.1 value=0.05>", 2)]
+    #[case::beyond_a_hundred_places("<input id=x type=number step=1e-101>", 101)]
+    #[case::capped_at_400("<input id=x type=number min=1e-9223372036854775808 step=2>", 400)]
+    fn a_step_neighbor_is_written_with_the_fraction_digits_of_the_step_and_the_base(
+        #[case] markup: &str,
+        #[case] want: usize,
+    ) {
+        let page = page(markup);
+
+        assert_eq!(step_decimals(page.tree.get(page.id("x")).unwrap()), want);
+    }
+
+    #[test]
+    fn a_value_a_script_sets_never_widens_the_digits_of_a_step_neighbor() {
+        let mut page = page("<input id=x type=number step=0.1>");
+        page.set("x", "0.1234567890123456789", false);
+
+        assert_eq!(step_decimals(page.tree.get(page.id("x")).unwrap()), 1);
     }
 }

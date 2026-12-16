@@ -6,8 +6,8 @@
 use super::candidate::Control;
 use super::kind::InputKind;
 use super::validity::{Constraint, validity};
-use super::value_format::{format_time, format_value, step_shows_seconds};
-use super::value_parse::{Limits, nearest_step_values, parse_float, parse_number};
+use super::value_format::{decimal, format_time, format_value, step_decimals, step_shows_seconds};
+use super::value_parse::{Limits, nearest_step_values, parse_number};
 use crate::tree::{ControlState, NodeId, VirtualTree, parse_non_negative_saturating};
 
 const VALUE_MISSING: &str = "Please fill out this field.";
@@ -215,7 +215,7 @@ fn step(control: &Control) -> String {
             fill(DATE_UNDERFLOW, &[&limit(control, kind, "min")])
         };
     }
-    let digits = decimals(control);
+    let digits = step_decimals(control.node);
     let show = |at: f64| {
         if kind == InputKind::Number {
             decimal(at, digits)
@@ -230,50 +230,6 @@ fn step(control: &Control) -> String {
         (Some(only), None) | (None, Some(only)) => fill(STEP_ONE, &[&show(only)]),
         // Only a time loses both neighbors, and its text then names the value itself.
         (None, None) => fill(STEP_ONE, &[&show(number)]),
-    }
-}
-
-/// The number of fraction digits of a number text, at most 100.
-fn fraction_digits(text: &str) -> usize {
-    let (mantissa, exponent) = text.split_once(['e', 'E']).unwrap_or((text, "0"));
-    let fraction = mantissa
-        .split_once('.')
-        .map_or(0, |(_, digits)| digits.len());
-    let shift = exponent.parse::<i64>().unwrap_or(0);
-    usize::try_from(i64::try_from(fraction).unwrap_or(0).saturating_sub(shift))
-        .unwrap_or(0)
-        .min(100)
-}
-
-/// The fraction digits a step neighbor is written with: the most of the `step` and the base
-/// texts.
-fn decimals(control: &Control) -> usize {
-    let number = |name| {
-        control
-            .attribute(name)
-            .filter(|text| parse_float(text).is_some())
-    };
-    // The current value stays out, since its digits would bring the f64 error into the text.
-    [number("step"), number("min").or_else(|| number("value"))]
-        .into_iter()
-        .flatten()
-        .map(|text| fraction_digits(&text))
-        .max()
-        .unwrap_or(0)
-}
-
-/// `number` with `digits` fraction digits and no trailing zero.
-fn decimal(number: f64, digits: usize) -> String {
-    let text = format!("{number:.digits$}");
-    let text = if text.contains('.') {
-        text.trim_end_matches('0').trim_end_matches('.')
-    } else {
-        &text
-    };
-    if text == "-0" {
-        "0".to_owned()
-    } else {
-        text.to_owned()
     }
 }
 
@@ -544,11 +500,6 @@ mod tests {
         "1",
         "Please enter a valid value. The nearest valid value is 0."
     )]
-    #[case::decimal_step(
-        "<input id=x type=number step=0.1>",
-        "0.35",
-        "Please enter a valid value. The two nearest valid values are 0.3 and 0.4."
-    )]
     #[case::base_from_the_value_attribute_after_a_script_value(
         "<input id=x type=number step=2 value=1>",
         "2",
@@ -559,40 +510,10 @@ mod tests {
         "-2",
         "Please enter a valid value. The two nearest valid values are -3 and -1."
     )]
-    #[case::trailing_zero_of_the_step_is_dropped(
-        "<input id=x type=number step=0.50>",
-        "0.7",
-        "Please enter a valid value. The two nearest valid values are 0.5 and 1."
-    )]
-    #[case::exponent_beyond_the_integer_range(
-        "<input id=x type=number min=1e-9223372036854775808 step=2>",
-        "1",
-        "Please enter a valid value. The two nearest valid values are 0 and 2."
-    )]
-    #[case::exponent_step(
-        "<input id=x type=number step=1e-1>",
-        "0.35",
-        "Please enter a valid value. The two nearest valid values are 0.3 and 0.4."
-    )]
     #[case::whole_step(
         "<input id=x type=number step=1>",
         "2.5",
         "Please enter a valid value. The two nearest valid values are 2 and 3."
-    )]
-    #[case::quarter_step(
-        "<input id=x type=number step=0.25>",
-        "0.3",
-        "Please enter a valid value. The two nearest valid values are 0.25 and 0.5."
-    )]
-    #[case::fraction_of_the_value_attribute_base(
-        "<input id=x type=number step=0.1 value=0.05>",
-        "0.3312345678901234",
-        "Please enter a valid value. The two nearest valid values are 0.25 and 0.35."
-    )]
-    #[case::fraction_of_the_minimum_over_a_long_value(
-        "<input id=x type=number step=0.1 min=0.05>",
-        "0.3312345678901234",
-        "Please enter a valid value. The two nearest valid values are 0.25 and 0.35."
     )]
     fn a_step_message_names_the_valid_values_around_the_value(
         #[case] markup: &str,
@@ -600,24 +521,6 @@ mod tests {
         #[case] want: &str,
     ) {
         assert_eq!(message(markup, value, false), want);
-    }
-
-    #[rstest]
-    #[case::three_digits("0.123", "0.1 and 0.2")]
-    #[case::seventeen_digits("0.12345678901234567", "0.1 and 0.2")]
-    #[case::nineteen_digits("0.1234567890123456789", "0.1 and 0.2")]
-    #[case::computed_by_a_script("0.35000000000000003", "0.3 and 0.4")]
-    #[case::exponent_form("3.5e-1", "0.3 and 0.4")]
-    #[case::large("12345678.123456789", "12345678.1 and 12345678.2")]
-    #[case::below_zero("-0.05", "-0.1 and 0")]
-    fn the_digits_of_the_value_never_widen_a_step_neighbor(
-        #[case] value: &str,
-        #[case] want: &str,
-    ) {
-        assert_eq!(
-            message("<input id=x type=number step=0.1>", value, false),
-            format!("Please enter a valid value. The two nearest valid values are {want}.")
-        );
     }
 
     #[rstest]
@@ -701,11 +604,6 @@ mod tests {
         #[case] want: &str,
     ) {
         assert_eq!(message(markup, value, false), want);
-    }
-
-    #[test]
-    fn a_decimal_step_of_a_negative_value_never_writes_a_negative_zero() {
-        assert_eq!(decimal(-0.04, 1), "0");
     }
 
     #[rstest]

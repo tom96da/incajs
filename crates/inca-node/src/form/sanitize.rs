@@ -4,11 +4,12 @@
 //! The value sanitization algorithm of each state of an `input`.
 
 use super::kind::{InputKind, input_kind};
+use super::value_format::{decimal, decimal_text, step_decimals};
 use super::value_parse::{
     Limits, normalize_local_date_time, parse_float, parse_number, step_grid, step_mismatch,
 };
 use crate::input_text::sanitized;
-use crate::tree::{VirtualNode, shortest_number_text};
+use crate::tree::{AttributeValue, VirtualNode};
 
 /// The value of `node` that the sanitization algorithm of its `type` state makes of `value`. A node
 /// that is no HTML `input` gets `value` back. `color` turns a text into the value of a Color
@@ -75,10 +76,21 @@ fn range_value(node: &VirtualNode, value: &str) -> String {
             held
         };
     }
-    if parsed == Some(number) {
-        value.to_owned()
-    } else {
-        shortest_number_text(number)
+    // The text of a number the control did not move is written from its own text, and any other
+    // is written from the number.
+    let limit = |name: &str, default: &str| {
+        node.attributes()
+            .get(name)
+            .map(AttributeValue::text)
+            .filter(|text| parse_float(text).is_some())
+            .unwrap_or_else(|| default.to_owned())
+    };
+    match parsed {
+        _ if step_grid(node, InputKind::Range).is_some() => decimal(number, step_decimals(node)),
+        Some(parsed) if parsed < min => decimal_text(&limit("min", "0")),
+        Some(parsed) if parsed > max => decimal_text(&limit("max", "100")),
+        Some(_) => decimal_text(value),
+        None => decimal(number, step_decimals(node)),
     }
 }
 
@@ -198,7 +210,14 @@ mod tests {
     #[case::step_held_by_the_minimum("1", &[("min", "3"), ("step", "5")], "3")]
     #[case::default_off_the_step("x", &[("step", "30")], "60")]
     #[case::any_step_keeps_the_fraction("2.5", &[("step", "any")], "2.5")]
-    #[case::on_the_step_keeps_its_text("2.50", &[("step", "0.5")], "2.50")]
+    #[case::on_the_step_is_written_without_a_trailing_zero("2.50", &[("step", "0.5")], "2.5")]
+    #[case::any_step_without_a_number_takes_the_middle_of_the_limits(
+        "x", &[("step", "any"), ("min", "2.50"), ("max", "7.50")], "5"
+    )]
+    #[case::held_by_a_minimum_writes_the_minimum_text(
+        "0", &[("step", "any"), ("min", "1.50"), ("max", "5")], "1.5"
+    )]
+    #[case::held_by_a_maximum_writes_the_maximum_text("99", &[("step", "any"), ("max", "5e1")], "5e+1")]
     fn a_range_value_is_held_between_its_limits_and_on_its_step(
         #[case] value: &str,
         #[case] attributes: &[(&str, &str)],
