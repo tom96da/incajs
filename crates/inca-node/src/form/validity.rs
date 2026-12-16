@@ -66,7 +66,8 @@ pub(super) type GroupKey = (NodeId, Option<NodeId>, String);
 #[derive(Debug, Default)]
 pub(crate) struct ValidityMemo {
     generation: u64,
-    nodes: HashMap<NodeId, (Validity, bool)>,
+    states: HashMap<NodeId, Validity>,
+    candidates: HashMap<NodeId, bool>,
     groups: HashMap<NodeId, bool>,
     pub(super) owners: HashMap<NodeId, Option<NodeId>>,
     pub(super) radio_groups: HashMap<GroupKey, Rc<Vec<NodeId>>>,
@@ -83,7 +84,8 @@ impl ValidityMemo {
     pub(super) fn sync(&mut self, generation: u64) {
         if self.generation != generation {
             self.generation = generation;
-            self.nodes.clear();
+            self.states.clear();
+            self.candidates.clear();
             self.groups.clear();
             self.owners.clear();
             self.radio_groups.clear();
@@ -95,11 +97,11 @@ impl ValidityMemo {
     }
 }
 
-/// The constraints the control `id` suffers from whether or not it is a candidate, and whether it
-/// is one, with the pattern cache of the tree.
-fn compute(tree: &VirtualTree, id: NodeId) -> (Validity, bool) {
+/// The constraints the control `id` suffers from whether or not it is a candidate, with the
+/// pattern cache of the tree.
+fn compute(tree: &VirtualTree, id: NodeId) -> Validity {
     let Some(control) = Control::new(tree, id) else {
-        return (Validity::default(), false);
+        return Validity::default();
     };
     let mut validity = Validity::default();
     validity.set(Constraint::CustomError, control.custom_error);
@@ -172,24 +174,36 @@ fn compute(tree: &VirtualTree, id: NodeId) -> (Validity, bool) {
             step_mismatch(control.node, kind, number),
         );
     }
-    (validity, is_candidate(tree, id, &control))
+    validity
 }
 
-/// The constraints `id` suffers from and whether it is a candidate, memoized for the generation.
-fn entry(tree: &VirtualTree, id: NodeId) -> (Validity, bool) {
+/// The constraints `id` suffers from, memoized for the generation.
+fn states(tree: &VirtualTree, id: NodeId) -> Validity {
     tree.validity.borrow_mut().sync(tree.generation());
-    if let Some(&known) = tree.validity.borrow().nodes.get(&id) {
+    if let Some(&known) = tree.validity.borrow().states.get(&id) {
         return known;
     }
     let computed = compute(tree, id);
-    tree.validity.borrow_mut().nodes.insert(id, computed);
+    tree.validity.borrow_mut().states.insert(id, computed);
     computed
+}
+
+/// Whether `id` is a candidate for constraint validation, memoized for the generation. It stays
+/// apart from the constraints, so a barred control is not matched against its pattern for it.
+fn candidate(tree: &VirtualTree, id: NodeId) -> bool {
+    tree.validity.borrow_mut().sync(tree.generation());
+    if let Some(&known) = tree.validity.borrow().candidates.get(&id) {
+        return known;
+    }
+    let known = Control::new(tree, id).is_some_and(|control| is_candidate(tree, id, &control));
+    tree.validity.borrow_mut().candidates.insert(id, known);
+    known
 }
 
 /// The constraints `id` suffers from, also when it is barred from constraint validation.
 #[must_use]
 pub fn validity_states(tree: &VirtualTree, id: NodeId) -> Validity {
-    entry(tree, id).0
+    states(tree, id)
 }
 
 /// The constraints `id` suffers from. `None` for a node that is no candidate for constraint
@@ -197,8 +211,7 @@ pub fn validity_states(tree: &VirtualTree, id: NodeId) -> Validity {
 /// inside a `datalist`.
 #[must_use]
 pub fn validity(tree: &VirtualTree, id: NodeId) -> Option<Validity> {
-    let (states, candidate) = entry(tree, id);
-    candidate.then_some(states)
+    candidate(tree, id).then(|| states(tree, id))
 }
 
 /// Whether the candidates in `ids` all satisfy their constraints.
@@ -441,11 +454,7 @@ mod tests {
         assert_eq!(validity(&page.tree, node), Some(Validity::default()));
         let mut marked = Validity::default();
         marked.set(Constraint::ValueMissing, true);
-        page.tree
-            .validity
-            .borrow_mut()
-            .nodes
-            .insert(node, (marked, true));
+        page.tree.validity.borrow_mut().states.insert(node, marked);
 
         assert_eq!(validity(&page.tree, node), Some(marked));
         page.set("x", "b", true);
@@ -453,6 +462,19 @@ mod tests {
             validity(&page.tree, node).map(|v| v.has(Constraint::PatternMismatch)),
             Some(true)
         );
+    }
+
+    #[test]
+    fn a_barred_control_is_not_matched_against_its_pattern_until_its_states_are_read() {
+        let mut page = page("<input id=x pattern=a+ disabled>");
+        page.set("x", "b", true);
+        let node = page.id("x");
+
+        assert_eq!(validity(&page.tree, node), None);
+        assert_eq!(page.tree.validity.borrow().patterns.compilations, 0);
+
+        assert!(validity_states(&page.tree, node).has(Constraint::PatternMismatch));
+        assert_eq!(page.tree.validity.borrow().patterns.compilations, 1);
     }
 
     #[test]
