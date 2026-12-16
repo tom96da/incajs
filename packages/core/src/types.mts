@@ -663,6 +663,7 @@ export interface GlobalEventHandlersEventMap {
   focusout: FocusEvent;
   gotpointercapture: PointerEvent;
   input: InputEvent;
+  invalid: Event;
   keydown: KeyboardEvent;
   keypress: KeyboardEvent;
   keyup: KeyboardEvent;

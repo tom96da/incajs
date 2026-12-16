@@ -38,6 +38,12 @@ impl DocumentState {
         ending.change
     }
 
+    /// Sets the custom validity message of the control `node`. The tree decides whether the text
+    /// changed, and a change moves the revision.
+    pub fn set_custom_validity(&mut self, node: NodeId, message: &str) {
+        self.tree.set_custom_validity(node, message);
+    }
+
     /// Copies the value of the text state of `node` into the tree, for the rules of form controls,
     /// with whether the last change of it was a user edit. The user validity stays as it is.
     pub(super) fn publish_control_state(&mut self, node: NodeId, user_edit: bool) {
@@ -131,6 +137,20 @@ mod tests {
 
         assert!(inca_node::form::is_valid(document.tree(), NODE_IN_TREE));
         assert_eq!(published(&document, NODE_IN_TREE).0, "a@b");
+    }
+
+    #[rstest]
+    #[case::changed_text("x", true)]
+    #[case::same_text("", false)]
+    fn setting_a_custom_validity_moves_the_revision_only_for_a_new_text(
+        #[case] message: &str,
+        #[case] moves: bool,
+    ) {
+        let mut document = input_document("");
+        let revision = document.revision();
+        document.set_custom_validity(NODE_IN_TREE, message);
+
+        assert_eq!(document.revision() != revision, moves);
     }
 
     #[test]

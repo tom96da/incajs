@@ -49,6 +49,7 @@ import type {
   ScrollToOptions as ScrollToOptionsType,
   Text as TextType,
   UIEvent as UIEventType,
+  ValidityState as ValidityStateType,
   WheelEvent as WheelEventType,
   Window as WindowType,
 } from "incajs";
@@ -178,6 +179,7 @@ declare global {
   interface DOMStringMap extends DOMStringMapType {}
   interface DOMTokenList extends DOMTokenListType {}
   interface NamedNodeMap extends NamedNodeMapType {}
+  interface ValidityState extends ValidityStateType {}
   type ScrollBehavior = ScrollBehaviorType;
   type ScrollLogicalPosition = ScrollLogicalPositionType;
   interface ScrollIntoViewOptions extends ScrollIntoViewOptionsType {}
@@ -306,6 +308,11 @@ declare global {
         | "setSelectionRange"
         | "select"
         | "setRangeText"
+        | "willValidate"
+        | "validationMessage"
+        | "checkValidity"
+        | "reportValidity"
+        | "setCustomValidity"
       >;
     [Symbol.hasInstance](value: unknown): value is HTMLInputElement;
   };
@@ -337,8 +344,19 @@ declare global {
         | "rows"
         | "maxLength"
         | "minLength"
+        | "willValidate"
+        | "validationMessage"
+        | "checkValidity"
+        | "reportValidity"
+        | "setCustomValidity"
       >;
     [Symbol.hasInstance](value: unknown): value is HTMLTextAreaElement;
+  };
+
+  /** The interface object of validity states, which a script cannot construct. */
+  var ValidityState: {
+    readonly prototype: ValidityState;
+    [Symbol.hasInstance](value: unknown): value is ValidityState;
   };
 
   /** The interface object of fragments, which a script cannot construct. */

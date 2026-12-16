@@ -25,6 +25,7 @@ export const HANDLER_EVENTS = (<const U extends readonly HandlerEvent[]>(
   "focus",
   "gotpointercapture",
   "input",
+  "invalid",
   "keydown",
   "keypress",
   "keyup",

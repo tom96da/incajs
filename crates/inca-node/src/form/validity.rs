@@ -13,8 +13,7 @@ use super::owner::form_owner;
 use super::value_parse::{Limits, parse_number, step_mismatch};
 use crate::tree::{ControlState, NodeId, VirtualTree, parse_non_negative_saturating};
 
-/// A constraint that a control can suffer from. A custom error is left out, since no custom
-/// message exists.
+/// A constraint that a control can suffer from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Constraint {
     BadInput,
@@ -26,6 +25,7 @@ pub enum Constraint {
     RangeUnderflow,
     RangeOverflow,
     StepMismatch,
+    CustomError,
 }
 
 /// The constraints a control suffers from.
@@ -66,7 +66,8 @@ pub(super) type GroupKey = (NodeId, Option<NodeId>, String);
 #[derive(Debug, Default)]
 pub(crate) struct ValidityMemo {
     generation: u64,
-    nodes: HashMap<NodeId, Option<Validity>>,
+    states: HashMap<NodeId, Validity>,
+    candidates: HashMap<NodeId, bool>,
     groups: HashMap<NodeId, bool>,
     pub(super) owners: HashMap<NodeId, Option<NodeId>>,
     pub(super) radio_groups: HashMap<GroupKey, Rc<Vec<NodeId>>>,
@@ -83,7 +84,8 @@ impl ValidityMemo {
     pub(super) fn sync(&mut self, generation: u64) {
         if self.generation != generation {
             self.generation = generation;
-            self.nodes.clear();
+            self.states.clear();
+            self.candidates.clear();
             self.groups.clear();
             self.owners.clear();
             self.radio_groups.clear();
@@ -95,13 +97,14 @@ impl ValidityMemo {
     }
 }
 
-/// The constraints of the control `id` that is a candidate, with the pattern cache of the tree.
-fn compute(tree: &VirtualTree, id: NodeId) -> Option<Validity> {
-    let control = Control::new(tree, id)?;
-    if !is_candidate(tree, id, &control) {
-        return None;
-    }
+/// The constraints the control `id` suffers from whether or not it is a candidate, with the
+/// pattern cache of the tree.
+fn compute(tree: &VirtualTree, id: NodeId) -> Validity {
+    let Some(control) = Control::new(tree, id) else {
+        return Validity::default();
+    };
     let mut validity = Validity::default();
+    validity.set(Constraint::CustomError, control.custom_error);
     validity.set(Constraint::ValueMissing, value_missing(tree, id, &control));
     let value = control.value;
     validity.set(
@@ -140,7 +143,7 @@ fn compute(tree: &VirtualTree, id: NodeId) -> Option<Validity> {
             Constraint::PatternMismatch,
             control.attribute("pattern").is_some_and(|pattern| {
                 let parts: Vec<&str> = if multiple {
-                    value.split(',').map(str::trim).collect()
+                    value.split(',').map(str::trim_ascii).collect()
                 } else {
                     vec![value]
                 };
@@ -171,7 +174,36 @@ fn compute(tree: &VirtualTree, id: NodeId) -> Option<Validity> {
             step_mismatch(control.node, kind, number),
         );
     }
-    Some(validity)
+    validity
+}
+
+/// The constraints `id` suffers from, memoized for the generation.
+fn states(tree: &VirtualTree, id: NodeId) -> Validity {
+    tree.validity.borrow_mut().sync(tree.generation());
+    if let Some(&known) = tree.validity.borrow().states.get(&id) {
+        return known;
+    }
+    let computed = compute(tree, id);
+    tree.validity.borrow_mut().states.insert(id, computed);
+    computed
+}
+
+/// Whether `id` is a candidate for constraint validation, memoized for the generation. It stays
+/// apart from the constraints, so a barred control is not matched against its pattern for it.
+fn candidate(tree: &VirtualTree, id: NodeId) -> bool {
+    tree.validity.borrow_mut().sync(tree.generation());
+    if let Some(&known) = tree.validity.borrow().candidates.get(&id) {
+        return known;
+    }
+    let known = Control::new(tree, id).is_some_and(|control| is_candidate(tree, id, &control));
+    tree.validity.borrow_mut().candidates.insert(id, known);
+    known
+}
+
+/// The constraints `id` suffers from, also when it is barred from constraint validation.
+#[must_use]
+pub fn validity_states(tree: &VirtualTree, id: NodeId) -> Validity {
+    states(tree, id)
 }
 
 /// The constraints `id` suffers from. `None` for a node that is no candidate for constraint
@@ -179,13 +211,7 @@ fn compute(tree: &VirtualTree, id: NodeId) -> Option<Validity> {
 /// inside a `datalist`.
 #[must_use]
 pub fn validity(tree: &VirtualTree, id: NodeId) -> Option<Validity> {
-    tree.validity.borrow_mut().sync(tree.generation());
-    if let Some(&known) = tree.validity.borrow().nodes.get(&id) {
-        return known;
-    }
-    let computed = compute(tree, id);
-    tree.validity.borrow_mut().nodes.insert(id, computed);
-    computed
+    candidate(tree, id).then(|| states(tree, id))
 }
 
 /// Whether the candidates in `ids` all satisfy their constraints.
@@ -356,6 +382,17 @@ mod tests {
         assert_eq!(typed(markup, value), Some(want));
     }
 
+    #[test]
+    fn a_non_breaking_space_is_part_of_a_listed_address_for_the_pattern() {
+        let mut page = page("<input id=x type=email multiple pattern=a@b>");
+        page.set("x", "a@b,\u{a0}a@b", false);
+
+        assert_eq!(
+            validity(&page.tree, page.id("x")).map(|v| v.has(Constraint::PatternMismatch)),
+            Some(true)
+        );
+    }
+
     #[rstest]
     #[case::list("<input id=x type=email multiple>", "a@b, c@d", true)]
     #[case::list_without_multiple("<input id=x type=email>", "a@b,c@d", false)]
@@ -417,11 +454,7 @@ mod tests {
         assert_eq!(validity(&page.tree, node), Some(Validity::default()));
         let mut marked = Validity::default();
         marked.set(Constraint::ValueMissing, true);
-        page.tree
-            .validity
-            .borrow_mut()
-            .nodes
-            .insert(node, Some(marked));
+        page.tree.validity.borrow_mut().states.insert(node, marked);
 
         assert_eq!(validity(&page.tree, node), Some(marked));
         page.set("x", "b", true);
@@ -429,6 +462,19 @@ mod tests {
             validity(&page.tree, node).map(|v| v.has(Constraint::PatternMismatch)),
             Some(true)
         );
+    }
+
+    #[test]
+    fn a_barred_control_is_not_matched_against_its_pattern_until_its_states_are_read() {
+        let mut page = page("<input id=x pattern=a+ disabled>");
+        page.set("x", "b", true);
+        let node = page.id("x");
+
+        assert_eq!(validity(&page.tree, node), None);
+        assert_eq!(page.tree.validity.borrow().patterns.compilations, 0);
+
+        assert!(validity_states(&page.tree, node).has(Constraint::PatternMismatch));
+        assert_eq!(page.tree.validity.borrow().patterns.compilations, 1);
     }
 
     #[test]
@@ -496,6 +542,89 @@ mod tests {
 
         assert_eq!(is_in_range(&page.tree, node), in_range);
         assert_eq!(is_out_of_range(&page.tree, node), out_of_range);
+    }
+
+    #[rstest]
+    #[case::a_message("x", true)]
+    #[case::the_empty_string("", false)]
+    fn a_custom_message_sets_the_custom_error_while_it_is_not_empty(
+        #[case] message: &str,
+        #[case] error: bool,
+    ) {
+        let mut page = page("<input id=x>");
+        let node = page.id("x");
+        page.tree.set_custom_validity(node, "x");
+        page.tree.set_custom_validity(node, message);
+        let validity = validity(&page.tree, node).unwrap();
+
+        assert_eq!(validity.has(Constraint::CustomError), error);
+        assert_eq!(validity.is_valid(), !error);
+    }
+
+    #[test]
+    fn the_memo_gives_the_new_answer_after_a_custom_message() {
+        let mut page = page("<input id=x>");
+        let node = page.id("x");
+        assert_eq!(validity(&page.tree, node), Some(Validity::default()));
+
+        page.tree.set_custom_validity(node, "x");
+        assert!(validity(&page.tree, node).is_some_and(|v| v.has(Constraint::CustomError)));
+
+        page.tree.set_custom_validity(node, "");
+        assert_eq!(validity(&page.tree, node), Some(Validity::default()));
+    }
+
+    #[test]
+    fn a_custom_message_makes_the_control_its_fieldset_and_its_form_invalid() {
+        let mut page = page("<form id=f><fieldset id=s><input id=x></fieldset></form>");
+        page.tree.set_custom_validity(page.id("x"), "x");
+
+        for id in ["x", "s", "f"] {
+            assert!(is_invalid(&page.tree, page.id(id)), "{id}");
+            assert!(!is_valid(&page.tree, page.id(id)), "{id}");
+        }
+    }
+
+    #[test]
+    fn a_custom_message_alone_gives_no_user_validity() {
+        let mut page = page("<form id=f><fieldset id=s><input id=x></fieldset></form>");
+        page.tree.set_custom_validity(page.id("x"), "x");
+
+        for id in ["x", "s", "f"] {
+            assert!(!is_user_invalid(&page.tree, page.id(id)), "{id}");
+        }
+    }
+
+    #[test]
+    fn user_validity_after_a_custom_message_matches_the_control_alone() {
+        let mut page = page("<form id=f><fieldset id=s><input id=x></fieldset></form>");
+        page.tree.set_custom_validity(page.id("x"), "x");
+        page.set("x", "a", true);
+        page.tree.set_user_validity(page.id("x"), true);
+
+        assert!(is_user_invalid(&page.tree, page.id("x")));
+        assert!(!is_user_invalid(&page.tree, page.id("s")));
+        assert!(!is_user_invalid(&page.tree, page.id("f")));
+    }
+
+    #[test]
+    fn a_custom_message_survives_a_change_of_type_value_required_and_disabled() {
+        let mut page = page("<input id=x>");
+        let node = page.id("x");
+        page.tree.set_custom_validity(node, "x");
+
+        page.tree.set_attribute(node, "type", "number").unwrap();
+        page.set("x", "5", true);
+        page.tree.set_attribute(node, "required", "").unwrap();
+        page.tree.set_attribute(node, "disabled", "").unwrap();
+        assert!(validity_states(&page.tree, node).has(Constraint::CustomError));
+        page.tree.remove_attribute(node, "disabled").unwrap();
+
+        assert_eq!(
+            page.tree.control_state(node).unwrap().custom_validity(),
+            "x"
+        );
+        assert!(validity(&page.tree, node).is_some_and(|v| v.has(Constraint::CustomError)));
     }
 
     #[rstest]

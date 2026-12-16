@@ -1497,7 +1497,9 @@ A fixed entry is deleted and its ID is never reused.
   class definitions for the interfaces of the tags, for `SVGElement` and `MathMLElement` with their
   chains, and constructors that create the node in the host. The types carry the standard names
   (`HTMLButtonElement` and the others) and the interface objects do not exist yet, so
-  `x instanceof HTMLButtonElement` is a compile error and a `ReferenceError`.
+  `x instanceof HTMLButtonElement` is a compile error and a `ReferenceError`. When each interface
+  exists, `install_validation_members` gives the validation members to `select`, `button`,
+  `fieldset`, `output` and `object`, and `form` gets `checkValidity()` and `reportValidity()`.
 
 - **B-298 `new Document()` throws**
   `Units: node,bridge · Size: M · Impact: Low`
@@ -2119,13 +2121,13 @@ A fixed entry is deleted and its ID is never reused.
   Fix: queue the event for the focus onto selected text and for the history step of a read-only
   input.
 
-- **B-392 A form submission does not set user validity, and no form members exist**
+- **B-392 A form submission does not set user validity, and no `checked` or `selected` member exists**
   `Units: bridge,core · Size: M · Impact: Low`
 
-  A form submission does not set user validity, and no `checkValidity()`, `validity`,
-  `setCustomValidity()`, `checked` or `selected` member exists, so a Vue binding of `checked` or
-  `selected` writes the attribute and also changes `:default`. Fix: the form submission step and
-  the members, with the bindings of `checked` and `selected` set as properties.
+  A form submission does not set user validity, and no `checked` or `selected` member exists, so
+  a Vue binding of `checked` or `selected` writes the attribute and also changes `:default`. Fix:
+  the form submission step and the members, with the bindings of `checked` and `selected` set as
+  properties.
 
 - **B-393 A `textarea` always wraps its text and has no resize grip**
   `Units: gpui,style · Size: M · Impact: Low`
@@ -2169,13 +2171,11 @@ A fixed entry is deleted and its ID is never reused.
   Fix: fire `insertCompositionText` per hard line of the change, with `data` `null` for each line
   break.
 
-- **B-399 `HTMLTextAreaElement` has no `form`, `labels` or validation members**
+- **B-399 `input` and `textarea` have no `form` or `labels`**
   `Units: bridge,core · Size: M · Impact: Low`
 
-  `HTMLTextAreaElement` has no `form`, `labels`, `willValidate`, `validity`, `validationMessage`,
-  `checkValidity()`, `reportValidity()` or `setCustomValidity()`, as the `input` has none of them
-  (B-392). `form` needs `HTMLFormElement` and `validity` needs `ValidityState`, which do not exist
-  (B-297). Fix: add the members with those interfaces, beside the ones of the `input`.
+  `HTMLInputElement` and `HTMLTextAreaElement` have no `form` or `labels`. `form` needs
+  `HTMLFormElement`, which does not exist (B-297). Fix: add the two members to both.
 
 - **B-400 `HTMLInputElement` reflects none of its content attributes**
   `Units: document,bridge,core · Size: M · Impact: Low`
@@ -2462,6 +2462,18 @@ A fixed entry is deleted and its ID is never reused.
   (zero main size, line cross size kept) is not drawn, because taffy 0.15.0 leaves step 10 of the
   flex algorithm unimplemented and gpui's `Visibility` has no collapse. Fix: wait for taffy and
   gpui, then give a collapsed flex item the strut.
+
+- **B-455 `reportValidity()` draws no message bubble**
+  `Units: gpui,window · Size: M · Impact: Low`
+
+  `reportValidity()` focuses the invalid control and shows no message at it. Fix: draw the
+  `validationMessage` in a bubble at the control, which needs a popup layer.
+
+- **B-456 `validationMessage` is not localized**
+  `Units: node · Size: S · Impact: Low`
+
+  `validationMessage` is English whatever the language of the platform. Fix: take the strings from
+  a locale table chosen by the platform language.
 
 - **B-461 A hidden `label` names its control**
   `Units: document · Size: S · Impact: Low`

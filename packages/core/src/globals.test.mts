@@ -27,6 +27,11 @@ describe("the global types", () => {
     expectTypeOf<HTMLTextAreaElement>().toEqualTypeOf<incajs.HTMLTextAreaElement>();
   });
 
+  it("make the exported and the global ValidityState one type", () => {
+    expectTypeOf<ValidityState>().toEqualTypeOf<incajs.ValidityState>();
+    expectTypeOf<typeof globalThis.ValidityState.prototype>().toEqualTypeOf<ValidityState>();
+  });
+
   it("give createElement of textarea the type HTMLTextAreaElement", () => {
     const create = (): HTMLTextAreaElement => document.createElement("textarea");
     expectTypeOf(create).returns.toEqualTypeOf<HTMLTextAreaElement>();

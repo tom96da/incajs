@@ -6,8 +6,11 @@
 use super::kind::InputKind;
 use crate::tree::{AttributeValue, VirtualNode};
 
-const DAY_MS: f64 = 86_400_000.0;
+pub(super) const DAY_MS: f64 = 86_400_000.0;
 const WEEK_MS: f64 = 604_800_000.0;
+/// The grid values tried on one side of a value for one the control can hold, which a step with
+/// no whole-unit multiple near the value never reaches.
+const MAX_STEPS_SEARCHED: u32 = 1_000;
 /// The Monday of week 1 of 1970, in milliseconds since the epoch.
 const WEEK_STEP_BASE: f64 = -259_200_000.0;
 
@@ -341,6 +344,48 @@ pub fn step_mismatch(node: &VirtualNode, kind: InputKind, value: f64) -> bool {
     (steps - steps.round()).abs() > error
 }
 
+/// The values of the step grid of `node` just below and just above `value`, each one the
+/// control can hold. A neighbor is `None` when it lies outside the `min` and `max` limits or,
+/// for a time, outside the day, and when no such grid value lies within
+/// [`MAX_STEPS_SEARCHED`] steps. Both are `None` for `step="any"`.
+#[must_use]
+pub fn nearest_step_values(
+    node: &VirtualNode,
+    kind: InputKind,
+    value: f64,
+) -> (Option<f64>, Option<f64>) {
+    let Some((base, width)) = step_grid(node, kind) else {
+        return (None, None);
+    };
+    let steps = (value - base) / width;
+    let limits = Limits::of(node, kind);
+    let inside = |at: f64| {
+        (kind != InputKind::Time || (0.0..DAY_MS).contains(&at))
+            && limits.min.is_none_or(|min| at >= min)
+            && limits.max.is_none_or(|max| at <= max)
+    };
+    // A grid value within the float error of a unit is given as that unit, since the display
+    // would floor the float just below it to the unit before.
+    let whole = |at: f64| {
+        let (unit, from) = match kind {
+            InputKind::Date => (DAY_MS, 0.0),
+            InputKind::Week => (WEEK_MS, WEEK_STEP_BASE),
+            InputKind::Month | InputKind::Time | InputKind::LocalDateTime => (1.0, 0.0),
+            _ => return Some(at),
+        };
+        let units = ((at - from) / unit).round();
+        let snapped = from + units * unit;
+        ((at - snapped).abs() <= 8.0 * f64::EPSILON * at.abs().max(width)).then_some(snapped)
+    };
+    let nearest = |first: f64, direction: f64| {
+        (0..MAX_STEPS_SEARCHED)
+            .map(|n| base + (first + direction * f64::from(n)) * width)
+            .find_map(whole)
+            .filter(|&at| inside(at))
+    };
+    (nearest(steps.floor(), -1.0), nearest(steps.ceil(), 1.0))
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -464,6 +509,9 @@ mod tests {
     #[case::date_in_days(InputKind::Date, &[], DAY_MS, false)]
     #[case::date_off_a_day(InputKind::Date, &[], DAY_MS + 1.0, true)]
     #[case::week_base(InputKind::Week, &[], WEEK_STEP_BASE + WEEK_MS, false)]
+    #[case::date_fractional_step_counts_from_the_base(InputKind::Date, &[("step", "1.5")], 2.0 * DAY_MS, true)]
+    #[case::date_on_a_fractional_step(InputKind::Date, &[("step", "1.5")], 3.0 * DAY_MS, false)]
+    #[case::time_fractional_step_counts_from_the_base(InputKind::Time, &[("step", "0.0015")], 36_000_002.0, true)]
     #[case::time_in_seconds(InputKind::Time, &[("step", "1")], 1000.0, false)]
     #[case::time_off_the_minute(InputKind::Time, &[], 1000.0, true)]
     #[case::half_a_step_off_a_large_value(InputKind::Number, &[], 1e15 + 0.5, true)]
@@ -510,6 +558,76 @@ mod tests {
         let limits = Limits::of(tree.get(id).unwrap(), kind);
 
         assert_eq!((limits.min, limits.max), want);
+    }
+
+    #[rstest]
+    #[case::both_sides(&[("step", "2")], InputKind::Number, 3.0, (Some(2.0), Some(4.0)))]
+    #[case::grid_from_min(&[("step", "2"), ("min", "1")], InputKind::Number, 4.0, (Some(3.0), Some(5.0)))]
+    #[case::grid_from_the_value_attribute(
+        &[("step", "2"), ("value", "1")], InputKind::Number, 2.0, (Some(1.0), Some(3.0))
+    )]
+    #[case::date_grid_from_the_epoch(
+        &[("step", "2")], InputKind::Date, 1_577_923_200_000.0,
+        (Some(1_577_836_800_000.0), Some(1_578_009_600_000.0))
+    )]
+    #[case::above_the_maximum_is_dropped(
+        &[("step", "2"), ("min", "0"), ("max", "1")], InputKind::Number, 1.0, (Some(0.0), None)
+    )]
+    #[case::below_the_minimum_is_dropped(
+        &[("step", "2"), ("min", "0")], InputKind::Number, -0.5, (None, Some(0.0))
+    )]
+    #[case::time_at_midnight_is_dropped(
+        &[("step", "3600")], InputKind::Time, 84_600_000.0, (Some(82_800_000.0), None)
+    )]
+    #[case::time_before_the_day_is_dropped(
+        &[("step", "3600"), ("value", "00:30")], InputKind::Time, 600_000.0, (None, Some(1_800_000.0))
+    )]
+    #[case::date_skips_a_half_day_of_a_fractional_step(
+        &[("step", "1.5")], InputKind::Date, DAY_MS, (Some(0.0), Some(3.0 * DAY_MS))
+    )]
+    #[case::month_skips_a_half_month_of_a_fractional_step(
+        &[("step", "1.5")], InputKind::Month, 1.0, (Some(0.0), Some(3.0))
+    )]
+    #[case::week_skips_a_half_week_of_a_fractional_step(
+        &[("step", "1.5")],
+        InputKind::Week,
+        WEEK_STEP_BASE + WEEK_MS,
+        (Some(WEEK_STEP_BASE), Some(WEEK_STEP_BASE + 3.0 * WEEK_MS))
+    )]
+    #[case::time_skips_a_half_millisecond_of_a_fractional_step(
+        &[("step", "0.0015")], InputKind::Time, 36_000_001.0, (Some(36_000_000.0), Some(36_000_003.0))
+    )]
+    #[case::local_date_time_skips_a_half_millisecond_of_a_fractional_step(
+        &[("step", "0.0015")],
+        InputKind::LocalDateTime,
+        36_000_001.0,
+        (Some(36_000_000.0), Some(36_000_003.0))
+    )]
+    #[case::date_gives_a_unit_not_the_float_just_below_it(
+        &[("min", "1970-01-01"), ("step", "1.4")],
+        InputKind::Date,
+        6.0 * DAY_MS,
+        (Some(0.0), Some(7.0 * DAY_MS))
+    )]
+    #[case::date_skips_a_grid_value_a_few_ms_short_of_a_day(
+        &[("min", "2026-01-01"), ("step", "1.00001")],
+        InputKind::Date,
+        20_455.0 * DAY_MS,
+        (Some(20_454.0 * DAY_MS), None)
+    )]
+    #[case::any(&[("step", "any")], InputKind::Number, 0.35, (None, None))]
+    fn nearest_step_values_gives_the_grid_values_around_a_value(
+        #[case] attributes: &[(&str, &str)],
+        #[case] kind: InputKind,
+        #[case] value: f64,
+        #[case] want: (Option<f64>, Option<f64>),
+    ) {
+        let (tree, id) = input(attributes);
+
+        assert_eq!(
+            nearest_step_values(tree.get(id).unwrap(), kind, value),
+            want
+        );
     }
 
     #[rstest]

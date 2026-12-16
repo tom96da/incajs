@@ -13,7 +13,12 @@ import type {
   TextMembers,
 } from "./nodeTypes.mts";
 
-export type { HTMLInputElement, HTMLTextAreaElement, SelectionMode } from "./formControls.mts";
+export type {
+  HTMLInputElement,
+  HTMLTextAreaElement,
+  SelectionMode,
+  ValidityState,
+} from "./formControls.mts";
 
 /** How a scroll moves. Every scroll applies at once, whatever the value. */
 export type ScrollBehavior = "auto" | "instant" | "smooth";

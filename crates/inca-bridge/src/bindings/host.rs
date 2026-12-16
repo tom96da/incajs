@@ -29,6 +29,8 @@ pub struct JsState {
     pub(crate) failures: Vec<EngineError>,
     /// The nodes whose `click()` is running.
     pub(crate) clicking: HashSet<NodeId>,
+    /// How many `invalid` events are firing inside one another.
+    pub(crate) invalid_depth: u32,
     /// The timers the script started. Plain data: ids, due times and periods.
     pub timers: Rc<Timers>,
     /// The callbacks of `requestAnimationFrame` that wait for a frame.
@@ -42,6 +44,7 @@ impl JsState {
         Self {
             failures: Vec::new(),
             clicking: HashSet::new(),
+            invalid_depth: 0,
             timers,
             frames,
         }

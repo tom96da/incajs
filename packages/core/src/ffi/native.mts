@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import type { CSSStyleDeclaration, DOMTokenList } from "../element/types.mts";
+import type { CSSStyleDeclaration, DOMTokenList, ValidityState } from "../element/types.mts";
 import type { EventLike } from "../types.mts";
 
 /**
@@ -182,6 +182,7 @@ interface NativeBindings {
   removeAttribute(nodeId: NodeId, key: string): void;
   attributeNames(nodeId: NodeId): string[];
   classList(nodeId: NodeId): DOMTokenList;
+  validityState(nodeId: NodeId): ValidityState;
   datasetGet(nodeId: NodeId, key: string): string | undefined;
   datasetSet(nodeId: NodeId, key: string, value: string): void;
   datasetDelete(nodeId: NodeId, key: string): boolean;

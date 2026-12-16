@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The members of `HTMLTextAreaElement`: `value`, `defaultValue`, `textLength`, `type`, the
-//! reflected content attributes and the selection members. A member of a node the host has freed
-//! reads the default of its type and does nothing on a write.
+//! reflected content attributes, the selection members and the validation members. A member of a
+//! node the host has freed reads the default of its type and does nothing on a write.
 
 use std::rc::Rc;
 
@@ -16,6 +16,7 @@ use inca_jsenv::required_prototype;
 use inca_node::NodeId;
 
 use super::selection::{SelectionTarget, install_selection_members};
+use super::validation::{ValidationTarget, install_validation_members};
 use crate::bindings::Host;
 use crate::bindings::convert::{saturated, unsigned};
 use crate::bindings::members::{Shared, accessor, getter};
@@ -27,6 +28,8 @@ static TEXT_AREA_SELECTION: SelectionTarget = SelectionTarget {
     selection_applies: |_| true,
     select_applies: |_| true,
 };
+
+static TEXT_AREA_VALIDATION: ValidationTarget = ValidationTarget { tag: "textarea" };
 
 /// Defines the members of `HTMLTextAreaElement` on its prototype.
 pub(crate) fn install_textarea_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
@@ -110,7 +113,8 @@ pub(crate) fn install_textarea_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResu
         },
     )?;
     install_reflections(ctx, host, &proto)?;
-    install_selection_members(ctx, host, &proto, &TEXT_AREA_SELECTION)
+    install_selection_members(ctx, host, &proto, &TEXT_AREA_SELECTION)?;
+    install_validation_members(ctx, host, &proto, &TEXT_AREA_VALIDATION)
 }
 
 /// Defines one accessor for each row of the reflected members.

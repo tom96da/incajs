@@ -35,6 +35,7 @@ export type {
   ScrollToOptions,
   SelectionMode,
   Text,
+  ValidityState,
 } from "./element/types.mts";
 export type {
   AddEventListenerOptions,

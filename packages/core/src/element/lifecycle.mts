@@ -13,6 +13,7 @@ import type {
   DOMTokenList,
   HTMLCollectionOf,
   Element,
+  ValidityState,
   DocumentFragment,
   NodeListOf,
 } from "./types.mts";
@@ -80,6 +81,7 @@ export interface NodeState {
   /** The bit of the namespace class of an element, and all bits for any other record. */
   ns: number;
   classList?: DOMTokenList;
+  validity?: ValidityState;
   style?: CSSStyleDeclaration;
   dataset?: DOMStringMap;
   /** The attribute store of an element, owned by `attributes.mts`. */

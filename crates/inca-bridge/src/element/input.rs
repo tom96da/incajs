@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The members of `HTMLInputElement`: `value` and the selection members.
+//! The members of `HTMLInputElement`: `value`, the selection members and the validation members.
 
 use std::rc::Rc;
 
@@ -13,6 +13,7 @@ use inca_node::NodeId;
 use inca_node::form::InputKind;
 
 use super::selection::{SelectionTarget, install_selection_members};
+use super::validation::{ValidationTarget, install_validation_members};
 use crate::bindings::Host;
 use crate::bindings::members::accessor;
 use crate::node::handle::HTML_ELEMENT;
@@ -24,7 +25,10 @@ static INPUT_SELECTION: SelectionTarget = SelectionTarget {
     select_applies: InputKind::select_applies,
 };
 
-/// Defines `value` and the selection members on the prototype of `HTMLInputElement`.
+static INPUT_VALIDATION: ValidationTarget = ValidationTarget { tag: "input" };
+
+/// Defines `value`, the selection members and the validation members on the prototype of
+/// `HTMLInputElement`.
 pub(crate) fn install_input_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
     let proto = required_prototype(ctx, "HTMLInputElement")?;
     accessor(
@@ -52,7 +56,8 @@ pub(crate) fn install_input_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<
             Ok(())
         },
     )?;
-    install_selection_members(ctx, host, &proto, &INPUT_SELECTION)
+    install_selection_members(ctx, host, &proto, &INPUT_SELECTION)?;
+    install_validation_members(ctx, host, &proto, &INPUT_VALIDATION)
 }
 
 /// Throws a `TypeError` unless the receiver `node` is an `input`.

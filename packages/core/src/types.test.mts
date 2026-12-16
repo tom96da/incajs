@@ -21,6 +21,7 @@ import type {
   ScrollOptions,
   ScrollToOptions,
   Text,
+  ValidityState,
 } from "./element/types.mts";
 import type {
   AddEventListenerOptions,
@@ -28,6 +29,7 @@ import type {
   Document,
   Event,
   EventListenerOptions,
+  GlobalEventHandlersEventMap,
   EventTarget,
   FocusEvent,
   InputEvent,
@@ -137,6 +139,57 @@ describe("the event types", () => {
     expectTypeOf<HTMLTextAreaElement["value"]>().toEqualTypeOf<string>();
     expectTypeOf<HTMLTextAreaElement["rows"]>().toEqualTypeOf<number>();
     expectTypeOf<HTMLTextAreaElement["readOnly"]>().toEqualTypeOf<boolean>();
+  });
+
+  it("type the validation members of the form controls", () => {
+    expectTypeOf<HTMLInputElement["validity"]>().toEqualTypeOf<ValidityState>();
+    expectTypeOf<HTMLInputElement["willValidate"]>().toEqualTypeOf<boolean>();
+    expectTypeOf<HTMLInputElement["validationMessage"]>().toEqualTypeOf<string>();
+    expectTypeOf<HTMLInputElement["checkValidity"]>().toEqualTypeOf<() => boolean>();
+    expectTypeOf<HTMLInputElement["reportValidity"]>().toEqualTypeOf<() => boolean>();
+    expectTypeOf<HTMLInputElement["setCustomValidity"]>().toEqualTypeOf<(error: string) => void>();
+    expectTypeOf<
+      Pick<
+        HTMLTextAreaElement,
+        | "validity"
+        | "willValidate"
+        | "validationMessage"
+        | "checkValidity"
+        | "reportValidity"
+        | "setCustomValidity"
+      >
+    >().toEqualTypeOf<
+      Pick<
+        HTMLInputElement,
+        | "validity"
+        | "willValidate"
+        | "validationMessage"
+        | "checkValidity"
+        | "reportValidity"
+        | "setCustomValidity"
+      >
+    >();
+  });
+
+  it("type every flag of a validity state as a boolean", () => {
+    expectTypeOf<ValidityState[keyof ValidityState]>().toEqualTypeOf<boolean>();
+    expectTypeOf<keyof ValidityState>().toEqualTypeOf<
+      | "valueMissing"
+      | "typeMismatch"
+      | "patternMismatch"
+      | "tooLong"
+      | "tooShort"
+      | "rangeUnderflow"
+      | "rangeOverflow"
+      | "stepMismatch"
+      | "badInput"
+      | "customError"
+      | "valid"
+    >();
+  });
+
+  it("type the invalid event as an Event", () => {
+    expectTypeOf<GlobalEventHandlersEventMap["invalid"]>().toEqualTypeOf<Event>();
   });
 
   it("type createElement of textarea as a textarea element", () => {

@@ -40,5 +40,5 @@ use object::{
 pub(crate) use object::{array_of, install};
 use record::{Held, IncaEvent, State};
 use walk::targets_of;
-pub(crate) use walk::{click, dispatch_event, fire_abort, lose_focus, walk};
+pub(crate) use walk::{Check, click, dispatch_event, fire_abort, invalid, lose_focus, walk};
 pub(crate) use walk_targets::{HookTarget, WINDOW_TAG};

@@ -16,7 +16,7 @@ use std::collections::HashMap;
 use inca_document::geometry::Align;
 use inca_document::{EventListeners, NodeBox, ScrollRange, View};
 use inca_jsenv::{
-    Clock, Engine, EngineError, ErrorReporter, run_timers, stderr_reporter, system_clock,
+    Clock, Engine, EngineError, ErrorReporter, Limits, run_timers, stderr_reporter, system_clock,
 };
 use inca_node::{NodeId, VirtualTree};
 
@@ -154,6 +154,45 @@ const MEMBER_PRELUDE: &str = r"
 #[must_use]
 pub fn member_json(code: &str) -> (serde_json::Value, Rc<Host>) {
     let (engine, host) = engine_with_bindings();
+    member_json_in(&engine, host, code)
+}
+
+/// [`member_json`] on a thread with a stack of 16 MiB and an engine with the 6 MiB stack limit
+/// the host runs with, for a body that nests deeper than the 1 MiB default holds on every
+/// platform. Returns the value and what `read` makes of the host afterwards.
+///
+/// # Panics
+///
+/// Panics when the body throws or its value has no JSON form.
+#[must_use]
+pub fn member_json_with_the_host_stack<R: Send + 'static>(
+    code: &str,
+    read: impl FnOnce(&Host) -> R + Send + 'static,
+) -> (serde_json::Value, R) {
+    const MIB: usize = 1024 * 1024;
+    let code = code.to_owned();
+    std::thread::Builder::new()
+        .stack_size(16 * MIB)
+        .spawn(move || {
+            let engine = Engine::builder()
+                .limits(Limits {
+                    stack: 6 * MIB,
+                    ..Limits::default()
+                })
+                .build()
+                .unwrap();
+            let host = Rc::new(Host::default());
+            engine.with(|ctx| install(&ctx, &host)).unwrap();
+            engine.eval::<()>(LISTEN_JS).unwrap();
+            let got = member_json_in(&engine, Rc::clone(&host), &code).0;
+            (got, read(&host))
+        })
+        .unwrap()
+        .join()
+        .unwrap()
+}
+
+fn member_json_in(engine: &Engine, host: Rc<Host>, code: &str) -> (serde_json::Value, Rc<Host>) {
     let text: String = engine
         .eval(&format!(
             r"
