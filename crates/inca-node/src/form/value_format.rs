@@ -219,70 +219,6 @@ fn number_exponent(number: f64) -> Option<i64> {
     format!("{number:e}").split_once('e')?.1.parse().ok()
 }
 
-/// The text of a number text the way a decimal number type writes it: at most 18 digits are
-/// read and 15 are written after a fraction, a trailing zero of a fraction is dropped, and a
-/// number is written with an exponent when its text had one that is not negative, or when it is
-/// below a millionth. `text` is a valid floating-point number.
-pub(super) fn decimal_text(text: &str) -> String {
-    let (mantissa, exponent) = text.split_once(['e', 'E']).unwrap_or((text, "0"));
-    let negative = mantissa.starts_with('-');
-    let unsigned = mantissa.trim_start_matches('-');
-    let (whole, fraction) = unsigned.split_once('.').unwrap_or((unsigned, ""));
-    let mut exponent = exponent
-        .parse::<i64>()
-        .unwrap_or(0)
-        .saturating_sub(i64::try_from(fraction.len()).unwrap_or(0));
-    let digits = format!("{whole}{fraction}");
-    let mut digits = digits.trim_start_matches('0').to_owned();
-    if digits.is_empty() {
-        return "0".to_owned();
-    }
-    if digits.len() > 18 {
-        exponent += i64::try_from(digits.len() - 18).unwrap_or(0);
-        digits.truncate(18);
-    }
-    if exponent < 0 {
-        let mut last = b'0';
-        while digits.len() > 15 {
-            last = digits.pop().map_or(b'0', |digit| digit as u8);
-            exponent += 1;
-        }
-        if last >= b'5' {
-            digits = (digits.parse::<u64>().unwrap_or(0) + 1).to_string();
-        }
-        while exponent < 0 && digits.ends_with('0') {
-            digits.pop();
-            exponent += 1;
-        }
-    }
-    let sign = if negative { "-" } else { "" };
-    let adjusted = exponent + i64::try_from(digits.len()).unwrap_or(0) - 1;
-    if exponent <= 0 && adjusted >= -6 {
-        let split = usize::try_from(adjusted + 1).unwrap_or(0);
-        return match adjusted {
-            _ if exponent == 0 => format!("{sign}{digits}"),
-            0.. => format!("{sign}{}.{}", &digits[..split], &digits[split..]),
-            _ => format!(
-                "{sign}0.{}{digits}",
-                "0".repeat(usize::try_from(-adjusted - 1).unwrap_or(0))
-            ),
-        };
-    }
-    let (first, rest) = digits.split_at(1);
-    let rest = rest.trim_end_matches('0');
-    let fraction = if rest.is_empty() {
-        String::new()
-    } else {
-        format!(".{rest}")
-    };
-    let suffix = match adjusted {
-        0 => String::new(),
-        ..0 => format!("e{adjusted}"),
-        _ => format!("e+{adjusted}"),
-    };
-    format!("{sign}{first}{fraction}{suffix}")
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -407,18 +343,6 @@ mod tests {
         #[case] want: &str,
     ) {
         assert_eq!(decimal(number, digits), want);
-    }
-
-    #[rstest]
-    #[case::trailing_zero_of_a_fraction("1.50", "1.5")]
-    #[case::exponent_of_the_text("5e1", "5e+1")]
-    #[case::below_a_millionth("0.0000001", "1e-7")]
-    #[case::a_millionth("0.000001", "0.000001")]
-    #[case::cut_at_15_digits("0.1234567890123456789", "0.123456789012346")]
-    #[case::cut_at_18_digits("123456789012345678901", "1.23456789012345678e+20")]
-    #[case::zero("0.00", "0")]
-    fn a_number_text_is_written_as_a_decimal_number(#[case] text: &str, #[case] want: &str) {
-        assert_eq!(decimal_text(text), want);
     }
 
     #[rstest]

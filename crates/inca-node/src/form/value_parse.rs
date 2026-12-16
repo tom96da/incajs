@@ -8,6 +8,8 @@ use crate::tree::{AttributeValue, VirtualNode};
 
 pub(super) const DAY_MS: f64 = 86_400_000.0;
 const WEEK_MS: f64 = 604_800_000.0;
+/// The grid values tried on one side of a value for one that the control can hold.
+const MAX_STEPS_SEARCHED: u32 = 1_000;
 /// The Monday of week 1 of 1970, in milliseconds since the epoch.
 const WEEK_STEP_BASE: f64 = -259_200_000.0;
 
@@ -314,13 +316,6 @@ pub fn step_grid(node: &VirtualNode, kind: InputKind) -> Option<(f64, f64)> {
             .unwrap_or(default),
         None => default,
     };
-    // A date, a month and a week step in whole units, and a time in whole milliseconds, so the
-    // grid has no fraction of its unit.
-    let step = if matches!(kind, InputKind::Date | InputKind::Month | InputKind::Week) {
-        step.round().max(1.0)
-    } else {
-        step
-    };
     let number = |name| {
         attributes
             .get(name)
@@ -333,13 +328,7 @@ pub fn step_grid(node: &VirtualNode, kind: InputKind) -> Option<(f64, f64)> {
         } else {
             0.0
         });
-    let width = step * unit;
-    let width = if matches!(kind, InputKind::Time | InputKind::LocalDateTime) {
-        width.round().max(1.0)
-    } else {
-        width
-    };
-    Some((base, width))
+    Some((base, step * unit))
 }
 
 /// Whether `value` is off the step grid of `node` in the state `kind`.
@@ -354,8 +343,8 @@ pub fn step_mismatch(node: &VirtualNode, kind: InputKind, value: f64) -> bool {
     (steps - steps.round()).abs() > error
 }
 
-/// The values of the step grid of `node` just below and just above `value`, each `None` when it
-/// lies outside the `min` and `max` limits or, for a time, outside the day. Both are `None` for
+/// The values of the step grid of `node` just below and just above `value` that the control can
+/// hold, each `None` when it lies outside the `min` and `max` limits or, for a time, outside the day. Both are `None` for
 /// `step="any"`.
 #[must_use]
 pub fn nearest_step_values(
@@ -373,11 +362,25 @@ pub fn nearest_step_values(
             && limits.min.is_none_or(|min| at >= min)
             && limits.max.is_none_or(|max| at <= max)
     };
-    let (below, above) = (base + steps.floor() * width, base + steps.ceil() * width);
-    (
-        inside(below).then_some(below),
-        inside(above).then_some(above),
-    )
+    // A date, a month, a week and a time hold whole units, so a grid value between two of them
+    // is no value the control can take.
+    let whole = |at: f64| {
+        let (unit, from) = match kind {
+            InputKind::Date => (DAY_MS, 0.0),
+            InputKind::Week => (WEEK_MS, WEEK_STEP_BASE),
+            InputKind::Month | InputKind::Time | InputKind::LocalDateTime => (1.0, 0.0),
+            _ => return true,
+        };
+        let units = (at - from) / unit;
+        (units - units.round()).abs() <= 1e-9 * units.abs().max(1.0)
+    };
+    let nearest = |first: f64, direction: f64| {
+        (0..MAX_STEPS_SEARCHED)
+            .map(|n| base + (first + direction * f64::from(n)) * width)
+            .find(|&at| whole(at))
+            .filter(|&at| inside(at))
+    };
+    (nearest(steps.floor(), -1.0), nearest(steps.ceil(), 1.0))
 }
 
 #[cfg(test)]
@@ -503,19 +506,9 @@ mod tests {
     #[case::date_in_days(InputKind::Date, &[], DAY_MS, false)]
     #[case::date_off_a_day(InputKind::Date, &[], DAY_MS + 1.0, true)]
     #[case::week_base(InputKind::Week, &[], WEEK_STEP_BASE + WEEK_MS, false)]
-    #[case::time_step_rounds_to_a_millisecond(InputKind::Time, &[("step", "0.0015")], 36_000_002.0, false)]
-    #[case::time_step_below_a_millisecond_is_a_millisecond(
-        InputKind::Time, &[("step", "0.0004")], 36_000_001.0, false
-    )]
-    #[case::local_date_time_step_rounds_to_a_millisecond(
-        InputKind::LocalDateTime, &[("step", "0.0015")], 36_000_002.0, false
-    )]
-    #[case::date_step_rounds_up_to_a_whole_day(InputKind::Date, &[("step", "1.5")], 2.0 * DAY_MS, false)]
-    #[case::date_step_below_one_day_is_a_day(InputKind::Date, &[("step", "0.4")], DAY_MS, false)]
-    #[case::month_step_rounds_half_up(InputKind::Month, &[("step", "2.5")], 3.0, false)]
-    #[case::week_step_rounds_half_up(
-        InputKind::Week, &[("step", "2.5")], WEEK_STEP_BASE + 3.0 * WEEK_MS, false
-    )]
+    #[case::date_fractional_step_counts_from_the_base(InputKind::Date, &[("step", "1.5")], 2.0 * DAY_MS, true)]
+    #[case::date_on_a_fractional_step(InputKind::Date, &[("step", "1.5")], 3.0 * DAY_MS, false)]
+    #[case::time_fractional_step_counts_from_the_base(InputKind::Time, &[("step", "0.0015")], 36_000_002.0, true)]
     #[case::time_in_seconds(InputKind::Time, &[("step", "1")], 1000.0, false)]
     #[case::time_off_the_minute(InputKind::Time, &[], 1000.0, true)]
     #[case::half_a_step_off_a_large_value(InputKind::Number, &[], 1e15 + 0.5, true)]
@@ -585,6 +578,9 @@ mod tests {
     )]
     #[case::time_before_the_day_is_dropped(
         &[("step", "3600"), ("value", "00:30")], InputKind::Time, 600_000.0, (None, Some(1_800_000.0))
+    )]
+    #[case::date_skips_a_half_day_of_a_fractional_step(
+        &[("step", "1.5")], InputKind::Date, DAY_MS, (Some(0.0), Some(3.0 * DAY_MS))
     )]
     #[case::any(&[("step", "any")], InputKind::Number, 0.35, (None, None))]
     fn nearest_step_values_gives_the_grid_values_around_a_value(
