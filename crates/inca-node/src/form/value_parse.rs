@@ -314,6 +314,13 @@ pub fn step_grid(node: &VirtualNode, kind: InputKind) -> Option<(f64, f64)> {
             .unwrap_or(default),
         None => default,
     };
+    // A date, a month and a week step in whole units, and a time in whole milliseconds, so the
+    // grid has no fraction of its unit.
+    let step = if matches!(kind, InputKind::Date | InputKind::Month | InputKind::Week) {
+        step.round().max(1.0)
+    } else {
+        step
+    };
     let number = |name| {
         attributes
             .get(name)
@@ -326,7 +333,13 @@ pub fn step_grid(node: &VirtualNode, kind: InputKind) -> Option<(f64, f64)> {
         } else {
             0.0
         });
-    Some((base, step * unit))
+    let width = step * unit;
+    let width = if matches!(kind, InputKind::Time | InputKind::LocalDateTime) {
+        width.round().max(1.0)
+    } else {
+        width
+    };
+    Some((base, width))
 }
 
 /// Whether `value` is off the step grid of `node` in the state `kind`.
@@ -490,6 +503,19 @@ mod tests {
     #[case::date_in_days(InputKind::Date, &[], DAY_MS, false)]
     #[case::date_off_a_day(InputKind::Date, &[], DAY_MS + 1.0, true)]
     #[case::week_base(InputKind::Week, &[], WEEK_STEP_BASE + WEEK_MS, false)]
+    #[case::time_step_rounds_to_a_millisecond(InputKind::Time, &[("step", "0.0015")], 36_000_002.0, false)]
+    #[case::time_step_below_a_millisecond_is_a_millisecond(
+        InputKind::Time, &[("step", "0.0004")], 36_000_001.0, false
+    )]
+    #[case::local_date_time_step_rounds_to_a_millisecond(
+        InputKind::LocalDateTime, &[("step", "0.0015")], 36_000_002.0, false
+    )]
+    #[case::date_step_rounds_up_to_a_whole_day(InputKind::Date, &[("step", "1.5")], 2.0 * DAY_MS, false)]
+    #[case::date_step_below_one_day_is_a_day(InputKind::Date, &[("step", "0.4")], DAY_MS, false)]
+    #[case::month_step_rounds_half_up(InputKind::Month, &[("step", "2.5")], 3.0, false)]
+    #[case::week_step_rounds_half_up(
+        InputKind::Week, &[("step", "2.5")], WEEK_STEP_BASE + 3.0 * WEEK_MS, false
+    )]
     #[case::time_in_seconds(InputKind::Time, &[("step", "1")], 1000.0, false)]
     #[case::time_off_the_minute(InputKind::Time, &[], 1000.0, true)]
     #[case::half_a_step_off_a_large_value(InputKind::Number, &[], 1e15 + 0.5, true)]
