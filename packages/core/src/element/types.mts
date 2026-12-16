@@ -244,6 +244,7 @@ export interface CSSStyleDeclaration {
    */
   item(index: number): string;
   display: string;
+  visibility: string;
   "flex-direction": string;
   flexDirection: string;
   "justify-content": string;

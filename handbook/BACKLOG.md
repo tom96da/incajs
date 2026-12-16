@@ -742,13 +742,6 @@ A fixed entry is deleted and its ID is never reused.
   adds a `content-visibility` style that skips painting and the focus
   handles of the subtree, and maps `until-found` to it.
 
-- **B-142 `visibility` style is unsupported**
-  `Units: gpui,bridge · Size: M · Impact: Low`
-
-  `visibility: hidden` keeps the node painted and focusable. The fix adds a
-  `visibility` prop that skips painting and the focus handle, and descendants
-  inherit it unless they override it.
-
 - **B-140 A container with `pointer-events: none` becomes `target`**
   `Units: gpui,core · Size: M · Impact: Low`
 
@@ -2013,11 +2006,12 @@ A fixed entry is deleted and its ID is never reused.
 - **B-379 A `class` write that shows a focusable control does not put it in the Tab order**
   `Units: document,bridge · Size: S · Impact: Medium`
 
-  A `class` change that removes `display: none` from a focusable control queues no focus re-check.
-  The control stays untracked, so Tab skips it and `focus()` is dropped until another write queues
-  the check. `hidden`, `inert` and `style` queue it, and so do `style.display` and tree changes.
-  Chromium makes the control focusable at once. Fix: queue the subtree re-check for a `class`
-  write, for `classList` writes and for a style sheet change.
+  A `class` change that removes `display: none` or `visibility: hidden` from a focusable control
+  queues no focus re-check. The control stays untracked, so Tab skips it and `focus()` is dropped
+  until another write queues the check. A `class` change that adds either leaves a focused control
+  focused. `hidden`, `inert` and `style` queue the check, and so do `style.display`,
+  `style.visibility` and tree changes. Chromium makes the control focusable at once. Fix: queue
+  the subtree re-check for a `class` write, for `classList` writes and for a style sheet change.
 
 - **B-380 A Tab that reselects the node whose blur a tree change owes loses the focus**
   `Units: document · Size: S · Impact: Low`
@@ -2221,18 +2215,6 @@ A fixed entry is deleted and its ID is never reused.
   3.5 where Chromium draws a zero-radius `button` or `input` with square ones. Fix: draw the
   `auto` ring of a `button` and an `input` 1px further in, with the corner radius of the border
   box.
-
-- **B-405 A control in a disabled `fieldset` and a disabled `select` match `:enabled`**
-  `Units: node,style,document,window · Size: M · Impact: Low`
-
-  `:disabled`, `:enabled`, editing, clicks and Space read the own `disabled` attribute of a
-  `button`, an `input` or a `textarea` only, and the focus reads whether the control is actually
-  disabled. An `input` in a `fieldset` with `disabled` matches `:enabled` and edits, while it is
-  neither `:valid` nor `:invalid`. A `button` there takes no focus and still clicks. A `select` with
-  `disabled` matches neither `:disabled` nor `:enabled`. Fix: move the check of an actually disabled
-  control from `inca-document` to `inca-node`, and read it in the selectors, the editing, Space and
-  the clicks. The check of constraint validation (`crates/inca-node/src/form/candidate.rs`) already
-  covers the `fieldset` and its first `legend`, and can be lifted for this.
 
 - **B-406 A `pattern` that backtracks without end stalls the validity of a control**
   `Units: node · Size: L · Impact: Low`
@@ -2472,3 +2454,19 @@ A fixed entry is deleted and its ID is never reused.
   `patchProp` keeps each event prop name it parsed in a module-level map for the life of the app.
   The names of a template are few, but `v-on="obj"` with keys made at run time adds a new entry for
   each new key. Fix: cap the map, or parse a key that is not cached without storing it.
+
+- **B-454 A collapsed flex item keeps its space**
+  `Units: gpui · Size: M · Impact: Low`
+
+  `visibility: collapse` hides an element like `hidden`. The flexbox strut of a collapsed flex item
+  (zero main size, line cross size kept) is not drawn, because taffy 0.15.0 leaves step 10 of the
+  flex algorithm unimplemented and gpui's `Visibility` has no collapse. Fix: wait for taffy and
+  gpui, then give a collapsed flex item the strut.
+
+- **B-461 A hidden `label` names its control**
+  `Units: document · Size: S · Impact: Low`
+
+  A control whose `label` is left out of the accessibility tree (`hidden`, `display: none` or
+  `visibility: hidden`) takes the text of the `label` as its name. HTML-AAM says that a hidden
+  `label` gives no name, and Chromium gives `""`. Fix: skip a hidden `label` when the name is
+  computed.

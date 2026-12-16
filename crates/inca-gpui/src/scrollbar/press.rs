@@ -32,7 +32,7 @@ pub(super) struct Ctx<E> {
     pub(super) frame: Bounds<Pixels>,
     /// The areas that answer to the pointer.
     pub(super) rects: Vec<Bounds<Pixels>>,
-    /// One hit box per area. Empty for an inert container.
+    /// One hit box per area. Empty for an inert or invisible container.
     pub(super) hitboxes: Vec<Hitbox>,
     /// Receives the reports, `None` when the container reports nothing.
     pub(super) sink: Option<E>,
@@ -161,7 +161,7 @@ mod tests {
     use crate::Scrollbars;
     use crate::scrollbar::bar::HIDE_DELAY;
     use crate::scrollbar::view::ScrollbarState;
-    use crate::tests::{BarScene, Probe, capture_entities, nested_bar_tree, probe_of};
+    use crate::tests::{BarScene, Probe, bar_tree, capture_entities, nested_bar_tree, probe_of};
 
     /// The scroller (node 1) of a classic bar tree: both axes scroll, so each bar reserves its
     /// strip. The thumbs lie at `THUMB`, the track beyond them at `TRACK`, the corner at
@@ -412,5 +412,21 @@ mod tests {
         assert_eq!(scene.events(), [("mousedown".to_owned(), 0)]);
         let state = states.borrow()[0].clone();
         assert!(!scene.cx.update(|_, cx| state.read(cx).pressed_on_bar));
+    }
+
+    #[gpui::test]
+    fn an_invisible_container_takes_no_press_on_its_bar(cx: &mut TestAppContext) {
+        let mut scene = classic(cx, &[("overflow", "scroll"), ("visibility", "hidden")]);
+        scene.press(TRACK, LEFT);
+        assert_eq!(bars(&scene), []);
+        assert_eq!(scene.events(), [("mousedown".to_owned(), 0)]);
+    }
+
+    #[gpui::test]
+    fn the_bar_of_an_invisible_root_takes_a_press(cx: &mut TestAppContext) {
+        let tree = bar_tree(&[("overflow", "scroll"), ("visibility", "hidden")]);
+        let mut scene = BarScene::new(cx, Scrollbars::Classic, tree);
+        scene.press(TRACK, LEFT);
+        assert_eq!(bars(&scene), [("bar_pressed".to_owned(), 0)]);
     }
 }

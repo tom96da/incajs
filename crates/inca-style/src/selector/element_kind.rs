@@ -9,13 +9,12 @@
 use std::borrow::Cow;
 
 use super::{Node, PseudoClass};
-use inca_node::form;
-use inca_node::tree::{is_disabled_control, is_read_only_control};
+use inca_node::form::{self, is_actually_disabled, is_enabled, is_read_only_control};
 
 impl Node<'_> {
-    /// An HTML `input` or `textarea` that has neither `readonly` nor `disabled`.
+    /// An HTML `input` or `textarea` that is neither `readonly` nor a disabled form control.
     fn is_editable(&self) -> bool {
-        self.node.text_control().is_some() && !is_read_only_control(self.node)
+        self.node.text_control().is_some() && !is_read_only_control(self.tree, self.node.id())
     }
 
     /// The value of the attribute `name`. An element outside the HTML namespace finds the key
@@ -55,8 +54,8 @@ impl Node<'_> {
     pub(super) fn is_in_state(&self, class: &PseudoClass) -> bool {
         let id = self.node.id();
         match class {
-            PseudoClass::Disabled => is_disabled_control(self.node),
-            PseudoClass::Enabled => self.node.is_form_control() && !is_disabled_control(self.node),
+            PseudoClass::Disabled => is_actually_disabled(self.tree, id),
+            PseudoClass::Enabled => is_enabled(self.tree, id),
             PseudoClass::ReadWrite => self.is_editable(),
             PseudoClass::ReadOnly => self.node.in_html_namespace() && !self.is_editable(),
             PseudoClass::Checked => form::is_checked(self.tree, id),
@@ -142,6 +141,34 @@ mod tests {
         }
 
         assert_eq!(f.matches(node, selector), expected);
+    }
+
+    #[test]
+    fn an_input_in_a_disabled_fieldset_matches_disabled() {
+        let mut f = Fixture::new();
+        let fieldset = f.add(f.root, "fieldset", "f");
+        f.attr(fieldset, "disabled", "");
+        let input = f.add(fieldset, "input", "i");
+
+        assert!(f.matches(input, ":disabled"));
+    }
+
+    #[test]
+    fn an_option_of_a_disabled_select_matches_disabled() {
+        let mut f = Fixture::new();
+        let select = f.add(f.root, "select", "s");
+        f.attr(select, "disabled", "");
+        let node = f.add(select, "option", "n");
+
+        assert!(f.matches(node, ":disabled"));
+    }
+
+    #[test]
+    fn a_fieldset_without_disabled_matches_enabled() {
+        let mut f = Fixture::new();
+        let fieldset = f.add(f.root, "fieldset", "f");
+
+        assert!(f.matches(fieldset, ":enabled"));
     }
 
     #[rstest]

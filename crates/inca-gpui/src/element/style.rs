@@ -134,9 +134,15 @@ fn overlay<S, T>(slot: &mut Option<T>, value: Option<S>, make: impl FnOnce(S) ->
 /// field assignment, which carries the arbitrary numbers a spec holds.
 /// `gpui`'s named Tailwind-scale builder methods (`.gap_3()`, `.size_8()`)
 /// cover fixed steps only. A field the spec leaves unset
-/// keeps the value `style` already has.
+/// keeps the value `style` already has. A box that is not `visible` gets no border color and,
+/// unless it is the `root`, no background.
 #[allow(clippy::cast_possible_truncation)]
-pub(super) fn apply_style(style: &mut StyleRefinement, spec: &StyleSpec) {
+pub(super) fn apply_style(
+    style: &mut StyleRefinement,
+    spec: &StyleSpec,
+    visible: bool,
+    root: bool,
+) {
     overlay(&mut style.display, spec.display, display_from_spec);
     overlay(
         &mut style.flex_direction,
@@ -159,10 +165,15 @@ pub(super) fn apply_style(style: &mut StyleRefinement, spec: &StyleSpec) {
     overlay(&mut style.border_widths.right, border_width, Into::into);
     overlay(&mut style.border_widths.bottom, border_width, Into::into);
     overlay(&mut style.border_widths.left, border_width, Into::into);
-    overlay(&mut style.background, spec.background, |color| {
-        Fill::from(color_from_spec(color))
-    });
-    overlay(&mut style.border_color, spec.border_color, color_from_spec);
+    // The root paints the canvas, so it keeps its background while it is invisible.
+    if visible || root {
+        overlay(&mut style.background, spec.background, |color| {
+            Fill::from(color_from_spec(color))
+        });
+    }
+    if visible {
+        overlay(&mut style.border_color, spec.border_color, color_from_spec);
+    }
     let radius = spec.corner_radius.map(|n| px(n as f32));
     overlay(&mut style.corner_radii.top_left, radius, Into::into);
     overlay(&mut style.corner_radii.top_right, radius, Into::into);
@@ -228,7 +239,7 @@ mod tests {
             ("max_height", num(20.0)),
         ]);
         let mut refinement = StyleRefinement::default();
-        apply_style(&mut refinement, &style);
+        apply_style(&mut refinement, &style, true, false);
         assert_eq!(refinement.padding.top, None);
         assert_eq!(refinement.padding.right, Some(px(1.).into()));
         assert_eq!(refinement.padding.bottom, Some(px(2.).into()));
@@ -247,7 +258,7 @@ mod tests {
 
     fn refine(props: &[(&str, AttributeValue)]) -> StyleRefinement {
         let mut refinement = StyleRefinement::default();
-        apply_style(&mut refinement, &style_of(props));
+        apply_style(&mut refinement, &style_of(props), true, false);
         refinement
     }
 
@@ -333,6 +344,8 @@ mod tests {
                 ("border_color", num(f64::from(0x0033_6699))),
                 ("text_color", text("rgb(51 102 153 / 50%)")),
             ]),
+            true,
+            false,
         );
 
         assert_eq!(
@@ -346,7 +359,12 @@ mod tests {
     #[test]
     fn clip_overflow_reaches_the_gpui_refinement_as_clip() {
         let mut refinement = StyleRefinement::default();
-        apply_style(&mut refinement, &style_of(&[("overflow", text("clip"))]));
+        apply_style(
+            &mut refinement,
+            &style_of(&[("overflow", text("clip"))]),
+            true,
+            false,
+        );
         assert_eq!(refinement.overflow.x, Some(gpui::Overflow::Clip));
         assert_eq!(refinement.overflow.y, Some(gpui::Overflow::Clip));
     }
@@ -357,8 +375,10 @@ mod tests {
         apply_style(
             &mut style,
             &style_of(&[("display", "flex".into()), ("width", num(120.0))]),
+            true,
+            false,
         );
-        apply_style(&mut style, &style_of(&[("height", num(40.0))]));
+        apply_style(&mut style, &style_of(&[("height", num(40.0))]), true, false);
 
         assert_eq!(style.display, Some(gpui::Display::Flex));
         assert_eq!(style.size.width, Some(Length::from(px(120.0))));

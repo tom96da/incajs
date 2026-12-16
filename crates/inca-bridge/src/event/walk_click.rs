@@ -13,15 +13,18 @@ use super::walk::{listened, next_event_id, run, script_walk};
 use crate::bindings::Host;
 use inca_document::EventTargetId;
 
-/// Runs an untrusted `click` at `target`. A disabled button, input or textarea, a node that left
+/// Runs an untrusted `click` at `target`. A disabled form control, a node that left
 /// the tree and a node whose own click is still running ignore the call.
 pub(crate) fn click(ctx: &Ctx<'_>, host: &Rc<Host>, target: NodeId) {
     {
         let document = host.document.borrow();
-        let Some(node) = document.tree().get(target) else {
+        let tree = document.tree();
+        if tree.get(target).is_none() {
             return;
-        };
-        if inca_node::is_disabled_control(node) || !host.js.borrow_mut().clicking.insert(target) {
+        }
+        if inca_node::form::is_disabled(tree, target)
+            || !host.js.borrow_mut().clicking.insert(target)
+        {
             return;
         }
     }
@@ -113,6 +116,27 @@ mod tests {
             (disabled, enabled),
             (serde_json::json!(0), serde_json::json!(1))
         );
+    }
+
+    #[test]
+    fn click_on_a_button_in_a_disabled_fieldset_does_nothing() {
+        let (dispatcher, host, _reported) = dispatcher_with_engine();
+        let [fieldset, button] =
+            ["fieldset", "button"].map(|tag| host.document.borrow_mut().create_node(tag).unwrap());
+        host.document
+            .borrow_mut()
+            .set_attribute(fieldset, "disabled", true)
+            .unwrap();
+        host.document
+            .borrow_mut()
+            .append_child(&*host.window.borrow(), fieldset, button)
+            .unwrap();
+        listen(&dispatcher, button, "click", "() => out.push('click')");
+        let clicked = eval_json(
+            &dispatcher,
+            &format!("(__inca_native__.click({button}), out.length)"),
+        );
+        assert_eq!(clicked, serde_json::json!(0));
     }
 
     #[test]

@@ -5,6 +5,7 @@
 
 use gpui::{App, Window};
 use inca_node::NodeId;
+use inca_node::form::is_disabled;
 
 use crate::dispatch::EventDispatcher;
 
@@ -17,7 +18,7 @@ impl EventDispatcher {
             document
                 .tree()
                 .get(*id)
-                .is_some_and(|node| node.is_html("button") && !inca_node::is_disabled_control(node))
+                .is_some_and(|node| node.is_html("button") && !is_disabled(document.tree(), *id))
         })
     }
 

@@ -531,4 +531,52 @@ mod tests {
         scene.wheel_undrawn((50., 50.), -40.);
         assert_eq!(scene.probe.renders.get(), renders);
     }
+
+    #[gpui::test]
+    fn an_invisible_container_leaves_the_wheel_to_its_ancestor(cx: &mut TestAppContext) {
+        let mut tree = nested_containers();
+        set_style(&mut tree, 1, "visibility", "hidden").unwrap();
+        let mut scene = Wheels::new(cx, tree);
+        scene.wheel(-30.);
+        assert_eq!(scene.offset(1).y, px(0.));
+        assert_eq!(scene.offset(0).y, px(-30.));
+    }
+
+    #[gpui::test]
+    fn a_visible_container_below_an_invisible_one_takes_the_wheel(cx: &mut TestAppContext) {
+        let mut tree = VirtualTree::new();
+        let outer = div(&mut tree, None, 100., true);
+        let hidden = div(&mut tree, Some(outer), 100., true);
+        set_style(&mut tree, hidden, "visibility", "hidden").unwrap();
+        let shown = div(&mut tree, Some(hidden), 100., true);
+        set_style(&mut tree, shown, "visibility", "visible").unwrap();
+        div(&mut tree, Some(shown), 300., false);
+        let mut scene = Wheels::new(cx, tree);
+        scene.wheel(-30.);
+        assert_eq!(scene.offset(shown).y, px(-30.));
+        assert_eq!(scene.offset(hidden).y, px(0.));
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::html(0)]
+    #[case::body(1)]
+    fn a_viewport_with_an_invisible_root_or_body_takes_the_wheel(
+        cx: &mut TestAppContext,
+        hidden: NodeId,
+    ) {
+        let mut tree = VirtualTree::new();
+        let [html, body] = ["html", "body"].map(|tag| tree.create_node(tag).unwrap());
+        tree.append_child(html, body).unwrap();
+        set_style(&mut tree, html, "height", 100.0).unwrap();
+        set_style(&mut tree, html, "overflow_y", "scroll").unwrap();
+        set_style(&mut tree, body, "height", 2000.0).unwrap();
+        set_style(&mut tree, hidden, "visibility", "hidden").unwrap();
+        let document = tree.create_node("#document").unwrap();
+        tree.set_document(document);
+        tree.append_child(document, html).unwrap();
+        let mut scene = Wheels::new(cx, tree);
+        scene.wheel(-30.);
+        assert_eq!(scene.offset(html).y, px(-30.));
+    }
 }

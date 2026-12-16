@@ -12,7 +12,9 @@ use super::style::color_from_spec;
 /// Wraps `element` so that it draws the outline of `spec`, when it draws one.
 pub(super) fn outlined(spec: &ElementSpec, element: AnyElement) -> AnyElement {
     match spec.style.outline {
-        Some(outline) if outline.style == OutlineStyleSpec::Auto || outline.width > 0.0 => {
+        Some(outline)
+            if spec.visible && (outline.style == OutlineStyleSpec::Auto || outline.width > 0.0) =>
+        {
             Outlined {
                 child: element,
                 outline,
@@ -171,104 +173,11 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
     use super::*;
-    use crate::scrollbar::Scrollbars;
     use crate::tests::*;
     use gpui::{Quad, TestAppContext, rgba};
     use inca_node::tree::VirtualTree;
     use inca_style::set_style;
     use inca_test_macros::gpui_cases;
-
-    /// One painted outline band, in window pixels. The four strips that `gpui` cuts a band into
-    /// count as one.
-    #[derive(Debug, Clone, Copy, PartialEq)]
-    struct Band {
-        /// `(x, y, width, height)` of the outer edge.
-        bounds: (f32, f32, f32, f32),
-        width: f32,
-        radius: f32,
-        dashed: bool,
-        color: Hsla,
-    }
-
-    /// The scale factor of the test window, which the quads carry.
-    fn scale_of(scene: &mut BarScene) -> f32 {
-        scene.cx.update(|window, _| window.scale_factor())
-    }
-
-    /// Whether `quad` is a strip of a square solid band, which `gpui` paints filled with the
-    /// border color and masked to the strip.
-    fn is_plain_strip(quad: &Quad) -> bool {
-        quad.border_widths.top.0 == 0.0 && quad.background.as_solid() == Some(quad.border_color)
-    }
-
-    fn band_of(quad: &Quad, scale: f32) -> Band {
-        let bounds = quad.bounds;
-        let mask = quad.content_mask.bounds.size;
-        let width = if is_plain_strip(quad) {
-            mask.width.min(mask.height).0
-        } else {
-            quad.border_widths.top.0
-        };
-        Band {
-            bounds: (
-                bounds.origin.x.0 / scale,
-                bounds.origin.y.0 / scale,
-                bounds.size.width.0 / scale,
-                bounds.size.height.0 / scale,
-            ),
-            width: width / scale,
-            radius: quad.corner_radii.top_left.0 / scale,
-            dashed: quad.border_style == BorderStyle::Dashed,
-            color: quad.border_color,
-        }
-    }
-
-    /// The band strips with their place in the paint sequence.
-    fn indexed_band_quads(scene: &mut BarScene) -> Vec<(usize, Quad)> {
-        let quads = scene.cx.update(|window, _| window.painted_quads());
-        quads
-            .into_iter()
-            .enumerate()
-            .filter(|(_, quad)| {
-                (quad.background.is_transparent() && quad.border_widths.top.0 > 0.0)
-                    || is_plain_strip(quad)
-            })
-            .collect()
-    }
-
-    fn band_quads(scene: &mut BarScene) -> Vec<Quad> {
-        indexed_band_quads(scene)
-            .into_iter()
-            .map(|(_, quad)| quad)
-            .collect()
-    }
-
-    fn bands(scene: &mut BarScene) -> Vec<Band> {
-        let scale = scale_of(scene);
-        let mut bands: Vec<Band> = band_quads(scene)
-            .iter()
-            .map(|quad| band_of(quad, scale))
-            .collect();
-        bands.dedup();
-        bands
-    }
-
-    /// A 200x200 root with padding 20 (node 0) that holds a 50x50 child styled `props` (node 1),
-    /// at (20, 20).
-    fn tree_of(props: &[(&str, &str)]) -> VirtualTree {
-        let mut tree = VirtualTree::new();
-        let root = boxed(&mut tree, None, 200., 200.);
-        set_style(&mut tree, root, "padding", 20.0).unwrap();
-        let child = boxed(&mut tree, Some(root), 50., 50.);
-        for (key, value) in props {
-            set_style(&mut tree, child, *key, *value).unwrap();
-        }
-        tree
-    }
-
-    fn scene_of(cx: &mut TestAppContext, tree: VirtualTree) -> BarScene {
-        BarScene::new(cx, Scrollbars::Overlay, tree)
-    }
 
     fn color(rgb: u32) -> Hsla {
         Hsla::from(rgba((rgb << 8) | 0xff))

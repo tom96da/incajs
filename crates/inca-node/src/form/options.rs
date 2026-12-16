@@ -6,6 +6,7 @@
 use std::collections::HashSet;
 use std::rc::Rc;
 
+use super::disabled::is_option_disabled;
 use super::kind::input_kind;
 use crate::tree::{NodeId, VirtualNode, VirtualTree, parse_wide_integer};
 
@@ -55,18 +56,6 @@ pub fn selected_options(tree: &VirtualTree, id: NodeId, displayed_alone: bool) -
         tree.get(option)
             .is_some_and(|node| node.attributes().contains_key(name))
     };
-    let disabled = |option: NodeId| {
-        has(option, "disabled")
-            || tree
-                .ancestors(option)
-                .skip(1)
-                .find_map(|ancestor| {
-                    let node = tree.get(ancestor)?;
-                    (node.is_html("select") || node.is_html("optgroup"))
-                        .then(|| node.is_html("optgroup") && has(ancestor, "disabled"))
-                })
-                .unwrap_or(false)
-    };
     let mut selected = list.iter().filter(|&&option| has(option, "selected"));
     if select.attributes().contains_key("multiple") {
         selected.copied().collect()
@@ -75,7 +64,7 @@ pub fn selected_options(tree: &VirtualTree, id: NodeId, displayed_alone: bool) -
             .next_back()
             .or_else(|| {
                 list.iter()
-                    .find(|&&option| !disabled(option))
+                    .find(|&&option| !is_option_disabled(tree, option))
                     .filter(|_| displayed_alone)
             })
             .into_iter()
@@ -114,17 +103,14 @@ pub fn is_selected(tree: &VirtualTree, id: NodeId) -> bool {
             node.is_html("option") && node.attributes().contains_key("selected")
         })
     };
-    owning_select(tree, id).map_or_else(has_selected, |select| {
+    nearest_ancestor_select(tree, id).map_or_else(has_selected, |select| {
         selected_set(tree, select).contains(&id)
     })
 }
 
-/// The `select` whose options include the `option` `id`: the nearest `select` above it, when no
-/// `hr`, `option`, `datalist` or second `optgroup` lies between them.
-fn owning_select(tree: &VirtualTree, id: NodeId) -> Option<NodeId> {
-    if !tree.get(id).is_some_and(|node| node.is_html("option")) {
-        return None;
-    }
+/// The nearest `select` above `id`, when no `hr`, `option`, `datalist` or second `optgroup` lies
+/// between them.
+pub(crate) fn nearest_ancestor_select(tree: &VirtualTree, id: NodeId) -> Option<NodeId> {
     let mut in_optgroup = false;
     for ancestor in tree.ancestors(id).skip(1) {
         let node = tree.get(ancestor)?;

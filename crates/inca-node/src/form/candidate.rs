@@ -3,6 +3,7 @@
 
 //! The controls that take part in constraint validation and the values they lack.
 
+use super::disabled::is_disabled;
 use super::kind::{InputKind, input_kind};
 use super::options::{display_size, displayed_alone, is_checked, options, selected_options};
 use super::owner::{is_submit_button, radio_group_shared};
@@ -41,32 +42,6 @@ impl<'a> Control<'a> {
     }
 }
 
-/// Whether the control is disabled by its own `disabled`, or by a `fieldset` with `disabled` that
-/// holds it outside its first `legend` child.
-fn is_disabled(tree: &VirtualTree, id: NodeId, node: &VirtualNode) -> bool {
-    if node.attributes().contains_key("disabled") {
-        return true;
-    }
-    let mut child = id;
-    for ancestor in tree.ancestors(id).skip(1) {
-        let Some(parent) = tree.get(ancestor) else {
-            break;
-        };
-        if parent.is_html("fieldset") && parent.attributes().contains_key("disabled") {
-            let first_legend = parent
-                .children()
-                .iter()
-                .copied()
-                .find(|&sibling| tree.get(sibling).is_some_and(|node| node.is_html("legend")));
-            if first_legend != Some(child) {
-                return true;
-            }
-        }
-        child = ancestor;
-    }
-    false
-}
-
 /// Whether the control `id` is a candidate for constraint validation: of a kind that has
 /// constraints, and not barred.
 pub(super) fn is_candidate(tree: &VirtualTree, id: NodeId, control: &Control) -> bool {
@@ -86,7 +61,7 @@ pub(super) fn is_candidate(tree: &VirtualTree, id: NodeId, control: &Control) ->
         && (control.is_textarea() || control.kind.is_some_and(InputKind::readonly_applies));
     is_kind
         && !read_only
-        && !is_disabled(tree, id, node)
+        && !is_disabled(tree, id)
         && !tree.ancestors(id).skip(1).any(|ancestor| {
             tree.get(ancestor)
                 .is_some_and(|node| node.is_html("datalist"))

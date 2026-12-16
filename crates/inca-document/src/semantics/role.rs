@@ -6,6 +6,7 @@
 
 use std::collections::HashMap;
 
+use inca_node::form::is_actually_disabled;
 use inca_node::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree};
 
 use super::TabIndex;
@@ -224,36 +225,7 @@ pub(crate) fn first_child_named(
 fn is_focusable(state: &DocumentState, id: NodeId, element: &VirtualNode) -> bool {
     let tree = state.tree();
     let kind = tree.explicit_tab_index(id).is_some() || takes_focus_by_default(tree, id, element);
-    kind && !hidden_from_rendering(tree, state.style(), id)
-        && !is_actually_disabled(tree, id, element)
-}
-
-/// Whether the form control `element` is disabled by its own `disabled` or by a `fieldset` with
-/// `disabled` that holds it outside its first `legend` child.
-pub(crate) fn is_actually_disabled(tree: &VirtualTree, id: NodeId, element: &VirtualNode) -> bool {
-    if !["button", "input", "select", "textarea"]
-        .iter()
-        .any(|&name| element.is_html(name))
-    {
-        return false;
-    }
-    if element.attributes().contains_key("disabled") {
-        return true;
-    }
-    let mut child = id;
-    let ancestors = tree.ancestors(id).skip(1);
-    for (ancestor, node) in
-        ancestors.filter_map(|ancestor| tree.get(ancestor).map(|node| (ancestor, node)))
-    {
-        if node.is_html("fieldset")
-            && node.attributes().contains_key("disabled")
-            && first_child_named(tree, node, "legend") != Some(child)
-        {
-            return true;
-        }
-        child = ancestor;
-    }
-    false
+    kind && !hidden_from_rendering(tree, state.style(), id) && !is_actually_disabled(tree, id)
 }
 
 #[cfg(test)]
@@ -325,6 +297,22 @@ mod tests {
     #[case::first_legend_of_fieldset_disabled(
         r#"<fieldset disabled><legend><select id="t" role="none"></select></legend></fieldset>"#,
         "combobox"
+    )]
+    #[case::fieldset_with_a_tabindex(
+        r#"<fieldset id="t" role="none" tabindex="0"></fieldset>"#,
+        "group"
+    )]
+    #[case::disabled_fieldset_with_a_tabindex(
+        r#"<fieldset id="t" role="none" tabindex="0" disabled></fieldset>"#,
+        "none"
+    )]
+    #[case::option_with_a_tabindex(
+        r#"<select><option id="t" role="none" tabindex="0"></option></select>"#,
+        "option"
+    )]
+    #[case::option_of_a_disabled_select(
+        r#"<select disabled><option id="t" role="none" tabindex="0"></option></select>"#,
+        "none"
     )]
     fn role_none_on_a_focusable_element_gives_the_implicit_role(
         #[case] markup: &str,
@@ -449,6 +437,22 @@ mod tests {
         assert_eq!(
             document.role(items[39]).map(crate::Role::as_str),
             Some("none")
+        );
+    }
+
+    #[test]
+    fn an_invisible_element_keeps_its_role() {
+        assert_eq!(
+            role_of(r#"<section id="t" style="visibility: hidden" aria-label="x"></section>"#),
+            Some("region")
+        );
+    }
+
+    #[test]
+    fn an_excluded_element_gets_no_name_for_its_role() {
+        assert_eq!(
+            role_of(r#"<section id="t" hidden aria-label="x"></section>"#),
+            Some("generic")
         );
     }
 

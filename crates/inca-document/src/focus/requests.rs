@@ -188,6 +188,7 @@ mod tests {
 
     use super::*;
     use crate::tests::{FakeWindow, apply_frame, rooted_tree};
+    use inca_style::set_style;
     use std::collections::HashSet;
 
     fn applied(
@@ -398,6 +399,30 @@ mod tests {
 
         assert_eq!(transitions, [(Some(first), None)]);
         assert!(!surface.handles.contains(&first));
+    }
+
+    #[test]
+    fn a_node_that_becomes_invisible_loses_focus_until_it_is_shown_again() {
+        let (mut tree, [first, _], mut model, mut surface) = tracked_pair();
+        model.request_focus(first, false);
+        let _ = applied(&mut model, &tree, &mut surface);
+        set_style(&mut tree, first, "visibility", "hidden").unwrap();
+        model.mark_style_dirty(&tree, first, "visibility");
+
+        assert_eq!(
+            applied(&mut model, &tree, &mut surface),
+            [(Some(first), None)]
+        );
+        assert!(!surface.handles.contains(&first));
+
+        set_style(&mut tree, first, "visibility", "visible").unwrap();
+        model.mark_style_dirty(&tree, first, "visibility");
+        model.request_focus(first, false);
+
+        assert_eq!(
+            applied(&mut model, &tree, &mut surface),
+            [(None, Some(first))]
+        );
     }
 
     #[test]

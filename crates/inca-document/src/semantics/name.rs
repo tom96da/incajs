@@ -10,16 +10,21 @@ use inca_node::tree::{DisplaySpec, NodeId, NodeKind, VirtualNode};
 use inca_style::computed_display;
 
 use super::AriaReferences;
+use super::hidden::Exclusion;
 use super::implicit_role::Named;
 use super::roles::{NameFrom, Role};
 use crate::DocumentState;
 
 impl DocumentState {
     /// The accessible name of `node`, computed as its [`role`](Self::role) by accname with the
-    /// element rules of HTML-AAM. `""` for no name, a node that is not an element and an unknown
-    /// id.
+    /// element rules of HTML-AAM. `""` for no name, a [hidden](Self::is_hidden) node, a node that
+    /// is not an element and an unknown id.
     #[must_use]
     pub fn accessible_name(&self, node: NodeId) -> String {
+        // The check stays out of `name_as`, so an invisible element keeps a role that needs a name.
+        if self.is_hidden(node) {
+            return String::new();
+        }
         self.role(node)
             .map_or_else(String::new, |role| self.name_as(node, role))
     }
@@ -126,24 +131,49 @@ impl<'a> Walk<'a> {
         }
     }
 
-    /// The result of `id` reached by a reference or by content. A hidden node, a node consulted
-    /// before and the labeled control of the `label` traversal give `""`.
+    /// The result of `id` reached by a reference or by content. An excluded node, a node consulted
+    /// before and the labeled control of the `label` traversal give `""`. An invisible node gives
+    /// the results of its children alone.
     pub(super) fn reach(&mut self, id: NodeId, cx: Context) -> Part {
         if cx.control == Some(id) {
             return Part::new("", Source::LeftOut);
         }
-        // A skipped node stays unconsulted, so a later reference can still read it.
-        if self.skips(id, cx) || !self.consulted.insert(id) {
+        // A skipped node stays unconsulted, and so does an invisible one that only its children
+        // are read for, so a later reference can still read the node itself.
+        let exclusion = self.exclusion(id, cx);
+        if exclusion == Exclusion::Excluded {
+            return Part::empty();
+        }
+        if exclusion == Exclusion::Invisible {
+            if self.consulted.contains(&id) {
+                return Part::empty();
+            }
+            return self.content(id, cx, false);
+        }
+        if !self.consulted.insert(id) {
             return Part::empty();
         }
         self.compute(id, cx, None)
     }
 
-    /// Whether the walk leaves out `id` as hidden. A hidden node is kept inside the traversal of a
-    /// hidden `aria-labelledby` reference or a hidden `label`.
+    /// How the walk treats `id`. A hidden node is kept inside the traversal of a hidden
+    /// `aria-labelledby` reference or a hidden `label`.
+    fn exclusion(&self, id: NodeId, cx: Context) -> Exclusion {
+        if cx.labelledby == Some(true) || cx.label == Some(true) {
+            Exclusion::Included
+        } else {
+            self.state.exclusion_for(id, self.focused)
+        }
+    }
+
+    /// Whether the walk leaves out `id` with its subtree.
     fn skips(&self, id: NodeId, cx: Context) -> bool {
-        let referenced_hidden = cx.labelledby == Some(true) || cx.label == Some(true);
-        !referenced_hidden && self.state.hidden_for(id, self.focused)
+        self.exclusion(id, cx) == Exclusion::Excluded
+    }
+
+    /// Whether the walk leaves out what `id` itself adds to a name.
+    fn left_out(&self, id: NodeId, cx: Context) -> bool {
+        self.exclusion(id, cx) != Exclusion::Included
     }
 
     /// The text alternative of `id` that the walk does not skip, with `role` given for the root.
@@ -238,7 +268,7 @@ impl<'a> Walk<'a> {
                     .tree
                     .get(child)
                     .is_some_and(|node| node.is_html("img"))
-                    && !self.skips(child, cx)
+                    && !self.left_out(child, cx)
                     && state
                         .resolve(child, Named::Without)
                         .is_some_and(|resolved| {
@@ -369,6 +399,55 @@ mod tests {
         );
     }
 
+    #[rstest]
+    #[case::visible_below_invisible(
+        concat!(
+            r#"<button id="t">a<span style="visibility: hidden">b</span>"#,
+            r#"<span style="visibility: hidden"><span style="visibility: visible">c</span></span>"#,
+            "</button>",
+        ),
+        "ac"
+    )]
+    #[case::own_label_and_title(
+        r#"<button id="t">a<span style="visibility: hidden" aria-label="x" title="y"></span></button>"#,
+        "a"
+    )]
+    #[case::referenced(
+        concat!(
+            r#"<button id="t" aria-labelledby="l"></button>"#,
+            r#"<div id="l" style="visibility: hidden">x</div>"#,
+        ),
+        "x"
+    )]
+    #[case::referenced_inside_a_reference(
+        concat!(
+            r#"<button id="t" aria-labelledby="a b"></button>"#,
+            r#"<span id="a"><span id="b" style="visibility: hidden" aria-label="B"></span></span>"#,
+        ),
+        "B"
+    )]
+    #[case::label(
+        r#"<label for="t" style="visibility: hidden">Name</label><input id="t">"#,
+        "Name"
+    )]
+    #[case::own_root_label_and_title(
+        r#"<button id="t" style="visibility: hidden" aria-label="x" title="y">b</button>"#,
+        ""
+    )]
+    #[case::visible_child_of_an_invisible_root(
+        concat!(
+            r#"<button id="t" style="visibility: hidden">"#,
+            r#"<span style="visibility: visible">c</span></button>"#,
+        ),
+        ""
+    )]
+    fn an_invisible_node_adds_no_text_unless_its_reference_is_hidden(
+        #[case] markup: &str,
+        #[case] want: &str,
+    ) {
+        assert_eq!(name_of(markup), want);
+    }
+
     #[test]
     fn a_comment_in_a_hidden_reference_gives_nothing() {
         assert_eq!(
@@ -386,6 +465,16 @@ mod tests {
         document.request_focus(ids["t"], false);
 
         assert_eq!(document.accessible_name(ids["t"]), "");
+    }
+
+    #[test]
+    fn a_name_from_content_does_not_enter_an_excluded_node() {
+        let (mut document, ids) = page(
+            r#"<div role="button" id="n">a<div aria-hidden="true"><button id="f" aria-label="c"></button></div></div>"#,
+        );
+        document.request_focus(ids["f"], false);
+
+        assert_eq!(document.accessible_name(ids["n"]), "a");
     }
 
     #[rstest]
@@ -461,6 +550,16 @@ mod tests {
     #[case::text_space("<span>a</span> <span>b</span>", "a b")]
     #[case::input("a<input value=\"x\">b", "a x b")]
     #[case::empty_value(r#"a<input value="">b"#, "a b")]
+    #[case::invisible_block(r#"a<div style="display: block; visibility: hidden">x</div>b"#, "a b")]
+    #[case::invisible_flex(r#"a<span style="visibility: hidden; display: flex">x</span>b"#, "a b")]
+    #[case::invisible_inline(r#"a<span style="visibility: hidden">x</span>b"#, "ab")]
+    #[case::visible_below_invisible_block(
+        concat!(
+            r#"a<div style="display: block; visibility: hidden">x"#,
+            r#"<span style="visibility: visible">y</span></div>b"#
+        ),
+        "a y b"
+    )]
     fn a_child_set_apart_by_its_display_or_as_a_control_gets_spaces(
         #[case] content: &str,
         #[case] want: &str,
@@ -479,6 +578,7 @@ mod tests {
     #[case::role_none(r#"<img role="none" alt="x">"#, "ab")]
     #[case::role_none_title(r#"<img role="none" alt="x" title="t">"#, "atb")]
     #[case::aria_hidden(r#"<img aria-hidden="true" alt="x">"#, "ab")]
+    #[case::invisible(r#"<img style="visibility: hidden" alt="x">"#, "ab")]
     fn an_img_gets_spaces_when_the_walk_includes_it_or_its_display_sets_it_apart(
         #[case] img: &str,
         #[case] want: &str,

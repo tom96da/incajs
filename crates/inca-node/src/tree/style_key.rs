@@ -49,6 +49,15 @@ keywords! {
 }
 
 keywords! {
+    /// The values of `visibility`.
+    pub enum VisibilitySpec {
+        Visible = "visible",
+        Hidden = "hidden",
+        Collapse = "collapse",
+    }
+}
+
+keywords! {
     /// The values of `flex-direction`.
     pub enum FlexDirectionSpec {
         Row = "row",
@@ -145,6 +154,7 @@ const fn key(key: &'static str, aliases: &'static [&'static str], kind: ValueKin
 /// the value it takes.
 pub const STYLE_KEYS: &[StyleKey] = &[
     key("display", &[], ValueKind::Keyword(DisplaySpec::NAMES)),
+    key("visibility", &[], ValueKind::Keyword(VisibilitySpec::NAMES)),
     key(
         "flex_direction",
         &[],
@@ -290,6 +300,18 @@ mod tests {
     #[case::kebab_case("flex_direction", "flex-direction")]
     fn css_name_writes_the_css_spelling(#[case] key: &str, #[case] expected: &str) {
         assert_eq!(css_name(key), expected);
+    }
+
+    #[rstest]
+    #[case::visible("visible", Some(VisibilitySpec::Visible))]
+    #[case::hidden_in_capitals("HIDDEN", Some(VisibilitySpec::Hidden))]
+    #[case::collapse_in_mixed_case("Collapse", Some(VisibilitySpec::Collapse))]
+    #[case::unknown("nope", None)]
+    fn visibility_reads_its_three_names_in_any_ascii_case(
+        #[case] name: &str,
+        #[case] want: Option<VisibilitySpec>,
+    ) {
+        assert_eq!(VisibilitySpec::from_name(name), want);
     }
 
     #[test]

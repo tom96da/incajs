@@ -24,7 +24,7 @@ pub enum Reveal {
 /// `wheel_axes`. A report defaults to doing nothing, and a read to `None` or an empty layout.
 pub trait EventSink {
     /// Whether the containers report the pointer. The render path asks once
-    /// per frame. With `true`, every container that is not inert becomes a
+    /// per frame. With `true`, every container that is neither inert nor invisible becomes a
     /// pointer target, which gives it a hitbox and a hover state.
     fn tracks_pointer(&self) -> bool;
 
@@ -53,8 +53,8 @@ pub trait EventSink {
 
     /// The axes along which a wheel step can scroll `node_id` now, read from
     /// the live tree (see [`inca_style::wheel_axes`]). `None` when the node is unknown,
-    /// detached, hidden or inert. A shown container with neither `scroll` nor `auto` overflow
-    /// gives `false` on both axes.
+    /// detached, hidden or inert, or invisible and not the document element. A shown container
+    /// with neither `scroll` nor `auto` overflow gives `false` on both axes.
     fn wheel_axes(&self, node_id: NodeId) -> Option<inca_style::WheelAxes>;
 
     /// Forgets every recorded layout. Called before each frame's tree is

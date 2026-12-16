@@ -138,6 +138,7 @@ takes a percentage such as `"50%"`. A key that starts with `-` is unknown.
 | Key | Value | Notes |
 | --- | --- | --- |
 | `display` | `"flex"` \| `"block"` \| `"grid"` \| `"none"` | |
+| `visibility` | `"visible"` \| `"hidden"` \| `"collapse"` | `"collapse"` hides like `"hidden"`, and a collapsed flex item keeps its space |
 | `flexDirection` | `"row"` \| `"column"` \| `"row-reverse"` \| `"column-reverse"` | |
 | `justifyContent` | `"start"` \| `"end"` \| `"flex-start"` \| `"flex-end"` \| `"center"` \| `"stretch"` | main-axis alignment |
 | `alignItems` | `"start"` \| `"end"` \| `"flex-start"` \| `"flex-end"` \| `"center"` \| `"stretch"` | cross-axis alignment |
@@ -289,8 +290,7 @@ with the differences below.
   - `:picture-in-picture`
 
   `:lang()` and `:state()` never match. `:dir(ltr)` matches every
-  element and any other `:dir()` value never matches. `:disabled` and
-  `:enabled` apply to HTML `button`, `input` and `textarea` only.
+  element and any other `:dir()` value never matches.
 - These members of `attributes` are missing:
   - `setNamedItem()` and `removeNamedItem()`
   - `getNamedItemNS()`, `setNamedItemNS()` and `removeNamedItemNS()`

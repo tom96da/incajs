@@ -124,19 +124,6 @@ pub fn shortest_number_text(value: f64) -> String {
     format!("{sign}{body}")
 }
 
-/// Whether `node` is an HTML `button`, `input` or `textarea` carrying the `disabled`
-/// attribute.
-#[must_use]
-pub fn is_disabled_control(node: &VirtualNode) -> bool {
-    node.is_form_control() && node.attributes().contains_key("disabled")
-}
-
-/// Whether `node` has `readonly` or is a disabled control, so a user cannot change its text.
-#[must_use]
-pub fn is_read_only_control(node: &VirtualNode) -> bool {
-    node.attributes().contains_key("readonly") || is_disabled_control(node)
-}
-
 /// The state a text control keeps for the rules of form controls: its value, whether the last
 /// change of the value was a user edit, and whether the user has validity (the user interacted
 /// with the control).
@@ -276,45 +263,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use crate::tree::VirtualTree;
     use rstest::rstest;
-
-    #[rstest]
-    #[case::button("button", &["disabled"], true)]
-    #[case::input("input", &["disabled"], true)]
-    #[case::textarea("textarea", &["disabled"], true)]
-    #[case::div("div", &["disabled"], false)]
-    #[case::enabled_button("button", &[], false)]
-    #[case::link_with_href("a", &["href", "disabled"], false)]
-    fn is_disabled_control_needs_a_control_tag_and_the_disabled_attribute(
-        #[case] tag: &str,
-        #[case] attributes: &[&str],
-        #[case] want: bool,
-    ) {
-        let mut tree = VirtualTree::new();
-        let node = tree.create_node(tag).unwrap();
-        for attribute in attributes {
-            tree.set_attribute(node, *attribute, true).unwrap();
-        }
-        assert_eq!(is_disabled_control(tree.get(node).unwrap()), want, "{tag}");
-    }
-
-    #[rstest]
-    #[case::readonly("input", &["readonly"], true)]
-    #[case::disabled("input", &["disabled"], true)]
-    #[case::plain("input", &[], false)]
-    fn is_read_only_control_needs_readonly_or_a_disabled_control(
-        #[case] tag: &str,
-        #[case] attributes: &[&str],
-        #[case] want: bool,
-    ) {
-        let mut tree = VirtualTree::new();
-        let node = tree.create_node(tag).unwrap();
-        for attribute in attributes {
-            tree.set_attribute(node, *attribute, true).unwrap();
-        }
-        assert_eq!(is_read_only_control(tree.get(node).unwrap()), want);
-    }
 
     #[rstest]
     #[case::negative_zero(-0.0, "0")]

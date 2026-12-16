@@ -6,7 +6,8 @@
 use gpui::{App, Window};
 use inca_document::flags_at;
 use inca_document::{EventPayload, MousePayload, PointerSource};
-use inca_node::{NodeId, is_disabled_control};
+use inca_node::NodeId;
+use inca_node::form::is_disabled;
 
 use crate::dispatch::EventDispatcher;
 use inca_document::EventTargetId;
@@ -83,11 +84,11 @@ impl EventDispatcher {
     /// event object, whose `eventId` is larger than the one of the event
     /// fired before. Returns whether a listener prevented the default
     /// action. `preventDefault()` calls from a passive listener are ignored.
-    /// A pointer `click` or `dblclick` skips a disabled button, input or textarea and its
-    /// ancestors, as `mousedown` and `mouseup` do. A `start` that left the
-    /// tree fires nothing. When a listener ran, the job queue drains after
-    /// the walk, and the window refreshes when the turn changed what a frame reads. A call made
-    /// while the window draws has no refresh to make, and the caller requests the next frame.
+    /// A pointer `click` or `dblclick` skips a disabled form control and its ancestors, as
+    /// `mousedown` and `mouseup` do. A `start` that left the tree fires nothing. When a
+    /// listener ran, the job queue drains after the walk, and the window refreshes when the turn
+    /// changed what a frame reads. A call made while the window draws has no refresh to make, and
+    /// the caller requests the next frame.
     ///
     /// The script runs the listeners through [`Script::walk`](crate::Script::walk). A listener
     /// that throws is reported, and the remaining listeners run.
@@ -173,10 +174,10 @@ impl EventDispatcher {
             .collect()
     }
 
-    /// The nodes that receive no pointer `mousedown`, `mouseup`, `click` or
-    /// `dblclick`: a disabled button, input or textarea on the path from the mouse target
-    /// or the pressed target of the event, and the ancestors of that control.
-    /// Listeners below the control run. A keyboard click always runs.
+    /// The nodes that receive no pointer `mousedown`, `mouseup`, `click` or `dblclick`: a
+    /// disabled form control on the path from the mouse target or the pressed target of the
+    /// event, and the ancestors of that control. Listeners below the control run. A keyboard
+    /// click always runs.
     fn cut_by_disabled_control(
         &self,
         event: &str,
@@ -194,7 +195,7 @@ impl EventDispatcher {
             return Vec::new();
         }
         let document = self.cells.document.borrow();
-        let disabled = |id: &NodeId| document.tree().get(*id).is_some_and(is_disabled_control);
+        let disabled = |id: &NodeId| is_disabled(document.tree(), *id);
         let button = match payload {
             EventPayload::Mouse(mouse) => Some(mouse.button),
             _ => None,
@@ -274,8 +275,10 @@ mod tests {
     use super::with_screen;
     use crate::Cells;
     use crate::test_support::body;
+    use crate::tests::input::{cut_of, input_scene};
     use crate::tests::{FakeScript, Walked, at, fake_dispatcher, tree_of_three, wheel_at};
     use gpui::{AppContext as _, TestAppContext, point, px};
+    use gpui::{MouseButton, VisualTestContext};
     use inca_document::{EventPayload, EventTargetId, MousePayload};
     use inca_gpui::mouse_at;
     use inca_node::NodeId;
@@ -333,6 +336,19 @@ mod tests {
         crate::tests::add_sheet(&cells, css);
 
         assert_eq!(dispatcher.tracks_pointer(), expected);
+    }
+
+    #[gpui::test]
+    fn a_press_on_a_control_in_a_disabled_fieldset_cuts_it_and_its_ancestors(
+        cx: &mut TestAppContext,
+    ) {
+        let s = input_scene(cx, "abcd");
+        s.disable_by_fieldset();
+        s.draw(cx);
+        let mut visual = VisualTestContext::from_window(s.window.into(), cx);
+        visual.simulate_mouse_down(at(13.0, 5.0), MouseButton::Left, gpui::Modifiers::none());
+        let cut = cut_of(&s, "mousedown");
+        assert!(cut.contains(&s.input) && cut.contains(&s.parent));
     }
 
     fn record_box(cells: &Rc<Cells>, node: NodeId, left: f32, top: f32, border: f32) {

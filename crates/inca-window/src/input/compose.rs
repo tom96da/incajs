@@ -319,6 +319,27 @@ mod tests {
         assert_eq!(edited_text(&s), ("abk".to_owned(), Some(2..3)));
     }
 
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::own_attribute(false)]
+    #[case::disabled_fieldset(true)]
+    fn an_unmark_ends_the_composition_of_a_disabled_input(
+        cx: &mut TestAppContext,
+        by_fieldset: bool,
+    ) {
+        let s = input_scene(cx, "ab");
+        s.request(cx, mark("k"));
+        record(&s, s.input, &["compositionend"]);
+        if by_fieldset {
+            s.disable_by_fieldset();
+        } else {
+            s.set_attribute("disabled");
+        }
+        s.request(cx, InputRequest::Unmark);
+        assert_eq!(types(&s), ["compositionend"]);
+        assert_eq!(edited_text(&s), ("abk".to_owned(), None));
+    }
+
     /// Presses Shift, which fires a `keydown` at the focused input.
     fn press_shift(s: &InputScene, cx: &mut TestAppContext) {
         s.in_window(cx, |scene, window, cx| {

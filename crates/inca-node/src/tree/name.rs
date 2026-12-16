@@ -97,12 +97,6 @@ impl VirtualNode {
         self.is_html("style") || self.is_svg("style")
     }
 
-    /// Whether the node is an HTML `button`, `input` or `textarea`.
-    #[must_use]
-    pub fn is_form_control(&self) -> bool {
-        self.is_html("button") || self.is_html("input") || self.is_html("textarea")
-    }
-
     /// What the node does with line breaks when it is a text control: `Strip` for an HTML `input`,
     /// `Keep` for an HTML `textarea`, `None` for any other node.
     #[must_use]
@@ -293,7 +287,6 @@ mod tests {
 
     use super::*;
     use crate::tests::{HTML, MATHML, SVG, node};
-    use crate::tree::is_disabled_control;
     use rstest::rstest;
 
     #[rstest]
@@ -420,35 +413,26 @@ mod tests {
     }
 
     #[rstest]
-    #[case::html_a_href(Some(HTML), "a", &["href"], true, false)]
-    #[case::html_a_bare(Some(HTML), "a", &[], false, false)]
-    #[case::svg_a_href(Some(SVG), "a", &["href"], true, false)]
-    #[case::svg_a_xlink_href(Some(SVG), "a", &["xlink:href"], true, false)]
-    #[case::svg_a_bare(Some(SVG), "a", &[], false, false)]
-    #[case::mathml_a_href(Some(MATHML), "a", &["href"], false, false)]
-    #[case::html_button(Some(HTML), "button", &[], false, true)]
-    #[case::html_input(Some(HTML), "input", &[], false, true)]
-    #[case::html_textarea(Some(HTML), "textarea", &[], false, true)]
-    #[case::svg_textarea(Some(SVG), "textarea", &[], false, false)]
-    #[case::html_div(Some(HTML), "div", &[], false, false)]
-    fn link_and_form_control_follow_the_kind_and_href(
+    #[case::html_a_href(Some(HTML), "a", &["href"], true)]
+    #[case::html_a_bare(Some(HTML), "a", &[], false)]
+    #[case::svg_a_href(Some(SVG), "a", &["href"], true)]
+    #[case::svg_a_xlink_href(Some(SVG), "a", &["xlink:href"], true)]
+    #[case::svg_a_bare(Some(SVG), "a", &[], false)]
+    #[case::mathml_a_href(Some(MATHML), "a", &["href"], false)]
+    #[case::html_div(Some(HTML), "div", &[], false)]
+    fn a_link_follows_the_kind_and_href(
         #[case] namespace: Option<&str>,
         #[case] local_name: &str,
         #[case] attributes: &[&str],
         #[case] link: bool,
-        #[case] form_control: bool,
     ) {
         let mut tree = VirtualTree::new();
         let id = tree.create_element_ns(namespace, None, local_name).unwrap();
         for attribute in attributes {
             tree.set_attribute(id, *attribute, "u").unwrap();
         }
-        let node = tree.get(id).unwrap();
 
-        assert_eq!(
-            (node.is_link(), node.is_form_control()),
-            (link, form_control)
-        );
+        assert_eq!(tree.get(id).unwrap().is_link(), link);
     }
 
     #[rstest]
@@ -574,15 +558,6 @@ mod tests {
         let id = tree.create_element_ns(namespace, None, local_name).unwrap();
 
         assert_eq!(tree.get(id).unwrap().text_control(), expected);
-    }
-
-    #[test]
-    fn a_disabled_textarea_is_a_disabled_control() {
-        let mut tree = VirtualTree::new();
-        let id = tree.create_node("textarea").unwrap();
-        tree.set_attribute(id, "disabled", "").unwrap();
-
-        assert!(is_disabled_control(tree.get(id).unwrap()));
     }
 
     #[rstest]

@@ -5,7 +5,7 @@
 //! a wheel step can scroll.
 
 use super::parse::style_spec_from_props;
-use super::{OverflowSpec, StyleSpec, is_display_none};
+use super::{OverflowSpec, StyleSpec, is_display_none, is_invisible};
 use crate::StyleCache;
 use inca_node::tree::{NodeId, VirtualNode, VirtualTree};
 
@@ -20,7 +20,8 @@ pub struct WheelAxes {
 
 /// The axes along which a wheel step can scroll `id` now. `None` when the node
 /// is unknown or not connected, or it or an ancestor is a template or has `display: none`, a
-/// hiding `hidden` attribute or `inert`. Otherwise an axis is `true` when its used
+/// hiding `hidden` attribute or `inert`, or `id` itself is invisible and is not the document
+/// element. Otherwise an axis is `true` when its used
 /// overflow is `scroll` or `auto`; a container with any other overflow gives
 /// `Some(WheelAxes { x: false, y: false })`.
 #[must_use]
@@ -37,7 +38,7 @@ pub fn wheel_axes(tree: &VirtualTree, cache: &StyleCache, id: NodeId) -> Option<
             || node.attributes().contains_key("inert")
             || is_display_none(tree, cache, id)
     });
-    if out {
+    if out || (tree.document_element() != Some(id) && is_invisible(tree, cache, id)) {
         return None;
     }
     Some(used_style(tree, cache, id).scroll_axes())
@@ -260,6 +261,28 @@ mod tests {
             Hide::Inert => tree.set_attribute(target, "inert", true).unwrap(),
         }
         assert_eq!(wheel(&tree, node), None);
+    }
+
+    #[test]
+    fn wheel_axes_follow_the_used_visibility_of_the_node() {
+        let (mut tree, [_, parent, node]) = chain();
+        set_style(&mut tree, parent, "overflow", "scroll").unwrap();
+        set_style(&mut tree, node, "overflow", "scroll").unwrap();
+        set_style(&mut tree, parent, "visibility", "hidden").unwrap();
+        assert_eq!(wheel(&tree, parent), None);
+        assert_eq!(wheel(&tree, node), None);
+
+        set_style(&mut tree, node, "visibility", "visible").unwrap();
+        assert_eq!(wheel(&tree, node), Some((true, true)));
+    }
+
+    #[rstest]
+    #[case::the_document_element(0, Some((true, true)))]
+    #[case::a_body_that_is_the_viewport_source(1, None)]
+    fn wheel_axes_of_a_hidden_viewport_node(#[case] at: usize, #[case] want: Option<(bool, bool)>) {
+        let (mut tree, nodes) = html_and_body();
+        set_style(&mut tree, nodes[at], "visibility", "hidden").unwrap();
+        assert_eq!(wheel(&tree, nodes[at]), want);
     }
 
     #[test]

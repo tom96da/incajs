@@ -14,7 +14,7 @@ pub use tree::{
     AlignSpec, AttributeValue, ClassListError, ControlState, DisplaySpec, FlexDirectionSpec,
     InsertArg, Inserted, Insertion, Link, NodeId, NodeKind, OutlineStyleSpec, OverflowSpec, Placed,
     Placement, Removal, STYLE_KEYS, StyleKey, StyleMap, TreeError, ValueKind, VirtualNode,
-    VirtualTree, is_disabled_control, is_read_only_control, valid_attribute_name,
+    VirtualTree, VisibilitySpec, valid_attribute_name,
 };
 
 #[cfg(test)]

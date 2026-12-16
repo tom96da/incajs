@@ -4,12 +4,13 @@
 //! The focus re-check: the nodes whose focusability a change may have altered, and the tab index
 //! that decides whether a node can take focus.
 
+use inca_node::form::is_actually_disabled;
 use inca_node::{NodeId, VirtualTree};
 use inca_style::StyleCache;
 
 use super::FocusModel;
 use crate::TabIndex;
-use crate::semantics::{hidden_from_rendering, is_actually_disabled, takes_focus_by_default};
+use crate::semantics::{hidden_from_rendering, takes_focus_by_default};
 
 impl FocusModel {
     /// Queues the focus re-check the change of the attribute `key` of `node_id` needs.
@@ -22,9 +23,9 @@ impl FocusModel {
     }
 
     /// Queues the focus re-check the write of the style prop `key` of `node_id` needs. A write of
-    /// `display` can show or hide the subtree. `key` matches exactly.
+    /// `display` or `visibility` can show or hide the subtree. `key` matches exactly.
     pub fn mark_style_dirty(&mut self, tree: &VirtualTree, node_id: NodeId, key: &str) {
-        if key == "display" {
+        if matches!(key, "display" | "visibility") {
             self.mark_subtree_dirty(tree, node_id);
         }
     }
@@ -81,8 +82,8 @@ impl FocusModel {
 
     /// The `tabindex` of `node_id`. A node not connected to the tree's document, a text node, a
     /// node that has an ancestor (or itself) that is not drawn or has `display: none`, `inert` or
-    /// a hiding `hidden`, and an actually disabled form control have none. A node of a kind that
-    /// takes focus by default whose `tabindex` is missing or unparsable has 0.
+    /// a hiding `hidden`, an invisible node, and an actually disabled element have none. A node of
+    /// a kind that takes focus by default whose `tabindex` is missing or unparsable has 0.
     pub(super) fn tab_index_of(
         tree: &VirtualTree,
         cache: &StyleCache,
@@ -92,7 +93,7 @@ impl FocusModel {
         if !tree.is_connected(node_id)
             || !node.is_element()
             || hidden_from_rendering(tree, cache, node_id)
-            || is_actually_disabled(tree, node_id, node)
+            || is_actually_disabled(tree, node_id)
         {
             return None;
         }
@@ -169,8 +170,9 @@ mod tests {
     #[rstest::rstest]
     #[case::display("display", true)]
     #[case::display_in_capitals("Display", false)]
+    #[case::visibility("visibility", true)]
     #[case::other("color", false)]
-    fn a_style_write_queues_a_recheck_of_the_subtree_for_display(
+    fn a_style_write_queues_a_recheck_of_the_subtree_that_it_can_hide(
         #[case] key: &str,
         #[case] queued: bool,
     ) {
@@ -189,8 +191,9 @@ mod tests {
     #[rstest::rstest]
     #[case::display("display", true)]
     #[case::display_in_capitals("Display", true)]
+    #[case::visibility_in_capitals("Visibility", true)]
     #[case::other("color", false)]
-    fn a_property_write_queues_a_recheck_of_the_subtree_for_any_case_of_display(
+    fn a_property_write_queues_a_recheck_of_the_subtree_for_any_case_of_its_name(
         #[case] name: &str,
         #[case] queued: bool,
     ) {
@@ -424,6 +427,31 @@ mod tests {
         );
     }
 
+    #[rstest]
+    #[case::own("button", None, "hidden", None)]
+    #[case::own_tabindex_div("div", None, "hidden", None)]
+    #[case::visible_below_invisible("button", Some("hidden"), "visible", Some(0))]
+    fn an_invisible_node_has_no_tab_index(
+        #[case] tag: &str,
+        #[case] above: Option<&str>,
+        #[case] own: &str,
+        #[case] want: Option<i32>,
+    ) {
+        let (mut tree, _) = rooted_tree(0);
+        let node = tree.create_node(tag).unwrap();
+        tree.append_child(BODY, node).unwrap();
+        tree.set_attribute(node, "tabindex", "0").unwrap();
+        if let Some(value) = above {
+            set_style(&mut tree, BODY, "visibility", value).unwrap();
+        }
+        set_style(&mut tree, node, "visibility", own).unwrap();
+
+        assert_eq!(
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), node),
+            want
+        );
+    }
+
     const SVG: &str = "http://www.w3.org/2000/svg";
 
     #[rstest]
@@ -501,12 +529,45 @@ mod tests {
         );
     }
 
+    fn option_in_select(tree: &mut VirtualTree) -> (NodeId, NodeId) {
+        let outer = tree.create_node("select").unwrap();
+        let inner = tree.create_node("option").unwrap();
+        tree.append_child(BODY, outer).unwrap();
+        tree.append_child(outer, inner).unwrap();
+        tree.set_attribute(inner, "tabindex", "0").unwrap();
+        (outer, inner)
+    }
+
+    #[test]
+    fn an_option_of_a_disabled_select_has_no_tab_index() {
+        let (mut tree, _) = rooted_tree(0);
+        let (outer, inner) = option_in_select(&mut tree);
+        tree.set_attribute(outer, "disabled", true).unwrap();
+
+        assert_eq!(
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), inner),
+            None
+        );
+    }
+
+    #[test]
+    fn an_option_of_an_enabled_select_keeps_its_tab_index() {
+        let (mut tree, _) = rooted_tree(0);
+        let (_, inner) = option_in_select(&mut tree);
+
+        assert_eq!(
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), inner),
+            Some(0)
+        );
+    }
+
     #[rstest]
     #[case::button("button", None)]
     #[case::input("input", None)]
     #[case::select("select", None)]
+    #[case::fieldset("fieldset", None)]
     #[case::div("div", Some(2))]
-    fn a_disabled_attribute_drops_the_tab_index_of_a_control_only(
+    fn a_disabled_attribute_drops_the_tab_index_of_a_form_element_only(
         #[case] tag: &str,
         #[case] want: Option<i32>,
     ) {

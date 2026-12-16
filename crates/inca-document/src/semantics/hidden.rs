@@ -6,14 +6,25 @@
 
 use crate::DocumentState;
 use inca_node::tree::{NodeId, VirtualNode, VirtualTree};
-use inca_style::{StyleCache, is_display_none, is_drawn_kind};
+use inca_style::{StyleCache, is_display_none, is_drawn_kind, is_invisible};
+
+/// Why a node is left out of the accessibility tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Exclusion {
+    Included,
+    /// Only the used `visibility` of the node hides it, so a descendant can be visible.
+    Invisible,
+    /// The node is left out with its subtree.
+    Excluded,
+}
 
 impl DocumentState {
     /// Whether `node` is excluded from the accessibility tree. It is when the node or an ancestor
     /// is not drawn, has `display: none` or a hiding `hidden`, is `inert`, or has
-    /// `aria-hidden="true"`. `aria-hidden` hides nothing on the `html` and `body` elements and on
-    /// the focused node itself. A text node is hidden when an ancestor is. `false` for an unknown
-    /// id.
+    /// `aria-hidden="true"`, or when its used `visibility` is `hidden` or `collapse`. A visible
+    /// descendant of an invisible node is not hidden. `aria-hidden` hides nothing on the `html` and
+    /// `body` elements and on the focused node itself. A text node takes the used `visibility` of
+    /// its parent. `false` for an unknown id.
     #[must_use]
     pub fn is_hidden(&self, node: NodeId) -> bool {
         let focused = self.focus.active_node(&self.tree, &self.style);
@@ -23,20 +34,38 @@ impl DocumentState {
     /// [`Self::is_hidden`] with the focused node passed in, so a walk over many nodes reads the
     /// focus once.
     pub(crate) fn hidden_for(&self, node: NodeId, focused: Option<NodeId>) -> bool {
+        self.exclusion_for(node, focused) != Exclusion::Included
+    }
+
+    /// [`Self::hidden_for`], telling an invisible node from an excluded one.
+    pub(crate) fn exclusion_for(&self, node: NodeId, focused: Option<NodeId>) -> Exclusion {
         let tree = &self.tree;
         let document = self.document();
         let exempt = [tree.html_element(document), tree.body_element(document)];
         let test_aria = focused != Some(node);
-        hidden_from_rendering(tree, &self.style, node)
+        if hidden_in_chain(tree, &self.style, node)
             || (test_aria
                 && tree
                     .ancestors(node)
                     .any(|id| tree.get(id).is_some_and(aria_hidden) && !exempt.contains(&Some(id))))
+        {
+            Exclusion::Excluded
+        } else if is_invisible(tree, &self.style, node) {
+            Exclusion::Invisible
+        } else {
+            Exclusion::Included
+        }
     }
 }
 
-/// Whether `node` or an ancestor is not drawn, is `inert` or has `display: none`.
+/// Whether `node` or an ancestor is not drawn, is `inert` or has `display: none`, or `node`
+/// itself is invisible.
 pub(crate) fn hidden_from_rendering(tree: &VirtualTree, style: &StyleCache, node: NodeId) -> bool {
+    hidden_in_chain(tree, style, node) || is_invisible(tree, style, node)
+}
+
+/// The part of [`hidden_from_rendering`] that hides a whole subtree.
+fn hidden_in_chain(tree: &VirtualTree, style: &StyleCache, node: NodeId) -> bool {
     tree.ancestors(node).any(|id| {
         tree.get(id).is_some_and(|element| {
             !is_drawn_kind(element) || element.attributes().contains_key("inert")
@@ -57,6 +86,7 @@ fn aria_hidden(element: &VirtualNode) -> bool {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
+    use super::Exclusion;
     use crate::tests::{BODY, DOCUMENT_ELEMENT, page};
     use inca_node::tree::NodeId;
     use rstest::rstest;
@@ -160,6 +190,50 @@ mod tests {
         let head = document.tree().head_element(document.document()).unwrap();
 
         assert!(document.is_hidden(head));
+    }
+
+    #[rstest]
+    #[case::invisible_element("a", true)]
+    #[case::visible_descendant("b", false)]
+    fn an_invisible_node_and_its_text_are_hidden(#[case] node: &str, #[case] hidden: bool) {
+        let (document, ids) = page(concat!(
+            r#"<div id="a" style="visibility: hidden">x"#,
+            r#"<div id="b" style="visibility: visible">y</div></div>"#,
+        ));
+        let text = document.tree().first_child(ids[node]).unwrap();
+
+        assert_eq!(document.is_hidden(ids[node]), hidden);
+        assert_eq!(document.is_hidden(text), hidden);
+    }
+
+    #[rstest]
+    #[case::own_visibility(
+        r#"<div id="t" style="visibility: hidden"></div>"#,
+        Exclusion::Invisible
+    )]
+    #[case::inert_and_invisible(
+        r#"<div id="t" inert style="visibility: hidden"></div>"#,
+        Exclusion::Excluded
+    )]
+    #[case::display_none_above(
+        r#"<div style="display: none"><div id="t" style="visibility: visible"></div></div>"#,
+        Exclusion::Excluded
+    )]
+    #[case::inert_above(
+        r#"<div inert><div id="t" style="visibility: visible"></div></div>"#,
+        Exclusion::Excluded
+    )]
+    #[case::aria_hidden_above(
+        r#"<div aria-hidden="true"><div id="t" style="visibility: visible"></div></div>"#,
+        Exclusion::Excluded
+    )]
+    fn only_a_node_that_visibility_alone_hides_is_invisible(
+        #[case] markup: &str,
+        #[case] want: Exclusion,
+    ) {
+        let (document, ids) = page(markup);
+
+        assert_eq!(document.exclusion_for(ids["t"], None), want);
     }
 
     #[test]
