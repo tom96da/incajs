@@ -159,13 +159,16 @@ pub fn member_json(code: &str) -> (serde_json::Value, Rc<Host>) {
 
 /// [`member_json`] on a thread with a stack of 16 MiB and an engine with the 6 MiB stack limit
 /// the host runs with, for a body that nests deeper than the 1 MiB default holds on every
-/// platform. Returns the value and the depth of the nested `invalid` events left over.
+/// platform. Returns the value and what `read` makes of the host afterwards.
 ///
 /// # Panics
 ///
 /// Panics when the body throws or its value has no JSON form.
 #[must_use]
-pub fn member_json_with_the_host_stack(code: &str) -> (serde_json::Value, u32) {
+pub fn member_json_with_the_host_stack<R: Send + 'static>(
+    code: &str,
+    read: impl FnOnce(&Host) -> R + Send + 'static,
+) -> (serde_json::Value, R) {
     const MIB: usize = 1024 * 1024;
     let code = code.to_owned();
     std::thread::Builder::new()
@@ -182,8 +185,7 @@ pub fn member_json_with_the_host_stack(code: &str) -> (serde_json::Value, u32) {
             engine.with(|ctx| install(&ctx, &host)).unwrap();
             engine.eval::<()>(LISTEN_JS).unwrap();
             let got = member_json_in(&engine, Rc::clone(&host), &code).0;
-            let depth = host.js.borrow().invalid_depth;
-            (got, depth)
+            (got, read(&host))
         })
         .unwrap()
         .join()

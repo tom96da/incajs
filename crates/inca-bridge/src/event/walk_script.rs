@@ -124,6 +124,8 @@ pub(crate) enum Check {
     Valid,
     /// The node suffers from a constraint. `canceled` says that a listener of `invalid` canceled it.
     Invalid { canceled: bool },
+    /// The node suffers from a constraint, and no event fired since the depth limit was reached.
+    Skipped,
 }
 
 /// Fires `invalid` at `target` when it is a candidate that suffers from a constraint. The answer is
@@ -147,8 +149,11 @@ pub(crate) fn invalid(ctx: &Ctx<'_>, host: &Rc<Host>, target: NodeId) -> Check {
         walk.target,
         walk.cut,
     );
-    if !heard || host.js.borrow().invalid_depth == MAX_INVALID_DEPTH {
+    if !heard {
         return Check::Invalid { canceled: false };
+    }
+    if host.js.borrow().invalid_depth == MAX_INVALID_DEPTH {
+        return Check::Skipped;
     }
     host.js.borrow_mut().invalid_depth += 1;
     let outcome = run(ctx, host, &walk, next_event_id(host));

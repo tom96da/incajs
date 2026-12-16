@@ -96,8 +96,10 @@ pub(crate) fn install_validation_members<'js>(
         &HTML_ELEMENT,
         move |ctx, host, node, _, _| {
             target_only(ctx, host, node, target)?;
-            let Check::Invalid { canceled } = invalid(ctx, host, node) else {
-                return Ok(true);
+            let canceled = match invalid(ctx, host, node) {
+                Check::Valid => return Ok(true),
+                Check::Skipped => return Ok(false),
+                Check::Invalid { canceled } => canceled,
             };
             let mut document = host.document.borrow_mut();
             if !canceled && document.tree().is_connected(node) {
@@ -505,26 +507,54 @@ mod tests {
     #[case::check_validity("checkValidity")]
     #[case::report_validity("reportValidity")]
     fn invalid_nests_43_times_and_then_fires_no_more(#[case] method: &str) {
-        let (got, depth) = member_json_with_the_host_stack(&format!(
-            r"
-            const input = mk('input');
-            input.setAttribute('required', '');
-            let runs = 0;
-            const nested = [];
-            __inca_test_add__(input.__node_id, 'invalid', () => {{
-                runs += 1;
-                nested.push(input.{method}());
-            }});
-            const first = [input.{method}(), runs, nested.length, nested.some(Boolean)];
-            runs = 0;
-            input.{method}();
-            return [first, runs];
-            "
-        ));
+        let (got, depth) = member_json_with_the_host_stack(
+            &format!(
+                r"
+                const input = mk('input');
+                input.setAttribute('required', '');
+                let runs = 0;
+                const nested = [];
+                __inca_test_add__(input.__node_id, 'invalid', () => {{
+                    runs += 1;
+                    nested.push(input.{method}());
+                }});
+                const first = [input.{method}(), runs, nested.length, nested.some(Boolean)];
+                runs = 0;
+                input.{method}();
+                return [first, runs];
+                "
+            ),
+            |host| host.js.borrow().invalid_depth,
+        );
 
         assert_eq!(got[0], json!([false, 43, 43, false]));
         assert_eq!(got[1], json!(43));
         assert_eq!(depth, 0);
+    }
+
+    #[test]
+    fn report_validity_does_not_focus_a_control_whose_event_the_depth_limit_left_out() {
+        let (got, focus) = member_json_with_the_host_stack(
+            r"
+            const chain = Array.from({ length: 44 }, () => {
+                const input = mk('input');
+                input.setAttribute('required', '');
+                return input;
+            });
+            chain.forEach((input, at) => {
+                __inca_test_add__(input.__node_id, 'invalid', (e) => {
+                    e.preventDefault();
+                    chain[at + 1]?.reportValidity();
+                });
+            });
+            chain[0].reportValidity();
+            return chain[43].__node_id;
+            ",
+            |host| focus_of(host).0,
+        );
+
+        let last = NodeId::try_from(got.as_u64().unwrap()).unwrap();
+        assert_ne!(focus, Some(last));
     }
 
     #[test]
