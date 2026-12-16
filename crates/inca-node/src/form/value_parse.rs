@@ -372,7 +372,9 @@ pub fn nearest_step_values(
             _ => return true,
         };
         let units = (at - from) / unit;
-        (units - units.round()).abs() <= 1e-9 * units.abs().max(1.0)
+        // Only the error of the float itself is let through, so a grid value a few
+        // milliseconds off a unit is no unit.
+        (units - units.round()).abs() * unit <= 8.0 * f64::EPSILON * at.abs().max(width)
     };
     let nearest = |first: f64, direction: f64| {
         (0..MAX_STEPS_SEARCHED)
@@ -581,6 +583,30 @@ mod tests {
     )]
     #[case::date_skips_a_half_day_of_a_fractional_step(
         &[("step", "1.5")], InputKind::Date, DAY_MS, (Some(0.0), Some(3.0 * DAY_MS))
+    )]
+    #[case::month_skips_a_half_month_of_a_fractional_step(
+        &[("step", "1.5")], InputKind::Month, 1.0, (Some(0.0), Some(3.0))
+    )]
+    #[case::week_skips_a_half_week_of_a_fractional_step(
+        &[("step", "1.5")],
+        InputKind::Week,
+        WEEK_STEP_BASE + WEEK_MS,
+        (Some(WEEK_STEP_BASE), Some(WEEK_STEP_BASE + 3.0 * WEEK_MS))
+    )]
+    #[case::time_skips_a_half_millisecond_of_a_fractional_step(
+        &[("step", "0.0015")], InputKind::Time, 36_000_001.0, (Some(36_000_000.0), Some(36_000_003.0))
+    )]
+    #[case::local_date_time_skips_a_half_millisecond_of_a_fractional_step(
+        &[("step", "0.0015")],
+        InputKind::LocalDateTime,
+        36_000_001.0,
+        (Some(36_000_000.0), Some(36_000_003.0))
+    )]
+    #[case::date_skips_a_grid_value_a_few_ms_short_of_a_day(
+        &[("min", "2026-01-01"), ("step", "1.00001")],
+        InputKind::Date,
+        20_455.0 * DAY_MS,
+        (Some(20_454.0 * DAY_MS), None)
     )]
     #[case::any(&[("step", "any")], InputKind::Number, 0.35, (None, None))]
     fn nearest_step_values_gives_the_grid_values_around_a_value(
