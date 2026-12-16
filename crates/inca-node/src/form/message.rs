@@ -40,6 +40,7 @@ const TIME_BETWEEN: &str = "Value must be between {} and {}.";
 const REVERSED_RANGE: &str = "Minimum value ({}) must be less than the maximum value ({}).";
 const STEP_TWO: &str = "Please enter a valid value. The two nearest valid values are {} and {}.";
 const STEP_ONE: &str = "Please enter a valid value. The nearest valid value is {}.";
+const STEP_NONE: &str = "Please enter a valid value.";
 const BAD_NUMBER: &str = "Please enter a number.";
 const BAD_DATE: &str =
     "Please enter a valid value. The field is incomplete or has an invalid date.";
@@ -228,8 +229,9 @@ fn step(control: &Control) -> String {
     match nearest_step_values(control.node, kind, number) {
         (Some(below), Some(above)) => fill(STEP_TWO, &[&show(below), &show(above)]),
         (Some(only), None) | (None, Some(only)) => fill(STEP_ONE, &[&show(only)]),
-        // Only a time loses both neighbors, and its text then names the value itself.
-        (None, None) => fill(STEP_ONE, &[&show(number)]),
+        // A time with both neighbors dropped by the day names the value itself, as measured.
+        (None, None) if kind == InputKind::Time => fill(STEP_ONE, &[&show(number)]),
+        (None, None) => STEP_NONE.to_owned(),
     }
 }
 
@@ -514,6 +516,11 @@ mod tests {
         "<input id=x type=number step=1>",
         "2.5",
         "Please enter a valid value. The two nearest valid values are 2 and 3."
+    )]
+    #[case::no_representable_neighbor_names_no_value(
+        "<input id=x type=date min=1970-01-01 step=1.00001>",
+        "2026-01-02",
+        "Please enter a valid value."
     )]
     fn a_step_message_names_the_valid_values_around_the_value(
         #[case] markup: &str,
