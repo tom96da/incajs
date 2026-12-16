@@ -10,6 +10,10 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Added
+
+- `visibility` leaves an element out of painting, focus and the accessibility tree ([e7c9b4eb](https://github.com/tom96da/incajs/commit/e7c9b4eb))
+
 ### Changed
 
 - the error of a class that cannot be constructed names the class and where to get an instance ([b548df44](https://github.com/tom96da/incajs/commit/b548df44))
@@ -20,6 +24,8 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- a control in a disabled `fieldset` matches `:disabled` and takes no edit, Space or click ([e7c9b4eb](https://github.com/tom96da/incajs/commit/e7c9b4eb))
+- a control in the first `legend` of a disabled `fieldset` stays enabled ([e7c9b4eb](https://github.com/tom96da/incajs/commit/e7c9b4eb))
 - `compositionupdate` and `compositionend` are not cancelable ([fdba8e9e](https://github.com/tom96da/incajs/commit/fdba8e9e))
 
 ## [0.0.38] - 2026-12-11
