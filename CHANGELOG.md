@@ -13,6 +13,9 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 ### Added
 
 - `visibility` leaves an element out of painting, focus and the accessibility tree ([e7c9b4eb](https://github.com/tom96da/incajs/commit/e7c9b4eb))
+- `input` and `textarea` tell whether their value is valid and why not ([e2876086](https://github.com/tom96da/incajs/commit/e2876086))
+- `checkValidity()` and `reportValidity()` fire `invalid` at a control that fails a check ([e2876086](https://github.com/tom96da/incajs/commit/e2876086))
+- `setCustomValidity()` makes a control invalid with a message of the script ([e2876086](https://github.com/tom96da/incajs/commit/e2876086))
 
 ### Changed
 
