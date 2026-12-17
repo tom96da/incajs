@@ -558,7 +558,7 @@ mod tests {
 
     #[test]
     fn free_ids_drops_the_queued_selection_events_and_the_schedule_of_the_freed_nodes() {
-        let mut state = DocumentState::default();
+        let mut state = crate::tests::inputs_document();
         let mut view = RecordingView::default();
         state.set_text_control_value(3, "x", false);
         state.set_text_control_value(4, "y", false);

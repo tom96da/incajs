@@ -73,9 +73,10 @@ impl DocumentState {
         mode: SelectionMode,
         macos: bool,
     ) -> Result<(), RangeError> {
-        let (edit, (start, end)) =
-            self.text_state_mut(node)
-                .range_text(replacement, range, mode)?;
+        let Some(state) = self.text_state_mut(node) else {
+            return Ok(());
+        };
+        let (edit, (start, end)) = state.range_text(replacement, range, mode)?;
         self.history.forget(node);
         self.changed_text(node, Source::RangeText, macos, |state| {
             let replaced = state.value()[edit.range.clone()] != edit.text;
@@ -115,6 +116,7 @@ impl DocumentState {
                 macos,
             );
         }
+        self.tree.get(node)?;
         let edit = &self.limit_edit(node, edit)?;
         let (removed, before, direction) =
             self.text_control(node)
@@ -162,14 +164,14 @@ impl DocumentState {
     }
 
     /// Runs `edit` on the text state of the text control `node`, created on first use, and returns
-    /// what `edit` returns. It queues no event and publishes nothing, which the operations of the
-    /// document do.
-    pub(crate) fn edit_text_control<R>(
+    /// what `edit` returns, or the default of it for a node that is not in the tree. It queues no
+    /// event and publishes nothing, which the operations of the document do.
+    pub(crate) fn edit_text_control<R: Default>(
         &mut self,
         node: NodeId,
         edit: impl FnOnce(&mut TextControlState) -> R,
     ) -> R {
-        edit(self.text_state_mut(node))
+        self.text_state_mut(node).map_or_default(edit)
     }
 }
 
@@ -197,7 +199,7 @@ mod tests {
 
     #[test]
     fn seeding_a_value_puts_the_caret_at_its_end() {
-        let mut document = DocumentState::default();
+        let mut document = crate::tests::inputs_document();
         document.seed_text_control_value(NODE, "ab");
 
         assert_eq!(state_of(&document).value(), "ab");

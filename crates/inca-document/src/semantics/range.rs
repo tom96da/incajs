@@ -6,10 +6,12 @@
 use inca_node::form::{InputKind, Limits, input_kind, is_indeterminate, parse_number, step_grid};
 use inca_node::tree::{AttributeValue, NodeId, VirtualNode, parse_float_value};
 
+use super::role::is_focusable;
 use super::roles::Role;
 use crate::DocumentState;
 
-/// The values of a slider, a spin button, a progress bar, a meter or a scroll bar.
+/// The values of a slider, a spin button, a progress bar, a meter, a scroll bar or a focusable
+/// separator.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RangeValue {
     /// The current value, `None` when there is none.
@@ -27,13 +29,15 @@ pub struct RangeValue {
 impl DocumentState {
     /// The values of `node` whose role is `role`, `None` for a role that is no range widget.
     pub(super) fn range_of(&self, node: NodeId, role: Option<Role>) -> Option<RangeValue> {
-        let role = role.filter(|role| {
-            matches!(
-                role,
-                Role::Slider | Role::Spinbutton | Role::Progressbar | Role::Meter | Role::Scrollbar
-            )
-        })?;
         let element = self.tree.get(node)?;
+        let role = role.filter(|role| match role {
+            Role::Slider | Role::Spinbutton | Role::Progressbar | Role::Meter | Role::Scrollbar => {
+                true
+            }
+            // Only a focusable separator is a widget.
+            Role::Separator => is_focusable(self, node, element),
+            _ => false,
+        })?;
         let number = |name| attribute_number(element, name);
         let input = element
             .is_html("input")
@@ -151,6 +155,10 @@ mod tests {
         r#"<div id="t" role="spinbutton"></div>"#,
         [None, None, None, None]
     )]
+    #[case::focusable_separator(
+        r#"<div id="t" role="separator" tabindex="0" aria-valuenow="30"></div>"#,
+        [Some(30.0), Some(0.0), Some(100.0), None]
+    )]
     #[case::unparsable(
         r#"<div id="t" role="spinbutton" aria-valuenow="abc"></div>"#,
         [None, None, None, None]
@@ -183,6 +191,7 @@ mod tests {
     #[rstest]
     #[case::div(r#"<div id="t"></div>"#)]
     #[case::button(r#"<button id="t"></button>"#)]
+    #[case::unfocusable_separator(r#"<div id="t" role="separator" aria-valuenow="3"></div>"#)]
     fn another_role_has_no_range(#[case] markup: &str) {
         assert_eq!(range(markup), None);
     }

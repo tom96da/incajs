@@ -54,8 +54,9 @@ impl DocumentState {
         self.resolve_in(node, named, &mut HashMap::new())
     }
 
-    /// The resolved role of `node`, remembered in `known` for the rest of one read.
-    fn resolve_in(
+    /// The resolved role of `node`, remembered in `known` for the rest of one read. `known` holds
+    /// the roles of one `named` only.
+    pub(super) fn resolve_in(
         &self,
         node: NodeId,
         named: Named,

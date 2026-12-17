@@ -32,6 +32,8 @@ impl DocumentState {
         // Each entry holds a node, its nearest member ancestor and whether an ancestor's role
         // makes its descendants presentational.
         let mut stack = vec![(top, None, false)];
+        // The walk goes owner first, so one memo keeps each role lookup from recursing to the top.
+        let mut roles = HashMap::new();
         while let Some((id, parent, presentational)) = stack.pop() {
             let Some(node) = self.tree.get(id) else {
                 continue;
@@ -57,13 +59,15 @@ impl DocumentState {
                 }
                 NodeKind::Element => {
                     let role = self
-                        .resolve(id, Named::Compute)
+                        .resolve_in(id, Named::Compute, &mut roles)
                         .map(|resolved| resolved.role);
                     inside |= role.is_some_and(Role::children_presentational);
-                    // An invisible document element stays the root of the visible nodes below it.
-                    let member = (included || id == top)
-                        && role != Some(Role::None)
-                        && (!presentational || keeps_role(self, id, node));
+                    // An invisible or presentational document element stays the root of the nodes
+                    // below it.
+                    let member = id == top
+                        || (included
+                            && role != Some(Role::None)
+                            && (!presentational || keeps_role(self, id, node)));
                     member.then(|| {
                         let mut element = self.element_data(id, node, role, &referenced);
                         element.properties.level =
@@ -176,6 +180,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use std::collections::HashMap;
+    use std::fmt::Write as _;
     use std::rc::Rc;
 
     use super::super::accessibility_tree::{AccessibilityTree, Content, ElementData, TextField};
@@ -258,6 +263,44 @@ mod tests {
         let tree = document.accessibility_tree();
 
         assert_eq!(tree.node(DOCUMENT_ELEMENT).unwrap().children, [BODY]);
+    }
+
+    #[test]
+    fn a_document_element_with_role_none_stays_the_root() {
+        let (mut document, _) = page("");
+        document
+            .set_attribute(DOCUMENT_ELEMENT, "role", "none")
+            .unwrap();
+
+        let tree = document.accessibility_tree();
+
+        assert_eq!(tree.root(), Some(DOCUMENT_ELEMENT));
+        assert_eq!(tree.node(DOCUMENT_ELEMENT).unwrap().children, [BODY]);
+        assert_eq!(
+            element(&tree, DOCUMENT_ELEMENT).role,
+            Some(crate::Role::None)
+        );
+    }
+
+    #[test]
+    fn a_long_chain_of_owners_is_built_on_a_small_stack() {
+        let build = || {
+            let mut items = String::new();
+            for n in 0..1000 {
+                let next = n + 1;
+                write!(items, r#"<li id="i{n}" aria-owns="i{next}"></li>"#).unwrap();
+            }
+            let (_, ids, tree) = built(&format!(r#"<ul>{items}<li id="i1000"></li></ul>"#));
+            assert!(tree.node(ids["i1000"]).is_some());
+        };
+
+        // A role lookup that recursed up the owners would overflow this.
+        std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(build)
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     #[test]

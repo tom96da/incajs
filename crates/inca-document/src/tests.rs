@@ -224,6 +224,13 @@ pub(crate) fn lines_at(value: &str, selection: Range<usize>) -> TextControlState
     state
 }
 
+/// A document with an `input` for each id from `NODE_IN_TREE` to 8.
+pub(crate) fn inputs_document() -> DocumentState {
+    let mut tree = new_document_tree();
+    while tree.create_node("input").unwrap() < 8 {}
+    DocumentState::from_tree(tree)
+}
+
 /// A document whose text control `node` holds `value` with `anchor` to `focus` selected.
 pub(crate) fn text_document(
     node: NodeId,
@@ -231,7 +238,7 @@ pub(crate) fn text_document(
     anchor: usize,
     focus: usize,
 ) -> DocumentState {
-    let mut document = DocumentState::default();
+    let mut document = inputs_document();
     document.seed_text_control_value(node, value);
     document.edit_text_control(node, |state| state.select(anchor, focus));
     document

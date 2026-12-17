@@ -99,7 +99,9 @@ impl DocumentState {
                 state.direction(macos),
             )
         };
-        let state = self.text_state_mut(node);
+        let Some(state) = self.text_state_mut(node) else {
+            return false;
+        };
         let before = snapshot(state);
         let replaced = f(state);
         let after = snapshot(state);
@@ -336,7 +338,7 @@ mod tests {
         #[case] macos: bool,
         #[case] want: Vec<(NodeId, &str)>,
     ) {
-        let mut document = DocumentState::default();
+        let mut document = crate::tests::inputs_document();
         document.set_text_control_selection_range(NODE, 0, 0, Direction::Forward, macos);
 
         assert_eq!(document.take_selection_events(), want);

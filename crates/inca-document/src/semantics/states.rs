@@ -132,7 +132,7 @@ impl DocumentState {
     fn disabled(&self, node: NodeId, element: &VirtualNode, role: Option<Role>) -> bool {
         let tree = &self.tree;
         is_actually_disabled(tree, node)
-            || (is_true(element, "aria-disabled") && supports(role, AriaAttribute::Disabled))
+            || self.aria_disabled(node, element, role)
             || (is_focusable(self, node, element)
                 && successors(self.accessibility_parent(node), |&id| {
                     self.accessibility_parent(id)
@@ -140,9 +140,17 @@ impl DocumentState {
                 .any(|ancestor| {
                     tree.get(ancestor).is_some_and(|ancestor_element| {
                         is_true(ancestor_element, "aria-disabled")
-                            && supports(self.role(ancestor), AriaAttribute::Disabled)
+                            && self.aria_disabled(ancestor, ancestor_element, self.role(ancestor))
                     })
                 }))
+    }
+
+    /// Whether `element` has an `aria-disabled` of `true` that its role supports. A `separator`
+    /// supports it only when it is focusable.
+    fn aria_disabled(&self, node: NodeId, element: &VirtualNode, role: Option<Role>) -> bool {
+        is_true(element, "aria-disabled")
+            && supports(role, AriaAttribute::Disabled)
+            && (role != Some(Role::Separator) || is_focusable(self, node, element))
     }
 
     fn checked(&self, node: NodeId, element: &VirtualNode, role: Option<Role>) -> Option<Toggle> {
@@ -535,6 +543,14 @@ mod tests {
     #[case::file_input(r#"<input id="t" type="file" aria-disabled="true">"#, true)]
     #[case::password_input(r#"<input id="t" type="password" aria-disabled="true">"#, true)]
     #[case::date_input(r#"<input id="t" type="date" aria-disabled="true">"#, true)]
+    #[case::focusable_separator(
+        r#"<div id="t" role="separator" tabindex="0" aria-disabled="true"></div>"#,
+        true
+    )]
+    #[case::unfocusable_separator(
+        r#"<div id="t" role="separator" aria-disabled="true"></div>"#,
+        false
+    )]
     fn disabled_follows_the_native_state_then_aria(#[case] markup: &str, #[case] want: bool) {
         assert_eq!(states_of(markup).disabled, want);
     }

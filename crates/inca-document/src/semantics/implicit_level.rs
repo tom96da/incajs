@@ -23,10 +23,15 @@ pub(super) fn implicit_level(
     match role {
         Some(Role::Treeitem) => own.or_else(|| {
             // A generic wrapper is not the accessibility parent of the item.
-            let before = chain(nodes, parent)
-                .find(|&id| role_of(nodes, id) != Some(Role::Generic))
-                .filter(|&id| role_of(nodes, id) == Some(Role::Group));
-            let found = before.and_then(|group| previous_treeitem(nodes, group));
+            let parent_of =
+                |from| chain(nodes, from).find(|&id| role_of(nodes, id) != Some(Role::Generic));
+            let group = parent_of(parent).filter(|&id| role_of(nodes, id) == Some(Role::Group));
+            // The treeitem that holds the group comes before one inside an earlier sibling of it.
+            let found = group.and_then(|group| {
+                parent_of(nodes.get(&group)?.parent)
+                    .filter(|&id| role_of(nodes, id) == Some(Role::Treeitem))
+                    .or_else(|| previous_treeitem(nodes, group))
+            });
             Some(
                 found
                     .and_then(|id| level_of(nodes, id))
@@ -164,6 +169,11 @@ mod tests {
     #[case::wrapper_inside_a_group_after_a_treeitem(
         r#"<div role="tree"><div role="treeitem"></div>
             <div role="group"><div><div id="t" role="treeitem"></div></div></div></div>"#,
+        Some(2)
+    )]
+    #[case::second_group_of_a_treeitem(
+        r#"<div role="tree"><div role="treeitem"><div role="group"><div role="treeitem"></div></div>
+            <div role="group"><div id="t" role="treeitem"></div></div></div></div>"#,
         Some(2)
     )]
     #[case::after_an_explicit_level(

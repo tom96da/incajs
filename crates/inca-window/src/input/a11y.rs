@@ -73,11 +73,11 @@ impl EventDispatcher {
         if focused {
             return;
         }
-        let change = {
-            let mut document = self.cells.document.borrow_mut();
-            // A listener may have destroyed the node, whose text state is not created again.
-            document.tree().get(node).is_some() && document.end_text_control_focus(node)
-        };
+        let change = self
+            .cells
+            .document
+            .borrow_mut()
+            .end_text_control_focus(node);
         if change {
             self.fire_change(node, window, cx);
         }
