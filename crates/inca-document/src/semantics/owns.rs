@@ -15,7 +15,7 @@ use super::{AriaReferences, hidden_from_rendering};
 use crate::DocumentState;
 
 /// The ownership that `aria-owns` resolves to.
-#[derive(Debug, Default, PartialEq)]
+#[derive(Debug, Default)]
 pub(crate) struct Owns {
     owner_of: HashMap<NodeId, NodeId>,
     owned: HashMap<NodeId, Vec<NodeId>>,
@@ -64,8 +64,9 @@ impl DocumentState {
         owns
     }
 
-    /// Resolves until the ownership stops changing: what leaves an owner out is read from the
-    /// whole ownership, so an owner that a later element moves counts where it lands.
+    /// Takes the owners in tree order, and passes over them again until a pass adds nothing. A
+    /// link is never taken back, so an owner that a later one moves counts where it lands. It reads
+    /// no role and no name, which both read the ownership.
     fn resolve_owns(&self) -> Owns {
         let tree = &self.tree;
         let Some(top) = tree.document_element() else {
@@ -77,40 +78,33 @@ impl DocumentState {
             .filter_map(|id| Some((id, tree.aria_elements(id, "aria-owns")?)))
             .collect();
         let mut owns = Owns::default();
-        // Each pass settles one more link of a chain of owners, which bounds the passes.
-        for _ in 0..=owners.len() {
-            let next = self.claim_owned(&owners, &owns);
-            if next == owns {
-                break;
-            }
-            owns = next;
-        }
+        while self.claim_owned(&owners, &mut owns) {}
         owns
     }
 
-    /// Takes the owners in tree order, and ignores each reference that ARIA does not resolve. It
-    /// reads no role and no name, which both read the ownership. `known` says where each owner is.
-    fn claim_owned(&self, owners: &[(NodeId, Vec<NodeId>)], known: &Owns) -> Owns {
+    /// Adds to `owns` each reference that ARIA resolves and no owner has yet, and returns whether
+    /// it added one.
+    fn claim_owned(&self, owners: &[(NodeId, Vec<NodeId>)], owns: &mut Owns) -> bool {
         let tree = &self.tree;
-        let mut owns = Owns::default();
-        let focused = self.focus.active_node(tree, &self.style);
+        let mut added = false;
         for (owner, references) in owners {
             let owner = *owner;
-            // No role of an ancestor excludes the owner, since `aria-owns` is a global attribute.
             // A text control is a leaf, so an element it owned would leave the tree.
             let in_text_control =
-                successors(Some(owner), |&id| parent_in(tree, known, id)).any(|id| {
+                successors(Some(owner), |&id| parent_in(tree, owns, id)).any(|id| {
                     tree.get(id)
                         .is_some_and(|node| node.text_control().is_some())
                 });
-            let excluded = self.exclusion_along(owner, focused, |id| parent_in(tree, known, id))
+            // No role of an ancestor excludes the owner, since `aria-owns` is a global attribute.
+            // The focused owner is not exempt from `aria-hidden`, which would hide what it owns.
+            let excluded = self.exclusion_along(owner, None, |id| parent_in(tree, owns, id))
                 != Exclusion::Included;
             if in_text_control || excluded {
                 continue;
             }
             for &element in references {
                 if owns.owner_of.contains_key(&element)
-                    || successors(Some(owner), |&id| parent_in(tree, &owns, id))
+                    || successors(Some(owner), |&id| parent_in(tree, owns, id))
                         .any(|id| id == element)
                     // `aria-hidden` above the element does not count, as it leaves that place.
                     || tree
@@ -121,9 +115,10 @@ impl DocumentState {
                 }
                 owns.owner_of.insert(element, owner);
                 owns.owned.entry(owner).or_default().push(element);
+                added = true;
             }
         }
-        owns
+        added
     }
 }
 
@@ -269,6 +264,35 @@ mod tests {
         document.request_focus(ids["t"], false);
 
         assert_eq!(parent(&document, ids["t"]), Some(ids["o"]));
+    }
+
+    #[rstest]
+    #[case::two_unresolved_owners(2)]
+    #[case::four_unresolved_owners(4)]
+    fn claims_that_cross_an_aria_hidden_wrapper_keep_the_visible_element(
+        #[case] unresolved: usize,
+    ) {
+        let (document, ids) = page(&format!(
+            concat!(
+                r#"<div aria-hidden="true"><div id="b" aria-owns="a"></div></div>"#,
+                r#"<button id="a" aria-owns="b">A</button>{}"#,
+            ),
+            r#"<div aria-owns="missing"></div>"#.repeat(unresolved)
+        ));
+
+        assert_eq!(parent(&document, ids["a"]), Some(BODY));
+        assert_eq!(parent(&document, ids["b"]), Some(ids["a"]));
+    }
+
+    #[test]
+    fn a_focused_owner_under_aria_hidden_owns_nothing() {
+        let (mut document, ids) = page(concat!(
+            r#"<div aria-hidden="true"><button id="o" aria-owns="x">o</button></div>"#,
+            r#"<button id="x">x</button>"#,
+        ));
+        document.request_focus(ids["o"], false);
+
+        assert_eq!(parent(&document, ids["x"]), Some(BODY));
     }
 
     #[test]

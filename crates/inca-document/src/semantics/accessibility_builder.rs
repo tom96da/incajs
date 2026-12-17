@@ -115,8 +115,8 @@ impl DocumentState {
     }
 
     /// The member that `aria-activedescendant` of `focus` names, when the role of `focus`
-    /// supports the attribute and the member is below `focus`. One
-    /// below an element that `focus` controls is not looked for, since `gpui` cannot report it.
+    /// supports the attribute and the member is below `focus` or below an element that `focus`
+    /// controls as a `combobox`, `textbox` or `searchbox`.
     fn active_descendant_of(
         &self,
         focus: NodeId,
@@ -129,9 +129,15 @@ impl DocumentState {
             .tree
             .aria_elements(focus, "aria-activedescendant")?
             .first()?;
-        successors(nodes.get(&named)?.parent, |id| nodes.get(id)?.parent)
-            .any(|id| id == focus)
-            .then_some(named)
+        if !nodes.contains_key(&named) {
+            return None;
+        }
+        let controlled = self.controlled_by(focus).unwrap_or_default();
+        successors(self.accessibility_parent(named), |&id| {
+            self.accessibility_parent(id)
+        })
+        .any(|id| id == focus || controlled.contains(&id))
+        .then_some(named)
     }
 
     fn element_data(
@@ -616,6 +622,22 @@ mod tests {
         r#"<div id="f" role="listbox" aria-activedescendant="t" aria-owns="t"></div>"#,
         r#"<div id="t" role="option"></div>"#
     ), true)]
+    #[case::controlled(concat!(
+        r#"<div id="f" role="combobox" aria-controls="l" aria-activedescendant="t"></div>"#,
+        r#"<div id="l" role="listbox"><div id="t" role="option"></div></div>"#
+    ), true)]
+    #[case::controlled_itself(concat!(
+        r#"<div id="f" role="combobox" aria-controls="t" aria-activedescendant="t"></div>"#,
+        r#"<div id="t" role="listbox"></div>"#
+    ), false)]
+    #[case::controlled_element_without_support(concat!(
+        r#"<div id="f" role="combobox" aria-controls="l" aria-activedescendant="t"></div>"#,
+        r#"<div id="l"><div id="t" role="option"></div></div>"#
+    ), false)]
+    #[case::controlled_by_a_listbox(concat!(
+        r#"<div id="f" role="listbox" aria-controls="l" aria-activedescendant="t"></div>"#,
+        r#"<div id="l" role="listbox"><div id="t" role="option"></div></div>"#
+    ), false)]
     #[case::outside(concat!(
         r#"<div id="f" role="listbox" aria-activedescendant="t"></div>"#,
         r#"<div id="t" role="option"></div>"#
@@ -636,7 +658,7 @@ mod tests {
         r#"<div id="f" aria-activedescendant="t"><b id="t" role="option"></b></div>"#,
         false
     )]
-    fn the_active_descendant_is_one_below_the_focused_node(
+    fn the_active_descendant_is_one_that_the_focused_node_holds_or_controls(
         #[case] markup: &str,
         #[case] valid: bool,
     ) {

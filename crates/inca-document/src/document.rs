@@ -11,7 +11,7 @@ use std::rc::Rc;
 use inca_node::{NodeId, VirtualTree};
 use inca_style::StyleCache;
 
-use crate::semantics::Owns;
+use crate::semantics::{Controllers, Labels, Owns};
 use crate::text::History;
 use crate::text_controls::SelectionEvents;
 use crate::warnings::StyleWarnings;
@@ -96,6 +96,11 @@ pub struct DocumentState {
     pub(crate) accessibility: RefCell<Option<(u64, u64, Rc<AccessibilityTree>)>>,
     /// The ownership of `aria-owns` last resolved, kept by the same key.
     pub(crate) owns: RefCell<Option<(u64, u64, Rc<Owns>)>>,
+    /// The controllers of an active descendant last looked up, kept by the same key.
+    pub(crate) controllers: RefCell<Option<(u64, u64, Rc<Controllers>)>>,
+    /// The `label` elements of the tree last asked about, with the revision they were read at and
+    /// the root of that tree.
+    pub(crate) labels: RefCell<Option<(u64, NodeId, Rc<Labels>)>>,
 }
 
 impl Default for DocumentState {
@@ -139,6 +144,8 @@ impl DocumentState {
             changes: 0,
             accessibility: RefCell::default(),
             owns: RefCell::default(),
+            controllers: RefCell::default(),
+            labels: RefCell::default(),
         };
         state.sync_text_areas(&ids);
         state

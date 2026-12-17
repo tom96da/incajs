@@ -65,10 +65,6 @@ pub(crate) fn expose<E: EventSink + Clone + 'static>(
     };
     let runs = DrawnRuns::default();
     element = element.role(role);
-    // `gpui` honors it only below the focused node, which the tree has checked.
-    if frame.tree.active_descendant() == Some(id) {
-        element = element.aria_active_descendant();
-    }
     for action in AccessibleAction::ALL.map(platform_action) {
         let (runs, sink) = (Rc::clone(&runs), dispatch.clone());
         element = element.on_a11y_action(action, move |data, window, cx| {
@@ -86,6 +82,8 @@ pub(crate) fn expose<E: EventSink + Clone + 'static>(
     let actions = frame.document.accessible_actions(id);
     let pushed = pushed_children(spec, frame.tree);
     let expected = platform_children(frame.tree, id);
+    // `gpui` honors its own claim only below the focused node, so the property is written here.
+    let focused = frame.tree.focus() == Some(id);
     let (links, ids) = (Rc::clone(links), Rc::clone(&frame.ids));
     let (sink, scale) = (dispatch.clone(), frame.scale);
     element.a11y_synthetic_children(move |builder| {
@@ -100,6 +98,9 @@ pub(crate) fn expose<E: EventSink + Clone + 'static>(
             &mut links.borrow_mut(),
             &ids.borrow(),
         ));
+        if focused && let Some(target) = links.borrow_mut().claim_active(&ids.borrow()) {
+            node.set_active_descendant(target);
+        }
         let (Some(field), Some(state)) = (&data.text_field, sink.text_control(id)) else {
             return;
         };

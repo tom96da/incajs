@@ -27,6 +27,11 @@ pub(crate) struct Resolved {
 }
 
 impl Resolved {
+    /// Whether the `role` attribute gave the element another role than its own.
+    pub(super) fn is_overridden(self) -> bool {
+        self.explicit.is_some() && self.explicit != self.implicit
+    }
+
     /// Whether the role of the element is `none`, other than the implicit `none` of an `img` with
     /// an empty `alt`.
     pub(crate) fn is_presentational(self) -> bool {

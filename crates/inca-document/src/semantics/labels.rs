@@ -3,8 +3,13 @@
 
 //! The `label` elements of a labelable element.
 
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use inca_node::form::{InputKind, input_kind};
 use inca_node::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree};
+
+use crate::DocumentState;
 
 /// Whether `element` is a labelable element of HTML.
 pub(crate) fn is_labelable(element: &VirtualNode) -> bool {
@@ -16,41 +21,67 @@ pub(crate) fn is_labelable(element: &VirtualNode) -> bool {
         || (element.is_html("input") && input_kind(element) != InputKind::Hidden)
 }
 
-/// The `label` elements of the tree of `control` whose labeled control is `control`, in tree
-/// order. A `label` with `for` labels the first element of the tree with that ID when it is
-/// labelable, and one without `for` labels its first labelable descendant.
-pub(crate) fn labels(tree: &VirtualTree, control: NodeId) -> Vec<NodeId> {
-    let Some(element) = tree.get(control).filter(|node| is_labelable(node)) else {
-        return Vec::new();
-    };
-    let root = tree.ancestors(control).last().unwrap_or(control);
-    let own_id = element
-        .attributes()
-        .get("id")
-        .map(AttributeValue::text)
-        .filter(|id| tree.elements_with_ids(root, &[id.as_str()]).first() == Some(&control));
-    tree.subtree(root)
-        .into_iter()
-        .filter(|&id| {
-            tree.get(id)
-                .filter(|node| node.is_html("label"))
-                .is_some_and(|label| match label.attributes().get("for") {
-                    Some(name) => own_id.as_deref() == Some(name.text().as_str()),
-                    None => {
-                        tree.subtree(id)
-                            .into_iter()
-                            .skip(1)
-                            .find(|id| tree.get(*id).is_some_and(is_labelable))
-                            == Some(control)
-                    }
-                })
-        })
-        .collect()
+/// The `label` elements of each element that has one, in one tree.
+pub(crate) type Labels = HashMap<NodeId, Vec<NodeId>>;
+
+impl DocumentState {
+    /// The `label` elements of the tree of `control` whose labeled control is `control`, in tree
+    /// order. The labels of the tree last asked about are kept until the document changes.
+    pub(crate) fn labels(&self, control: NodeId) -> Vec<NodeId> {
+        if !self.tree.get(control).is_some_and(is_labelable) {
+            return Vec::new();
+        }
+        let root = self.tree.ancestors(control).last().unwrap_or(control);
+        let key = (self.revision(), root);
+        let mut cache = self.labels.borrow_mut();
+        let labels = match &*cache {
+            Some((revision, top, labels)) if (*revision, *top) == key => Rc::clone(labels),
+            _ => {
+                let labels = Rc::new(labels_under(&self.tree, root));
+                *cache = Some((key.0, key.1, Rc::clone(&labels)));
+                labels
+            }
+        };
+        labels.get(&control).cloned().unwrap_or_default()
+    }
+}
+
+/// The labels of the tree under `root`. A `label` with `for` labels the first element of the tree
+/// with that ID when it is labelable, and one without `for` labels its first labelable descendant.
+fn labels_under(tree: &VirtualTree, root: NodeId) -> Labels {
+    let ids = tree.subtree(root);
+    let labelable = |&id: &NodeId| tree.get(id).is_some_and(is_labelable);
+    let mut first_with_id = HashMap::new();
+    for &id in &ids {
+        if let Some(name) = tree
+            .get(id)
+            .and_then(|node| node.attributes().get("id"))
+            .map(AttributeValue::text)
+            .filter(|name| !name.is_empty())
+        {
+            first_with_id.entry(name).or_insert(id);
+        }
+    }
+    let mut labels = Labels::new();
+    for &id in &ids {
+        let Some(label) = tree.get(id).filter(|node| node.is_html("label")) else {
+            continue;
+        };
+        let control = match label.attributes().get("for") {
+            Some(name) => first_with_id.get(&name.text()).copied().filter(labelable),
+            None => tree.subtree(id).into_iter().skip(1).find(labelable),
+        };
+        if let Some(control) = control {
+            labels.entry(control).or_default().push(id);
+        }
+    }
+    labels
 }
 
 #[cfg(test)]
 mod tests {
-    use super::labels;
+    #![allow(clippy::unwrap_used)]
+
     use crate::tests::page;
     use rstest::rstest;
 
@@ -61,7 +92,17 @@ mod tests {
     fn a_label_for_an_element_that_is_not_labelable_labels_nothing(#[case] markup: &str) {
         let (document, ids) = page(markup);
 
-        assert_eq!(labels(document.tree(), ids["x"]), []);
+        assert_eq!(document.labels(ids["x"]), []);
+    }
+
+    #[test]
+    fn the_labels_of_a_control_follow_a_change_of_for() {
+        let (mut document, ids) = page(r#"<label id="l" for="x">L</label><input id="x">"#);
+        assert_eq!(document.labels(ids["x"]), [ids["l"]]);
+
+        document.set_attribute(ids["l"], "for", "y").unwrap();
+
+        assert_eq!(document.labels(ids["x"]), []);
     }
 
     #[test]
@@ -69,6 +110,6 @@ mod tests {
         let (document, ids) =
             page(r#"<template><label id="l" for="x">L</label></template><input id="x">"#);
 
-        assert_eq!(labels(document.tree(), ids["x"]), []);
+        assert_eq!(document.labels(ids["x"]), []);
     }
 }

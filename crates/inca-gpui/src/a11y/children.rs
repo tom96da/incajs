@@ -13,7 +13,8 @@ use inca_style::spec::ElementSpec;
 
 use super::role::node_role;
 
-/// The platform ids of the nodes that a frame moved, for the next frame. A window keeps one.
+/// The platform ids of the nodes that a frame moved and of the active descendant, for the next
+/// frame. A window keeps one.
 #[derive(Debug, Default)]
 pub struct PlatformIds(HashMap<NodeId, accesskit::NodeId>);
 
@@ -88,11 +89,19 @@ pub(crate) struct Links {
     dropped: Vec<NodeId>,
     /// Whether a moved node has to wait for another frame.
     waiting: bool,
+    /// The active descendant of the focused node.
+    active: Option<NodeId>,
+    /// The active descendant that the focused node asked about, with the id it gave. `None` while
+    /// the focused node has not run.
+    claimed: Option<(NodeId, Option<accesskit::NodeId>)>,
 }
 
 impl Links {
     pub(crate) fn new(root: &ElementSpec, tree: &AccessibilityTree) -> Self {
-        let mut links = Self::default();
+        let mut links = Self {
+            active: tree.active_descendant(),
+            ..Self::default()
+        };
         links.walk(root, tree, None);
         links
     }
@@ -114,8 +123,21 @@ impl Links {
         }
     }
 
-    /// Keeps the ids of this frame's moved nodes in `ids` and returns whether a node waits for
-    /// another frame. Called once every closure has run.
+    /// The id of the active descendant, for the platform node of the focused node. A target that
+    /// is drawn later has the id of the frame before.
+    pub(super) fn claim_active(&mut self, ids: &PlatformIds) -> Option<accesskit::NodeId> {
+        let target = self.active?;
+        let id = self
+            .learned
+            .get(&target)
+            .or_else(|| ids.0.get(&target))
+            .copied();
+        self.claimed = Some((target, id));
+        id
+    }
+
+    /// Keeps the learned ids of this frame in `ids` and returns whether a node waits for another
+    /// frame. Called once every closure has run.
     pub(super) fn finish(&self, ids: &mut PlatformIds) -> bool {
         debug_assert!(
             self.dropped
@@ -124,7 +146,10 @@ impl Links {
             "a dropped accessibility node is listed by no parent"
         );
         ids.0.clone_from(&self.learned);
-        self.waiting
+        let unclaimed = self.claimed.is_some_and(|(target, id)| {
+            !self.unlearned.contains(&target) && self.learned.get(&target) != id.as_ref()
+        });
+        self.waiting || unclaimed
     }
 }
 
@@ -140,9 +165,11 @@ pub(super) fn arrange(
 ) -> Vec<accesskit::NodeId> {
     // `gpui` refused a push, so no id can be told apart.
     if listed.len() != pushed.len() {
-        links
-            .unlearned
-            .extend(pushed.iter().filter(|node| links.moved.contains_key(node)));
+        links.unlearned.extend(
+            pushed
+                .iter()
+                .filter(|&node| links.moved.contains_key(node) || links.active == Some(*node)),
+        );
         // A parent that ran first listed the kept id of a node that is still here.
         let mut children: Vec<_> = listed
             .iter()
@@ -154,6 +181,9 @@ pub(super) fn arrange(
     }
     let mut here = HashMap::new();
     for (&node, &id) in pushed.iter().zip(listed) {
+        if links.active == Some(node) {
+            links.learned.insert(node, id);
+        }
         let Some(parent) = links.moved.get(&node) else {
             here.insert(node, id);
             continue;
@@ -249,6 +279,118 @@ mod tests {
         } else {
             [nav, listbox]
         })
+    }
+
+    /// `page` with the focus on `name`.
+    fn focused(mut page: Page, name: &str) -> Page {
+        let id = page.id(name);
+        page.document.set_attribute(id, "tabindex", "0").unwrap();
+        page.document.request_focus(id, false);
+        let _ = page.document.plan_focus_frame();
+        page.tree = page.document.accessibility_tree();
+        page
+    }
+
+    #[test]
+    fn a_focused_owner_before_the_host_of_its_active_descendant_waits_for_the_id() {
+        let page = focused(
+            page(&[
+                Element(
+                    "listbox",
+                    vec![
+                        ("role", "listbox"),
+                        ("aria-owns", "option"),
+                        ("aria-activedescendant", "option"),
+                    ],
+                    vec![],
+                ),
+                Element(
+                    "nav",
+                    vec![("role", "navigation")],
+                    vec![Element("option", vec![("role", "option")], vec![])],
+                ),
+            ]),
+            "listbox",
+        );
+        let mut ids = PlatformIds::default();
+
+        let mut links = page.links();
+        run(&page, "listbox", &[], &mut links, &ids);
+        assert_eq!(links.claim_active(&ids), None);
+        run(&page, "nav", &[9], &mut links, &ids);
+        assert!(links.finish(&mut ids));
+
+        let mut links = page.links();
+        run(&page, "listbox", &[], &mut links, &ids);
+        assert_eq!(links.claim_active(&ids), Some(id(9)));
+        run(&page, "nav", &[9], &mut links, &ids);
+        assert!(!links.finish(&mut ids));
+    }
+
+    #[test]
+    fn the_active_descendant_of_a_controlled_list_is_claimed_with_its_drawn_id() {
+        let page = focused(
+            page(&[
+                Element(
+                    "list",
+                    vec![("role", "listbox")],
+                    vec![Element("option", vec![("role", "option")], vec![])],
+                ),
+                Element(
+                    "combobox",
+                    vec![
+                        ("role", "combobox"),
+                        ("aria-controls", "list"),
+                        ("aria-activedescendant", "option"),
+                    ],
+                    vec![],
+                ),
+            ]),
+            "combobox",
+        );
+        let mut ids = PlatformIds::default();
+        let mut links = page.links();
+
+        run(&page, "list", &[9], &mut links, &ids);
+
+        assert_eq!(links.claim_active(&ids), Some(id(9)));
+        assert!(!links.finish(&mut ids));
+    }
+
+    #[test]
+    fn an_active_descendant_whose_host_had_a_refused_push_waits_for_no_frame() {
+        let page = focused(
+            page(&[Element(
+                "listbox",
+                vec![("role", "listbox"), ("aria-activedescendant", "option")],
+                vec![Element("option", vec![("role", "option")], vec![])],
+            )]),
+            "listbox",
+        );
+        let mut ids = PlatformIds::default();
+        let mut links = page.links();
+
+        run(&page, "listbox", &[], &mut links, &ids);
+
+        assert!(!links.finish(&mut ids));
+    }
+
+    #[test]
+    fn a_focused_node_that_is_not_drawn_waits_for_no_frame() {
+        let page = focused(
+            page(&[Element(
+                "listbox",
+                vec![("role", "listbox"), ("aria-activedescendant", "option")],
+                vec![Element("option", vec![("role", "option")], vec![])],
+            )]),
+            "listbox",
+        );
+        let mut links = page.links();
+        let mut ids = PlatformIds::default();
+
+        run(&page, "listbox", &[9], &mut links, &ids);
+
+        assert!(!links.finish(&mut ids));
     }
 
     #[test]

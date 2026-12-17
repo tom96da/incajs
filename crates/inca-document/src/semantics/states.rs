@@ -12,7 +12,8 @@ use inca_node::form::{
 };
 use inca_node::tree::{NodeId, VirtualNode};
 
-use super::role::is_focusable;
+use super::implicit_role::Named;
+use super::role::{Resolved, is_focusable};
 use super::roles::{AriaAttribute, Role};
 use super::tab_index::is_summary_of_details;
 use crate::DocumentState;
@@ -129,6 +130,23 @@ impl DocumentState {
         }
     }
 
+    /// Whether the native state or hint of `element` that `attribute` stands for is exposed. It is
+    /// left out only when the `role` attribute gave the element another role than its own, and
+    /// `role` does not support the attribute.
+    pub(super) fn keeps_native(
+        &self,
+        node: NodeId,
+        element: &VirtualNode,
+        role: Option<Role>,
+        attribute: AriaAttribute,
+    ) -> bool {
+        supports(role, attribute)
+            || !element.attributes().contains_key("role")
+            || !self
+                .resolve(node, Named::Compute)
+                .is_some_and(Resolved::is_overridden)
+    }
+
     fn disabled(&self, node: NodeId, element: &VirtualNode, role: Option<Role>) -> bool {
         let tree = &self.tree;
         is_actually_disabled(tree, node)
@@ -154,10 +172,13 @@ impl DocumentState {
     }
 
     fn checked(&self, node: NodeId, element: &VirtualNode, role: Option<Role>) -> Option<Toggle> {
-        let role = role.filter(|role| role.supports(AriaAttribute::Checked))?;
-        if element.is_html("input") && input_kind(element).checkedness_applies() {
+        if element.is_html("input")
+            && input_kind(element).checkedness_applies()
+            && self.keeps_native(node, element, role, AriaAttribute::Checked)
+        {
             return Some(toggle(is_checked(&self.tree, node)));
         }
+        let role = role.filter(|role| role.supports(AriaAttribute::Checked))?;
         match token(element, "aria-checked").as_deref() {
             Some("true") => Some(Toggle::True),
             Some("false") => Some(Toggle::False),
@@ -181,7 +202,7 @@ impl DocumentState {
         let tree = &self.tree;
         if element.is_html("summary")
             && is_summary_of_details(tree, node, element)
-            && supports(role, AriaAttribute::Expanded)
+            && self.keeps_native(node, element, role, AriaAttribute::Expanded)
         {
             let details = element.parent().and_then(|parent| tree.get(parent))?;
             return Some(details.attributes().contains_key("open"));
@@ -190,7 +211,9 @@ impl DocumentState {
     }
 
     fn selected(&self, node: NodeId, element: &VirtualNode, role: Option<Role>) -> Option<bool> {
-        if element.is_html("option") && supports(role, AriaAttribute::Selected) {
+        if element.is_html("option")
+            && self.keeps_native(node, element, role, AriaAttribute::Selected)
+        {
             return Some(is_selected(&self.tree, node));
         }
         aria_bool(element, role, "aria-selected", AriaAttribute::Selected)
@@ -198,23 +221,24 @@ impl DocumentState {
     }
 
     fn required(&self, node: NodeId, element: &VirtualNode, role: Option<Role>) -> bool {
-        if !supports(role, AriaAttribute::Required) {
-            return false;
-        }
         let native = element.is_html("textarea")
             || element.is_html("select")
             || (element.is_html("input") && input_kind(element).required_applies());
         if native {
-            return is_required(&self.tree, node);
+            return self.keeps_native(node, element, role, AriaAttribute::Required)
+                && is_required(&self.tree, node);
         }
-        is_true(element, "aria-required")
+        supports(role, AriaAttribute::Required) && is_true(element, "aria-required")
     }
 
     fn invalid(&self, node: NodeId, element: &VirtualNode, role: Option<Role>) -> Option<Invalid> {
         let aria =
             token(element, "aria-invalid").filter(|_| supports(role, AriaAttribute::Invalid));
         match aria.as_deref() {
-            None | Some("") => self.native_invalid(node),
+            None | Some("") => self
+                .keeps_native(node, element, role, AriaAttribute::Invalid)
+                .then(|| self.native_invalid(node))
+                .flatten(),
             Some("false") => None,
             Some("grammar") => Some(Invalid::Grammar),
             Some("spelling") => Some(Invalid::Spelling),
@@ -223,13 +247,14 @@ impl DocumentState {
     }
 
     fn read_only_state(&self, node: NodeId, element: &VirtualNode, role: Option<Role>) -> bool {
-        if !supports(role, AriaAttribute::Readonly) {
-            return false;
-        }
         if element.is_html("textarea")
             || (element.is_html("input") && input_kind(element).readonly_applies())
         {
-            return element.attributes().contains_key("readonly");
+            return self.keeps_native(node, element, role, AriaAttribute::Readonly)
+                && element.attributes().contains_key("readonly");
+        }
+        if !supports(role, AriaAttribute::Readonly) {
+            return false;
         }
         match token(element, "aria-readonly").as_deref() {
             Some("true") => true,
@@ -435,6 +460,9 @@ mod tests {
     #[case::required_input(r#"<input id="t" required>"#, true)]
     #[case::aria_false_is_ignored(r#"<input id="t" required aria-required="false">"#, true)]
     #[case::input_as_a_button(r#"<input id="t" role="button" required>"#, false)]
+    #[case::radio_input(r#"<input id="t" type="radio" required>"#, true)]
+    #[case::file_input(r#"<input id="t" type="file" required>"#, true)]
+    #[case::role_of_its_own(r#"<input id="t" type="radio" role="radio" required>"#, true)]
     #[case::aria_true_on_a_textbox(
         r#"<div id="t" role="textbox" aria-required="true"></div>"#,
         true
@@ -447,6 +475,7 @@ mod tests {
     #[case::text_input(r#"<input id="t" readonly>"#, true)]
     #[case::textarea(r#"<textarea id="t" readonly></textarea>"#, true)]
     #[case::checkbox(r#"<input id="t" type="checkbox" readonly>"#, false)]
+    #[case::date_input(r#"<input id="t" type="date" readonly>"#, true)]
     #[case::aria_on_a_slider(r#"<div id="t" role="slider" aria-readonly="true"></div>"#, true)]
     #[case::input_as_a_button(r#"<input id="t" role="button" readonly>"#, false)]
     #[case::cell_of_a_read_only_grid(
@@ -507,6 +536,7 @@ mod tests {
     #[case::mismatch_at_load(r#"<input id="t" type="email" value="no">"#, Some(Invalid::True))]
     #[case::required_mismatch_waits(r#"<input id="t" type="email" value="no" required>"#, None)]
     #[case::aria_false_wins(r#"<input id="t" type="email" value="no" aria-invalid="false">"#, None)]
+    #[case::mismatch_as_a_button(r#"<input id="t" type="email" value="no" role="button">"#, None)]
     #[case::aria_true_wins(r#"<input id="t" aria-invalid="true">"#, Some(Invalid::True))]
     #[case::empty_aria_falls_to_native(
         r#"<input id="t" type="email" value="no" aria-invalid="">"#,

@@ -44,7 +44,7 @@ impl AccessibilityTree {
     }
 
     /// The member that `aria-activedescendant` of the focused member names, `None` unless it is
-    /// below that member.
+    /// below that member or below an element that it controls.
     #[must_use]
     pub fn active_descendant(&self) -> Option<NodeId> {
         self.active_descendant

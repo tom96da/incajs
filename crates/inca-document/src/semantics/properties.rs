@@ -79,22 +79,20 @@ impl DocumentState {
                 None
             },
             multiselectable: if element.is_html("select") {
-                supports(AriaAttribute::Multiselectable)
-                    && element.attributes().contains_key("multiple")
+                element.attributes().contains_key("multiple")
+                    && self.keeps_native(node, element, role, AriaAttribute::Multiselectable)
             } else {
                 aria_true(AriaAttribute::Multiselectable, "aria-multiselectable")
             },
             modal: aria_true(AriaAttribute::Modal, "aria-modal"),
-            placeholder: if supports(AriaAttribute::Placeholder) {
-                placeholder(element).or_else(|| {
-                    element
-                        .attributes()
-                        .get("aria-placeholder")
+            placeholder: placeholder(element)
+                .filter(|_| self.keeps_native(node, element, role, AriaAttribute::Placeholder))
+                .or_else(|| {
+                    supports(AriaAttribute::Placeholder)
+                        .then(|| element.attributes().get("aria-placeholder"))
+                        .flatten()
                         .map(AttributeValue::text)
-                })
-            } else {
-                None
-            },
+                }),
         }
     }
 }
@@ -226,10 +224,14 @@ mod tests {
     )]
     #[case::textbox(r#"<div id="t" role="textbox" aria-placeholder="q"></div>"#, Some("q"))]
     #[case::password_input(r#"<input id="t" type="password" aria-placeholder="q">"#, Some("q"))]
-    #[case::number_input(r#"<input id="t" type="number" placeholder="p">"#, None)]
-    #[case::input_as_a_combobox(
+    #[case::number_input(r#"<input id="t" type="number" placeholder="p">"#, Some("p"))]
+    #[case::native_wins_without_role_support(
+        r#"<input id="t" type="number" placeholder="p" aria-placeholder="q">"#,
+        Some("p")
+    )]
+    #[case::input_with_a_list(
         r#"<input id="t" list="l" placeholder="p"><datalist id="l"></datalist>"#,
-        None
+        Some("p")
     )]
     #[case::input_as_a_button(r#"<input id="t" role="button" placeholder="p">"#, None)]
     fn placeholder_is_the_attribute_when_not_empty_else_aria(

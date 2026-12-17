@@ -35,6 +35,7 @@ export interface AccessibleTree {
 /** The role numbers of AT-SPI that the tests read. */
 export const ROLE = {
   checkBox: 7,
+  comboBox: 11,
   listItem: 32,
   button: 43,
   statusBar: 54,

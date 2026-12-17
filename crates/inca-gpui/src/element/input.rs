@@ -17,7 +17,7 @@ use crate::input::{
     CARET_WIDTH, Highlights, InputRequest, Row, TextControlLayout, glyph_xs, highlights,
     scroll_to_caret, stops_of, x_at,
 };
-use inca_document::{TextControlState, masked_offset, password_mask};
+use inca_document::{TextControlState, masked_offset, masked_offsets, password_mask};
 use inca_node::tree::NodeId;
 
 /// The selection fill.
@@ -275,7 +275,13 @@ impl<E: EventSink + Clone + 'static> Element for InputElement<E> {
             vec![(0, 0.0)]
         } else {
             let xs = glyph_xs(&line, len);
-            stops_of(state.value(), |at| xs[shaped(at)])
+            if self.password {
+                masked_offsets(state.value())
+                    .map(|(at, masked)| (at, xs[masked]))
+                    .collect()
+            } else {
+                stops_of(state.value(), |at| xs[at])
+            }
         };
         let focus = self.sink.focus_handle(self.node);
         let focused = focus

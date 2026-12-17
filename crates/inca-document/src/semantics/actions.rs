@@ -4,6 +4,7 @@
 //! The actions that assistive technology may take on a node.
 
 use std::iter::successors;
+use std::rc::Rc;
 
 use inca_node::form::is_read_only_control;
 use inca_node::tree::NodeId;
@@ -93,6 +94,9 @@ fn clickable(role: Option<Role>) -> bool {
     )
 }
 
+/// The elements that control where their active descendant is, with what each controls.
+pub(crate) type Controllers = Vec<(NodeId, Vec<NodeId>)>;
+
 impl DocumentState {
     /// The actions that assistive technology may take on `node`. Empty for a node that is not an
     /// element and an unknown id. A disabled element takes no click, no value change and no
@@ -171,24 +175,50 @@ impl DocumentState {
     /// The `combobox`, `textbox` or `searchbox` with an active descendant that `aria-controls`
     /// one of `containers`.
     fn controller_of(&self, containers: &[NodeId]) -> Option<NodeId> {
-        // shortcut: scans the document for each node with an id and a role that nothing above
-        // holds. Keep the controllers per revision if large documents make the tree slow.
-        self.tree
-            .subtree(self.tree.document_element()?)
-            .into_iter()
-            .find(|&id| {
-                self.holds_active_descendant(id)
-                    && matches!(
-                        self.role(id),
-                        Some(Role::Combobox | Role::Textbox | Role::Searchbox)
-                    )
-                    && self
-                        .tree
-                        .aria_elements(id, "aria-controls")
-                        .is_some_and(|controlled| {
-                            controlled.iter().any(|one| containers.contains(one))
-                        })
-            })
+        self.controllers()
+            .iter()
+            .find(|(_, controlled)| controlled.iter().any(|one| containers.contains(one)))
+            .map(|&(id, _)| id)
+    }
+
+    /// Each element that can name an active descendant in what it controls, with what it controls,
+    /// kept until the document or its interaction state changes.
+    fn controllers(&self) -> Rc<Controllers> {
+        let key = (self.revision(), self.tree.interaction_generation());
+        if let Some((revision, interaction, controllers)) = &*self.controllers.borrow()
+            && (*revision, *interaction) == key
+        {
+            return Rc::clone(controllers);
+        }
+        let controllers: Rc<Controllers> = Rc::new(
+            self.tree
+                .document_element()
+                .map_or_default(|top| self.tree.subtree(top))
+                .into_iter()
+                .filter(|&id| self.holds_active_descendant(id))
+                .filter_map(|id| Some((id, self.controlled_by(id)?)))
+                .collect(),
+        );
+        *self.controllers.borrow_mut() = Some((key.0, key.1, Rc::clone(&controllers)));
+        controllers
+    }
+
+    /// The elements that `aria-controls` of `id` names and that support `aria-activedescendant`,
+    /// when `id` has a role that lets its active descendant be in one of them.
+    pub(super) fn controlled_by(&self, id: NodeId) -> Option<Vec<NodeId>> {
+        matches!(
+            self.role(id),
+            Some(Role::Combobox | Role::Textbox | Role::Searchbox)
+        )
+        .then(|| self.tree.aria_elements(id, "aria-controls"))
+        .flatten()
+        .map(|mut controlled| {
+            controlled.retain(|&one| {
+                self.role(one)
+                    .is_some_and(|role| role.supports(AriaAttribute::Activedescendant))
+            });
+            controlled
+        })
     }
 }
 
@@ -300,6 +330,10 @@ mod tests {
         r#"<input role="combobox" aria-controls="l" aria-activedescendant="">"#,
         r#"<div id="l" role="listbox"><b id="t" role="option"></b></div>"#
     ), true)]
+    #[case::controlled_element_without_support(concat!(
+        r#"<input role="combobox" aria-controls="l" aria-activedescendant="">"#,
+        r#"<div id="l"><b id="t" role="option"></b></div>"#
+    ), false)]
     #[case::without_a_role(
         r#"<div role="listbox" tabindex="0" aria-activedescendant=""><b id="t"></b></div>"#,
         false
@@ -317,6 +351,21 @@ mod tests {
         #[case] want: bool,
     ) {
         assert_eq!(actions_of(markup).contains(&Focus), want);
+    }
+
+    #[test]
+    fn the_controller_of_an_option_follows_a_change_of_aria_controls() {
+        let (mut document, ids) = page(concat!(
+            r#"<input id="c" role="combobox" aria-controls="l" aria-activedescendant="">"#,
+            r#"<div id="l" role="listbox"><b id="t" role="option"></b></div>"#,
+        ));
+        assert_eq!(document.focus_target(ids["t"]), Some(ids["c"]));
+
+        document
+            .remove_attribute(ids["c"], "aria-controls")
+            .unwrap();
+
+        assert_eq!(document.focus_target(ids["t"]), None);
     }
 
     #[test]

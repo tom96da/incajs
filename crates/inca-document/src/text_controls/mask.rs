@@ -27,15 +27,36 @@ pub fn masked_offset(value: &str, offset: usize) -> usize {
     before.encode_utf16().count() * BULLET.len_utf8()
 }
 
+/// Each character boundary of `value`, the end included, with its offset in [`password_mask`].
+pub fn masked_offsets(value: &str) -> impl Iterator<Item = (usize, usize)> {
+    let mut masked = 0;
+    value
+        .char_indices()
+        .map(|(at, c)| (at, c.len_utf16()))
+        .chain([(value.len(), 0)])
+        .map(move |(at, units)| {
+            let offset = (at, masked);
+            masked += units * BULLET.len_utf8();
+            offset
+        })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{masked_offset, password_mask};
+    use super::{masked_offset, masked_offsets, password_mask};
     use rstest::rstest;
 
     #[test]
     fn the_mask_counts_utf16_code_units() {
         assert_eq!(password_mask("ab"), "\u{2022}\u{2022}");
         assert_eq!(masked_offset("\u{1F600}a", 4), 6);
+    }
+
+    #[test]
+    fn the_masked_offsets_are_those_of_every_boundary_and_the_end() {
+        let offsets: Vec<_> = masked_offsets("a\u{1F600}é").collect();
+
+        assert_eq!(offsets, [(0, 0), (1, 3), (5, 9), (7, 12)]);
     }
 
     #[rstest]

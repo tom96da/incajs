@@ -61,6 +61,7 @@ const APP_VUE = dedent`
   const click = ref("none");
   const selection = ref("none");
   const scroll = ref(0);
+  const fruit = ref("apple");
 
   const select = (event) => {
     selection.value = event.target.selectionStart + "," + event.target.selectionEnd;
@@ -103,6 +104,15 @@ const APP_VUE = dedent`
         <div role="option">Circle</div>
         <div id="square" role="option">Square</div>
       </div>
+      <div role="listbox" aria-label="Tones" tabindex="0" aria-owns="warm" aria-activedescendant="warm"></div>
+      <div id="warm" role="option">Warm</div>
+      <input role="combobox" aria-label="Pick" aria-controls="fruits" :aria-activedescendant="fruit" />
+      <div id="fruits" role="listbox" aria-label="Fruits">
+        <div id="apple" role="option">Apple</div>
+        <div id="pear" role="option">Pear</div>
+      </div>
+      <button @click="fruit = 'pear'">Choose pear</button>
+      <button @click="fruit = null">Unpick</button>
       <p id="focus">{{ focus }}</p>
       <p id="click">{{ click }}</p>
       <p id="selection">{{ selection }}</p>
@@ -156,6 +166,10 @@ describe.skipIf(process.platform !== "linux")("AT-SPI", { timeout: 40_000 }, () 
     }
     return names;
   };
+
+  /** Whether an object has the focused state. */
+  const isFocused = async (node: Accessible) =>
+    (await states(atspi!.bus, node)).includes("focused");
 
   beforeAll(async () => {
     const outputs = [
@@ -414,6 +428,30 @@ describe.skipIf(process.platform !== "linux")("AT-SPI", { timeout: 40_000 }, () 
     await vi.waitFor(async () => expect(await states(atspi!.bus, option)).toContain("focused"), {
       timeout: WAIT_TIMEOUT_MS,
     });
+  });
+
+  it("reports an owned active descendant of the focused listbox as focused", async () => {
+    onTestFailed(() => console.error(`--- host stderr ---\n${stderrText}`));
+    const option = await object(ROLE.listItem, "Warm");
+    await grabFocus(atspi!.bus, await object(ROLE.listBox, "Tones"));
+    await expect.poll(() => isFocused(option), { timeout: WAIT_TIMEOUT_MS }).toBe(true);
+  });
+
+  it("moves the focus with an active descendant in a controlled list", async () => {
+    onTestFailed(() => console.error(`--- host stderr ---\n${stderrText}`));
+    const combobox = await object(ROLE.comboBox, "Pick");
+    const apple = await object(ROLE.listItem, "Apple");
+    const pear = await object(ROLE.listItem, "Pear");
+    await grabFocus(atspi!.bus, combobox);
+    await expect.poll(() => isFocused(apple), { timeout: WAIT_TIMEOUT_MS }).toBe(true);
+
+    await doAction(atspi!.bus, await object(ROLE.button, "Choose pear"));
+    await expect.poll(() => isFocused(pear), { timeout: WAIT_TIMEOUT_MS }).toBe(true);
+    await expect.poll(() => isFocused(apple), { timeout: WAIT_TIMEOUT_MS }).toBe(false);
+
+    await doAction(atspi!.bus, await object(ROLE.button, "Unpick"));
+    await expect.poll(() => isFocused(combobox), { timeout: WAIT_TIMEOUT_MS }).toBe(true);
+    await expect.poll(() => isFocused(pear), { timeout: WAIT_TIMEOUT_MS }).toBe(false);
   });
 
   it("clicks an owned option through the Action interface", async () => {

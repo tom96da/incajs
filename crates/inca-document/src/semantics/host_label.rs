@@ -7,7 +7,7 @@
 use inca_node::form::{InputKind, input_kind};
 use inca_node::tree::{AttributeValue, NodeId, NodeKind, VirtualNode};
 
-use super::labels::{is_labelable, labels};
+use super::labels::is_labelable;
 use super::name::{Context, Part, Source, Walk};
 use super::role::first_child_named;
 
@@ -21,7 +21,9 @@ impl Walk<'_> {
         cx: Context,
     ) -> Option<Part> {
         if cx.control.is_none() && is_labelable(node) {
-            let names: Vec<String> = labels(&self.state.tree, id)
+            let names: Vec<String> = self
+                .state
+                .labels(id)
                 .into_iter()
                 .map(|label| {
                     let cx = Context {

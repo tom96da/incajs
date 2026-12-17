@@ -2532,10 +2532,7 @@ A fixed entry is deleted and its ID is never reused.
 - **B-464 Most ARIA properties of composite widgets and tables are not carried**
   `Units: document,gpui · Size: M · Impact: Medium`
 
-  `aria-activedescendant` announces an active item only inside the focused element, so a combobox
-  whose items are in a popup it controls announces none. `gpui` honors the claim of a node only
-  below the focused one. These reach no assistive technology, so a virtual list announces no
-  position:
+  These reach no assistive technology, so a virtual list announces no position:
 
   - `aria-controls`, `aria-details`, `aria-errormessage`, `aria-flowto`
   - `aria-posinset`, `aria-setsize`, `aria-sort`
@@ -2547,3 +2544,11 @@ A fixed entry is deleted and its ID is never reused.
 
   Fix: carry each one that AccessKit has a field or a role for in the accessibility tree, and write
   it on the platform node.
+
+- **B-465 A role that HTML does not allow drops the native state**
+  `Units: document · Size: M · Impact: Low`
+
+  A native state or hint, such as `checked` or `placeholder`, is left out when the `role` attribute
+  gives the element a role that does not support it. ARIA in HTML lists the roles each element may
+  take, and Incarnative.js does not hold that list, so a role that is not allowed also drops the
+  state. Fix: keep the list in `inca-document` and ignore the `role` it does not allow.

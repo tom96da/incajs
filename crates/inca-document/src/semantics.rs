@@ -27,11 +27,13 @@ mod tab_index;
 mod table;
 
 pub use accessibility_tree::{AccessibilityTree, AccessibleNode, Content, ElementData, TextField};
+pub(crate) use actions::Controllers;
 pub use actions::{AccessibleAction, AccessibleActions};
 pub use aria::{
     ARIA_REFLECTIONS, AriaKind, AriaReferences, AriaReflection, aria_reflection,
     element_aria_attribute,
 };
+pub(crate) use labels::Labels;
 pub use live::Politeness;
 pub(crate) use owns::Owns;
 pub use properties::{HasPopup, Orientation, Properties};
