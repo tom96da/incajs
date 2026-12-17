@@ -16,6 +16,7 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - `input` and `textarea` tell whether their value is valid and why not ([e2876086](https://github.com/tom96da/incajs/commit/e2876086))
 - `checkValidity()` and `reportValidity()` fire `invalid` at a control that fails a check ([e2876086](https://github.com/tom96da/incajs/commit/e2876086))
 - `setCustomValidity()` makes a control invalid with a message of the script ([e2876086](https://github.com/tom96da/incajs/commit/e2876086))
+- assistive technology on macOS and Linux reads and operates the elements of an app ([d1986233](https://github.com/tom96da/incajs/commit/d1986233))
 
 ### Changed
 
@@ -24,6 +25,7 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - an exhausted node id throws a `RangeError` that says to restart the app ([55f6bbe3](https://github.com/tom96da/incajs/commit/55f6bbe3))
 - a removed node keeps its listeners while the script holds it and frees them when it lets go ([0e968009](https://github.com/tom96da/incajs/commit/0e968009))
 - `addEventListener()` and handler properties work on a removed node that the script holds ([0e968009](https://github.com/tom96da/incajs/commit/0e968009))
+- `type="password"` is drawn as bullets, and copy and cut leave its value alone ([d1986233](https://github.com/tom96da/incajs/commit/d1986233))
 
 ### Fixed
 
