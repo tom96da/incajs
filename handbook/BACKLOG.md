@@ -2445,13 +2445,6 @@ A fixed entry is deleted and its ID is never reused.
   The names of a template are few, but `v-on="obj"` with keys made at run time adds a new entry for
   each new key. Fix: cap the map, or parse a key that is not cached without storing it.
 
-- **B-451 A text field gives assistive technology no word boundaries**
-  `Units: gpui,document · Size: S · Impact: Low`
-
-  The text runs of an `input` and a `textarea` carry no word starts, so moving by word inside a
-  field reads the whole row. Fix: take the word starts from the word segmentation of
-  `inca-document/src/text/word.rs` that Ctrl+Arrow uses.
-
 - **B-452 `aria-relevant` has no effect**
   `Units: document,gpui · Size: M · Impact: Low`
 
