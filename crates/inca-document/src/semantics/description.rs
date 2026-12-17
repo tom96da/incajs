@@ -29,8 +29,7 @@ impl DocumentState {
             return String::new();
         };
         self.description_of(node, element, || {
-            self.role(node)
-                .map_or(Source::Other, |role| self.name_and_source(node, role).1)
+            self.name_and_source(node, self.role(node)).1
         })
     }
 

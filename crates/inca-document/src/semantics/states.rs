@@ -122,7 +122,7 @@ impl DocumentState {
             expanded: self.expanded(node, element, role),
             selected: self.selected(node, element, role),
             required: self.required(node, element, role),
-            read_only: read_only(element, role),
+            read_only: self.read_only_state(node, element, role),
             invalid: self.invalid(node, element, role),
             busy: is_true(element, "aria-busy"),
             current: current(element),
@@ -154,10 +154,10 @@ impl DocumentState {
     }
 
     fn checked(&self, node: NodeId, element: &VirtualNode, role: Option<Role>) -> Option<Toggle> {
+        let role = role.filter(|role| role.supports(AriaAttribute::Checked))?;
         if element.is_html("input") && input_kind(element).checkedness_applies() {
             return Some(toggle(is_checked(&self.tree, node)));
         }
-        let role = role.filter(|role| role.supports(AriaAttribute::Checked))?;
         match token(element, "aria-checked").as_deref() {
             Some("true") => Some(Toggle::True),
             Some("false") => Some(Toggle::False),
@@ -179,7 +179,10 @@ impl DocumentState {
 
     fn expanded(&self, node: NodeId, element: &VirtualNode, role: Option<Role>) -> Option<bool> {
         let tree = &self.tree;
-        if element.is_html("summary") && is_summary_of_details(tree, node, element) {
+        if element.is_html("summary")
+            && is_summary_of_details(tree, node, element)
+            && supports(role, AriaAttribute::Expanded)
+        {
             let details = element.parent().and_then(|parent| tree.get(parent))?;
             return Some(details.attributes().contains_key("open"));
         }
@@ -187,7 +190,7 @@ impl DocumentState {
     }
 
     fn selected(&self, node: NodeId, element: &VirtualNode, role: Option<Role>) -> Option<bool> {
-        if element.is_html("option") {
+        if element.is_html("option") && supports(role, AriaAttribute::Selected) {
             return Some(is_selected(&self.tree, node));
         }
         aria_bool(element, role, "aria-selected", AriaAttribute::Selected)
@@ -195,13 +198,16 @@ impl DocumentState {
     }
 
     fn required(&self, node: NodeId, element: &VirtualNode, role: Option<Role>) -> bool {
+        if !supports(role, AriaAttribute::Required) {
+            return false;
+        }
         let native = element.is_html("textarea")
             || element.is_html("select")
             || (element.is_html("input") && input_kind(element).required_applies());
         if native {
             return is_required(&self.tree, node);
         }
-        supports(role, AriaAttribute::Required) && is_true(element, "aria-required")
+        is_true(element, "aria-required")
     }
 
     fn invalid(&self, node: NodeId, element: &VirtualNode, role: Option<Role>) -> Option<Invalid> {
@@ -214,6 +220,44 @@ impl DocumentState {
             Some("spelling") => Some(Invalid::Spelling),
             Some(_) => Some(Invalid::True),
         }
+    }
+
+    fn read_only_state(&self, node: NodeId, element: &VirtualNode, role: Option<Role>) -> bool {
+        if !supports(role, AriaAttribute::Readonly) {
+            return false;
+        }
+        if element.is_html("textarea")
+            || (element.is_html("input") && input_kind(element).readonly_applies())
+        {
+            return element.attributes().contains_key("readonly");
+        }
+        match token(element, "aria-readonly").as_deref() {
+            Some("true") => true,
+            Some("false") => false,
+            _ => {
+                matches!(
+                    role,
+                    Some(Role::Gridcell | Role::Columnheader | Role::Rowheader)
+                ) && self.in_read_only_grid(node)
+            }
+        }
+    }
+
+    /// Whether the nearest `grid` or `treegrid` above `node` that has an `aria-readonly` of
+    /// `true` or `false` has `true`.
+    fn in_read_only_grid(&self, node: NodeId) -> bool {
+        successors(self.accessibility_parent(node), |&id| {
+            self.accessibility_parent(id)
+        })
+        .find_map(|id| {
+            let value = match token(self.tree.get(id)?, "aria-readonly")?.as_str() {
+                "true" => true,
+                "false" => false,
+                _ => return None,
+            };
+            matches!(self.role(id), Some(Role::Grid | Role::Treegrid)).then_some(value)
+        })
+        .unwrap_or(false)
     }
 
     /// A missing value waits for the user, as `required` does, and the other constraints do not.
@@ -262,15 +306,6 @@ fn pressed(element: &VirtualNode, role: Option<Role>) -> Option<Toggle> {
     }
 }
 
-fn read_only(element: &VirtualNode, role: Option<Role>) -> bool {
-    if element.is_html("textarea")
-        || (element.is_html("input") && input_kind(element).readonly_applies())
-    {
-        return element.attributes().contains_key("readonly");
-    }
-    supports(role, AriaAttribute::Readonly) && is_true(element, "aria-readonly")
-}
-
 fn current(element: &VirtualNode) -> Option<Current> {
     match token(element, "aria-current").as_deref() {
         None | Some("" | "false") => None,
@@ -312,6 +347,8 @@ mod tests {
         T
     )]
     #[case::aria_mixed_is_ignored(r#"<input id="t" type="checkbox" aria-checked="mixed">"#, F)]
+    #[case::checkbox_as_a_button(r#"<input id="t" type="checkbox" role="button" checked>"#, None)]
+    #[case::checkbox_as_a_switch(r#"<input id="t" type="checkbox" role="switch" checked>"#, T)]
     #[case::aria_true(r#"<div id="t" role="checkbox" aria-checked="true"></div>"#, T)]
     #[case::aria_false(r#"<div id="t" role="checkbox" aria-checked="false"></div>"#, F)]
     #[case::aria_mixed(r#"<div id="t" role="checkbox" aria-checked="mixed"></div>"#, M)]
@@ -363,6 +400,10 @@ mod tests {
     )]
     #[case::invalid_token(r#"<div id="t" role="button" aria-expanded="x"></div>"#, None)]
     #[case::file_input(r#"<input id="t" type="file" aria-expanded="true">"#, Some(true))]
+    #[case::summary_as_a_note(
+        r#"<details><summary id="t" role="note">s</summary></details>"#,
+        None
+    )]
     fn expanded_follows_the_details_then_aria(#[case] markup: &str, #[case] want: Option<bool>) {
         assert_eq!(states_of(markup).expanded, want);
     }
@@ -380,6 +421,10 @@ mod tests {
         r#"<select multiple><option id="t" aria-selected="true">a</option></select>"#,
         Some(false)
     )]
+    #[case::option_as_a_menuitem(
+        r#"<select multiple><option id="t" role="menuitem" tabindex="0">a</option></select>"#,
+        None
+    )]
     #[case::tab_defaults_to_false(r#"<div id="t" role="tab"></div>"#, Some(false))]
     #[case::aria_true_on_a_row(r#"<div id="t" role="row" aria-selected="true"></div>"#, Some(true))]
     fn selected_follows_the_option_then_aria(#[case] markup: &str, #[case] want: Option<bool>) {
@@ -389,6 +434,7 @@ mod tests {
     #[rstest]
     #[case::required_input(r#"<input id="t" required>"#, true)]
     #[case::aria_false_is_ignored(r#"<input id="t" required aria-required="false">"#, true)]
+    #[case::input_as_a_button(r#"<input id="t" role="button" required>"#, false)]
     #[case::aria_true_on_a_textbox(
         r#"<div id="t" role="textbox" aria-required="true"></div>"#,
         true
@@ -402,6 +448,45 @@ mod tests {
     #[case::textarea(r#"<textarea id="t" readonly></textarea>"#, true)]
     #[case::checkbox(r#"<input id="t" type="checkbox" readonly>"#, false)]
     #[case::aria_on_a_slider(r#"<div id="t" role="slider" aria-readonly="true"></div>"#, true)]
+    #[case::input_as_a_button(r#"<input id="t" role="button" readonly>"#, false)]
+    #[case::cell_of_a_read_only_grid(
+        r#"<div role="grid" aria-readonly="true"><div role="row">
+            <div id="t" role="gridcell"></div></div></div>"#,
+        true
+    )]
+    #[case::column_header_of_a_read_only_treegrid(
+        r#"<div role="treegrid" aria-readonly="true"><div role="row">
+            <div id="t" role="columnheader"></div></div></div>"#,
+        true
+    )]
+    #[case::row_header_of_a_read_only_grid(
+        r#"<table role="grid" aria-readonly="true"><tr><th id="t" scope="row"></th></tr></table>"#,
+        true
+    )]
+    #[case::cell_that_overrides_its_grid(
+        r#"<div role="grid" aria-readonly="true"><div role="row">
+            <div id="t" role="gridcell" aria-readonly="false"></div></div></div>"#,
+        false
+    )]
+    #[case::read_only_cell_of_a_writable_grid(
+        r#"<div role="grid" aria-readonly="false"><div role="row">
+            <div id="t" role="gridcell" aria-readonly="true"></div></div></div>"#,
+        true
+    )]
+    #[case::writable_grid_inside_a_read_only_one(
+        r#"<div role="grid" aria-readonly="true"><div role="grid" aria-readonly="false">
+            <div role="row"><div id="t" role="gridcell"></div></div></div></div>"#,
+        false
+    )]
+    #[case::grid_without_a_value_inside_a_read_only_one(
+        r#"<div role="grid" aria-readonly="true"><div role="grid">
+            <div role="row"><div id="t" role="gridcell"></div></div></div></div>"#,
+        true
+    )]
+    #[case::row_of_a_read_only_grid(
+        r#"<div role="grid" aria-readonly="true"><div id="t" role="row"></div></div>"#,
+        false
+    )]
     fn read_only_follows_the_native_state_then_aria(#[case] markup: &str, #[case] want: bool) {
         assert_eq!(states_of(markup).read_only, want);
     }

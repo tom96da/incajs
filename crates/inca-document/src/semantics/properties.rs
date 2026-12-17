@@ -79,17 +79,22 @@ impl DocumentState {
                 None
             },
             multiselectable: if element.is_html("select") {
-                element.attributes().contains_key("multiple")
+                supports(AriaAttribute::Multiselectable)
+                    && element.attributes().contains_key("multiple")
             } else {
                 aria_true(AriaAttribute::Multiselectable, "aria-multiselectable")
             },
             modal: aria_true(AriaAttribute::Modal, "aria-modal"),
-            placeholder: placeholder(element).or_else(|| {
-                supports(AriaAttribute::Placeholder)
-                    .then(|| element.attributes().get("aria-placeholder"))
-                    .flatten()
-                    .map(AttributeValue::text)
-            }),
+            placeholder: if supports(AriaAttribute::Placeholder) {
+                placeholder(element).or_else(|| {
+                    element
+                        .attributes()
+                        .get("aria-placeholder")
+                        .map(AttributeValue::text)
+                })
+            } else {
+                None
+            },
         }
     }
 }
@@ -197,6 +202,7 @@ mod tests {
         r#"<select id="t" aria-multiselectable="true"></select>"#,
         false
     )]
+    #[case::select_as_a_role_without_it(r#"<select id="t" multiple role="menu"></select>"#, false)]
     #[case::listbox(
         r#"<div id="t" role="listbox" aria-multiselectable="true"></div>"#,
         true
@@ -220,6 +226,12 @@ mod tests {
     )]
     #[case::textbox(r#"<div id="t" role="textbox" aria-placeholder="q"></div>"#, Some("q"))]
     #[case::password_input(r#"<input id="t" type="password" aria-placeholder="q">"#, Some("q"))]
+    #[case::number_input(r#"<input id="t" type="number" placeholder="p">"#, None)]
+    #[case::input_as_a_combobox(
+        r#"<input id="t" list="l" placeholder="p"><datalist id="l"></datalist>"#,
+        None
+    )]
+    #[case::input_as_a_button(r#"<input id="t" role="button" placeholder="p">"#, None)]
     fn placeholder_is_the_attribute_when_not_empty_else_aria(
         #[case] markup: &str,
         #[case] want: Option<&str>,

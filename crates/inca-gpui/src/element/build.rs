@@ -168,6 +168,7 @@ where
     if let ElementTag::TextControl {
         placeholder,
         editable,
+        password,
         size,
     } = &spec.tag
     {
@@ -178,6 +179,7 @@ where
                     spec.id,
                     placeholder.clone().into(),
                     *editable,
+                    *password,
                     dispatch.clone(),
                 ),
             )),

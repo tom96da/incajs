@@ -22,30 +22,29 @@ impl DocumentState {
     #[must_use]
     pub fn accessible_name(&self, node: NodeId) -> String {
         // The check stays out of `name_as`, so an invisible element keeps a role that needs a name.
-        if self.is_hidden(node) {
+        if !self.tree.get(node).is_some_and(VirtualNode::is_element) || self.is_hidden(node) {
             return String::new();
         }
-        self.role(node)
-            .map_or_else(String::new, |role| self.name_as(node, role))
+        self.name_and_source(node, self.role(node)).0
     }
 
     /// The accessible name of `node` when its role is `role`.
     pub(crate) fn name_as(&self, node: NodeId, role: Role) -> String {
-        self.name_and_source(node, role).0
+        self.name_and_source(node, Some(role)).0
     }
 
-    /// The accessible name of `node` when its role is `role`, with the step that gave it.
+    /// The accessible name of `node` with the role `role` or none, with the step that gave it.
     /// `Source::Other` for a name that is `""` because the role prohibits one or the node is
     /// skipped.
-    pub(super) fn name_and_source(&self, node: NodeId, role: Role) -> (String, Source) {
-        if role.name_from() == NameFrom::Prohibited {
+    pub(super) fn name_and_source(&self, node: NodeId, role: Option<Role>) -> (String, Source) {
+        if role.is_some_and(|role| role.name_from() == NameFrom::Prohibited) {
             return (String::new(), Source::Other);
         }
         let mut walk = Walk::new(self, node);
         if walk.skips(node, Context::default()) {
             return (String::new(), Source::Other);
         }
-        let part = walk.compute(node, Context::default(), Some(role));
+        let part = walk.compute(node, Context::default(), role);
         let text = flatten(&part.text);
         if matches!(part.source, Source::Content | Source::Alternative) {
             (text.trim_matches(' ').to_owned(), part.source)
@@ -358,6 +357,17 @@ mod tests {
         let text = document.tree().first_child(ids["t"]).unwrap();
 
         assert_eq!(document.accessible_name(text), "");
+    }
+
+    #[rstest]
+    #[case::aria_label(r#"<svg id="t" tabindex="0" aria-label="x"></svg>"#)]
+    #[case::labelledby(r#"<p id="l">x</p><svg id="t" tabindex="0" aria-labelledby="l"></svg>"#)]
+    #[case::title(r#"<svg id="t" tabindex="0" title="x"></svg>"#)]
+    fn an_element_without_a_role_takes_its_author_name(#[case] markup: &str) {
+        let (document, ids) = page(markup);
+
+        assert_eq!(document.role(ids["t"]), None);
+        assert_eq!(document.accessible_name(ids["t"]), "x");
     }
 
     #[rstest]

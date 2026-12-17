@@ -65,6 +65,10 @@ pub(crate) fn expose<E: EventSink + Clone + 'static>(
     };
     let runs = DrawnRuns::default();
     element = element.role(role);
+    // `gpui` honors it only below the focused node, which the tree has checked.
+    if frame.tree.active_descendant() == Some(id) {
+        element = element.aria_active_descendant();
+    }
     for action in AccessibleAction::ALL.map(platform_action) {
         let (runs, sink) = (Rc::clone(&runs), dispatch.clone());
         element = element.on_a11y_action(action, move |data, window, cx| {
@@ -383,7 +387,7 @@ pub(crate) mod tests {
     }
 
     #[gpui::test]
-    fn a_focused_node_without_a_platform_role_takes_none(_: &mut TestAppContext) {
+    fn a_focused_node_without_a_role_takes_a_generic_one(_: &mut TestAppContext) {
         // A foreign element without a `role` attribute has no role at all.
         let mut page = page(&[Element("svg", vec![], vec![])]);
         let svg = page.id("svg");
@@ -394,7 +398,10 @@ pub(crate) mod tests {
         page.tree = page.document.accessibility_tree();
         assert_eq!(page.tree.focus(), Some(svg));
 
-        assert_eq!(exposed(&page, "svg", false).1, None);
+        assert_eq!(
+            exposed(&page, "svg", false).1,
+            Some(accesskit::Role::Section)
+        );
     }
 
     /// An element of `role` that carries nothing else.

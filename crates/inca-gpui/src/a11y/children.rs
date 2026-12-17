@@ -492,6 +492,7 @@ mod tests {
         let got = run(&page, "list", &[], &mut links, &ids);
 
         assert_eq!(got, [id(9)]);
+        assert!(!links.waiting);
     }
 
     #[test]

@@ -10,7 +10,7 @@ use super::parse::style_spec_from_props;
 use super::scroll::apply_used_overflow;
 use super::{DisplaySpec, StyleSpec, VisibilitySpec};
 use crate::StyleCache;
-use inca_node::form::is_read_only_control;
+use inca_node::form::{InputKind, input_kind, is_read_only_control};
 use inca_node::tree::{AttributeValue, NodeId, NodeKind, StyleMap, VirtualNode, VirtualTree};
 
 /// What kind of element a [`VirtualNode`] maps to.
@@ -33,6 +33,8 @@ pub enum ElementTag {
     TextControl {
         placeholder: String,
         editable: bool,
+        /// Whether the value is drawn as its mask.
+        password: bool,
         size: Option<(u32, u32)>,
     },
 }
@@ -153,6 +155,7 @@ fn build_spec_inner(
                         .and_then(AttributeValue::as_str)
                         .map_or_default(|text| line_breaks.value(text)),
                     editable: !is_read_only_control(tree, root),
+                    password: node.is_html("input") && input_kind(node) == InputKind::Password,
                     size: node.character_size(),
                 }
             }
@@ -415,43 +418,30 @@ mod tests {
     }
 
     #[rstest]
-    #[case::plain(vec![], "")]
-    #[case::placeholder(vec![AttributeValue::from("hi")], "hi")]
-    #[case::placeholder_with_newline(vec![AttributeValue::from("a\nb")], "ab")]
-    #[case::number_placeholder(vec![AttributeValue::from(3.0)], "")]
-    fn an_input_spec_reads_its_placeholder(
-        #[case] placeholder: Vec<AttributeValue>,
-        #[case] want: &str,
+    #[case::plain(vec![], "", true, false)]
+    #[case::placeholder(vec![("placeholder", "hi".into())], "hi", true, false)]
+    #[case::placeholder_with_newline(vec![("placeholder", "a\nb".into())], "ab", true, false)]
+    #[case::number_placeholder(vec![("placeholder", 3.0.into())], "", true, false)]
+    #[case::readonly(vec![("readonly", true.into())], "", false, false)]
+    #[case::disabled(vec![("disabled", true.into())], "", false, false)]
+    #[case::password(vec![("type", "password".into())], "", true, true)]
+    #[case::password_in_capitals(vec![("type", "PASSWORD".into())], "", true, true)]
+    #[case::text(vec![("type", "text".into())], "", true, false)]
+    fn an_input_spec_reads_its_attributes(
+        #[case] attributes: Vec<(&str, AttributeValue)>,
+        #[case] placeholder: &str,
+        #[case] editable: bool,
+        #[case] password: bool,
     ) {
         let mut tree = VirtualTree::new();
         let id = tree.create_node("input").unwrap();
-        for value in placeholder {
-            tree.set_attribute(id, "placeholder", value).unwrap();
+        for (name, value) in attributes {
+            tree.set_attribute(id, name, value).unwrap();
         }
         let want = ElementTag::TextControl {
-            placeholder: want.to_owned(),
-            editable: true,
-            size: None,
-        };
-        assert_eq!(build_spec(&tree, &StyleCache::new(), id).unwrap().tag, want);
-    }
-
-    #[rstest]
-    #[case::plain(&[], true)]
-    #[case::readonly(&["readonly"], false)]
-    #[case::disabled(&["disabled"], false)]
-    fn an_input_spec_is_editable_without_readonly_or_disabled(
-        #[case] flags: &[&str],
-        #[case] want: bool,
-    ) {
-        let mut tree = VirtualTree::new();
-        let id = tree.create_node("input").unwrap();
-        for flag in flags {
-            tree.set_attribute(id, *flag, true).unwrap();
-        }
-        let want = ElementTag::TextControl {
-            placeholder: String::new(),
-            editable: want,
+            placeholder: placeholder.to_owned(),
+            editable,
+            password,
             size: None,
         };
         assert_eq!(build_spec(&tree, &StyleCache::new(), id).unwrap().tag, want);
@@ -477,6 +467,7 @@ mod tests {
         let want = ElementTag::TextControl {
             placeholder: placeholder.to_owned(),
             editable,
+            password: false,
             size: Some(size),
         };
         assert_eq!(build_spec(&tree, &StyleCache::new(), id).unwrap().tag, want);

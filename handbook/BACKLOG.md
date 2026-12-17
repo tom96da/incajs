@@ -1071,15 +1071,14 @@ A fixed entry is deleted and its ID is never reused.
 - **B-228 The text input lacks commands and members of a browser text field**
   `Units: gpui,bridge,core,docs · Size: L · Impact: Low`
 
-  The macOS shortcuts Cmd+Left, Cmd+Right, Cmd+Backspace, Ctrl+A and Ctrl+E,
-  double- and triple-click selection, text drag and drop and a blinking caret
-  are missing. Every `type` renders and edits as plain text: a password shows its characters, and
-  no type-specific editor refuses a key, so text a Number or date type cannot parse can be typed.
-  It reads as an empty `value` and is bad input. `defaultValue`, `maxLength` and `size` are
-  missing. The `value` attribute does not set the initial value, so an `input` made
-  with `setAttribute("value", ...)` reads `""` until `value` is set or the user types, and an
-  element that holds it leaves its value out of its name.
-  Fix: a masked display for `type="password"`, the `value` attribute as the initial value until
+  The macOS shortcuts Cmd+Left, Cmd+Right, Cmd+Backspace, Ctrl+A and Ctrl+E, double- and
+  triple-click selection, text drag and drop and a blinking caret are missing. Every `type` renders
+  and edits as plain text: no type-specific editor refuses a key, so text a Number or date type
+  cannot parse can be typed. It reads as an empty `value` and is bad input. `defaultValue`, `maxLength` and `size` are missing. The `value`
+  attribute does not set the initial value, so an `input` made with `setAttribute("value", ...)`
+  reads `""` until `value` is set or the user types, and an element that holds it leaves its value
+  out of its name.
+  Fix: no copy or cut out of a password, the `value` attribute as the initial value until
   the first edit, and a type-specific editor for the Number, Range, Color, date and time types.
 
 - **B-229 `copy`, `cut` and `paste` are never dispatched**
@@ -2533,10 +2532,12 @@ A fixed entry is deleted and its ID is never reused.
 - **B-464 Most ARIA properties of composite widgets and tables are not carried**
   `Units: document,gpui · Size: M · Impact: Medium`
 
-  These reach no assistive technology, so a listbox or combobox that moves its active item with
-  `aria-activedescendant` announces no active item, and a virtual list announces no position:
+  `aria-activedescendant` announces an active item only inside the focused element, so a combobox
+  whose items are in a popup it controls announces none. `gpui` honors the claim of a node only
+  below the focused one. These reach no assistive technology, so a virtual list announces no
+  position:
 
-  - `aria-activedescendant`, `aria-controls`, `aria-details`, `aria-errormessage`, `aria-flowto`
+  - `aria-controls`, `aria-details`, `aria-errormessage`, `aria-flowto`
   - `aria-posinset`, `aria-setsize`, `aria-sort`
   - `aria-colcount`, `aria-colindex`, `aria-colindextext`, `aria-colspan`
   - `aria-rowcount`, `aria-rowindex`, `aria-rowindextext`, `aria-rowspan`

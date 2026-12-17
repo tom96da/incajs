@@ -10,11 +10,12 @@ use std::rc::Rc;
 
 use inca_node::tree::{NodeId, VirtualTree};
 
-use super::AriaReferences;
+use super::hidden::Exclusion;
+use super::{AriaReferences, hidden_from_rendering};
 use crate::DocumentState;
 
 /// The ownership that `aria-owns` resolves to.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, PartialEq)]
 pub(crate) struct Owns {
     owner_of: HashMap<NodeId, NodeId>,
     owned: HashMap<NodeId, Vec<NodeId>>,
@@ -63,36 +64,58 @@ impl DocumentState {
         owns
     }
 
-    /// Takes the owners in tree order, and ignores each reference that ARIA does not resolve. It
-    /// reads no role and no name, which both read the ownership.
+    /// Resolves until the ownership stops changing: what leaves an owner out is read from the
+    /// whole ownership, so an owner that a later element moves counts where it lands.
     fn resolve_owns(&self) -> Owns {
         let tree = &self.tree;
-        let mut owns = Owns::default();
         let Some(top) = tree.document_element() else {
-            return owns;
+            return Owns::default();
         };
+        let owners: Vec<(NodeId, Vec<NodeId>)> = tree
+            .subtree(top)
+            .into_iter()
+            .filter_map(|id| Some((id, tree.aria_elements(id, "aria-owns")?)))
+            .collect();
+        let mut owns = Owns::default();
+        // Each pass settles one more link of a chain of owners, which bounds the passes.
+        for _ in 0..=owners.len() {
+            let next = self.claim_owned(&owners, &owns);
+            if next == owns {
+                break;
+            }
+            owns = next;
+        }
+        owns
+    }
+
+    /// Takes the owners in tree order, and ignores each reference that ARIA does not resolve. It
+    /// reads no role and no name, which both read the ownership. `known` says where each owner is.
+    fn claim_owned(&self, owners: &[(NodeId, Vec<NodeId>)], known: &Owns) -> Owns {
+        let tree = &self.tree;
+        let mut owns = Owns::default();
         let focused = self.focus.active_node(tree, &self.style);
-        for owner in tree.subtree(top) {
-            let Some(references) = tree.aria_elements(owner, "aria-owns") else {
-                continue;
-            };
+        for (owner, references) in owners {
+            let owner = *owner;
             // No role of an ancestor excludes the owner, since `aria-owns` is a global attribute.
             // A text control is a leaf, so an element it owned would leave the tree.
             let in_text_control =
-                successors(Some(owner), |&id| parent_in(tree, &owns, id)).any(|id| {
+                successors(Some(owner), |&id| parent_in(tree, known, id)).any(|id| {
                     tree.get(id)
                         .is_some_and(|node| node.text_control().is_some())
                 });
-            if in_text_control || self.hidden_for(owner, focused) {
+            let excluded = self.exclusion_along(owner, focused, |id| parent_in(tree, known, id))
+                != Exclusion::Included;
+            if in_text_control || excluded {
                 continue;
             }
-            for element in references {
+            for &element in references {
                 if owns.owner_of.contains_key(&element)
                     || successors(Some(owner), |&id| parent_in(tree, &owns, id))
                         .any(|id| id == element)
+                    // `aria-hidden` above the element does not count, as it leaves that place.
                     || tree
                         .ancestors(element)
-                        .any(|id| self.hidden_for(id, focused))
+                        .any(|id| hidden_from_rendering(tree, &self.style, id))
                 {
                     continue;
                 }
@@ -200,7 +223,8 @@ mod tests {
 
     #[rstest]
     #[case::display_none(r#"<p id="x" style="display: none"></p>"#)]
-    #[case::under_aria_hidden(r#"<div aria-hidden="true"><p id="x"></p></div>"#)]
+    #[case::under_hidden(r#"<div hidden><p id="x"></p></div>"#)]
+    #[case::inert(r#"<p id="x" inert></p>"#)]
     #[case::under_an_invisible_element(
         r#"<div style="visibility: hidden"><p id="x" style="visibility: visible"></p></div>"#
     )]
@@ -208,6 +232,43 @@ mod tests {
         let (document, ids) = page(&format!(r#"<div id="o" aria-owns="x"></div>{referenced}"#));
 
         assert_eq!(document.accessibility_children(ids["o"]), [] as [NodeId; 0]);
+    }
+
+    #[test]
+    fn an_owned_element_leaves_its_aria_hidden_wrapper() {
+        let (document, ids) = page(
+            r#"<a id="o" href="/" aria-owns="x">w</a><div aria-hidden="true"><span id="x"></span></div>"#,
+        );
+        let text = document.tree().first_child(ids["o"]).unwrap();
+
+        assert_eq!(children(&document, ids["o"]), [text, ids["x"]]);
+        assert!(!document.is_hidden(ids["x"]));
+    }
+
+    #[rstest]
+    #[case::before_it(concat!(
+        r#"<div id="a" aria-owns="b"></div><div aria-hidden="true">"#,
+        r#"<div id="b" aria-owns="c"></div></div><p id="c"></p>"#,
+    ))]
+    #[case::after_it(concat!(
+        r#"<div aria-hidden="true"><div id="b" aria-owns="c"></div></div>"#,
+        r#"<div id="a" aria-owns="b"></div><p id="c"></p>"#,
+    ))]
+    fn an_owner_that_left_an_aria_hidden_wrapper_owns_its_references(#[case] markup: &str) {
+        let (document, ids) = page(markup);
+
+        assert_eq!(parent(&document, ids["c"]), Some(ids["b"]));
+    }
+
+    #[test]
+    fn the_focused_node_owned_out_of_its_aria_hidden_wrapper_is_below_its_owner() {
+        let (mut document, ids) = page(concat!(
+            r#"<div id="o" aria-owns="t"></div>"#,
+            r#"<div aria-hidden="true"><button id="t">x</button></div>"#,
+        ));
+        document.request_focus(ids["t"], false);
+
+        assert_eq!(parent(&document, ids["t"]), Some(ids["o"]));
     }
 
     #[test]
@@ -241,12 +302,17 @@ mod tests {
         assert_eq!(children(&document, ids["o"]), [] as [NodeId; 0]);
     }
 
-    #[test]
-    fn an_owner_moved_out_of_a_text_control_owns_its_references() {
-        let (mut document, ids) = page(concat!(
-            r#"<section aria-owns="o"></section><textarea id="a"></textarea>"#,
-            r#"<div id="o" aria-owns="x"></div><p id="x"></p>"#,
-        ));
+    #[rstest]
+    #[case::before_it(concat!(
+        r#"<section aria-owns="o"></section><textarea id="a"></textarea>"#,
+        r#"<div id="o" aria-owns="x"></div><p id="x"></p>"#,
+    ))]
+    #[case::after_it(concat!(
+        r#"<textarea id="a"></textarea><div id="o" aria-owns="x"></div>"#,
+        r#"<section aria-owns="o"></section><p id="x"></p>"#,
+    ))]
+    fn an_owner_moved_out_of_a_text_control_owns_its_references(#[case] markup: &str) {
+        let (mut document, ids) = page(markup);
         document
             .append_child(&RecordingView::default(), ids["a"], ids["o"])
             .unwrap();

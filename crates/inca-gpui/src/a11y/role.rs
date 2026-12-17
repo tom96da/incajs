@@ -21,7 +21,7 @@ pub(super) fn node_role(
     role
 }
 
-///The platform role of an element that `data` describes and that is `focused` or not, `None` for
+/// The platform role of an element that `data` describes and that is `focused` or not, `None` for
 /// an element that gets no platform node.
 pub(super) fn platform_role(data: &ElementData, focused: bool) -> Option<accesskit::Role> {
     use accesskit::Role as Kit;
@@ -39,7 +39,10 @@ pub(super) fn platform_role(data: &ElementData, focused: bool) -> Option<accessk
         .text_field
         .as_ref()
         .is_some_and(|field| field.multiline);
-    match data.role? {
+    let Some(role) = data.role else {
+        return (data.focusable || focused).then_some(Kit::Section);
+    };
+    match role {
         Role::Combobox if data.text_field.is_some() => Some(Kit::EditableComboBox),
         Role::Textbox if multiline => Some(Kit::MultilineTextInput),
         Role::Generic | Role::Subscript | Role::Superscript => section(),
@@ -265,6 +268,24 @@ mod tests {
             ..data(role)
         };
         assert_eq!(platform_role(&data, false), Some(accesskit::Role::Section));
+    }
+
+    #[rstest]
+    #[case::focusable(true, false, Some(accesskit::Role::Section))]
+    #[case::focused(false, true, Some(accesskit::Role::Section))]
+    #[case::neither(false, false, None)]
+    fn an_element_without_a_role_gets_a_node_only_when_it_takes_focus(
+        #[case] focusable: bool,
+        #[case] focused: bool,
+        #[case] want: Option<accesskit::Role>,
+    ) {
+        let data = ElementData {
+            role: None,
+            focusable,
+            aria_marked: true,
+            ..data(Role::Generic)
+        };
+        assert_eq!(platform_role(&data, focused), want);
     }
 
     #[test]

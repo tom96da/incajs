@@ -188,6 +188,15 @@ mod tests {
     }
 
     #[test]
+    fn a_node_that_is_not_in_the_tree_gets_no_text_state() {
+        let mut document = DocumentState::default();
+
+        document.begin_text_control_focus(9999);
+
+        assert!(document.text_control(9999).is_none());
+    }
+
+    #[test]
     fn a_first_child_text_gives_a_textarea_its_state_and_value() {
         let mut document = stateless_textarea_document();
         append_text(&mut document, AREA, "a\r\nb");

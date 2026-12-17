@@ -99,6 +99,10 @@ const APP_VUE = dedent`
       <div role="listbox" aria-label="Sizes" aria-owns="early">
         <div role="option">Small</div>
       </div>
+      <div role="listbox" aria-label="Shapes" tabindex="0" aria-activedescendant="square">
+        <div role="option">Circle</div>
+        <div id="square" role="option">Square</div>
+      </div>
       <p id="focus">{{ focus }}</p>
       <p id="click">{{ click }}</p>
       <p id="selection">{{ selection }}</p>
@@ -398,6 +402,15 @@ describe.skipIf(process.platform !== "linux")("AT-SPI", { timeout: 40_000 }, () 
     await vi.waitFor(async () => expect(await shown("focus")).toBe("late"), {
       timeout: WAIT_TIMEOUT_MS,
     });
+    await vi.waitFor(async () => expect(await states(atspi!.bus, option)).toContain("focused"), {
+      timeout: WAIT_TIMEOUT_MS,
+    });
+  });
+
+  it("reports the active descendant of the focused listbox as focused", async () => {
+    onTestFailed(() => console.error(`--- host stderr ---\n${stderrText}`));
+    const option = await object(ROLE.listItem, "Square");
+    await grabFocus(atspi!.bus, await object(ROLE.listBox, "Shapes"));
     await vi.waitFor(async () => expect(await states(atspi!.bus, option)).toContain("focused"), {
       timeout: WAIT_TIMEOUT_MS,
     });

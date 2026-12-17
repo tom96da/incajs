@@ -4,6 +4,8 @@
 //! Whether a node is hidden from accessibility, ARIA's "hidden": excluded from the accessibility
 //! tree.
 
+use std::iter::successors;
+
 use crate::DocumentState;
 use inca_node::tree::{NodeId, VirtualNode, VirtualTree};
 use inca_style::{StyleCache, is_display_none, is_drawn_kind, is_invisible};
@@ -20,11 +22,11 @@ pub(crate) enum Exclusion {
 
 impl DocumentState {
     /// Whether `node` is excluded from the accessibility tree. It is when the node or an ancestor
-    /// is not drawn, has `display: none` or a hiding `hidden`, is `inert`, or has
-    /// `aria-hidden="true"`, or when its used `visibility` is `hidden` or `collapse`. A visible
-    /// descendant of an invisible node is not hidden. `aria-hidden` hides nothing on the `html` and
-    /// `body` elements and on the focused node itself. A text node takes the used `visibility` of
-    /// its parent. `false` for an unknown id.
+    /// is not drawn, has `display: none` or a hiding `hidden` or is `inert`, when the node or an
+    /// accessibility ancestor has `aria-hidden="true"`, or when its used `visibility` is `hidden`
+    /// or `collapse`. A visible descendant of an invisible node is not hidden. `aria-hidden` hides
+    /// nothing on the `html` and `body` elements and on the focused node itself. A text node takes
+    /// the used `visibility` of its parent. `false` for an unknown id.
     #[must_use]
     pub fn is_hidden(&self, node: NodeId) -> bool {
         let focused = self.focus.active_node(&self.tree, &self.style);
@@ -39,14 +41,24 @@ impl DocumentState {
 
     /// [`Self::hidden_for`], telling an invisible node from an excluded one.
     pub(crate) fn exclusion_for(&self, node: NodeId, focused: Option<NodeId>) -> Exclusion {
+        self.exclusion_along(node, focused, |id| self.accessibility_parent(id))
+    }
+
+    /// [`Self::exclusion_for`] with the accessibility parent of a node given by `parent`, along
+    /// which `aria-hidden` reaches down.
+    pub(super) fn exclusion_along(
+        &self,
+        node: NodeId,
+        focused: Option<NodeId>,
+        parent: impl Fn(NodeId) -> Option<NodeId>,
+    ) -> Exclusion {
         let tree = &self.tree;
         let document = self.document();
         let exempt = [tree.html_element(document), tree.body_element(document)];
         let test_aria = focused != Some(node);
         if hidden_in_chain(tree, &self.style, node)
             || (test_aria
-                && tree
-                    .ancestors(node)
+                && successors(Some(node), |&id| parent(id))
                     .any(|id| tree.get(id).is_some_and(aria_hidden) && !exempt.contains(&Some(id))))
         {
             Exclusion::Excluded

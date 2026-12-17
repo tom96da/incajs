@@ -3,10 +3,14 @@
 
 //! The actions that assistive technology may take on a node.
 
+use std::iter::successors;
+
+use inca_node::form::is_read_only_control;
 use inca_node::tree::NodeId;
 
+use super::AriaReferences;
 use super::role::is_focusable;
-use super::roles::{HtmlRole, Role};
+use super::roles::{AriaAttribute, HtmlRole, Role};
 use crate::DocumentState;
 use crate::event::EventTargetId;
 
@@ -115,11 +119,11 @@ impl DocumentState {
                         .has_listener(EventTargetId::Node(node), "click")),
             AccessibleAction::Click,
         );
-        allow(is_focusable(self, node, element), AccessibleAction::Focus);
+        allow(self.focus_target(node).is_some(), AccessibleAction::Focus);
         allow(true, AccessibleAction::ScrollIntoView);
         allow(true, AccessibleAction::ShowContextMenu);
         allow(text_control, AccessibleAction::SetTextSelection);
-        let editable = text_control && !states.disabled && !states.read_only;
+        let editable = text_control && !states.disabled && !is_read_only_control(&self.tree, node);
         allow(editable, AccessibleAction::SetValue);
         allow(editable, AccessibleAction::ReplaceSelectedText);
         let steps = !text_control
@@ -128,6 +132,63 @@ impl DocumentState {
         allow(steps, AccessibleAction::Increment);
         allow(steps, AccessibleAction::Decrement);
         actions
+    }
+
+    /// The element that takes the focus when assistive technology asks `node` to: `node` when it
+    /// is focusable, else the focusable element whose `aria-activedescendant` can name `node`.
+    #[must_use]
+    pub fn focus_target(&self, node: NodeId) -> Option<NodeId> {
+        let element = self.tree.get(node).filter(|node| node.is_element())?;
+        if is_focusable(self, node, element) {
+            return Some(node);
+        }
+        let attributes = element.attributes();
+        if !attributes.contains_key("id") || !attributes.contains_key("role") {
+            return None;
+        }
+        let ancestors: Vec<NodeId> = successors(self.accessibility_parent(node), |&id| {
+            self.accessibility_parent(id)
+        })
+        .collect();
+        ancestors
+            .iter()
+            .copied()
+            .find(|&id| self.holds_active_descendant(id))
+            .or_else(|| self.controller_of(&ancestors))
+    }
+
+    /// Whether `id` is focusable, has `aria-activedescendant` and has a role that supports it.
+    fn holds_active_descendant(&self, id: NodeId) -> bool {
+        self.tree.get(id).is_some_and(|element| {
+            element.attributes().contains_key("aria-activedescendant")
+                && is_focusable(self, id, element)
+                && self
+                    .role(id)
+                    .is_some_and(|role| role.supports(AriaAttribute::Activedescendant))
+        })
+    }
+
+    /// The `combobox`, `textbox` or `searchbox` with an active descendant that `aria-controls`
+    /// one of `containers`.
+    fn controller_of(&self, containers: &[NodeId]) -> Option<NodeId> {
+        // shortcut: scans the document for each node with an id and a role that nothing above
+        // holds. Keep the controllers per revision if large documents make the tree slow.
+        self.tree
+            .subtree(self.tree.document_element()?)
+            .into_iter()
+            .find(|&id| {
+                self.holds_active_descendant(id)
+                    && matches!(
+                        self.role(id),
+                        Some(Role::Combobox | Role::Textbox | Role::Searchbox)
+                    )
+                    && self
+                        .tree
+                        .aria_elements(id, "aria-controls")
+                        .is_some_and(|controlled| {
+                            controlled.iter().any(|one| containers.contains(one))
+                        })
+            })
     }
 }
 
@@ -230,6 +291,34 @@ mod tests {
         assert_eq!(actions_of(markup).contains(&Focus), want);
     }
 
+    #[rstest]
+    #[case::descendant(
+        r#"<div role="listbox" tabindex="0" aria-activedescendant=""><b id="t" role="option"></b></div>"#,
+        true
+    )]
+    #[case::controlled(concat!(
+        r#"<input role="combobox" aria-controls="l" aria-activedescendant="">"#,
+        r#"<div id="l" role="listbox"><b id="t" role="option"></b></div>"#
+    ), true)]
+    #[case::without_a_role(
+        r#"<div role="listbox" tabindex="0" aria-activedescendant=""><b id="t"></b></div>"#,
+        false
+    )]
+    #[case::container_not_focusable(
+        r#"<div role="listbox" aria-activedescendant=""><b id="t" role="option"></b></div>"#,
+        false
+    )]
+    #[case::container_role_without_it(
+        r#"<div tabindex="0" aria-activedescendant=""><b id="t" role="option"></b></div>"#,
+        false
+    )]
+    fn focus_is_offered_to_what_an_active_descendant_can_name(
+        #[case] markup: &str,
+        #[case] want: bool,
+    ) {
+        assert_eq!(actions_of(markup).contains(&Focus), want);
+    }
+
     #[test]
     fn any_element_takes_scroll_into_view_and_the_context_menu() {
         let actions = actions_of(r#"<div id="t"></div>"#);
@@ -265,6 +354,7 @@ mod tests {
     #[case::textarea(r#"<textarea id="t"></textarea>"#, true)]
     #[case::readonly_input(r#"<input id="t" readonly>"#, false)]
     #[case::disabled_input(r#"<input id="t" disabled>"#, false)]
+    #[case::readonly_input_as_a_button(r#"<input id="t" role="button" readonly>"#, false)]
     #[case::aria_readonly_keeps_the_native_value(r#"<input id="t" aria-readonly="true">"#, true)]
     #[case::role_textbox_div(r#"<div id="t" role="textbox"></div>"#, false)]
     fn a_text_control_takes_a_value_unless_it_is_read_only_or_disabled(

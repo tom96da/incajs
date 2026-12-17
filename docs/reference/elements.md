@@ -45,10 +45,11 @@ A `button` is a box that also takes keyboard focus.
 
 An `input` is a one-line text field.
 
-- Every `type` renders and is edited as a text field, so `type="password"` shows the
-  characters. A Checkbox or Radio is `:checked` while it has the `checked` attribute, and nothing
-  toggles it. Binding `checked` sets the attribute, so a bound Checkbox also matches `:default`;
-  the same holds for `selected` on an `option`.
+- Every `type` renders and is edited as a text field. `type="password"` is drawn as one bullet
+  for each UTF-16 code unit, and a copy or a cut does nothing. A Checkbox or
+  Radio is `:checked` while it has the `checked` attribute, and nothing toggles it. Binding
+  `checked` sets the attribute, so a bound Checkbox also matches `:default`; the same holds for
+  `selected` on an `option`.
 - It has no default size. Without a height in `:style` it is one line of its
   `fontSize` tall, and its width comes from `:style`. The text line sits at
   the top of the box.
@@ -116,10 +117,12 @@ Windows. `ariaNotify()` is missing.
   element, one without a `display` included, joins its text without one.
 - A `details` without a `summary` has no default summary and no name from one.
 - The default names of an `input` in the Submit, Reset and Image Button states are always English.
+- `aria-activedescendant` reaches assistive technology only for an element inside the focused one.
+  One that the focused element takes through `aria-owns`, or that is inside an element it controls,
+  is not announced.
 
 These ARIA attributes reach no assistive technology:
 
-- `aria-activedescendant`
 - `aria-autocomplete`
 - `aria-braillelabel`
 - `aria-brailleroledescription`

@@ -21,6 +21,7 @@ pub struct AccessibilityTree {
     pub(super) nodes: HashMap<NodeId, AccessibleNode>,
     pub(super) root: Option<NodeId>,
     pub(super) focus: Option<NodeId>,
+    pub(super) active_descendant: Option<NodeId>,
 }
 
 impl AccessibilityTree {
@@ -40,6 +41,13 @@ impl AccessibilityTree {
     #[must_use]
     pub fn focus(&self) -> Option<NodeId> {
         self.focus
+    }
+
+    /// The member that `aria-activedescendant` of the focused member names, `None` unless it is
+    /// below that member.
+    #[must_use]
+    pub fn active_descendant(&self) -> Option<NodeId> {
+        self.active_descendant
     }
 }
 

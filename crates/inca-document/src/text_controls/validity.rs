@@ -311,13 +311,4 @@ mod tests {
         assert!(!document.commit_text_control(NODE_IN_TREE, leaving));
         assert!(!published(&document, NODE_IN_TREE).2);
     }
-
-    #[test]
-    fn a_node_that_is_not_in_the_tree_gets_no_text_state() {
-        let mut document = DocumentState::default();
-
-        document.begin_text_control_focus(9999);
-
-        assert!(document.text_control(9999).is_none());
-    }
 }

@@ -4,9 +4,11 @@
 //! The walk that builds the accessibility tree and decides which nodes are members.
 
 use std::collections::{HashMap, HashSet};
+use std::iter::successors;
 
 use inca_node::tree::{NodeId, NodeKind, VirtualNode};
 
+use super::AriaReferences;
 use super::accessibility_tree::{
     AccessibilityTree, AccessibleNode, Content, ElementData, TextField,
 };
@@ -15,9 +17,8 @@ use super::hidden::Exclusion;
 use super::implicit_level::implicit_level;
 use super::implicit_role::Named;
 use super::live::{atomic_of, live_of};
-use super::name::Source;
 use super::role::{is_focusable, keeps_role};
-use super::roles::Role;
+use super::roles::{AriaAttribute, Role};
 use crate::DocumentState;
 use crate::text_controls::{is_password_input, masked_offset, password_mask};
 
@@ -41,7 +42,9 @@ impl DocumentState {
             let exclusion = self.exclusion_for(id, focused);
             if exclusion == Exclusion::Excluded {
                 // The focused node is exempt from the `aria-hidden` of its ancestors.
-                if focused.is_some_and(|focused| self.tree.ancestors(focused).any(|a| a == id)) {
+                if focused.is_some_and(|focused| {
+                    successors(Some(focused), |&a| self.accessibility_parent(a)).any(|a| a == id)
+                }) {
                     push_children(
                         &mut stack,
                         self.accessibility_children(id),
@@ -102,11 +105,33 @@ impl DocumentState {
         if root.is_none() {
             nodes.clear();
         }
+        let focus = focused.filter(|id| nodes.contains_key(id));
         AccessibilityTree {
-            focus: focused.filter(|id| nodes.contains_key(id)),
+            focus,
+            active_descendant: focus.and_then(|focus| self.active_descendant_of(focus, &nodes)),
             nodes,
             root,
         }
+    }
+
+    /// The member that `aria-activedescendant` of `focus` names, when the role of `focus`
+    /// supports the attribute and the member is below `focus`. One
+    /// below an element that `focus` controls is not looked for, since `gpui` cannot report it.
+    fn active_descendant_of(
+        &self,
+        focus: NodeId,
+        nodes: &HashMap<NodeId, AccessibleNode>,
+    ) -> Option<NodeId> {
+        if !self.role(focus)?.supports(AriaAttribute::Activedescendant) {
+            return None;
+        }
+        let named = *self
+            .tree
+            .aria_elements(focus, "aria-activedescendant")?
+            .first()?;
+        successors(nodes.get(&named)?.parent, |id| nodes.get(id)?.parent)
+            .any(|id| id == focus)
+            .then_some(named)
     }
 
     fn element_data(
@@ -116,9 +141,7 @@ impl DocumentState {
         role: Option<Role>,
         referenced: &HashSet<NodeId>,
     ) -> ElementData {
-        let (name, source) = role.map_or((String::new(), Source::Other), |role| {
-            self.name_and_source(id, role)
-        });
+        let (name, source) = self.name_and_source(id, role);
         ElementData {
             role,
             name,
@@ -582,5 +605,57 @@ mod tests {
         let (_, ids, tree) = built(r#"<div role="status"><p id="t"></p></div>"#);
 
         assert_eq!(element(&tree, ids["t"]).live, None);
+    }
+
+    #[rstest]
+    #[case::descendant(
+        r#"<div id="f" role="listbox" aria-activedescendant="t"><p><b id="t" role="option"></b></p></div>"#,
+        true
+    )]
+    #[case::owned(concat!(
+        r#"<div id="f" role="listbox" aria-activedescendant="t" aria-owns="t"></div>"#,
+        r#"<div id="t" role="option"></div>"#
+    ), true)]
+    #[case::outside(concat!(
+        r#"<div id="f" role="listbox" aria-activedescendant="t"></div>"#,
+        r#"<div id="t" role="option"></div>"#
+    ), false)]
+    #[case::itself(
+        r#"<div id="f" role="listbox" aria-activedescendant="f"><b id="t"></b></div>"#,
+        false
+    )]
+    #[case::hidden(
+        r#"<div id="f" role="listbox" aria-activedescendant="t"><b id="t" role="option" hidden></b></div>"#,
+        false
+    )]
+    #[case::missing(
+        r#"<div id="f" role="listbox" aria-activedescendant="x"><b id="t" role="option"></b></div>"#,
+        false
+    )]
+    #[case::unsupported_role(
+        r#"<div id="f" aria-activedescendant="t"><b id="t" role="option"></b></div>"#,
+        false
+    )]
+    fn the_active_descendant_is_one_below_the_focused_node(
+        #[case] markup: &str,
+        #[case] valid: bool,
+    ) {
+        let (mut document, ids) = page(markup);
+        document.set_attribute(ids["f"], "tabindex", "0").unwrap();
+        document.request_focus(ids["f"], false);
+        let _ = document.plan_focus_frame();
+
+        let tree = document.accessibility_tree();
+
+        assert_eq!(tree.focus(), Some(ids["f"]));
+        assert_eq!(tree.active_descendant(), valid.then(|| ids["t"]));
+    }
+
+    #[test]
+    fn an_unfocused_node_has_no_active_descendant() {
+        let (_, _, tree) =
+            built(r#"<div aria-activedescendant="t"><b id="t" role="option"></b></div>"#);
+
+        assert_eq!(tree.active_descendant(), None);
     }
 }

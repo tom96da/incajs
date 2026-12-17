@@ -252,6 +252,7 @@ pub(crate) enum AriaAttribute {
     Multiselectable,
     Modal,
     Placeholder,
+    Activedescendant,
 }
 
 /// The roles that support each ARIA attribute, by the pinned draft.
@@ -409,6 +410,24 @@ mod supported {
     pub(super) const MULTISELECTABLE: &[Role] = &[Grid, Listbox, Tablist, Tree, Treegrid];
     pub(super) const MODAL: &[Role] = &[Alertdialog, Dialog];
     pub(super) const PLACEHOLDER: &[Role] = &[Password, Searchbox, Textbox];
+    pub(super) const ACTIVEDESCENDANT: &[Role] = &[
+        Application,
+        Combobox,
+        Grid,
+        Group,
+        Listbox,
+        Menu,
+        Menubar,
+        Radiogroup,
+        Row,
+        Searchbox,
+        Spinbutton,
+        Tablist,
+        Textbox,
+        Toolbar,
+        Tree,
+        Treegrid,
+    ];
 }
 
 impl HtmlRole {
@@ -437,7 +456,7 @@ impl Role {
         use AriaAttribute as A;
         if let Role::Html(html) = self {
             return match (html, attribute) {
-                (HtmlRole::InputFile, A::Invalid) => true,
+                (HtmlRole::InputFile, A::Invalid) | (HtmlRole::Summary, A::Expanded) => true,
                 (HtmlRole::InputFile, A::Pressed) => false,
                 _ => html
                     .support_role()
@@ -459,6 +478,7 @@ impl Role {
             A::Multiselectable => supported::MULTISELECTABLE,
             A::Modal => supported::MODAL,
             A::Placeholder => supported::PLACEHOLDER,
+            A::Activedescendant => supported::ACTIVEDESCENDANT,
         };
         roles.contains(&self)
     }
@@ -613,6 +633,10 @@ mod tests {
     #[case::haspopup(
         A::Haspopup,
         "application button columnheader combobox gridcell link menuitem menuitemcheckbox menuitemradio rowheader searchbox slider tab textbox treeitem"
+    )]
+    #[case::activedescendant(
+        A::Activedescendant,
+        "application combobox grid group listbox menu menubar radiogroup row searchbox spinbutton tablist textbox toolbar tree treegrid"
     )]
     #[case::orientation(
         A::Orientation,

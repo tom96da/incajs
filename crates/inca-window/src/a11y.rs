@@ -35,8 +35,10 @@ impl EventDispatcher {
             }
             A11yRequest::Focus => {
                 let mut document = self.cells.document.borrow_mut();
-                document.request_focus_visible(node, true, true);
-                window.refresh();
+                if let Some(target) = document.focus_target(node) {
+                    document.request_focus_visible(target, true, true);
+                    window.refresh();
+                }
             }
             A11yRequest::SetValue(text) => self.a11y_edit(node, &text, true, window, cx),
             A11yRequest::ReplaceSelectedText(text) => {
@@ -166,6 +168,28 @@ mod tests {
         assert_eq!(s.focused(cx), Some(s.field));
         assert!(s.cells.document.borrow().tree().is_focus_indicated(s.field));
         assert_eq!(s.types(s.field, &["focus"]), ["focus"]);
+    }
+
+    #[gpui::test]
+    fn a_focus_request_at_an_option_focuses_its_listbox(cx: &mut TestAppContext) {
+        let s = scene(cx);
+        set(&s, s.field, "role", "listbox");
+        set(&s, s.field, "aria-activedescendant", "");
+        let option = {
+            let mut document = s.cells.document.borrow_mut();
+            let option = document.create_node("div").unwrap();
+            document.set_attribute(option, "id", "o").unwrap();
+            document.set_attribute(option, "role", "option").unwrap();
+            document
+                .append_child(&*s.cells.window.borrow(), s.field, option)
+                .unwrap();
+            option
+        };
+        s.in_window(cx, |_, window, cx| window.draw(cx).clear(cx));
+
+        act(&s, cx, option, A11yRequest::Focus);
+
+        assert_eq!(s.focused(cx), Some(s.field));
     }
 
     #[gpui::test]
