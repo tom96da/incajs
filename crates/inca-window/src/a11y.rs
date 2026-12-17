@@ -38,9 +38,9 @@ impl EventDispatcher {
                 document.request_focus_visible(node, true, true);
                 window.refresh();
             }
-            A11yRequest::SetValue(text) => self.a11y_set_value(node, &text, window, cx),
+            A11yRequest::SetValue(text) => self.a11y_edit(node, &text, true, window, cx),
             A11yRequest::ReplaceSelectedText(text) => {
-                self.a11y_replace_selected(node, text, window, cx);
+                self.a11y_edit(node, &text, false, window, cx);
             }
             A11yRequest::SetTextSelection { anchor, focus } => {
                 self.a11y_select(node, anchor, focus, window, cx);

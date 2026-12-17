@@ -27,7 +27,7 @@ pub use children::PlatformIds;
 use actions::{platform_action, request_of};
 use children::{arrange, platform_children, pushed_children};
 use properties::write_properties;
-use role::platform_role;
+use role::node_role;
 use runs::{RunMap, text_runs};
 
 use crate::event_sink::EventSink;
@@ -60,7 +60,7 @@ pub(crate) fn expose<E: EventSink + Clone + 'static>(
     let Some(Content::Element(data)) = frame.tree.node(id).map(|entry| &entry.content) else {
         return element;
     };
-    let Some(role) = platform_role(data, frame.tree.focus() == Some(id)) else {
+    let Some(role) = node_role(frame.tree, id, data) else {
         return element;
     };
     let runs = DrawnRuns::default();
@@ -78,6 +78,7 @@ pub(crate) fn expose<E: EventSink + Clone + 'static>(
         });
     }
     let data = data.clone();
+    let words = frame.document.text_control_words(id);
     let actions = frame.document.accessible_actions(id);
     let pushed = pushed_children(spec, frame.tree);
     let expected = platform_children(frame.tree, id);
@@ -98,10 +99,12 @@ pub(crate) fn expose<E: EventSink + Clone + 'static>(
         let (Some(field), Some(state)) = (&data.text_field, sink.text_control(id)) else {
             return;
         };
-        let text = text_runs(&state, field, &sink.text_control_layout(id), scale);
+        let layout = sink.text_control_layout(id);
+        let mut text = text_runs(&state, field, words, &layout, scale);
         let run_ids: Vec<_> = (0..text.nodes.len())
             .map(|row| builder.synthetic_node_id(row))
             .collect();
+        text.link(&run_ids);
         for (&run_id, node) in run_ids.iter().zip(text.nodes) {
             builder.push_child(run_id, node);
         }
@@ -292,6 +295,21 @@ pub(crate) mod tests {
         let page = page(&[Element("a", attributes, vec![])]);
 
         assert_eq!(exposed(&page, "a", false).1, want);
+    }
+
+    #[gpui::test]
+    fn the_document_element_takes_the_document_role(_: &mut TestAppContext) {
+        let page = page(&[]);
+        let probe = probe();
+
+        let mut element = built(&page, &page.spec, &probe, true);
+        let root = element.downcast_mut::<FrameEnd>().unwrap();
+        let container = root.child.downcast_mut::<Stateful<Div>>().unwrap();
+
+        assert_eq!(
+            Element_::a11y_role(container),
+            Some(accesskit::Role::Document)
+        );
     }
 
     #[gpui_cases]

@@ -19,6 +19,15 @@ pub enum Words {
 }
 
 impl Words {
+    /// The byte offset of the start of each word of `text`, in order.
+    #[must_use]
+    pub fn starts(self, text: &str) -> Vec<usize> {
+        match self {
+            Self::Segmented => units(text).into_iter().map(|unit| unit.start).collect(),
+            Self::Whole => (!text.is_empty()).then_some(0).into_iter().collect(),
+        }
+    }
+
     /// The word stop before `from`, 0 when there is none.
     #[must_use]
     pub fn back(self, text: &str, from: usize) -> usize {
@@ -183,6 +192,18 @@ mod tests {
         #[case] back: Vec<usize>,
     ) {
         assert_eq!(stops(text), (forward, back));
+    }
+
+    #[rstest]
+    #[case::segmented(Words::Segmented, "foo, bar\nbaz", &[0, 3, 5, 9])]
+    #[case::whole(Words::Whole, "foo bar", &[0])]
+    #[case::empty(Words::Whole, "", &[])]
+    fn the_word_starts_follow_the_cut_of_the_control(
+        #[case] words: Words,
+        #[case] text: &str,
+        #[case] want: &[usize],
+    ) {
+        assert_eq!(words.starts(text), want);
     }
 
     #[rstest]

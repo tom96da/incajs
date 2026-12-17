@@ -11,7 +11,7 @@ use inca_document::{AccessibilityTree, Content};
 use inca_node::tree::NodeId;
 use inca_style::spec::ElementSpec;
 
-use super::role::platform_role;
+use super::role::node_role;
 
 /// The platform ids of the nodes that a frame moved, for the next frame. A window keeps one.
 #[derive(Debug, Default)]
@@ -20,7 +20,7 @@ pub struct PlatformIds(HashMap<NodeId, accesskit::NodeId>);
 /// Whether `node` gets a platform node. An empty text is not drawn, so it gets none.
 fn is_platform(tree: &AccessibilityTree, node: NodeId) -> bool {
     match tree.node(node).map(|entry| &entry.content) {
-        Some(Content::Element(data)) => platform_role(data, tree.focus() == Some(node)).is_some(),
+        Some(Content::Element(data)) => node_role(tree, node, data).is_some(),
         Some(Content::Text(text)) => !text.is_empty(),
         None => false,
     }
@@ -76,8 +76,7 @@ pub(crate) struct Links {
     /// The index of each platform node in the post-order of the drawn tree, the order in which
     /// their closures run.
     pub(super) order: HashMap<NodeId, usize>,
-    /// The platform parent of each node that is drawn under another platform node. A node drawn
-    /// under the window root stays there, since its list cannot be edited.
+    /// The platform parent of each node that is drawn under another platform node.
     moved: HashMap<NodeId, NodeId>,
     /// The id that the host of a moved node learned.
     learned: HashMap<NodeId, accesskit::NodeId>,
@@ -458,7 +457,7 @@ mod tests {
     }
 
     #[test]
-    fn a_node_whose_platform_parent_is_the_window_root_stays() {
+    fn a_node_owned_past_a_presentational_owner_moves_to_the_document_element() {
         let page = page(&[
             Element("img", vec![("alt", ""), ("aria-owns", "x")], vec![]),
             Element(
@@ -472,11 +471,12 @@ mod tests {
             platform_children(&page.tree, page.id("nav")),
             [] as [NodeId; 0]
         );
-        assert!(page.links().moved.is_empty());
+        let top = page.document.tree().document_element().unwrap();
+        assert_eq!(page.links().moved.get(&page.id("x")), Some(&top));
     }
 
     #[test]
-    fn a_node_drawn_under_the_window_root_is_not_listed_by_its_owner() {
+    fn a_node_drawn_under_the_document_element_is_listed_by_its_owner() {
         let page = page(&[
             Element(
                 "list",
@@ -486,11 +486,12 @@ mod tests {
             Element("x", vec![("role", "option")], vec![]),
         ]);
         let mut links = page.links();
+        let mut ids = PlatformIds::default();
+        ids.0.insert(page.id("x"), id(9));
 
-        let got = run(&page, "list", &[], &mut links, &PlatformIds::default());
+        let got = run(&page, "list", &[], &mut links, &ids);
 
-        assert_eq!(got, []);
-        assert!(!links.waiting);
+        assert_eq!(got, [id(9)]);
     }
 
     #[test]

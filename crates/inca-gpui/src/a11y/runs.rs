@@ -4,12 +4,12 @@
 //! The text runs of a text control: one for each drawn row.
 
 use gpui::accesskit;
-use inca_document::{TextControlState, TextField, grapheme_lengths, password_mask};
+use inca_document::{TextControlState, TextField, Words, password_mask};
 
 use crate::input::{Row, TextControlLayout, x_at};
 
-/// The bytes a character of a run may take.
-const MAX_CHARACTER: usize = u8::MAX as usize;
+/// The characters of a run at most, since `AccessKit` holds the index of a word start in a `u8`.
+const MAX_RUN: usize = u8::MAX as usize;
 
 /// A position in the runs: the index of the run and of its character.
 pub(super) type RunPosition = (usize, usize);
@@ -20,6 +20,20 @@ pub(super) struct TextRuns {
     /// The anchor and the caret, `None` when nothing is drawn.
     pub(super) selection: Option<(RunPosition, RunPosition)>,
     pub(super) map: RunMap,
+    /// Whether each run goes on the drawn row of the run before it.
+    continued: Vec<bool>,
+}
+
+impl TextRuns {
+    /// Links the runs of one row, which have the ids `ids`.
+    pub(super) fn link(&mut self, ids: &[accesskit::NodeId]) {
+        for run in 1..self.nodes.len() {
+            if self.continued[run] {
+                self.nodes[run].set_previous_on_line(ids[run - 1]);
+                self.nodes[run - 1].set_next_on_line(ids[run]);
+            }
+        }
+    }
 }
 
 /// What turns a position in the runs back into a byte of the value.
@@ -39,117 +53,114 @@ impl RunMap {
 /// from the row start.
 struct Character {
     real: usize,
-    len: usize,
+    len: u8,
     x: f32,
     width: f32,
+    word_start: bool,
 }
 
-/// The characters of `row`: its grapheme clusters, or for a password one bullet for each UTF-16
-/// code unit, which share the place of their cluster.
-fn characters(value: &str, row: &Row, password: bool) -> Vec<Character> {
+/// The characters of `row`: its code points, which the selection can fall between, or for a
+/// password one bullet for each UTF-16 code unit, which share the place of their code point.
+fn characters(value: &str, row: &Row, password: bool, words: &[usize]) -> Vec<Character> {
+    let bullet = password_mask("x").len();
     let mut characters = Vec::new();
-    let mut at = row.start;
-    for len in grapheme_lengths(&value[row.start..row.end]) {
-        let cluster = &value[at..at + len];
-        let mut pieces: Vec<(usize, usize)> = Vec::new();
-        for (offset, c) in cluster.char_indices() {
-            let real = at + offset;
-            if password {
-                let bullet = password_mask("x").len();
-                pieces.extend(std::iter::repeat_n((real, bullet), c.len_utf16()));
-            } else {
-                // A character longer than a length can hold is cut between its code points.
-                match pieces.last_mut() {
-                    Some((_, held)) if *held + c.len_utf8() <= MAX_CHARACTER => {
-                        *held += c.len_utf8();
-                    }
-                    _ => pieces.push((real, c.len_utf8())),
-                }
-            }
-        }
-        let x = x_at(&row.stops, at);
+    for (offset, c) in value[row.start..row.end].char_indices() {
+        let real = row.start + offset;
+        let (units, len) = if password {
+            (c.len_utf16(), bullet)
+        } else {
+            (1, c.len_utf8())
+        };
+        let x = x_at(&row.stops, real);
         #[allow(clippy::cast_precision_loss)]
-        let width = (x_at(&row.stops, at + len) - x) / pieces.len() as f32;
-        #[allow(clippy::cast_precision_loss)]
-        characters.extend(
-            pieces
-                .into_iter()
-                .enumerate()
-                .map(|(n, (real, len))| Character {
-                    real,
-                    len,
-                    x: x + width * n as f32,
-                    width,
-                }),
-        );
-        at += len;
+        let width = (x_at(&row.stops, real + c.len_utf8()) - x) / units as f32;
+        #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+        characters.extend((0..units).map(|unit| Character {
+            real,
+            len: len as u8,
+            x: x + width * unit as f32,
+            width,
+            word_start: unit == 0 && words.binary_search(&real).is_ok(),
+        }));
     }
     characters
 }
 
 /// The runs of the control that holds `state`, drawn as `layout` at `scale`. `field` is what the
-/// accessibility tree holds of it.
+/// accessibility tree holds of it, and `words` how the control cuts its value into words.
 pub(super) fn text_runs(
     state: &TextControlState,
     field: &TextField,
+    words: Words,
     layout: &TextControlLayout,
     scale: f32,
 ) -> TextRuns {
     let value = state.value();
+    let words = words.starts(value);
     let mut nodes = Vec::new();
     let mut map = RunMap::default();
+    let mut continued = Vec::new();
     // Each run as a row of the masked or real value, and the byte of each of its characters there.
     let mut rows = Vec::new();
     let mut starts: Vec<Vec<usize>> = Vec::new();
     let mut at = 0;
     let mut top = layout.y;
     for row in &layout.rows {
-        let characters = characters(value, row, field.password);
+        let characters = characters(value, row, field.password, &words);
         let text = &value[row.start..row.end];
         let text = if field.password {
             password_mask(text)
         } else {
             text.to_owned()
         };
-        let mut node = accesskit::Node::new(accesskit::Role::TextRun);
+        let row_start = at;
         let right = row.stops.last().map_or(0.0, |&(_, x)| x);
-        node.set_bounds(accesskit::Rect {
-            x0: f64::from(layout.x * scale),
-            y0: f64::from(top * scale),
-            x1: f64::from((layout.x + right) * scale),
-            y1: f64::from((top + layout.line_height) * scale),
-        });
-        node.set_text_direction(accesskit::TextDirection::LeftToRight);
-        node.set_character_lengths(
-            characters
-                .iter()
-                .map(|c| u8::try_from(c.len).unwrap_or(u8::MAX))
-                .collect::<Vec<_>>(),
-        );
-        node.set_character_positions(characters.iter().map(|c| c.x * scale).collect::<Vec<_>>());
-        node.set_character_widths(
-            characters
-                .iter()
-                .map(|c| c.width * scale)
-                .collect::<Vec<_>>(),
-        );
-        let start = at;
-        let mut held = Vec::new();
-        for c in &characters {
-            held.push(at);
-            at += c.len;
+        // An empty row is one empty run.
+        for first in (0..characters.len().max(1)).step_by(MAX_RUN) {
+            let end = characters.len().min(first + MAX_RUN);
+            let run = &characters[first..end];
+            let last = end == characters.len();
+            let left = run.first().map_or(0.0, |c| c.x);
+            let next = characters.get(end).map_or(right, |c| c.x);
+            let mut node = accesskit::Node::new(accesskit::Role::TextRun);
+            node.set_bounds(accesskit::Rect {
+                x0: f64::from((layout.x + left) * scale),
+                y0: f64::from(top * scale),
+                x1: f64::from((layout.x + next) * scale),
+                y1: f64::from((top + layout.line_height) * scale),
+            });
+            node.set_text_direction(accesskit::TextDirection::LeftToRight);
+            node.set_character_lengths(run.iter().map(|c| c.len).collect::<Vec<_>>());
+            node.set_character_positions(
+                run.iter().map(|c| (c.x - left) * scale).collect::<Vec<_>>(),
+            );
+            node.set_character_widths(run.iter().map(|c| c.width * scale).collect::<Vec<_>>());
+            node.set_word_starts(
+                (0..=u8::MAX)
+                    .zip(run)
+                    .filter_map(|(index, c)| c.word_start.then_some(index))
+                    .collect::<Vec<_>>(),
+            );
+            let start = at;
+            let mut held = Vec::new();
+            for c in run {
+                held.push(at);
+                at += usize::from(c.len);
+            }
+            node.set_value(&text[start - row_start..at - row_start]);
+            rows.push(Row {
+                start,
+                end: at,
+                soft: last && row.soft,
+                stops: Vec::new(),
+            });
+            nodes.push(node);
+            starts.push(held);
+            let after = characters.get(end).map_or(row.end, |c| c.real);
+            map.rows
+                .push(run.iter().map(|c| c.real).chain([after]).collect());
+            continued.push(first > 0);
         }
-        rows.push(Row {
-            start,
-            end: start + text.len(),
-            soft: row.soft,
-            stops: Vec::new(),
-        });
-        node.set_value(text);
-        nodes.push(node);
-        starts.push(held);
-        map.rows
-            .push(characters.iter().map(|c| c.real).chain([row.end]).collect());
         top += layout.line_height;
     }
     let drawn = TextControlLayout {
@@ -166,6 +177,7 @@ pub(super) fn text_runs(
         nodes,
         selection,
         map,
+        continued,
     }
 }
 
@@ -174,7 +186,7 @@ mod tests {
     #![allow(clippy::float_cmp)]
 
     use gpui::accesskit;
-    use inca_document::{TextControlState, TextField, masked_offset, password_mask};
+    use inca_document::{TextControlState, TextField, Words, masked_offset, password_mask};
     use inca_node::LineBreaks;
     use rstest::rstest;
 
@@ -248,6 +260,11 @@ mod tests {
         text_runs(
             &state(value, 0, 0),
             &field(value, 0, 0, password),
+            if password {
+                Words::Whole
+            } else {
+                Words::Segmented
+            },
             &layout(rows),
             1.0,
         )
@@ -275,25 +292,58 @@ mod tests {
     }
 
     #[test]
-    fn a_character_is_a_grapheme_cluster() {
-        let value = "a👨‍👩‍👧é";
+    fn a_character_is_a_code_point() {
+        let value = "a\u{301}😀";
         let got = runs(value, vec![row(value, 0, value.len(), false)], false);
-        let lengths = got.nodes[0].character_lengths();
 
-        assert_eq!(lengths.len(), 3);
-        assert_eq!(
-            lengths.iter().map(|&l| usize::from(l)).sum::<usize>(),
-            value.len()
-        );
+        assert_eq!(got.nodes[0].character_lengths(), [1, 2, 4]);
     }
 
     #[test]
-    fn a_cluster_longer_than_a_length_holds_is_cut() {
-        let value = format!("a{}", "\u{301}".repeat(200));
-        let got = runs(&value, vec![row(&value, 0, value.len(), false)], false);
-        let lengths = got.nodes[0].character_lengths();
+    fn a_selection_inside_a_grapheme_is_published_and_read_back() {
+        let value = "a\u{301}";
+        let got = text_runs(
+            &state(value, 0, 1),
+            &field(value, 0, 1, false),
+            Words::Segmented,
+            &layout(vec![row(value, 0, 3, false)]),
+            1.0,
+        );
 
-        assert_eq!(lengths, [255, 146]);
+        assert_eq!(got.selection, Some(((0, 0), (0, 1))));
+        assert_eq!(got.map.byte_of(0, 1), Some(1));
+    }
+
+    #[test]
+    fn a_row_longer_than_a_word_index_holds_is_split() {
+        let value = "a".repeat(300);
+        let got = text_runs(
+            &state(&value, 255, 300),
+            &field(&value, 255, 300, false),
+            Words::Segmented,
+            &layout(vec![row(&value, 0, 300, false)]),
+            1.0,
+        );
+
+        assert_eq!(values(&got), ["a".repeat(255), "a".repeat(45)]);
+        assert_eq!(got.selection, Some(((1, 0), (1, 45))));
+        assert_eq!(got.map.byte_of(1, 0), Some(255));
+        assert_eq!(got.nodes[1].bounds().map(|b| b.x0), Some(2555.0));
+        assert_eq!(got.nodes[1].character_positions().map(|p| p[0]), Some(0.0));
+    }
+
+    #[rstest]
+    #[case::words("ab cd", false, &[0, 3])]
+    #[case::password("ab cd", true, &[0])]
+    #[case::password_over_a_surrogate_pair("😀 a", true, &[0])]
+    fn a_run_lists_the_starts_of_its_words(
+        #[case] value: &str,
+        #[case] password: bool,
+        #[case] want: &[u8],
+    ) {
+        let got = runs(value, vec![row(value, 0, value.len(), false)], password);
+
+        assert_eq!(got.nodes[0].word_starts(), want);
     }
 
     #[test]
@@ -310,6 +360,7 @@ mod tests {
         let got = text_runs(
             &state("😀", 0, 0),
             &field("😀", 0, 0, true),
+            Words::Segmented,
             &layout(vec![Row {
                 start: 0,
                 end: 4,
@@ -329,6 +380,7 @@ mod tests {
         let got = text_runs(
             &state(value, 1, 5),
             &field(value, 1, 5, true),
+            Words::Segmented,
             &layout(vec![row(value, 0, 5, false)]),
             1.0,
         );
@@ -373,7 +425,13 @@ mod tests {
             multiline: false,
             ..layout(vec![row("ab", 0, 2, false)])
         };
-        let got = text_runs(&state("ab", 0, 0), &field("ab", 0, 0, false), &layout, 2.0);
+        let got = text_runs(
+            &state("ab", 0, 0),
+            &field("ab", 0, 0, false),
+            Words::Segmented,
+            &layout,
+            2.0,
+        );
         let run = &got.nodes[0];
 
         assert_eq!(
@@ -400,6 +458,7 @@ mod tests {
         let got = text_runs(
             &state_in(upstream, value, 2, 2),
             &field(value, 2, 2, false),
+            Words::Segmented,
             &layout(vec![row(value, 0, 2, true), row(value, 2, 4, false)]),
             1.0,
         );
@@ -412,6 +471,7 @@ mod tests {
         let got = text_runs(
             &state("ab", 2, 0),
             &field("ab", 2, 0, false),
+            Words::Segmented,
             &layout(vec![row("ab", 0, 2, false)]),
             1.0,
         );
@@ -425,6 +485,7 @@ mod tests {
         let got = text_runs(
             &state(value, 2, 2),
             &field(value, 2, 2, false),
+            Words::Segmented,
             &layout(vec![row(value, 0, 3, false), row(value, 3, 5, false)]),
             1.0,
         );

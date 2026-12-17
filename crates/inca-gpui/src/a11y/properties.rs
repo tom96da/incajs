@@ -28,7 +28,9 @@ pub(super) fn write_properties(
     match data.live {
         Some(Politeness::Polite) => node.set_live(accesskit::Live::Polite),
         Some(Politeness::Assertive) => node.set_live(accesskit::Live::Assertive),
-        Some(Politeness::Off) | None => {}
+        // An unset value inherits the politeness of an ancestor.
+        Some(Politeness::Off) => node.set_live(accesskit::Live::Off),
+        None => {}
     }
     if data.atomic {
         node.set_live_atomic();
@@ -275,7 +277,7 @@ mod tests {
     #[rstest]
     #[case::polite(Politeness::Polite, Some(accesskit::Live::Polite))]
     #[case::assertive(Politeness::Assertive, Some(accesskit::Live::Assertive))]
-    #[case::off(Politeness::Off, None)]
+    #[case::off(Politeness::Off, Some(accesskit::Live::Off))]
     fn politeness_maps_to_live(#[case] live: Politeness, #[case] want: Option<accesskit::Live>) {
         let node = written(&ElementData {
             live: Some(live),

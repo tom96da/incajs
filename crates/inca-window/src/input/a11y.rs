@@ -27,25 +27,13 @@ impl EventDispatcher {
         self.text_changed(node, window, cx);
     }
 
-    /// Puts `text` over the selection of `node`, as the platform's text input does.
-    pub(crate) fn a11y_replace_selected(
-        &self,
-        node: NodeId,
-        text: String,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.apply_unmark(node, window, cx);
-        let request = InputRequest::Replace { range: None, text };
-        self.apply_input_request(node, request, window, cx);
-    }
-
-    /// Puts `text` over the whole value of `node`. A control without the focus commits at once, so
-    /// its `change` fires.
-    pub(crate) fn a11y_set_value(
+    /// Puts `text` over the whole value of `node`, or without `whole` over its selection. An
+    /// empty text deletes. A control without the focus commits at once, so its `change` fires.
+    pub(crate) fn a11y_edit(
         &self,
         node: NodeId,
         text: &str,
+        whole: bool,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -60,13 +48,18 @@ impl EventDispatcher {
                 .begin_text_control_focus(node);
         }
         let state = self.text_control_state(node);
+        let range = if whole {
+            0..state.value().len()
+        } else {
+            state.selection()
+        };
         if text.is_empty() {
             // The typed path of `apply_input_request` returns without an edit for no text.
-            if let Some(edit) = state.clear() {
+            if let Some(edit) = state.delete_range(range) {
                 self.run_edit(node, &edit, None, window, cx);
             }
         } else {
-            let range = Some(0..state.len_utf16());
+            let range = Some(state.range_to_utf16(&range));
             let request = InputRequest::Replace { range, text };
             self.apply_input_request(node, request, window, cx);
         }
@@ -357,6 +350,31 @@ mod tests {
         act(&s, cx, A11yRequest::ReplaceSelectedText("X".to_owned()));
 
         assert_eq!(edited(&s), ("aXc".to_owned(), 2..2, false));
+    }
+
+    #[gpui::test]
+    fn an_empty_selected_text_replacement_deletes_the_selection(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "abc");
+        s.focus(cx, s.input);
+        s.select(1, 2);
+        record(&s, s.input, EVENTS);
+
+        act(&s, cx, A11yRequest::ReplaceSelectedText(String::new()));
+
+        assert_eq!(types(&s), ["beforeinput", "input"]);
+        assert_eq!(edited(&s), ("ac".to_owned(), 1..1, false));
+    }
+
+    #[gpui::test]
+    fn selected_text_replaced_on_an_unfocused_input_fires_change(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "abc");
+        s.select(1, 2);
+        record(&s, s.input, EVENTS);
+
+        act(&s, cx, A11yRequest::ReplaceSelectedText("X".to_owned()));
+
+        assert_eq!(types(&s), ["beforeinput", "input", "change"]);
+        assert!(user_valid(&s));
     }
 
     #[gpui::test]

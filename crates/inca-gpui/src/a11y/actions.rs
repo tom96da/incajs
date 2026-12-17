@@ -94,7 +94,13 @@ pub(super) fn request_of(
         Action::Increment => A11yRequest::Increment,
         Action::Decrement => A11yRequest::Decrement,
         Action::ShowContextMenu => A11yRequest::ShowContextMenu,
-        Action::SetValue => A11yRequest::SetValue(text()?),
+        // AT-SPI and macOS set the value of a range or number field as a number.
+        Action::SetValue => A11yRequest::SetValue(match data {
+            Some(ActionData::NumericValue(number)) => {
+                number.is_finite().then(|| number.to_string())?
+            }
+            _ => text()?,
+        }),
         Action::ReplaceSelectedText => A11yRequest::ReplaceSelectedText(text()?),
         Action::SetTextSelection => {
             let Some(ActionData::SetTextSelection(selection)) = data else {
@@ -185,11 +191,22 @@ mod tests {
         assert_eq!(got, Some(A11yRequest::ScrollIntoView { block, inline }));
     }
 
-    #[test]
-    fn a_numeric_value_is_no_request() {
-        let got = request(Action::SetValue, Some(&ActionData::NumericValue(1.0)));
+    #[rstest]
+    #[case::whole(5.0, Some("5"))]
+    #[case::fraction(-0.25, Some("-0.25"))]
+    #[case::infinite(f64::INFINITY, None)]
+    #[case::not_a_number(f64::NAN, None)]
+    fn a_numeric_value_sets_the_number_as_text(#[case] number: f64, #[case] want: Option<&str>) {
+        let got = request(Action::SetValue, Some(&ActionData::NumericValue(number)));
 
-        assert_eq!(got, None);
+        assert_eq!(got, want.map(|text| A11yRequest::SetValue(text.to_owned())));
+    }
+
+    #[test]
+    fn a_numeric_value_replaces_no_selected_text() {
+        let data = ActionData::NumericValue(1.0);
+
+        assert_eq!(request(Action::ReplaceSelectedText, Some(&data)), None);
     }
 
     /// Selects from character `anchor.1` of run `anchor.0` to that of `focus`, over two runs

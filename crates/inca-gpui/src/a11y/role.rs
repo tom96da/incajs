@@ -4,9 +4,24 @@
 //! The platform role of a member of the accessibility tree.
 
 use gpui::accesskit;
-use inca_document::{ElementData, HtmlRole, Role};
+use inca_document::{AccessibilityTree, ElementData, HtmlRole, Role};
+use inca_node::tree::NodeId;
 
-/// The platform role of an element that `data` describes and that is `focused` or not, `None` for
+/// The platform role of the member `id` of `tree`, `None` for an element that gets no platform
+/// node. The document element always gets one, so that its children can be edited.
+pub(super) fn node_role(
+    tree: &AccessibilityTree,
+    id: NodeId,
+    data: &ElementData,
+) -> Option<accesskit::Role> {
+    let role = platform_role(data, tree.focus() == Some(id));
+    if tree.root() == Some(id) && matches!(role, None | Some(accesskit::Role::Section)) {
+        return Some(accesskit::Role::Document);
+    }
+    role
+}
+
+///The platform role of an element that `data` describes and that is `focused` or not, `None` for
 /// an element that gets no platform node.
 pub(super) fn platform_role(data: &ElementData, focused: bool) -> Option<accesskit::Role> {
     use accesskit::Role as Kit;

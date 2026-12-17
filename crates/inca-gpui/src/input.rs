@@ -225,11 +225,8 @@ fn nearest_of<'a>(
 /// The x of the stop at `offset`, else of the last stop below it, else 0.
 #[must_use]
 pub fn x_at(stops: &[(usize, f32)], offset: usize) -> f32 {
-    stops
-        .iter()
-        .take_while(|(at, _)| *at <= offset)
-        .last()
-        .map_or(0.0, |&(_, x)| x)
+    let after = stops.partition_point(|&(at, _)| at <= offset);
+    after.checked_sub(1).map_or(0.0, |last| stops[last].1)
 }
 
 /// The x of every byte offset of a text of `len` bytes shaped as `layout`, the end included. An
