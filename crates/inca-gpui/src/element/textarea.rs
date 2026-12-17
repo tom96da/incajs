@@ -139,7 +139,6 @@ pub(super) struct Prepainted {
     line_height: Pixels,
     color: Hsla,
     highlights: Highlights,
-    layout: TextControlLayout,
     focus: Option<FocusHandle>,
 }
 
@@ -271,13 +270,14 @@ impl<E: EventSink + Clone + 'static> Element for TextAreaElement<E> {
                 (line, at)
             })
             .collect();
+        // Recorded here so the accessibility closure reads the layout of this frame.
+        self.sink.record_text_control(self.node, layout);
         Prepainted {
             lines,
             origin,
             line_height,
             color: content.color,
             highlights,
-            layout,
             focus,
         }
     }
@@ -316,8 +316,6 @@ impl<E: EventSink + Clone + 'static> Element for TextAreaElement<E> {
             );
             window.paint_quad(fill(bar, prepaint.color));
         }
-        self.sink
-            .record_text_control(self.node, std::mem::take(&mut prepaint.layout));
     }
 }
 

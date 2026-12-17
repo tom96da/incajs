@@ -4,6 +4,7 @@
 //! The editing of a text control: the requests of the platform's text
 //! input, the editing keys and the mouse selection.
 
+mod a11y;
 mod change;
 mod compose;
 mod control;

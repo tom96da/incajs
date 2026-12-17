@@ -50,6 +50,7 @@ impl Render for TestRoot {
             self.node,
             &self.dispatcher,
             Scrollbars::Overlay,
+            None,
         )
         .unwrap()
     }

@@ -192,7 +192,7 @@ mod tests {
         act_at(&s, input, "selectionchange", move |cells| {
             let mut document = cells.document.borrow_mut();
             let end = document.text_control(input).unwrap().selection().end;
-            document.select_text_control_bytes(input, 0..(end + 1).min(2), false);
+            document.select_text_control_bytes(input, 0, (end + 1).min(2), false);
         });
         settle_selection(&s, cx, 0);
         record(&s, s.input, &["selectionchange"]);

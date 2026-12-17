@@ -117,7 +117,7 @@ mod tests {
     #[test]
     fn an_insertion_over_a_selection_with_no_room_removes_the_selection_and_is_recorded() {
         let mut document = limited_document("abcdef", "4");
-        document.select_text_control_bytes(NODE_IN_TREE, 1..3, false);
+        document.select_text_control_bytes(NODE_IN_TREE, 1, 3, false);
         document.take_selection_events();
 
         let applied = type_limited(&mut document, "x").unwrap();

@@ -4,15 +4,20 @@
 //! The tree a document starts from, and the state that joins it to its style, its listeners and
 //! its focus.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use inca_node::{NodeId, VirtualTree};
 use inca_style::StyleCache;
 
+use crate::semantics::{Controllers, Labels, Owns};
 use crate::text::History;
 use crate::text_controls::SelectionEvents;
 use crate::warnings::StyleWarnings;
-use crate::{EventListeners, FocusModel, RevealQueue, Signals, TextControlState};
+use crate::{
+    AccessibilityTree, EventListeners, FocusModel, RevealQueue, Signals, TextControlState,
+};
 
 /// The standard empty document: a declared `#document` with one `html` child, which holds `head`
 /// and `body` in that order.
@@ -86,6 +91,16 @@ pub struct DocumentState {
     /// The number of changes that a frame reads and the tree does not count: a write of a text
     /// state, a queued focus request or reveal, a new or removed listener and the end of a hold.
     pub(crate) changes: u64,
+    /// The accessibility tree last built, with the revision and the interaction generation it was
+    /// built at.
+    pub(crate) accessibility: RefCell<Option<(u64, u64, Rc<AccessibilityTree>)>>,
+    /// The ownership of `aria-owns` last resolved, kept by the same key.
+    pub(crate) owns: RefCell<Option<(u64, u64, Rc<Owns>)>>,
+    /// The controllers of an active descendant last looked up, kept by the same key.
+    pub(crate) controllers: RefCell<Option<(u64, u64, Rc<Controllers>)>>,
+    /// The `label` elements of the tree last asked about, with the revision they were read at and
+    /// the root of that tree.
+    pub(crate) labels: RefCell<Option<(u64, NodeId, Rc<Labels>)>>,
 }
 
 impl Default for DocumentState {
@@ -127,6 +142,10 @@ impl DocumentState {
             selection_events: SelectionEvents::default(),
             macos: cfg!(target_os = "macos"),
             changes: 0,
+            accessibility: RefCell::default(),
+            owns: RefCell::default(),
+            controllers: RefCell::default(),
+            labels: RefCell::default(),
         };
         state.sync_text_areas(&ids);
         state

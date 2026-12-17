@@ -206,7 +206,7 @@ impl InputScene {
     /// Selects `anchor` to `focus` in the input.
     pub(crate) fn select(&self, anchor: usize, focus: usize) {
         let mut document = self.cells.document.borrow_mut();
-        document.select_text_control_bytes(self.input, anchor..focus, false);
+        document.select_text_control_bytes(self.input, anchor, focus, false);
     }
 
     /// Writes `value` into the input, which a write of `value` does for a script.

@@ -113,7 +113,9 @@ tree and its style.
 - the document state that joins the tree and its style. It is read through the document and changed
   only through its operations, each running the follow-up steps the change needs;
 - applying the list of removed nodes that `inca-node` returns in one step;
-- semantics: ARIA, `tabindex`, focusability and Tab order;
+- semantics: ARIA, `tabindex`, focusability and Tab order, the accessibility tree as plain data:
+  role, name, description, states, properties, `aria-owns`, live regions, range values and the text
+  of text controls, and the actions assistive technology may take on a node;
 - the focus model: the focused node, whether its focus is indicated, the focus plan, the queued
   requests, the reveals that wait for a box and the drawn focus that selectors read;
 - the pointer capture request that waits for the next pointer event;
@@ -174,10 +176,13 @@ document model.
 - scrollbars;
 - text input drawing and its layout of stops and caret;
 - recording each drawn box as plain geometry;
+- the platform accessibility tree: a platform node for each node of the accessibility tree, the text
+  runs of text controls, and the actions it receives turned into plain requests;
 - key names read from platform keystrokes.
 
 **Seams it owns**:
-- `EventSink`: receives each input and each recorded box. `inca-window` implements it.
+- `EventSink`: receives each input, each recorded box and each action that assistive technology
+  requests. `inca-window` implements it.
 
 **Knows nothing of**: JS, the event semantics behind `EventSink` and every crate above it.
 
@@ -192,6 +197,7 @@ actions, and the state that lives with a `gpui` window.
   pointer event, and the active capture;
 - clicks and their counts;
 - key default actions;
+- running the actions that assistive technology requests through the events and default actions;
 - text edit defaults and the composition of the input method;
 - the activation of the window and the focus and blur it causes;
 - modifier-key events and the wheel step;

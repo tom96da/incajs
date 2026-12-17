@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use gpui::{Pixels, Point, point, px};
-use inca_document::DocumentState;
+use inca_document::{Current, DocumentState, Invalid, States, Toggle};
 use inca_node::{AttributeValue, NodeId};
 use inca_style::{ElementSpec, ElementTag, build_spec, is_drawn_kind};
 use inca_window::WindowState;
@@ -56,6 +56,79 @@ pub(crate) fn drawn_box(window: &WindowState, id: NodeId) -> Option<Bounds> {
         .map(|layout| Bounds::from(layout.bounds))
 }
 
+/// The states of an element that are set. A state that is off or absent is left out of the JSON.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[allow(clippy::struct_excessive_bools)]
+pub struct SnapshotStates {
+    /// `true` for a disabled element.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
+    /// `true`, `false` or `"mixed"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checked: Option<Value>,
+    /// `true`, `false` or `"mixed"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pressed: Option<Value>,
+    /// `true` or `false`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expanded: Option<bool>,
+    /// `true` or `false`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected: Option<bool>,
+    /// `true` for an element that needs a value.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub required: bool,
+    /// `true` for an element the user cannot change.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub read_only: bool,
+    /// `true`, `"grammar"` or `"spelling"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invalid: Option<Value>,
+    /// `true` for an element that is being updated.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub busy: bool,
+    /// `true`, `"page"`, `"step"`, `"location"`, `"date"` or `"time"`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub current: Option<Value>,
+}
+
+fn toggle(toggle: Toggle) -> Value {
+    match toggle {
+        Toggle::False => Value::from(false),
+        Toggle::True => Value::from(true),
+        Toggle::Mixed => Value::from("mixed"),
+    }
+}
+
+impl From<States> for SnapshotStates {
+    fn from(states: States) -> Self {
+        Self {
+            disabled: states.disabled,
+            checked: states.checked.map(toggle),
+            pressed: states.pressed.map(toggle),
+            expanded: states.expanded,
+            selected: states.selected,
+            required: states.required,
+            read_only: states.read_only,
+            invalid: states.invalid.map(|invalid| match invalid {
+                Invalid::True => Value::from(true),
+                Invalid::Grammar => Value::from("grammar"),
+                Invalid::Spelling => Value::from("spelling"),
+            }),
+            busy: states.busy,
+            current: states.current.map(|current| match current {
+                Current::True => Value::from(true),
+                Current::Page => Value::from("page"),
+                Current::Step => Value::from("step"),
+                Current::Location => Value::from("location"),
+                Current::Date => Value::from("date"),
+                Current::Time => Value::from("time"),
+            }),
+        }
+    }
+}
+
 /// One node of a snapshot.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Node {
@@ -69,6 +142,10 @@ pub struct Node {
     pub role: Option<String>,
     /// The accessible name of an element, `""` when it has none. `None` for a text node.
     pub name: Option<String>,
+    /// The accessible description of an element, `""` when it has none. `None` for a text node.
+    pub description: Option<String>,
+    /// The states of an element that are set. `None` for a text node.
+    pub states: Option<SnapshotStates>,
     /// The attributes the app set, keyed by name.
     pub attributes: BTreeMap<String, Value>,
     /// Where the node was laid out. `None` for a node the last frame did not draw.
@@ -135,12 +212,14 @@ fn node(
     bounds: &mut impl FnMut(NodeId) -> Option<Bounds>,
 ) -> Option<Node> {
     let source = document.tree().get(spec.id)?;
-    let (text, role, name) = match &spec.tag {
-        ElementTag::Text(content) => (Some(content.to_string()), None, None),
+    let (text, role, name, description, states) = match &spec.tag {
+        ElementTag::Text(content) => (Some(content.to_string()), None, None, None, None),
         ElementTag::Container | ElementTag::TextControl { .. } => (
             None,
             document.role(spec.id).map(|role| role.as_str().to_owned()),
             Some(document.accessible_name(spec.id)),
+            Some(document.accessible_description(spec.id)),
+            Some(document.accessibility_states(spec.id).into()),
         ),
     };
     Some(Node {
@@ -149,6 +228,8 @@ fn node(
         text,
         role,
         name,
+        description,
+        states,
         attributes: source
             .attributes()
             .iter()
@@ -360,6 +441,78 @@ mod tests {
         );
 
         assert_eq!((snap.role, snap.name), (None, None));
+    }
+
+    #[test]
+    fn an_element_carries_its_description() {
+        let (_, element) = snapshot_of_one(
+            "button",
+            |tree, id| tree.set_attribute(id, "aria-description", "Saves").unwrap(),
+            &mut no_bounds,
+        );
+
+        assert_eq!(element.description.as_deref(), Some("Saves"));
+    }
+
+    #[test]
+    fn a_text_node_snapshot_carries_no_description_and_no_states() {
+        let (_, text) = snapshot_of_one(
+            "#text",
+            |tree, text| tree.set_data(text, "hi").unwrap(),
+            &mut no_bounds,
+        );
+
+        assert_eq!((text.description, text.states), (None, None));
+    }
+
+    #[test]
+    fn an_element_with_no_state_set_serializes_empty_states() {
+        let (_, snap) = snapshot_of_one("div", |_, _| {}, &mut no_bounds);
+
+        assert_eq!(serde_json::to_string(&snap.states).unwrap(), "{}");
+    }
+
+    #[rstest]
+    #[case::checked_true("input", &[("type", "checkbox"), ("checked", "")], r#"{"checked":true}"#)]
+    #[case::checked_false("input", &[("type", "checkbox")], r#"{"checked":false}"#)]
+    #[case::checked_mixed("div", &[("role", "checkbox"), ("aria-checked", "mixed")], r#"{"checked":"mixed"}"#)]
+    #[case::pressed("button", &[("aria-pressed", "true")], r#"{"pressed":true}"#)]
+    #[case::expanded("button", &[("aria-expanded", "false")], r#"{"expanded":false}"#)]
+    #[case::disabled("button", &[("disabled", "")], r#"{"disabled":true}"#)]
+    #[case::read_only("input", &[("readonly", "")], r#"{"readOnly":true}"#)]
+    #[case::busy("div", &[("aria-busy", "true")], r#"{"busy":true}"#)]
+    #[case::invalid_grammar("input", &[("aria-invalid", "grammar")], r#"{"invalid":"grammar"}"#)]
+    #[case::current_page("div", &[("aria-current", "page")], r#"{"current":"page"}"#)]
+    fn states_serialize_only_what_is_set(
+        #[case] tag: &str,
+        #[case] attributes: &[(&str, &str)],
+        #[case] expected: &str,
+    ) {
+        let (_, snap) = snapshot_of_one(
+            tag,
+            |tree, id| {
+                for (name, value) in attributes {
+                    tree.set_attribute(id, *name, *value).unwrap();
+                }
+            },
+            &mut no_bounds,
+        );
+
+        assert_eq!(serde_json::to_string(&snap.states).unwrap(), expected);
+    }
+
+    #[test]
+    fn an_aria_hidden_element_keeps_its_states() {
+        let (_, snap) = snapshot_of_one(
+            "button",
+            |tree, id| {
+                tree.set_attribute(id, "aria-hidden", "true").unwrap();
+                tree.set_attribute(id, "aria-pressed", "true").unwrap();
+            },
+            &mut no_bounds,
+        );
+
+        assert_eq!(snap.states.unwrap().pressed, Some(Value::from(true)));
     }
 
     #[test]

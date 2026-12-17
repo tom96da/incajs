@@ -4,12 +4,13 @@
 //! The value that an embedded control gives the name of the element that holds it.
 
 use inca_node::form::{display_size, selected_options};
-use inca_node::tree::{AttributeValue, NodeId, VirtualNode};
+use inca_node::tree::{AttributeValue, NodeId, NodeKind, VirtualNode};
 
 use super::AriaReferences;
 use super::implicit_role::Named;
 use super::name::{Context, Part, Source, Walk};
 use super::roles::Role;
+use crate::text_controls::{is_password_input, password_mask};
 
 impl Walk<'_> {
     /// The value of `id` as an embedded control, when it is not the root and its role is
@@ -25,7 +26,7 @@ impl Walk<'_> {
             return None;
         }
         let text = match role? {
-            Role::Textbox if node.text_control().is_some() => self.input_value(id),
+            Role::Textbox if node.text_control().is_some() => self.input_value(id, node),
             Role::Textbox => self.text_of(id),
             Role::Combobox | Role::Listbox => self.chosen_option(id, node, cx),
             Role::Meter | Role::Progressbar | Role::Scrollbar | Role::Slider | Role::Spinbutton => {
@@ -34,7 +35,7 @@ impl Walk<'_> {
                     .or_else(|| attribute("aria-valuenow"))
                     .unwrap_or_else(|| {
                         if node.is_html("input") {
-                            self.input_value(id)
+                            self.input_value(id, node)
                         } else if node.is_html("progress") || node.is_html("meter") {
                             attribute("value").unwrap_or_default()
                         } else {
@@ -47,13 +48,26 @@ impl Walk<'_> {
         Some(Part::new(text, Source::Control))
     }
 
-    /// The value of the text control `id` as `value` reads it.
-    fn input_value(&self, id: NodeId) -> String {
-        self.state.text_control_value(id)
+    /// The value of the text control `id` as `value` reads it, masked for a password.
+    fn input_value(&self, id: NodeId, node: &VirtualNode) -> String {
+        let value = self.state.text_control_value(id);
+        if is_password_input(node) {
+            password_mask(&value)
+        } else {
+            value
+        }
     }
 
+    /// The text of the accessibility descendants of `id`, in order.
     fn text_of(&self, id: NodeId) -> String {
-        self.state.tree.text_content(id).unwrap_or_default()
+        let tree = &self.state.tree;
+        self.state
+            .accessibility_subtree(id)
+            .into_iter()
+            .filter_map(|id| tree.get(id))
+            .filter(|node| node.kind() == NodeKind::Text)
+            .map(VirtualNode::data)
+            .collect()
     }
 
     /// The text alternative of the chosen option of a `combobox` or `listbox`.
@@ -61,7 +75,7 @@ impl Walk<'_> {
         let state = self.state;
         let tree = &state.tree;
         if node.is_html("input") {
-            return self.input_value(id);
+            return self.input_value(id, node);
         }
         if node.is_html("select") {
             let chosen = selected_options(tree, id, display_size(node) == 1);
@@ -75,7 +89,8 @@ impl Walk<'_> {
         std::iter::once(id)
             .chain(controlled)
             .flat_map(|scope| {
-                tree.subtree(scope)
+                state
+                    .accessibility_subtree(scope)
                     .into_iter()
                     .skip(usize::from(scope == id))
             })
@@ -203,6 +218,42 @@ mod tests {
         );
 
         assert_eq!(name_of(&markup), want);
+    }
+
+    #[rstest]
+    #[case::owned_into_it(
+        r#"<button id="t">a<span role="textbox" aria-owns="x"></span>b</button><span id="x">5</span>"#,
+        "a 5 b"
+    )]
+    #[case::owned_out_of_it(
+        r#"<button id="t">a<span role="textbox"><span id="x">5</span></span>b</button><div aria-owns="x"></div>"#,
+        "a b"
+    )]
+    fn an_embedded_textbox_gives_the_text_of_its_accessibility_children(
+        #[case] markup: &str,
+        #[case] want: &str,
+    ) {
+        assert_eq!(name_of(markup), want);
+    }
+
+    #[test]
+    fn an_owned_option_can_be_the_chosen_one() {
+        let name = name_of(concat!(
+            r#"<button id="t">a<div role="combobox" aria-owns="l"></div>b</button>"#,
+            r#"<div id="l" role="listbox"><div role="option" aria-selected="true">x</div></div>"#,
+        ));
+
+        assert_eq!(name, "a x b");
+    }
+
+    #[test]
+    fn an_embedded_password_gives_its_mask() {
+        let name = name_of(concat!(
+            r#"<div id="l">Pin <input type="password" role="textbox" value="ab"></div>"#,
+            r#"<button id="t" aria-labelledby="l"></button>"#,
+        ));
+
+        assert_eq!(name, "Pin \u{2022}\u{2022}");
     }
 
     #[test]

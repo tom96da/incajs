@@ -5,6 +5,7 @@
 //! minimum role.
 
 use std::collections::HashMap;
+use std::iter::successors;
 
 use inca_node::form::is_actually_disabled;
 use inca_node::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree};
@@ -26,6 +27,11 @@ pub(crate) struct Resolved {
 }
 
 impl Resolved {
+    /// Whether the `role` attribute gave the element another role than its own.
+    pub(super) fn is_overridden(self) -> bool {
+        self.explicit.is_some() && self.explicit != self.implicit
+    }
+
     /// Whether the role of the element is `none`, other than the implicit `none` of an `img` with
     /// an empty `alt`.
     pub(crate) fn is_presentational(self) -> bool {
@@ -53,8 +59,9 @@ impl DocumentState {
         self.resolve_in(node, named, &mut HashMap::new())
     }
 
-    /// The resolved role of `node`, remembered in `known` for the rest of one read.
-    fn resolve_in(
+    /// The resolved role of `node`, remembered in `known` for the rest of one read. `known` holds
+    /// the roles of one `named` only.
+    pub(super) fn resolve_in(
         &self,
         node: NodeId,
         named: Named,
@@ -78,19 +85,15 @@ impl DocumentState {
         let element = self.tree.get(node).filter(|node| node.is_element())?;
         let implicit = implicit_role(self, node, named);
         let mut explicit = self.explicit_role(node, element, named);
-        let keeps_role = || {
-            GLOBAL_ARIA
-                .iter()
-                .any(|name| element.attributes().contains_key(*name))
-                || is_focusable(self, node, element)
-        };
         let role = match explicit {
-            Some(Role::None) if keeps_role() => {
+            Some(Role::None) if keeps_role(self, node, element) => {
                 explicit = None;
                 implicit?
             }
             Some(role) => role,
-            None if self.inherits_none(node, element, implicit?, named, known) && !keeps_role() => {
+            None if self.inherits_none(node, element, implicit?, named, known)
+                && !keeps_role(self, node, element) =>
+            {
                 Role::None
             }
             None => implicit?,
@@ -130,13 +133,14 @@ impl DocumentState {
         known: &mut HashMap<NodeId, Option<Resolved>>,
     ) -> bool {
         let tree = &self.tree;
-        let parent = element.parent().and_then(|parent| tree.get(parent));
+        let above = self.accessibility_parent(node);
+        let parent = above.and_then(|parent| tree.get(parent));
         let by_host = parent.is_some_and(|parent| host_allowed_child(tree, parent, element));
         let labeling = parent.is_some_and(|parent| is_labeling(tree, parent, element));
         if !(implicit.is_allowed_child() || by_host || labeling) {
             return false;
         }
-        for ancestor in tree.ancestors(node).skip(1) {
+        for ancestor in successors(above, |&id| self.accessibility_parent(id)) {
             let Some(resolved) = self.resolve_in(ancestor, named, known) else {
                 return false;
             };
@@ -146,7 +150,7 @@ impl DocumentState {
                         .implicit
                         .is_none_or(|own| !explicit.keeps_children_of(own))
                 });
-            let is_parent = Some(ancestor) == element.parent();
+            let is_parent = Some(ancestor) == above;
             if passes
                 && (resolved
                     .implicit
@@ -222,10 +226,19 @@ pub(crate) fn first_child_named(
 
 /// Whether `element` is a focusable area of HTML. It is when it has a `tabindex` that parses or is
 /// of a kind that takes focus, nothing hides it from rendering, and it is not actually disabled.
-fn is_focusable(state: &DocumentState, id: NodeId, element: &VirtualNode) -> bool {
+pub(super) fn is_focusable(state: &DocumentState, id: NodeId, element: &VirtualNode) -> bool {
     let tree = state.tree();
     let kind = tree.explicit_tab_index(id).is_some() || takes_focus_by_default(tree, id, element);
     kind && !hidden_from_rendering(tree, state.style(), id) && !is_actually_disabled(tree, id)
+}
+
+/// Whether `element` keeps a role that a presentational role or ancestor would take away. It does
+/// when it is focusable or has a global ARIA attribute.
+pub(super) fn keeps_role(state: &DocumentState, id: NodeId, element: &VirtualNode) -> bool {
+    GLOBAL_ARIA
+        .iter()
+        .any(|name| element.attributes().contains_key(*name))
+        || is_focusable(state, id, element)
 }
 
 #[cfg(test)]
@@ -368,6 +381,34 @@ mod tests {
         "listitem"
     )]
     fn an_allowed_child_of_a_presentational_element_is_none(
+        #[case] markup: &str,
+        #[case] want: &str,
+    ) {
+        assert_eq!(role_of(markup), Some(want));
+    }
+
+    #[rstest]
+    #[case::inherits_none_through_its_owner(
+        r#"<ul role="none"><div aria-owns="t"></div></ul><div><li id="t"></li></div>"#,
+        "none"
+    )]
+    #[case::does_not_read_the_dom_parent(
+        r#"<ul aria-owns="t"></ul><ul role="none"><li id="t"></li></ul>"#,
+        "listitem"
+    )]
+    #[case::keeps_the_dom_table(
+        r#"<div role="grid" aria-owns="t"></div><table><tr><td id="t"></td></tr></table>"#,
+        "cell"
+    )]
+    #[case::keeps_the_dom_scope(
+        r#"<article aria-owns="t"></article><footer id="t"></footer>"#,
+        "contentinfo"
+    )]
+    #[case::keeps_the_dom_grandparent(
+        r#"<dl aria-owns="d"></dl><div><div id="d" role="none"><dt id="t"></dt></div></div>"#,
+        "term"
+    )]
+    fn an_owned_element_reads_up_through_its_owner_except_for_host_rules(
         #[case] markup: &str,
         #[case] want: &str,
     ) {

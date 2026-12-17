@@ -14,6 +14,8 @@ pub enum InputType {
     InsertCompositionText,
     /// A line break (Enter).
     InsertLineBreak,
+    /// A deletion with no direction.
+    DeleteContent,
     DeleteContentBackward,
     DeleteContentForward,
     DeleteWordBackward,
@@ -32,6 +34,7 @@ impl InputType {
             Self::InsertFromPaste => "insertFromPaste",
             Self::InsertCompositionText => "insertCompositionText",
             Self::InsertLineBreak => "insertLineBreak",
+            Self::DeleteContent => "deleteContent",
             Self::DeleteContentBackward => "deleteContentBackward",
             Self::DeleteContentForward => "deleteContentForward",
             Self::DeleteWordBackward => "deleteWordBackward",
@@ -183,6 +186,7 @@ mod tests {
     #[case(InputType::InsertFromPaste, "insertFromPaste")]
     #[case(InputType::InsertCompositionText, "insertCompositionText")]
     #[case(InputType::InsertLineBreak, "insertLineBreak")]
+    #[case(InputType::DeleteContent, "deleteContent")]
     #[case(InputType::DeleteContentBackward, "deleteContentBackward")]
     #[case(InputType::DeleteContentForward, "deleteContentForward")]
     #[case(InputType::DeleteWordBackward, "deleteWordBackward")]

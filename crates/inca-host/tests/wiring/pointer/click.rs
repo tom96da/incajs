@@ -40,6 +40,7 @@ fn repeated_builds_with_no_event_never_touch_the_js_engine() {
             node,
             dispatcher.dispatcher(),
             Scrollbars::Overlay,
+            None,
         )
         .unwrap();
     }

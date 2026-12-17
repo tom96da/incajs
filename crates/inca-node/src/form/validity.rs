@@ -39,6 +39,12 @@ impl Validity {
         self.0 & (1 << constraint as u16) != 0
     }
 
+    /// Whether the control suffers from a constraint other than `constraint`.
+    #[must_use]
+    pub fn has_other_than(self, constraint: Constraint) -> bool {
+        self.0 & !(1 << constraint as u16) != 0
+    }
+
     fn set(&mut self, constraint: Constraint, suffers: bool) {
         if suffers {
             self.0 |= 1 << constraint as u16;
@@ -462,6 +468,23 @@ mod tests {
             validity(&page.tree, node).map(|v| v.has(Constraint::PatternMismatch)),
             Some(true)
         );
+    }
+
+    #[rstest]
+    #[case::none(&[], false)]
+    #[case::only_the_named_one(&[Constraint::ValueMissing], false)]
+    #[case::another_one(&[Constraint::TooLong], true)]
+    #[case::the_named_one_and_another(&[Constraint::ValueMissing, Constraint::StepMismatch], true)]
+    fn has_other_than_ignores_the_constraint_it_names(
+        #[case] suffers: &[Constraint],
+        #[case] want: bool,
+    ) {
+        let mut validity = Validity::default();
+        for &constraint in suffers {
+            validity.set(constraint, true);
+        }
+
+        assert_eq!(validity.has_other_than(Constraint::ValueMissing), want);
     }
 
     #[test]

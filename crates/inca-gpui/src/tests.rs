@@ -216,7 +216,15 @@ impl Render for ProbeView {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         self.0.renders.set(self.0.renders.get() + 1);
         let mode = self.0.mode_now.get().unwrap_or(self.0.mode);
-        render_tree(&self.0.tree.borrow(), &StyleCache::new(), 0, &self.0, mode).unwrap()
+        render_tree(
+            &self.0.tree.borrow(),
+            &StyleCache::new(),
+            0,
+            &self.0,
+            mode,
+            None,
+        )
+        .unwrap()
     }
 }
 
@@ -493,7 +501,7 @@ pub(crate) fn layout(
     };
     let cx = cx.add_empty_window();
     cx.draw(point(px(0.), px(0.)), size(px(800.), px(600.)), |_, _| {
-        render_tree(&tree, &StyleCache::new(), root, &probe, probe.mode).unwrap()
+        render_tree(&tree, &StyleCache::new(), root, &probe, probe.mode, None).unwrap()
     });
     ["node-0", "node-1", "node-2"][..=children.len()]
         .iter()
@@ -518,7 +526,7 @@ pub(crate) fn frame(cx: &mut TestAppContext, window: gpui::AnyWindowHandle) {
 
 pub(crate) fn draw(cx: &mut gpui::VisualTestContext, tree: &VirtualTree, probe: &Probe) {
     cx.draw(point(px(0.), px(0.)), size(px(800.), px(600.)), |_, _| {
-        render_tree(tree, &StyleCache::new(), 0, probe, probe.mode).unwrap()
+        render_tree(tree, &StyleCache::new(), 0, probe, probe.mode, None).unwrap()
     });
 }
 

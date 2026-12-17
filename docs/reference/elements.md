@@ -45,10 +45,11 @@ A `button` is a box that also takes keyboard focus.
 
 An `input` is a one-line text field.
 
-- Every `type` renders and is edited as a text field, so `type="password"` shows the
-  characters. A Checkbox or Radio is `:checked` while it has the `checked` attribute, and nothing
-  toggles it. Binding `checked` sets the attribute, so a bound Checkbox also matches `:default`;
-  the same holds for `selected` on an `option`.
+- Every `type` renders and is edited as a text field. `type="password"` is drawn as one bullet
+  for each UTF-16 code unit, and a copy or a cut does nothing. A Checkbox or
+  Radio is `:checked` while it has the `checked` attribute, and nothing toggles it. A binding of
+  `checked` sets the attribute for a truthy value or `""` and removes it for any other falsy value,
+  so the Checkbox matches `:default` while it has the attribute. The same holds for `selected` on an `option`.
 - It has no default size. Without a height in `:style` it is one line of its
   `fontSize` tall, and its width comes from `:style`. The text line sits at
   the top of the box.
@@ -104,16 +105,44 @@ drawn. You can also render one with `h("style", css)` or `<component is="style">
 
 ### Accessibility
 
-`role` and the `aria-*` attributes reach no assistive technology. `ariaNotify()` is missing.
+`role` and the `aria-*` attributes reach assistive technology on macOS and Linux, and none on
+Windows. `ariaNotify()` is missing.
 
 - SVG and MathML elements take a role only from their `role` attribute. An SVG element takes no
   name from a child `title`.
+- `aria-relevant` has no effect.
 - In a name computed from content, an element whose `display` is block-level is set apart by a
   space, and so is an `img` that is neither hidden nor of the role `none`. An embedded control, a
   text box, combo box, list box or range, is set apart too, whatever its `display`. Any other
   element, one without a `display` included, joins its text without one.
 - A `details` without a `summary` has no default summary and no name from one.
 - The default names of an `input` in the Submit, Reset and Image Button states are always English.
+
+These ARIA attributes reach no assistive technology:
+
+- `aria-autocomplete`
+- `aria-braillelabel`
+- `aria-brailleroledescription`
+- `aria-colcount`
+- `aria-colindex`
+- `aria-colindextext`
+- `aria-colspan`
+- `aria-controls`
+- `aria-details`
+- `aria-dropeffect`
+- `aria-errormessage`
+- `aria-flowto`
+- `aria-grabbed`
+- `aria-keyshortcuts`
+- `aria-multiline`
+- `aria-posinset`
+- `aria-roledescription`
+- `aria-rowcount`
+- `aria-rowindex`
+- `aria-rowindextext`
+- `aria-rowspan`
+- `aria-setsize`
+- `aria-sort`
 
 ## Recognized style keys
 

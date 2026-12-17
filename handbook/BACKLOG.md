@@ -1071,15 +1071,14 @@ A fixed entry is deleted and its ID is never reused.
 - **B-228 The text input lacks commands and members of a browser text field**
   `Units: gpui,bridge,core,docs · Size: L · Impact: Low`
 
-  The macOS shortcuts Cmd+Left, Cmd+Right, Cmd+Backspace, Ctrl+A and Ctrl+E,
-  double- and triple-click selection, text drag and drop and a blinking caret
-  are missing. Every `type` renders and edits as plain text: a password shows its characters, and
-  no type-specific editor refuses a key, so text a Number or date type cannot parse can be typed.
-  It reads as an empty `value` and is bad input. `defaultValue`, `maxLength` and `size` are
-  missing. The `value` attribute does not set the initial value, so an `input` made
-  with `setAttribute("value", ...)` reads `""` until `value` is set or the user types, and an
-  element that holds it leaves its value out of its name.
-  Fix: a masked display for `type="password"`, the `value` attribute as the initial value until
+  The macOS shortcuts Cmd+Left, Cmd+Right, Cmd+Backspace, Ctrl+A and Ctrl+E, double- and
+  triple-click selection, text drag and drop and a blinking caret are missing. Every `type` renders
+  and edits as plain text: no type-specific editor refuses a key, so text a Number or date type
+  cannot parse can be typed. It reads as an empty `value` and is bad input. `defaultValue`, `maxLength` and `size` are missing. The `value`
+  attribute does not set the initial value, so an `input` made with `setAttribute("value", ...)`
+  reads `""` until `value` is set or the user types, and an element that holds it leaves its value
+  out of its name.
+  Fix: no copy or cut out of a password, the `value` attribute as the initial value until
   the first edit, and a type-specific editor for the Number, Range, Color, date and time types.
 
 - **B-229 `copy`, `cut` and `paste` are never dispatched**
@@ -2077,15 +2076,6 @@ A fixed entry is deleted and its ID is never reused.
   child `title` and makes a child `desc` its description. The host maps neither. Fix: the implicit
   roles of SVG-AAM and MathML-AAM beside those of HTML-AAM, and the `title` name rule of SVG-AAM.
 
-- **B-387 `aria-owns` takes no part in the accessibility tree**
-  `Units: document · Size: M · Impact: Low`
-
-  `aria-owns` reflects as a property, but the role and the accessible name never read it. ARIA
-  makes the owned elements children of the owner in the accessibility tree, so the chosen option of
-  a `combobox` or `listbox` can be an owned element. The host looks only at the descendants and the
-  elements of `aria-controls`. Fix: the owned elements as children wherever the tree is walked for
-  a role or a name.
-
 - **B-388 A landmark scope reads only the first `role` token**
   `Units: document · Size: S · Impact: Low`
 
@@ -2455,6 +2445,27 @@ A fixed entry is deleted and its ID is never reused.
   The names of a template are few, but `v-on="obj"` with keys made at run time adds a new entry for
   each new key. Fix: cap the map, or parse a key that is not cached without storing it.
 
+- **B-451 A text field gives assistive technology no word boundaries**
+  `Units: gpui,document · Size: S · Impact: Low`
+
+  The text runs of an `input` and a `textarea` carry no word starts, so moving by word inside a
+  field reads the whole row. Fix: take the word starts from the word segmentation of
+  `inca-document/src/text/word.rs` that Ctrl+Arrow uses.
+
+- **B-452 `aria-relevant` has no effect**
+  `Units: document,gpui · Size: M · Impact: Low`
+
+  `aria-relevant` has no effect: AccessKit has no field for it, so every live region behaves as the
+  default `additions text`: added nodes and changed text are announced, a removal never is, and
+  `removals` and `all` change nothing. Fix: add the field upstream, then carry it in the
+  accessibility tree.
+
+- **B-453 The accessibility tree is rebuilt whole after each change**
+  `Units: document · Size: M · Impact: Low`
+
+  One attribute write or one hover rebuilds the name of every node. Fix: rebuild only the subtrees
+  a change reaches.
+
 - **B-454 A collapsed flex item keeps its space**
   `Units: gpui · Size: M · Impact: Low`
 
@@ -2475,6 +2486,24 @@ A fixed entry is deleted and its ID is never reused.
   `validationMessage` is English whatever the language of the platform. Fix: take the strings from
   a locale table chosen by the platform language.
 
+- **B-459 A required control that fails reads invalid to assistive technology after the user leaves it**
+  `Units: document · Size: S · Impact: Low`
+
+  The invalid state of a control follows HTML-AAM, so an empty `required` field reads invalid once
+  the user has interacted with it. Chromium keeps it not invalid after the interaction and after
+  `reportValidity()`. Fix: after user validity, read the native invalid state as true only when the
+  control suffers from a constraint other than a missing value.
+
+- **B-460 A native number or range input does not step**
+  `Units: node,document,window · Size: M · Impact: Low`
+
+  ArrowUp and ArrowDown in an `input type=number` or `type=range` move the caret, and assistive
+  technology is offered no `Increment` or `Decrement` on it, so neither the keyboard nor a screen
+  reader can step its value; only a text edit changes it. Fix: the step-up and step-down of HTML in
+  `inca-node`, on the step grid of the constraint validation of `inca-node`, run as the key default
+  of ArrowUp and ArrowDown with `input` and `change`, and `Increment` and `Decrement` offered on
+  such an input.
+
 - **B-461 A hidden `label` names its control**
   `Units: document · Size: S · Impact: Low`
 
@@ -2482,3 +2511,44 @@ A fixed entry is deleted and its ID is never reused.
   `visibility: hidden`) takes the text of the `label` as its name. HTML-AAM says that a hidden
   `label` gives no name, and Chromium gives `""`. Fix: skip a hidden `label` when the name is
   computed.
+
+- **B-462 Assistive technology on Linux reads a disabled button as enabled**
+  `Units: gpui · Size: S · Impact: Medium`
+
+  A disabled button, like every disabled element whose role has no read-only state, reads as
+  `Enabled` and `Sensitive` over AT-SPI, so a screen reader does not announce it as disabled. It
+  offers no click action. `accesskit_atspi_common` sets the two states on every node that supports
+  no read-only state. Fix: an upstream change there that leaves `Enabled` and `Sensitive` off a
+  disabled node.
+
+- **B-463 An item of a scrolled list was not found over AT-SPI**
+  `Units: gpui · Size: M · Impact: Medium`
+
+  In one run of the AT-SPI test, Item 10 of an `overflow: auto` list was not found over AT-SPI. The
+  cause is unknown. The clip filter of AccessKit is ruled out, because nothing sets
+  `ClipsChildren`. Next step: compare `Window::debug_a11y_tree_json()` with the AT-SPI walk in the
+  same frame.
+
+- **B-464 Most ARIA properties of composite widgets and tables are not carried**
+  `Units: document,gpui · Size: M · Impact: Medium`
+
+  These reach no assistive technology, so a virtual list announces no position:
+
+  - `aria-controls`, `aria-details`, `aria-errormessage`, `aria-flowto`
+  - `aria-posinset`, `aria-setsize`, `aria-sort`
+  - `aria-colcount`, `aria-colindex`, `aria-colindextext`, `aria-colspan`
+  - `aria-rowcount`, `aria-rowindex`, `aria-rowindextext`, `aria-rowspan`
+  - `aria-autocomplete`, `aria-keyshortcuts`, `aria-multiline`, `aria-roledescription`
+  - `aria-braillelabel`, `aria-brailleroledescription`
+  - `aria-dropeffect`, `aria-grabbed`
+
+  Fix: carry each one that AccessKit has a field or a role for in the accessibility tree, and write
+  it on the platform node.
+
+- **B-465 A role that HTML does not allow drops the native state**
+  `Units: document · Size: M · Impact: Low`
+
+  A native state or hint, such as `checked` or `placeholder`, is left out when the `role` attribute
+  gives the element a role that does not support it. ARIA in HTML lists the roles each element may
+  take, and Incarnative.js does not hold that list, so a role that is not allowed also drops the
+  state. Fix: keep the list in `inca-document` and ignore the `role` it does not allow.

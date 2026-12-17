@@ -17,7 +17,7 @@ use crate::input::{
     CARET_WIDTH, Highlights, InputRequest, Row, TextControlLayout, glyph_xs, highlights,
     scroll_to_caret, stops_of, x_at,
 };
-use inca_document::TextControlState;
+use inca_document::{TextControlState, masked_offset, masked_offsets, password_mask};
 use inca_node::tree::NodeId;
 
 /// The selection fill.
@@ -175,15 +175,24 @@ pub(super) struct InputElement<E> {
     node: NodeId,
     placeholder: SharedString,
     editable: bool,
+    /// Whether the value is drawn as its mask. The layout stays in bytes of the value.
+    password: bool,
     sink: E,
 }
 
 impl<E> InputElement<E> {
-    pub(super) fn new(node: NodeId, placeholder: SharedString, editable: bool, sink: E) -> Self {
+    pub(super) fn new(
+        node: NodeId,
+        placeholder: SharedString,
+        editable: bool,
+        password: bool,
+        sink: E,
+    ) -> Self {
         Self {
             node,
             placeholder,
             editable,
+            password,
             sink,
         }
     }
@@ -195,7 +204,6 @@ pub(super) struct Prepainted {
     origin: Point<Pixels>,
     color: Hsla,
     highlights: Highlights,
-    layout: TextControlLayout,
     focus: Option<FocusHandle>,
 }
 
@@ -238,22 +246,42 @@ impl<E: EventSink + Clone + 'static> Element for InputElement<E> {
         let font_size = style.font_size.to_pixels(window.rem_size());
         let color = style.color;
         let placeholder = state.value().is_empty();
+        // The byte in the shaped text of the byte `at` of the value.
+        let shaped = |at| {
+            if self.password {
+                masked_offset(state.value(), at)
+            } else {
+                at
+            }
+        };
         let (text, text_color) = if placeholder {
             (self.placeholder.clone(), color.opacity(0.5))
+        } else if self.password {
+            (password_mask(state.value()).into(), color)
         } else {
             (SharedString::from(state.value().to_owned()), color)
         };
         let mut run = style.to_run(text.len());
         run.color = text_color;
-        let runs = text_runs(text.len(), state.composition(), &run);
+        let composition = state
+            .composition()
+            .map(|range| shaped(range.start)..shaped(range.end));
+        let runs = text_runs(text.len(), composition, &run);
+        let len = text.len();
         let line = window
             .text_system()
             .shape_line(text, font_size, &runs, None);
         let stops = if placeholder {
             vec![(0, 0.0)]
         } else {
-            let xs = glyph_xs(&line, state.value().len());
-            stops_of(state.value(), |at| xs[at])
+            let xs = glyph_xs(&line, len);
+            if self.password {
+                masked_offsets(state.value())
+                    .map(|(at, masked)| (at, xs[masked]))
+                    .collect()
+            } else {
+                stops_of(state.value(), |at| xs[at])
+            }
         };
         let focus = self.sink.focus_handle(self.node);
         let focused = focus
@@ -288,12 +316,13 @@ impl<E: EventSink + Clone + 'static> Element for InputElement<E> {
             multiline: false,
             rows,
         };
+        // Recorded here so the accessibility closure reads the layout of this frame.
+        self.sink.record_text_control(self.node, layout);
         Prepainted {
             line,
             origin,
             color,
             highlights,
-            layout,
             focus,
         }
     }
@@ -340,8 +369,6 @@ impl<E: EventSink + Clone + 'static> Element for InputElement<E> {
                 window.paint_quad(fill(bar, prepaint.color));
             }
         });
-        self.sink
-            .record_text_control(self.node, std::mem::take(&mut prepaint.layout));
     }
 }
 
@@ -419,6 +446,7 @@ mod tests {
                 0,
                 probe,
                 Scrollbars::Overlay,
+                None,
             )
             .unwrap()
         });
@@ -448,6 +476,31 @@ mod tests {
         assert_eq!(layout.rows[0].stops, [(0, 0.), (1, 6.), (2, 12.)]);
         assert_eq!(layout.x, 0.);
         assert_eq!(layout.line_height, 16.);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::committed(TextControlState::with_text("😀a", 0, 0, &[]))]
+    #[case::composing(TextControlState::with_text("", 0, 0, &["😀a"]))]
+    fn a_password_shapes_its_mask_and_records_stops_of_the_value(
+        cx: &mut TestAppContext,
+        #[case] state: TextControlState,
+    ) {
+        let probe = probe();
+        probe.text_controls.borrow_mut().insert(0, state);
+
+        let ((), prepainted) =
+            cx.add_empty_window()
+                .draw(point(px(0.), px(0.)), size(px(800.), px(600.)), |_, _| {
+                    InputElement::new(0, "".into(), true, true, probe.clone())
+                });
+
+        assert_eq!(prepainted.line.text.as_ref(), "\u{2022}\u{2022}\u{2022}");
+        // The test font is 0.6 em for each UTF-16 unit, at the text size 16.
+        let stops = &layout_of(&probe).rows[0].stops;
+        let at: Vec<usize> = stops.iter().map(|&(at, _)| at).collect();
+        assert_eq!(at, [0, 4, 5]);
+        assert_eq!(stops[1].1, stops[2].1 * 2.0 / 3.0);
     }
 
     #[gpui::test]

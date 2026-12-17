@@ -123,11 +123,14 @@ here, never in a crate or a package.
 ### Test support
 
 - `tests/support/headless.mts` is a vitest setup file. It removes `DISPLAY` and `WAYLAND_DISPLAY`,
-  so on Linux every spawned host runs on gpui's headless platform and the tests need no X server. A
-  new test needs no code for this.
+  so on Linux a spawned host runs on gpui's headless platform, and a new test needs no code for
+  this. The AT-SPI test is the exception and starts its own X server.
 - `tests/support/hostBin.mts` exports `resolveTestHostBin()`, which returns
   `target/debug/inca-host`, else `target/release/inca-host`. The tests that spawn the host import
   it.
+- `tests/support/atspi.mts` starts Xvfb, a session bus and the AT-SPI bus for one test file and
+  returns the environment the host needs. The AT-SPI test runs on Linux only and needs the Ubuntu
+  packages `xvfb`, `dbus`, `at-spi2-core`, `libvulkan1` and `mesa-vulkan-drivers`.
 - The `test-support` feature of `inca-host` gates its `Harness` and `snapshot` modules (`automation`
   gates `snapshot` too) and enables gpui's test platform and the `test-support` features of
   `inca-bridge`, `inca-gpui` and `inca-window`. The `Harness` presses keys, types text and drives

@@ -28,6 +28,7 @@
 mod class_list;
 mod clone;
 mod collection;
+mod float;
 mod insert_nodes;
 mod insertion;
 mod integer;
@@ -45,6 +46,7 @@ mod template;
 mod text;
 
 pub use class_list::ClassListError;
+pub use float::parse_float_value;
 pub use insert_nodes::{InsertArg, Inserted, Insertion, Placement};
 pub use integer::{
     parse_integer, parse_integer_saturating, parse_non_negative_saturating, parse_wide_integer,

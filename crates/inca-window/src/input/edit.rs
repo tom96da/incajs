@@ -194,6 +194,25 @@ mod tests {
 
     #[gpui_cases]
     #[gpui::test]
+    #[case::copy("secondary-c")]
+    #[case::cut("secondary-x")]
+    fn a_password_input_keeps_its_value_and_the_clipboard(cx: &mut TestAppContext, keys: &str) {
+        let s = input_scene(cx, "abcd");
+        s.set_valued(cx, "type", "password");
+        write_clipboard(cx, "keep");
+        s.focus(cx, s.input);
+        s.select(1, 3);
+        record(&s, s.input, &["beforeinput", "input"]);
+
+        s.key(cx, keys);
+
+        assert_eq!(s.state().value(), "abcd");
+        assert_eq!(clipboard(cx).as_deref(), Some("keep"));
+        assert_eq!(types(&s), Vec::<String>::new());
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
     #[case::editable(&[], "ad", "bc")]
     #[case::readonly(&["readonly"], "abcd", "keep")]
     fn cut_moves_the_selection_to_the_clipboard(

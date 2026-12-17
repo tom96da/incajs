@@ -70,7 +70,7 @@ impl Default for TextControlState {
 }
 
 /// What the end of a focus or a commit of a text control leaves behind.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Ending {
     /// Whether a `change` is due: an edit since the baseline left a different text.
     pub change: bool,

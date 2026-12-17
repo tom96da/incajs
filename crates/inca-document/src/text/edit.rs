@@ -91,6 +91,12 @@ impl TextControlState {
         })
     }
 
+    /// The edit that deletes the bytes `range`, `None` when it is empty.
+    #[must_use]
+    pub fn delete_range(&self, range: Range<usize>) -> Option<Edit> {
+        (!range.is_empty()).then(|| removal(range, InputType::DeleteContent))
+    }
+
     /// The edit that puts `text` over the composition, else over the
     /// selection. `None` when both are empty.
     #[must_use]
@@ -321,6 +327,29 @@ mod tests {
             .range_text("a\r\nb", None, SelectionMode::End)
             .unwrap();
         assert_eq!((edit.text.as_str(), selected), ("a\nb", (3, 3)));
+    }
+
+    #[test]
+    fn a_deleted_range_leaves_the_caret_at_its_start() {
+        let edit = caret_at("abc", 2).delete_range(0..3).unwrap();
+
+        assert_eq!(
+            edit,
+            Edit {
+                input_type: InputType::DeleteContent,
+                range: 0..3,
+                text: String::new(),
+                selection: 0..0,
+                composition: None,
+                data: None,
+                before_input_type: InputType::DeleteContent,
+            }
+        );
+    }
+
+    #[test]
+    fn an_empty_range_deletes_nothing() {
+        assert_eq!(caret_at("abc", 2).delete_range(2..2), None);
     }
 
     #[test]

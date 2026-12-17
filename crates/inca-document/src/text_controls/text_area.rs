@@ -22,17 +22,17 @@ pub(crate) struct Taken {
 
 impl DocumentState {
     /// The text state of the text control `node`, made on first use with the line breaks of the
-    /// element.
-    pub(super) fn text_state_mut(&mut self, node: NodeId) -> &mut TextControlState {
+    /// element. `None` for a node that is not in the tree, so that a destroyed node gets no state
+    /// again.
+    pub(super) fn text_state_mut(&mut self, node: NodeId) -> Option<&mut TextControlState> {
+        let element = self.tree.get(node)?;
+        let lines = element.text_control().unwrap_or(LineBreaks::Strip);
         self.changes += 1;
-        let lines = self
-            .tree
-            .get(node)
-            .and_then(VirtualNode::text_control)
-            .unwrap_or(LineBreaks::Strip);
-        self.text_controls
-            .entry(node)
-            .or_insert_with(|| TextControlState::new(lines))
+        Some(
+            self.text_controls
+                .entry(node)
+                .or_insert_with(|| TextControlState::new(lines)),
+        )
     }
 
     /// The parents of `nodes` as they are before a tree call takes the nodes out of their place,
@@ -131,7 +131,7 @@ impl DocumentState {
                 continue;
             }
             let text = self.tree.child_text_content(node).unwrap_or_default();
-            if self.text_state_mut(node).dirty() {
+            if self.text_state_mut(node).is_none_or(|state| state.dirty()) {
                 continue;
             }
             self.reset_text_area_value(node, &text);
@@ -185,6 +185,15 @@ mod tests {
 
     fn selection(document: &DocumentState) -> Range<usize> {
         document.text_control(AREA).unwrap().selection()
+    }
+
+    #[test]
+    fn a_node_that_is_not_in_the_tree_gets_no_text_state() {
+        let mut document = DocumentState::default();
+
+        document.begin_text_control_focus(9999);
+
+        assert!(document.text_control(9999).is_none());
     }
 
     #[test]

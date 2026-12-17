@@ -13,6 +13,20 @@ export interface SnapshotBounds {
   height: number;
 }
 
+/** The states of an element that are set. A state that is off or absent is left out. */
+export interface SnapshotStates {
+  disabled?: true;
+  checked?: boolean | "mixed";
+  pressed?: boolean | "mixed";
+  expanded?: boolean;
+  selected?: boolean;
+  required?: true;
+  readOnly?: true;
+  invalid?: true | "grammar" | "spelling";
+  busy?: true;
+  current?: true | "page" | "step" | "location" | "date" | "time";
+}
+
 /** A node of the window's tree. */
 export interface SnapshotNode {
   /** The node's id, the one `click` takes. */
@@ -25,6 +39,10 @@ export interface SnapshotNode {
   role: string | null;
   /** The accessible name of an element, `""` when it has none, `null` for a text node. */
   name: string | null;
+  /** The accessible description of an element, `""` when it has none, `null` for a text node. */
+  description: string | null;
+  /** The states of an element that are set, `null` for a text node. */
+  states: SnapshotStates | null;
   /** The node's attributes. */
   attributes: Record<string, string | number | boolean>;
   /**

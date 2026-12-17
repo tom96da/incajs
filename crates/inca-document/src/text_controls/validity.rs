@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn a_user_edit_that_leaves_the_text_sets_the_user_edit() {
         let mut document = input_document("ab");
-        document.select_text_control_bytes(NODE_IN_TREE, 0..1, false);
+        document.select_text_control_bytes(NODE_IN_TREE, 0, 1, false);
         type_into(&mut document, NODE_IN_TREE, "a");
 
         assert_eq!(
@@ -215,7 +215,7 @@ mod tests {
         let mut document = input_document("ab");
         type_into(&mut document, NODE_IN_TREE, "x");
         let generation = document.tree().generation();
-        document.select_text_control_bytes(NODE_IN_TREE, 0..1, false);
+        document.select_text_control_bytes(NODE_IN_TREE, 0, 1, false);
 
         assert_eq!(document.tree().generation(), generation);
         assert_eq!(

@@ -6,7 +6,7 @@
 use gpui::{App, ClipboardItem, Keystroke, Window};
 use inca_document::{EventPayload, InputPayload, InputType, Motion, TextControlState, Unit};
 use inca_gpui::{Reveal, TextControlLayout, TextInputHandler};
-use inca_node::form::{is_disabled, is_read_only_control};
+use inca_node::form::{InputKind, input_kind, is_disabled, is_read_only_control};
 use inca_node::{LineBreaks, NodeId};
 
 use crate::dispatch::EventDispatcher;
@@ -202,9 +202,13 @@ impl EventDispatcher {
                     .select_all_text_control(node, cfg!(target_os = "macos"));
                 self.text_changed(node, window, cx);
             }
-            "c" if secondary => self.copy(node, cx),
+            "c" if secondary => {
+                if !self.is_password(node) {
+                    self.copy(node, cx);
+                }
+            }
             "x" if secondary => {
-                if editable {
+                if editable && !self.is_password(node) {
                     self.copy(node, cx);
                     if let Some(edit) = self.text_control_state(node).cut() {
                         self.run_edit(node, &edit, None, window, cx);
@@ -231,6 +235,15 @@ impl EventDispatcher {
             _ => return false,
         }
         true
+    }
+
+    /// Whether `node` is an `input` whose text must not reach the clipboard.
+    fn is_password(&self, node: NodeId) -> bool {
+        let document = self.cells.document.borrow();
+        document
+            .tree()
+            .get(node)
+            .is_some_and(|node| node.is_html("input") && input_kind(node) == InputKind::Password)
     }
 
     /// Writes the selected text of `node` to the clipboard. An empty selection leaves it.

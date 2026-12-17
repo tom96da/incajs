@@ -153,7 +153,8 @@ mod tests {
     fn undo_of_a_step_of_a_read_only_node_moves_the_step_and_keeps_the_node(
         #[case] attribute: &str,
     ) {
-        let mut document = input_document("");
+        let mut document = crate::tests::inputs_document();
+        document.seed_text_control_value(NODE_IN_TREE, "");
         document.seed_text_control_value(NODE, "");
         type_into(&mut document, NODE, "x");
         type_into(&mut document, NODE_IN_TREE, "aa");
