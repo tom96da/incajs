@@ -94,6 +94,9 @@ pub struct DocumentState {
     /// The accessibility tree last built, with the revision and the interaction generation it was
     /// built at.
     pub(crate) accessibility: RefCell<Option<(u64, u64, Rc<AccessibilityTree>)>>,
+    /// The tree of the last frame, kept by the same key, on a platform that announces the value of
+    /// the node that changed.
+    pub(crate) frame_accessibility: RefCell<Option<(u64, u64, Rc<AccessibilityTree>)>>,
     /// The ownership of `aria-owns` last resolved, kept by the same key.
     pub(crate) owns: RefCell<Option<(u64, u64, Rc<Owns>)>>,
     /// The controllers of an active descendant last looked up, kept by the same key.
@@ -143,6 +146,7 @@ impl DocumentState {
             macos: cfg!(target_os = "macos"),
             changes: 0,
             accessibility: RefCell::default(),
+            frame_accessibility: RefCell::default(),
             owns: RefCell::default(),
             controllers: RefCell::default(),
             labels: RefCell::default(),

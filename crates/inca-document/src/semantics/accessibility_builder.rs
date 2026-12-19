@@ -108,6 +108,9 @@ impl DocumentState {
         let focus = focused.filter(|id| nodes.contains_key(id));
         AccessibilityTree {
             focus,
+            live_overrides: HashMap::new(),
+            announces: false,
+            announced: HashMap::new(),
             active_descendant: focus.and_then(|focus| self.active_descendant_of(focus, &nodes)),
             nodes,
             root,
@@ -156,6 +159,7 @@ impl DocumentState {
             properties: self.properties_of(id, role),
             live: live_of(element, role),
             atomic: atomic_of(element, role),
+            live_text: None,
             focusable: is_focusable(self, id, element),
             aria_marked: aria_marked(element, referenced),
             range: self.range_of(id, role),

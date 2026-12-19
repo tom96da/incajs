@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use inca_node::tree::NodeId;
 
+use super::live::Announced;
 use super::live::Politeness;
 use super::properties::Properties;
 use super::range::RangeValue;
@@ -22,6 +23,12 @@ pub struct AccessibilityTree {
     pub(super) root: Option<NodeId>,
     pub(super) focus: Option<NodeId>,
     pub(super) active_descendant: Option<NodeId>,
+    /// The politeness that a member takes in place of its own.
+    pub(super) live_overrides: HashMap<NodeId, Politeness>,
+    /// Whether a member has a `live_text`.
+    pub(super) announces: bool,
+    /// What a later frame needs of each busy member of a live region.
+    pub(super) announced: HashMap<NodeId, Announced>,
 }
 
 impl AccessibilityTree {
@@ -48,6 +55,25 @@ impl AccessibilityTree {
     #[must_use]
     pub fn active_descendant(&self) -> Option<NodeId> {
         self.active_descendant
+    }
+
+    /// The politeness that the platform node of the member `id` takes in place of its own.
+    #[must_use]
+    pub fn live_override(&self, id: NodeId) -> Option<Politeness> {
+        self.live_overrides.get(&id).copied()
+    }
+
+    /// Whether the platform node of the member `id` must not be announced, whatever its live
+    /// region says.
+    #[must_use]
+    pub fn is_silenced(&self, id: NodeId) -> bool {
+        self.live_override(id) == Some(Politeness::Off)
+    }
+
+    /// Whether a member has a text to announce, so the frame after this one must drop it.
+    #[must_use]
+    pub fn announces(&self) -> bool {
+        self.announces
     }
 }
 
@@ -87,8 +113,12 @@ pub struct ElementData {
     pub properties: Properties,
     /// The politeness of the live region that starts here.
     pub live: Option<Politeness>,
-    /// Whether a change inside is announced with the whole element.
-    pub atomic: bool,
+    /// Whether a change inside is announced with the whole element, `None` when the element
+    /// leaves that to the elements above.
+    pub atomic: Option<bool>,
+    /// The text to announce for the whole element, on a platform that announces the value of the
+    /// node that changed.
+    pub live_text: Option<String>,
     /// Whether the element can take focus.
     pub focusable: bool,
     /// Whether a `role`, a global ARIA attribute or a reference from another element singles the
@@ -128,6 +158,41 @@ impl DocumentState {
         }
         let tree = Rc::new(self.build_accessibility_tree());
         *self.accessibility.borrow_mut() = Some((key.0, key.1, Rc::clone(&tree)));
+        tree
+    }
+
+    /// The tree for a frame to hand to the platform. Where the platform announces the value of the
+    /// node that changed, it carries what to announce against the tree of the last call, and a
+    /// value to announce is in the tree of one call only.
+    #[must_use]
+    pub fn frame_accessibility_tree(&self) -> Rc<AccessibilityTree> {
+        if !self.macos {
+            return self.accessibility_tree();
+        }
+        let key = (self.revision(), self.tree.interaction_generation());
+        let mut last = self.frame_accessibility.borrow_mut();
+        let tree = match &*last {
+            Some((revision, interaction, tree)) if (*revision, *interaction) == key => {
+                if !tree.announces() {
+                    return Rc::clone(tree);
+                }
+                let mut tree = (**tree).clone();
+                for node in tree.nodes.values_mut() {
+                    if let Content::Element(data) = &mut node.content {
+                        data.live_text = None;
+                    }
+                }
+                tree.announces = false;
+                tree
+            }
+            previous => {
+                let mut tree = (*self.accessibility_tree()).clone();
+                self.adapt_live_regions(&mut tree, previous.as_ref().map(|(_, _, tree)| &**tree));
+                tree
+            }
+        };
+        let tree = Rc::new(tree);
+        *last = Some((key.0, key.1, Rc::clone(&tree)));
         tree
     }
 }

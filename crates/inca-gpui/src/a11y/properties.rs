@@ -16,6 +16,7 @@ pub(super) fn write_properties(
     node: &mut accesskit::Node,
     data: &ElementData,
     actions: AccessibleActions,
+    live: Option<Politeness>,
 ) {
     if !data.name.is_empty() {
         node.set_label(data.name.clone());
@@ -23,16 +24,20 @@ pub(super) fn write_properties(
     if !data.description.is_empty() {
         node.set_description(data.description.clone());
     }
+    // The platform reads a value before the number of a range, so a range takes no whole text.
+    if let (Some(text), None) = (&data.live_text, &data.range) {
+        node.set_value(text.clone());
+    }
     write_states(node, data);
     write_values(node, data);
-    match data.live {
+    match live.or(data.live) {
         Some(Politeness::Polite) => node.set_live(accesskit::Live::Polite),
         Some(Politeness::Assertive) => node.set_live(accesskit::Live::Assertive),
         // An unset value inherits the politeness of an ancestor.
         Some(Politeness::Off) => node.set_live(accesskit::Live::Off),
         None => {}
     }
-    if data.atomic {
+    if data.atomic == Some(true) {
         node.set_live_atomic();
     }
     for action in AccessibleAction::ALL {
@@ -157,7 +162,7 @@ mod tests {
 
     fn written(data: &ElementData) -> accesskit::Node {
         let mut node = accesskit::Node::new(accesskit::Role::Button);
-        write_properties(&mut node, data, AccessibleActions::default());
+        write_properties(&mut node, data, AccessibleActions::default(), None);
         node
     }
 
@@ -290,11 +295,53 @@ mod tests {
     #[test]
     fn an_atomic_region_writes_live_atomic() {
         let node = written(&ElementData {
-            atomic: true,
+            atomic: Some(true),
             ..data(Role::Status)
         });
 
         assert!(node.is_live_atomic());
+    }
+
+    #[test]
+    fn a_whole_text_to_announce_is_the_value() {
+        let node = written(&ElementData {
+            live_text: Some("a b".to_owned()),
+            ..data(Role::Status)
+        });
+
+        assert_eq!(node.value(), Some("a b"));
+    }
+
+    #[test]
+    fn an_override_wins_over_the_politeness_of_the_element() {
+        let element = ElementData {
+            live: Some(Politeness::Assertive),
+            ..data(Role::Button)
+        };
+        let mut node = accesskit::Node::new(accesskit::Role::Button);
+
+        write_properties(
+            &mut node,
+            &element,
+            AccessibleActions::default(),
+            Some(Politeness::Off),
+        );
+
+        assert_eq!(node.live(), Some(accesskit::Live::Off));
+    }
+
+    #[test]
+    fn a_range_has_no_whole_text_in_place_of_its_value() {
+        let node = written(&ElementData {
+            live_text: Some("a".to_owned()),
+            range: Some(RangeValue {
+                now: Some(2.0),
+                ..RangeValue::default()
+            }),
+            ..data(Role::Slider)
+        });
+
+        assert_eq!(node.value(), None);
     }
 
     #[test]
@@ -306,7 +353,7 @@ mod tests {
         let div = document.create_node("div").unwrap();
         let actions = document.accessible_actions(div);
 
-        write_properties(&mut node, &data(Role::Button), actions);
+        write_properties(&mut node, &data(Role::Button), actions, None);
 
         for action in inca_document::AccessibleAction::ALL {
             assert_eq!(
@@ -327,6 +374,7 @@ mod tests {
             &mut node,
             &data(Role::Button),
             document.accessible_actions(button),
+            None,
         );
 
         assert!(node.supports_action(accesskit::Action::Focus));
