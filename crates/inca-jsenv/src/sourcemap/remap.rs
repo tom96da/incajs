@@ -134,7 +134,12 @@ fn insert(ctx: &Ctx<'_>, key: String, display: String, source: &str, raw: Option
             raw,
             parsed: OnceCell::new(),
         };
-        maps.entries.borrow_mut().insert(key, Rc::new(entry));
+        maps.entries.with_mut(
+            |entries, (key, entry)| {
+                entries.insert(key, Rc::new(entry));
+            },
+            (key, entry),
+        );
     }
 }
 
@@ -155,9 +160,12 @@ fn next_compile_id(counter: &AtomicU64) -> JsResult<u64> {
 ///
 /// Returns an error once the process has taken `u64::MAX` ids.
 pub(crate) fn register_compile(ctx: &Ctx<'_>, filename: &str, source: &str) -> JsResult<String> {
-    let taken = ctx
-        .userdata::<SourceMaps>()
-        .is_some_and(|maps| maps.entries.borrow().contains_key(filename));
+    let taken = ctx.userdata::<SourceMaps>().is_some_and(|maps| {
+        maps.entries.with(
+            |entries, filename: String| entries.contains_key(&filename),
+            filename.to_owned(),
+        )
+    });
     let key = if taken {
         let id = next_compile_id(&NEXT_COMPILE_ID)?;
         match filename.split_once('?') {
@@ -211,7 +219,10 @@ fn remap_frame(maps: &SourceMaps, line: &str) -> Option<String> {
         .chain([start])
         .find_map(|split| {
             let (prefix, file) = head.split_at(split);
-            let entry = maps.entries.borrow().get(file).map(Rc::clone)?;
+            let entry = maps.entries.with(
+                |entries, file: String| entries.get(&file).map(Rc::clone),
+                file.to_owned(),
+            )?;
             Some((prefix, entry))
         })?;
 
@@ -280,10 +291,10 @@ pub(crate) fn mapped_body(code: &str) -> String {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use std::cell::RefCell;
     #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
+    use inca_jsfence::ScopedCell;
     use rquickjs::{Function, Promise};
     use rstest::rstest;
 
@@ -599,15 +610,16 @@ mod tests {
             ))
         );
         let lines = with_realm(|ctx| {
-            let lines = Rc::new(RefCell::new(Vec::<String>::new()));
+            let lines = Rc::new(ScopedCell::new(Vec::<String>::new()));
             let sink = Rc::clone(&lines);
-            let output: crate::console::Output =
-                Rc::new(move |_, line: &str| sink.borrow_mut().push(line.to_owned()));
+            let output: crate::console::Output = Rc::new(move |_, line: &str| {
+                sink.with_mut(Vec::push, line.to_owned());
+            });
             crate::console::install(&ctx, &output, false).unwrap();
             let f = crate::compile_async_function(&ctx, &[], &body, "/app/a.js").unwrap();
             let _: rquickjs::Value = f.call(()).unwrap();
             while ctx.execute_pending_job() {}
-            lines.take()
+            lines.with_mut(|all, ()| std::mem::take(all), ())
         });
         assert!(
             lines.len() == 1 && !lines[0].starts_with("Trace: inner"),

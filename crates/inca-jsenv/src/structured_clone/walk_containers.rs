@@ -3,12 +3,11 @@
 
 //! The containers of the walk: `Array`, ordinary objects, `Map` and `Set`.
 
-use std::cell::RefCell;
-use std::rc::Rc;
+use crate::collect::{collected, collector};
 
 use rquickjs::function::This;
 use rquickjs::object::{Filter, Property};
-use rquickjs::{Array, Atom, Function, Object, Result as JsResult, Value};
+use rquickjs::{Array, Atom, Object, Result as JsResult, Value};
 
 use super::walk::{Frame, Walk, has_own};
 use crate::structured_clone::intrinsics::Kind;
@@ -56,31 +55,25 @@ impl<'js> Walk<'js> {
 
     /// The entries of the `Map` `source`, collected with the captured `forEach`.
     fn entries_of(&self, source: &Object<'js>) -> JsResult<Vec<(Value<'js>, Value<'js>)>> {
-        let items = Rc::new(RefCell::new(Vec::new()));
-        let sink = Rc::clone(&items);
-        let collect = Function::new(
-            self.ctx.clone(),
-            move |value: Value<'js>, key: Value<'js>| {
-                sink.borrow_mut().push((key, value));
-            },
-        )?;
+        let (collect, bag) = collector(&self.ctx)?;
         self.tk
-            .call::<_, Value>("mapForEach", (This(source.clone()), collect))?;
-        let taken = std::mem::take(&mut *items.borrow_mut());
-        Ok(taken)
+            .call::<_, Value>("mapForEach", (This(source.clone()), collect, bag.clone()))?;
+        let entries = collected(&bag)?;
+        Ok(entries
+            .into_iter()
+            .map(|(value, key)| (key, value))
+            .collect())
     }
 
     /// The values of the `Set` `source`, collected with the captured `forEach`.
     fn values_of(&self, source: &Object<'js>) -> JsResult<Vec<Value<'js>>> {
-        let items = Rc::new(RefCell::new(Vec::new()));
-        let sink = Rc::clone(&items);
-        let collect = Function::new(self.ctx.clone(), move |value: Value<'js>| {
-            sink.borrow_mut().push(value);
-        })?;
+        let (collect, bag) = collector(&self.ctx)?;
         self.tk
-            .call::<_, Value>("setForEach", (This(source.clone()), collect))?;
-        let taken = std::mem::take(&mut *items.borrow_mut());
-        Ok(taken)
+            .call::<_, Value>("setForEach", (This(source.clone()), collect, bag.clone()))?;
+        Ok(collected(&bag)?
+            .into_iter()
+            .map(|(value, _)| value)
+            .collect())
     }
 
     /// Copies the next property of an `Array` or an ordinary object.

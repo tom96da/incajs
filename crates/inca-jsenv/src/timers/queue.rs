@@ -3,7 +3,7 @@
 
 //! The queue of timers, the clock it reads and the run of the timers that are due.
 
-use std::cell::RefCell;
+use inca_jsfence::ScopedCell;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -98,7 +98,7 @@ fn nested(level: u32, delay: Duration) -> Duration {
 pub struct Timers {
     clock: Clock,
     wake: Rc<dyn Fn()>,
-    state: RefCell<State>,
+    state: ScopedCell<State>,
 }
 
 impl Timers {
@@ -108,7 +108,7 @@ impl Timers {
         Rc::new(Self {
             clock,
             wake,
-            state: RefCell::new(State::default()),
+            state: ScopedCell::new(State::default()),
         })
     }
 
@@ -117,12 +117,14 @@ impl Timers {
     /// [`run_timers`] runs a timer of level six or deeper waits at least 4 ms.
     pub fn start(&self, id: u32, delay: u32, repeat: bool) {
         let now = (self.clock)();
-        {
-            let mut state = self.state.borrow_mut();
-            let level = state.running_level + 1;
-            let period = nested(level, Duration::from_millis(u64::from(delay)));
-            state.insert(id, now + period, period, (repeat, level, true));
-        }
+        self.state.with_mut(
+            |state, (id, delay, now, repeat)| {
+                let level = state.running_level + 1;
+                let period = nested(level, Duration::from_millis(u64::from(delay)));
+                state.insert(id, now + period, period, (repeat, level, true));
+            },
+            (id, delay, now, repeat),
+        );
         (self.wake)();
     }
 
@@ -132,30 +134,33 @@ impl Timers {
     pub fn start_without_handle(&self, id: u32, delay: u32) {
         let now = (self.clock)();
         let period = Duration::from_millis(u64::from(delay));
-        self.state
-            .borrow_mut()
-            .insert(id, now + period, period, (false, 0, false));
+        self.state.with_mut(
+            |state, (id, due, period)| state.insert(id, due, period, (false, 0, false)),
+            (id, now + period, period),
+        );
         (self.wake)();
     }
 
     /// Whether a timer a script started is queued under `id`.
     pub(crate) fn contains(&self, id: u32) -> bool {
-        self.state
-            .borrow()
-            .by_id
-            .get(&id)
-            .is_some_and(|entry| entry.has_handle)
+        self.state.with(
+            |state, id| state.by_id.get(&id).is_some_and(|entry| entry.has_handle),
+            id,
+        )
     }
 
     /// Removes timer `id`. An id that is not queued does nothing.
     pub fn stop(&self, id: u32) {
-        self.state.borrow_mut().remove(id);
+        self.state.with_mut(State::remove, id);
     }
 
     /// The due time of the earliest queued timer.
     #[must_use]
     pub fn next_due(&self) -> Option<Instant> {
-        self.state.borrow().queue.keys().next().map(|&(due, _)| due)
+        self.state.with(
+            |state, ()| state.queue.keys().next().map(|&(due, _)| due),
+            (),
+        )
     }
 
     /// The time left until the earliest due time by this queue's own clock,
@@ -171,18 +176,22 @@ impl Timers {
     /// `now`, before its callback runs. Returns the level the callback runs at
     /// and whether the timer repeats, or `None` when the timer left the queue.
     fn take(&self, id: u32, now: Instant) -> Option<(u32, bool)> {
-        let mut state = self.state.borrow_mut();
-        let entry = *state.by_id.get(&id)?;
-        state.queue.remove(&entry.key);
-        if entry.repeat {
-            let level = entry.level + 1;
-            let period = nested(level, entry.period);
-            let due = next_on_grid(entry.key.0, period, now);
-            state.insert(id, due, period, (true, level, entry.has_handle));
-        } else {
-            state.by_id.remove(&id);
-        }
-        Some((entry.level, entry.repeat))
+        self.state.with_mut(
+            |state, (id, now)| {
+                let entry = *state.by_id.get(&id)?;
+                state.queue.remove(&entry.key);
+                if entry.repeat {
+                    let level = entry.level + 1;
+                    let period = nested(level, entry.period);
+                    let due = next_on_grid(entry.key.0, period, now);
+                    state.insert(id, due, period, (true, level, entry.has_handle));
+                } else {
+                    state.by_id.remove(&id);
+                }
+                Some((entry.level, entry.repeat))
+            },
+            (id, now),
+        )
     }
 }
 
@@ -196,26 +205,33 @@ impl Timers {
 /// Call it outside any [`Engine::with`].
 pub fn run_timers(engine: &Engine, timers: &Timers, reporter: &ErrorReporter) -> usize {
     let now = (timers.clock)();
-    let due: Vec<u32> = timers
-        .state
-        .borrow()
-        .queue
-        .range(..=(now, u64::MAX))
-        .map(|(_, &id)| id)
-        .collect();
+    let due: Vec<u32> = timers.state.with(
+        |state, now| {
+            state
+                .queue
+                .range(..=(now, u64::MAX))
+                .map(|(_, &id)| id)
+                .collect()
+        },
+        now,
+    );
     let mut ran = 0;
     for id in due {
         let Some((level, repeat)) = timers.take(id, now) else {
             continue;
         };
         ran += 1;
-        timers.state.borrow_mut().running_level = level;
+        timers
+            .state
+            .with_mut(|state, level| state.running_level = level, level);
         let fired = engine.with(|ctx| {
             globals::fire(&ctx, id, repeat).map_err(|err| EngineError::capture(&ctx, &err))
         });
         let mut failures: Vec<EngineError> = fired.err().into_iter().collect();
         failures.extend(engine.run_jobs());
-        timers.state.borrow_mut().running_level = 0;
+        timers
+            .state
+            .with_mut(|state, ()| state.running_level = 0, ());
         for failure in &failures {
             reporter(failure);
         }
@@ -227,7 +243,7 @@ pub fn run_timers(engine: &Engine, timers: &Timers, reporter: &ErrorReporter) ->
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use std::cell::{Cell, RefCell};
+    use std::cell::Cell;
 
     use super::super::install;
     use super::*;
@@ -238,7 +254,7 @@ mod tests {
         timers: Rc<Timers>,
         now: Rc<Cell<Instant>>,
         wakes: Rc<Cell<u32>>,
-        reported: Rc<RefCell<Vec<String>>>,
+        reported: Rc<ScopedCell<Vec<String>>>,
         reporter: ErrorReporter,
     }
 
@@ -255,10 +271,12 @@ mod tests {
         });
         let engine = Engine::new().unwrap();
         engine.with(|ctx| install(&ctx, &timers)).unwrap();
-        let reported = Rc::new(RefCell::new(Vec::new()));
+        let reported = Rc::new(ScopedCell::new(Vec::new()));
         let report: ErrorReporter = {
             let reported = Rc::clone(&reported);
-            Rc::new(move |err: &EngineError| reported.borrow_mut().push(err.message().to_owned()))
+            Rc::new(move |err: &EngineError| {
+                reported.with_mut(Vec::push, err.message().to_owned());
+            })
         };
         let fx = Fixture {
             engine,
@@ -367,7 +385,7 @@ mod tests {
             ",
         );
         assert_eq!(fx.run(), 1);
-        assert_eq!(*fx.reported.borrow(), ["Error: boom"]);
+        assert_eq!(fx.reported.with(|all, ()| all.clone(), ()), ["Error: boom"]);
     }
 
     #[test]
@@ -399,7 +417,7 @@ mod tests {
         assert_eq!(fx.run(), 1);
         fx.advance(10);
         assert_eq!(fx.run(), 1);
-        assert_eq!(fx.reported.borrow().len(), 2);
+        assert_eq!(fx.reported.with(|all, ()| all.len(), ()), 2);
     }
 
     #[test]
@@ -619,11 +637,13 @@ mod tests {
     #[test]
     fn a_timer_without_a_handle_waits_the_given_delay_at_any_running_level() {
         let f = fixture();
-        f.timers.state.borrow_mut().running_level = 9;
+        f.timers
+            .state
+            .with_mut(|state, level| state.running_level = level, 9);
 
         f.timers.start_without_handle(2, 0);
 
-        let (due, _) = f.timers.state.borrow().by_id[&2].key;
+        let (due, _) = f.timers.state.with(|state, id| state.by_id[&id].key, 2);
         assert_eq!(due, f.now.get());
     }
 
@@ -632,15 +652,20 @@ mod tests {
         let f = fixture();
         f.timers.start_without_handle(2, 5);
 
-        assert!(!f.timers.state.borrow().by_id[&2].repeat);
+        assert!(!f.timers.state.with(|state, id| state.by_id[&id].repeat, 2));
     }
 
     #[test]
     fn a_timer_without_a_handle_runs_at_level_zero() {
         let f = fixture();
-        f.timers.state.borrow_mut().running_level = 9;
+        f.timers
+            .state
+            .with_mut(|state, level| state.running_level = level, 9);
         f.timers.start_without_handle(2, 5);
 
-        assert_eq!(f.timers.state.borrow().by_id[&2].level, 0);
+        assert_eq!(
+            f.timers.state.with(|state, id| state.by_id[&id].level, 2),
+            0
+        );
     }
 }

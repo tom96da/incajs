@@ -115,9 +115,9 @@ pub(super) fn fire(ctx: &Ctx<'_>, id: u32, repeat: bool) -> JsResult<()> {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use std::cell::RefCell;
     use std::time::{Duration, Instant};
 
+    use inca_jsfence::ScopedCell;
     use rstest::rstest;
 
     use super::*;
@@ -130,7 +130,7 @@ mod tests {
         engine: Engine,
         timers: Rc<Timers>,
         start: Instant,
-        reported: Rc<RefCell<Vec<String>>>,
+        reported: Rc<ScopedCell<Vec<String>>>,
         reporter: ErrorReporter,
     }
 
@@ -148,10 +148,12 @@ mod tests {
                 ctx.globals().set("peek", peek)
             })
             .unwrap();
-        let reported = Rc::new(RefCell::new(Vec::new()));
+        let reported = Rc::new(ScopedCell::new(Vec::new()));
         let report: ErrorReporter = {
             let reported = Rc::clone(&reported);
-            Rc::new(move |err: &EngineError| reported.borrow_mut().push(err.message().to_owned()))
+            Rc::new(move |err: &EngineError| {
+                reported.with_mut(Vec::push, err.message().to_owned());
+            })
         };
         Fixture {
             engine,
@@ -326,7 +328,7 @@ mod tests {
         fx.run();
 
         assert!(!fx.engine.eval::<bool>("peek(id)").unwrap());
-        assert_eq!(*fx.reported.borrow(), ["Error: boom"]);
+        assert_eq!(fx.reported.with(|all, ()| all.clone(), ()), ["Error: boom"]);
     }
 
     #[rstest]

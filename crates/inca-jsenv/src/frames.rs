@@ -6,10 +6,10 @@
 //! Rust keeps handles and table ids. The callback of each handle lives in the
 //! [callback table](crate::callbacks), so no JS value outlives the engine.
 
-use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
+use inca_jsfence::ScopedCell;
 use rquickjs::function::Opt;
 use rquickjs::{Coerced, Ctx, Exception, Function, Result as JsResult, Value};
 
@@ -31,7 +31,7 @@ struct State {
 /// The callbacks a script asked to run before a frame.
 pub struct Frames {
     wake: Rc<dyn Fn()>,
-    state: RefCell<State>,
+    state: ScopedCell<State>,
 }
 
 impl Frames {
@@ -40,20 +40,22 @@ impl Frames {
     pub fn new(wake: Rc<dyn Fn()>) -> Rc<Self> {
         Rc::new(Self {
             wake,
-            state: RefCell::new(State::default()),
+            state: ScopedCell::new(State::default()),
         })
     }
 
     /// Queues the callback stored under table id `id` and returns its handle. Handles start at 1
     /// and step by 1 per request. `None` after the handle [`LAST_ID`].
     pub fn request(&self, id: u32) -> Option<u32> {
-        let handle = {
-            let mut state = self.state.borrow_mut();
-            let handle = state.last_handle.checked_add(1).filter(|&h| h <= LAST_ID)?;
-            state.last_handle = handle;
-            state.pending.push((handle, id));
-            handle
-        };
+        let handle = self.state.with_mut(
+            |state, id| {
+                let handle = state.last_handle.checked_add(1).filter(|&h| h <= LAST_ID)?;
+                state.last_handle = handle;
+                state.pending.push((handle, id));
+                Some(handle)
+            },
+            id,
+        )?;
         (self.wake)();
         Some(handle)
     }
@@ -61,34 +63,43 @@ impl Frames {
     /// Removes the callback of `handle` from the queue and from the frame being run, and returns
     /// its table id. A handle that is not queued does nothing.
     pub fn cancel(&self, handle: u32) -> Option<u32> {
-        let mut state = self.state.borrow_mut();
-        let id = state
-            .pending
-            .iter()
-            .chain(&state.running)
-            .find(|entry| entry.0 == handle)
-            .map(|entry| entry.1)?;
-        state.pending.retain(|entry| entry.0 != handle);
-        state.running.retain(|entry| entry.0 != handle);
-        Some(id)
+        self.state.with_mut(
+            |state, handle| {
+                let id = state
+                    .pending
+                    .iter()
+                    .chain(&state.running)
+                    .find(|entry| entry.0 == handle)
+                    .map(|entry| entry.1)?;
+                state.pending.retain(|entry| entry.0 != handle);
+                state.running.retain(|entry| entry.0 != handle);
+                Some(id)
+            },
+            handle,
+        )
     }
 
     /// Whether a callback waits for the next frame.
     #[must_use]
     pub fn is_pending(&self) -> bool {
-        !self.state.borrow().pending.is_empty()
+        self.state.with(|state, ()| !state.pending.is_empty(), ())
     }
 
     /// Moves the queue into the batch of the frame.
     fn begin_batch(&self) {
-        let mut state = self.state.borrow_mut();
-        let batch = std::mem::take(&mut state.pending);
-        state.running.extend(batch);
+        self.state.with_mut(
+            |state, ()| {
+                let batch = std::mem::take(&mut state.pending);
+                state.running.extend(batch);
+            },
+            (),
+        );
     }
 
     /// The next callback of the batch, or `None` when it is done.
     fn next_in_batch(&self) -> Option<Entry> {
-        self.state.borrow_mut().running.pop_front()
+        self.state
+            .with_mut(|state, ()| state.running.pop_front(), ())
     }
 }
 
@@ -195,7 +206,7 @@ pub fn run_frames(engine: &Engine, frames: &Frames, reporter: &ErrorReporter) ->
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use std::cell::{Cell, RefCell};
+    use std::cell::Cell;
     use std::time::{Duration, Instant};
 
     use rstest::rstest;
@@ -209,7 +220,7 @@ mod tests {
         engine: Engine,
         frames: Rc<Frames>,
         at: Rc<Cell<Instant>>,
-        reported: Rc<RefCell<Vec<String>>>,
+        reported: Rc<ScopedCell<Vec<String>>>,
         reporter: ErrorReporter,
     }
 
@@ -235,10 +246,12 @@ mod tests {
                 ctx.globals().set("advance", advance)
             })
             .unwrap();
-        let reported = Rc::new(RefCell::new(Vec::new()));
+        let reported = Rc::new(ScopedCell::new(Vec::new()));
         let report: ErrorReporter = {
             let reported = Rc::clone(&reported);
-            Rc::new(move |err: &EngineError| reported.borrow_mut().push(err.message().to_owned()))
+            Rc::new(move |err: &EngineError| {
+                reported.with_mut(Vec::push, err.message().to_owned());
+            })
         };
         let fx = Fixture {
             engine,
@@ -367,7 +380,7 @@ mod tests {
 
         fx.run();
 
-        assert_eq!(*fx.reported.borrow(), ["Error: boom"]);
+        assert_eq!(fx.reported.with(|all, ()| all.clone(), ()), ["Error: boom"]);
     }
 
     #[test]
@@ -549,7 +562,9 @@ mod tests {
     #[test]
     fn an_exhausted_handle_space_throws_a_range_error_and_stores_nothing() {
         let fx = fixture();
-        fx.frames.state.borrow_mut().last_handle = LAST_ID;
+        fx.frames
+            .state
+            .with_mut(|state, last| state.last_handle = last, LAST_ID);
 
         assert_eq!(
             fx.thrown("requestAnimationFrame(() => {});"),

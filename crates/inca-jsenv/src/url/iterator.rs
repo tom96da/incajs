@@ -13,7 +13,7 @@ use rquickjs::function::This;
 use rquickjs::object::Property;
 use rquickjs::{Ctx, Error, IntoJs, Object, Result as JsResult, Value};
 
-use super::state::Shared;
+use super::state::{Shared, State};
 use crate::class::{define_sized_method, plain_class, receiver};
 
 #[derive(Clone, Copy)]
@@ -50,7 +50,7 @@ pub(super) fn define_iterator<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsRes
             let pair = {
                 let it = class.borrow();
                 let index = it.index.get();
-                let pair = it.state.borrow().pair_at(index);
+                let pair = it.state.with(State::pair_at, index);
                 if pair.is_some() {
                     it.index.set(index + 1);
                 }

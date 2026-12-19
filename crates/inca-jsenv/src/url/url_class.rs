@@ -11,7 +11,7 @@ use url::{Url, quirks};
 
 use super::instance::ParamsInstance;
 use super::instance::UrlInstance;
-use super::state::{State, url_state, usv};
+use super::state::{Shared, State, url_state, usv};
 use crate::blob;
 use crate::class::{
     define_accessor, define_class, define_getter, define_global, define_method,
@@ -54,7 +54,7 @@ fn instance<'js>(
     proto: Object<'js>,
 ) -> JsResult<Class<'js, UrlInstance<'js>>> {
     let state = State::new(Some(url), Vec::new());
-    state.borrow_mut().rebuild();
+    state.with_mut(|state, ()| state.rebuild(), ());
     let params = Class::instance_proto(
         ParamsInstance(Rc::clone(&state)),
         required_prototype(ctx, "URLSearchParams")?,
@@ -153,8 +153,10 @@ fn getter<'js>(ctx: &Ctx<'js>, read: Read) -> JsResult<Function<'js>> {
         ctx.clone(),
         move |ctx: Ctx<'js>, This(this): This<Value<'js>>| -> JsResult<String> {
             let state = url_state(&ctx, &this)?;
-            let state = state.borrow();
-            Ok(state.url.as_ref().map_or_default(read))
+            Ok(state.with(
+                |state, read: Read| state.url.as_ref().map_or_default(read),
+                read,
+            ))
         },
     )
 }
@@ -162,7 +164,7 @@ fn getter<'js>(ctx: &Ctx<'js>, read: Read) -> JsResult<Function<'js>> {
 /// A setter that converts its value, then applies `apply`. A refusal throws a `TypeError`.
 fn setter<'js>(
     ctx: &Ctx<'js>,
-    apply: impl Fn(&mut State, &str) -> Result<(), ()> + 'js,
+    apply: impl Fn(&Shared, String) -> Result<(), ()> + 'js,
 ) -> JsResult<Function<'js>> {
     Function::new(
         ctx.clone(),
@@ -173,7 +175,7 @@ fn setter<'js>(
             let state = url_state(&ctx, &this)?;
             let value = value.0.unwrap_or_else(|| Value::new_undefined(ctx.clone()));
             let value = usv(&value)?;
-            let applied = apply(&mut state.borrow_mut(), &value);
+            let applied = apply(&state, value);
             applied.map_err(|()| Exception::throw_type(&ctx, INVALID_HREF))
         },
     )
@@ -228,9 +230,14 @@ pub(super) fn define_url<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResult<(
     )?;
     for (name, read, write) in COMPONENTS {
         let set = setter(ctx, move |state, value| {
-            if let Some(url) = &mut state.url {
-                write(url, value);
-            }
+            state.with_mut(
+                |state, (write, value): (Write, String)| {
+                    if let Some(url) = &mut state.url {
+                        write(url, &value);
+                    }
+                },
+                (write, value),
+            );
             Ok(())
         })?;
         define_accessor(proto, name, getter(ctx, read)?, set)?;
@@ -239,14 +246,16 @@ pub(super) fn define_url<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResult<(
         proto,
         "href",
         getter(ctx, read_href)?,
-        setter(ctx, State::set_href)?,
+        setter(ctx, |state, value| {
+            state.with_mut(|state, value: String| state.set_href(&value), value)
+        })?,
     )?;
     define_accessor(
         proto,
         "search",
         getter(ctx, read_search)?,
         setter(ctx, |state, value| {
-            state.set_search(value);
+            state.with_mut(|state, value: String| state.set_search(&value), value);
             Ok(())
         })?,
     )?;

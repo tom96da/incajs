@@ -3,8 +3,7 @@
 
 //! The install of both classes, the body of both constructors and the conversion of their options.
 
-use std::cell::RefCell;
-
+use inca_jsfence::ScopedCell;
 use rquickjs::convert::Coerced;
 use rquickjs::function::{IntoJsFunc, ParamRequirement, Params};
 use rquickjs::{Class, Ctx, Exception, Object, Result as JsResult, Value};
@@ -79,7 +78,7 @@ impl<'js> IntoJsFunc<'js, ()> for Construct {
             })?;
         let proto = new_target_prototype(&params, required_prototype(ctx, DECODER)?)?;
         let decoder = Decoder {
-            codec: RefCell::new(codec),
+            codec: ScopedCell::new(codec),
         };
         Ok(Class::instance_proto(decoder, proto)?.into_value())
     }

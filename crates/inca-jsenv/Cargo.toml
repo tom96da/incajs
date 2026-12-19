@@ -24,6 +24,7 @@ name = "inca_jsenv"
 base64.workspace = true
 encoding_rs.workspace = true
 getrandom.workspace = true
+inca-jsfence = { path = "../inca-jsfence" }
 percent-encoding.workspace = true
 rquickjs.workspace = true
 serde.workspace = true

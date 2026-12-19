@@ -3,9 +3,8 @@
 
 //! The `TextDecoder` class and the `Codec` that decodes bytes.
 
-use std::cell::RefCell;
-
 use encoding_rs::{DecoderResult, Encoding, UTF_8, UTF_16BE, UTF_16LE};
+use inca_jsfence::ScopedCell;
 // `Decoder` derives `JsLifetime`, and the class holds a codec and no JS value.
 #[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
@@ -27,7 +26,7 @@ const NOT_A_DECODER: &str = "the receiver is not a TextDecoder. call the method 
 #[allow(clippy::disallowed_macros)]
 #[derive(JsLifetime)]
 pub(super) struct Decoder {
-    pub(super) codec: RefCell<Codec>,
+    pub(super) codec: ScopedCell<Codec>,
 }
 
 plain_class!(Decoder, "TextDecoder");
@@ -40,7 +39,8 @@ pub(super) fn define_decoder<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResu
         Function::new(
             ctx.clone(),
             |ctx: Ctx<'js>, This(this): This<Value<'js>>| {
-                decoder_of(&ctx, &this).map(|decoder| decoder.borrow().codec.borrow().name())
+                decoder_of(&ctx, &this)
+                    .map(|decoder| decoder.borrow().codec.with(|codec, ()| codec.name(), ()))
             },
         )?,
     )?;
@@ -50,7 +50,8 @@ pub(super) fn define_decoder<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResu
         Function::new(
             ctx.clone(),
             |ctx: Ctx<'js>, This(this): This<Value<'js>>| {
-                decoder_of(&ctx, &this).map(|decoder| decoder.borrow().codec.borrow().fatal())
+                decoder_of(&ctx, &this)
+                    .map(|decoder| decoder.borrow().codec.with(|codec, ()| codec.fatal(), ()))
             },
         )?,
     )?;
@@ -60,7 +61,12 @@ pub(super) fn define_decoder<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResu
         Function::new(
             ctx.clone(),
             |ctx: Ctx<'js>, This(this): This<Value<'js>>| {
-                decoder_of(&ctx, &this).map(|decoder| decoder.borrow().codec.borrow().ignore_bom())
+                decoder_of(&ctx, &this).map(|decoder| {
+                    decoder
+                        .borrow()
+                        .codec
+                        .with(|codec, ()| codec.ignore_bom(), ())
+                })
             },
         )?,
     )?;
@@ -103,7 +109,10 @@ fn decode<'js>(
     )?;
     let stream = flag_of(options_of(ctx, options)?.as_ref(), "stream")?;
     let bytes = bytes_of(&store, &source)?;
-    let result = decoder.borrow().codec.borrow_mut().push(&bytes, stream);
+    let result = decoder.borrow().codec.with_mut(
+        |codec, (bytes, stream): (Vec<u8>, bool)| codec.push(&bytes, stream),
+        (bytes, stream),
+    );
     result.map_err(|_| Exception::throw_type(ctx, NOT_VALID))
 }
 
