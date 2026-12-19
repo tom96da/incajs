@@ -194,6 +194,8 @@ mod tests {
     use super::*;
 
     /// A document over a tree of one `div`, whose style warnings go to the returned list.
+    // State of one test.
+    #[allow(clippy::disallowed_types)]
     fn state_with_div() -> (
         DocumentState,
         NodeId,

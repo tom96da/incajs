@@ -168,6 +168,8 @@ mod tests {
 
     /// An `Invoke` that records each call as (callback id, path index, phase, passive) and
     /// runs the action registered for that callback id.
+    // State of one test.
+    #[allow(clippy::disallowed_types)]
     struct Fake {
         listeners: RefCell<EventListeners>,
         path: [EventTargetId; 3],
@@ -233,6 +235,8 @@ mod tests {
     }
 
     /// Like [`run`] over `path`, with the nodes in `cut` silenced.
+    // State of one test.
+    #[allow(clippy::disallowed_types)]
     fn run_on(
         path: [EventTargetId; 3],
         cut: &[NodeId],

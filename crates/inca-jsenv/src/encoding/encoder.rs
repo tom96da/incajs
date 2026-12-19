@@ -3,8 +3,6 @@
 
 //! The `TextEncoder` class and the UTF-8 encoding of a WTF-8 string.
 
-// `Encoder` derives `JsLifetime`, and the class has no state and no JS value.
-#[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
 use rquickjs::function::{Opt, This};
 use rquickjs::object::Property;

@@ -65,6 +65,8 @@ impl Loading {
     }
 }
 
+// `inca-gpui` takes the ids in this form, and no borrow of them spans a script.
+#[allow(clippy::disallowed_types)]
 pub(crate) struct HostedApp {
     pub(crate) session: Session,
     /// The window section of the app's config, read once when the window opens.

@@ -26,7 +26,6 @@ use inca_style::StyleCache;
 #[cfg(any(test, feature = "test-support"))]
 use inca_style::spec::build_spec;
 use inca_style::spec::{ElementSpec, ElementTag, LengthSpec};
-use std::cell::RefCell;
 use std::rc::Rc;
 
 /// The selector `build_element` gives the container with this id.
@@ -36,12 +35,14 @@ fn debug_selector(id: NodeId) -> String {
 }
 
 /// What the whole walk of a frame builds with.
+// Shared between `gpui` closures. No borrow spans a call into the event sink.
+#[allow(clippy::disallowed_types)]
 #[derive(Clone, Copy)]
 struct Walk<'a> {
     track: bool,
     mode: Scrollbars,
     /// Given while assistive technology is active.
-    a11y: Option<(&'a A11yFrame<'a>, &'a Rc<RefCell<Links>>)>,
+    a11y: Option<(&'a A11yFrame<'a>, &'a Rc<std::cell::RefCell<Links>>)>,
 }
 
 /// Recursively converts an [`ElementSpec`] into a real `gpui` [`AnyElement`].
@@ -248,6 +249,8 @@ pub struct NodeLayout {
 /// containers dispatches through `dispatch` (any type implementing this crate's [`EventSink`]
 /// trait). A scroll container draws its scrollbars as `mode` says. `a11y` is given while
 /// assistive technology is active.
+// Shared between `gpui` closures. No borrow spans a call into the event sink.
+#[allow(clippy::disallowed_types)]
 #[must_use]
 pub fn build_element<E: EventSink + Clone + 'static>(
     spec: &ElementSpec,
@@ -263,7 +266,7 @@ pub fn build_element<E: EventSink + Clone + 'static>(
     let Some(frame) = a11y else {
         return build_element_inner(spec, dispatch, true, walk);
     };
-    let links = Rc::new(RefCell::new(Links::new(spec, frame.tree)));
+    let links = Rc::new(std::cell::RefCell::new(Links::new(spec, frame.tree)));
     let walk = Walk {
         a11y: Some((frame, &links)),
         ..walk

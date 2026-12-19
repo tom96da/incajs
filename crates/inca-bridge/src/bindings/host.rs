@@ -1,7 +1,6 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
@@ -15,10 +14,14 @@ use rquickjs::{Ctx, Result as JsResult, Value};
 use super::convert::throw_tree_error;
 
 /// A JS value that a native object holds and the collector of the engine traces.
-pub(crate) type JsSlot<'js> = RefCell<Option<Value<'js>>>;
+// A `ScopedCell` scope takes no value with a JS lifetime.
+#[allow(clippy::disallowed_types)]
+pub(crate) type JsSlot<'js> = std::cell::RefCell<Option<Value<'js>>>;
 
 /// The JS values that a native object holds and the collector of the engine traces.
-pub(crate) type JsList<'js> = RefCell<Vec<Value<'js>>>;
+// A `ScopedCell` scope takes no value with a JS lifetime.
+#[allow(clippy::disallowed_types)]
+pub(crate) type JsList<'js> = std::cell::RefCell<Vec<Value<'js>>>;
 
 /// The document and window cells the bindings share with the dispatch of a window, and the JS cell
 /// of the bindings. A cell is borrowed only inside a scope, which no JS handle can enter.

@@ -5,8 +5,6 @@
 
 use std::cell::Cell;
 
-// `ParamsIterator` derives `JsLifetime`, and the class holds no JS value.
-#[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
 use rquickjs::atom::PredefinedAtom;
 use rquickjs::function::This;

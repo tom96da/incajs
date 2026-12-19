@@ -13,7 +13,6 @@ use crate::{
 use inca_node::input_text::LineBreaks;
 use inca_node::tree::{AttributeValue, NodeId, VirtualTree};
 use inca_style::StyleCache;
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -270,10 +269,12 @@ pub(crate) fn redo(document: &mut DocumentState) -> Option<NodeId> {
 
 /// A `View` that draws nothing, holds the buttons `held`, and records the nodes whose scroll reset
 /// and the nodes it forgot.
+// State of one test.
+#[allow(clippy::disallowed_types)]
 #[derive(Default)]
 pub(crate) struct RecordingView {
     pub(crate) held: u8,
-    pub(crate) resets: RefCell<Vec<NodeId>>,
+    pub(crate) resets: std::cell::RefCell<Vec<NodeId>>,
     pub(crate) forgotten: Vec<NodeId>,
 }
 

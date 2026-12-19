@@ -32,16 +32,26 @@ A convention without a rule is a review criterion.
 
 ## Restricted Rust types
 
-`clippy.toml` restricts each item (a type, a macro or a derive) whose use can let a value outlive
-the JS runtime that owns what it refers to, for example `rquickjs::Persistent` and `JsLifetime`. A
-value kept past its runtime aborts the process when the runtime drops. It also restricts the
-`simulate_keystrokes` methods of `gpui`'s test contexts, so a test presses keys only through the
-`Harness`, the way an automation request does, or dispatches the platform key events itself.
+`clippy.toml` restricts these items:
 
-- **Scope**: lift the restriction per item, with an `allow` at the use. A type with a lifetime
-  parameter sits in a module of its own, and the `allow` goes on that module. Don't lift it for a
-  whole file with `#![allow]`.
+- `rquickjs::Persistent` and the `JsLifetime` derive, which can let a value outlive the JS runtime
+  that owns what it refers to. A value kept past its runtime aborts the process when the runtime
+  drops.
+- `std::cell::RefCell`, see [Shared cells](#shared-cells).
+- the `simulate_keystrokes` methods of `gpui`'s test contexts, so a test presses keys only through
+  the `Harness`, the way an automation request does, or dispatches the platform key events itself.
+
+A restriction is lifted as follows.
+
+- **Scope**: lift the restriction per item, with an `allow` at the use. No `allow` of a restriction
+  covers a module or a file.
 - **Reason**: each lifting carries a one-line comment with the reason.
+
+## Shared cells
+
+State that a script can reach while it runs sits in a `ScopedCell`, which is borrowed only inside
+its `with` methods. `clippy.toml` restricts `std::cell::RefCell`. In `inca-bridge`, a cell that
+holds JS values uses the `JsSlot` or `JsList` alias.
 
 ## Prose
 

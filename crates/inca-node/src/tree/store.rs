@@ -4,7 +4,6 @@
 //! The store of the nodes: the document, the lookups and the walk between neighbours,
 //! and the errors of the tree operations.
 
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::hash::{BuildHasherDefault, Hasher};
@@ -114,6 +113,8 @@ impl Hasher for IdHasher {
 
 /// Owns the whole retained tree. One instance per document.
 /// Ids from one `VirtualTree` are meaningless in another.
+// A memo of plain data, borrowed only while the tree computes it.
+#[allow(clippy::disallowed_types)]
 #[derive(Debug, Default)]
 pub struct VirtualTree {
     pub(super) nodes: HashMap<NodeId, VirtualNode, BuildHasherDefault<IdHasher>>,
@@ -127,7 +128,7 @@ pub struct VirtualTree {
     pub(super) interaction: state::InteractionState,
     /// The validity of the nodes of one generation, behind a cell since the matcher reads the
     /// tree by shared reference.
-    pub(crate) validity: RefCell<ValidityMemo>,
+    pub(crate) validity: std::cell::RefCell<ValidityMemo>,
 }
 
 impl VirtualTree {

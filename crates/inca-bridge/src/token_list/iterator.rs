@@ -9,9 +9,6 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-// `TokenListIterator` derives `JsLifetime`, and the class holds a node id and a position and no JS
-// value.
-#[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
 use rquickjs::atom::PredefinedAtom;
 use rquickjs::object::Property;

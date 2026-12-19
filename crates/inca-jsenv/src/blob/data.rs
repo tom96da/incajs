@@ -5,8 +5,6 @@
 
 use std::sync::Arc;
 
-// `BlobInstance` derives `JsLifetime`, and the class holds plain bytes and no JS value.
-#[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
 
 use crate::class::plain_class;

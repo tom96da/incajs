@@ -7,8 +7,6 @@ use std::{collections::HashMap, rc::Rc};
 
 use inca_jsfence::ScopedCell;
 
-// `SourceMaps` derives `JsLifetime` to live in the context userdata, and it holds no JS value.
-#[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
 
 use super::remap::{Entry, StackPaths};

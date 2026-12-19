@@ -5,7 +5,6 @@
 //! style, the cache and the warnings.
 
 use std::borrow::Cow;
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -18,24 +17,28 @@ use inca_node::tree::{NodeId, NodeKind, StyleMap, VirtualNode, VirtualTree};
 /// The user agent sheet and the sheets of the connected `<style>` elements, kept until the tree
 /// changes, and the last element spec. It lives beside the tree and every read takes the tree it
 /// was built from.
+// A cache of plain data, borrowed only while the cascade runs.
+#[allow(clippy::disallowed_types)]
 #[derive(Debug)]
 pub struct StyleCache {
     user_agent: StyleSheet,
-    collected: RefCell<Collected>,
+    collected: std::cell::RefCell<Collected>,
     /// The spec [`Self::spec`] built last, with its root and the two change counters of the tree
     /// it was built at.
-    spec: RefCell<Option<(SpecKey, Option<Rc<ElementSpec>>)>>,
+    spec: std::cell::RefCell<Option<(SpecKey, Option<Rc<ElementSpec>>)>>,
 }
 
 /// The root of a kept spec, then the generation and the interaction generation of its tree.
 type SpecKey = (NodeId, u64, u64);
 
 impl Default for StyleCache {
+    // A cache of plain data, borrowed only while the cascade runs.
+    #[allow(clippy::disallowed_types)]
     fn default() -> Self {
         Self {
             user_agent: StyleSheet::user_agent(),
-            collected: RefCell::default(),
-            spec: RefCell::default(),
+            collected: std::cell::RefCell::default(),
+            spec: std::cell::RefCell::default(),
         }
     }
 }

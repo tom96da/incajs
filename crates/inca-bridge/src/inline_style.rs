@@ -8,8 +8,6 @@
 
 use std::rc::Rc;
 
-// `IncaStyle` derives `JsLifetime`, and the class holds a node id and no JS value.
-#[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
 use rquickjs::convert::Coerced;
 use rquickjs::{Class, Ctx, FromJs, Object, Result as JsResult, Value};

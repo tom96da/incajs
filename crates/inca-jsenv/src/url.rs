@@ -12,9 +12,6 @@
 //! `params_init` module converts the argument of its constructor and the `iterator` module holds
 //! its iterator.
 
-// A derive on a struct with a lifetime generates items that an `allow` on the struct does not
-// cover, so the struct sits in a module of its own.
-#[allow(clippy::disallowed_macros, clippy::disallowed_types)]
 mod instance;
 mod iterator;
 mod params;

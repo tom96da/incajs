@@ -6,8 +6,6 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-// `PerformanceInstance` derives `JsLifetime`, and the class holds a number and no JS value.
-#[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
 use rquickjs::object::Property;
 use rquickjs::{Class, Ctx, Function, Object, Result as JsResult, Value};

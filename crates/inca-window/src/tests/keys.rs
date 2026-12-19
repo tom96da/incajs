@@ -4,7 +4,7 @@
 //! The scene the key tests run on.
 
 use crate::test_support::{TestRoot, append, body_of, cells, create};
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{App, AppContext as _, Keystroke, TestAppContext, Window, WindowHandle, WindowId};
@@ -18,7 +18,9 @@ use crate::{Cells, EventDispatcher};
 
 type Rule = Box<dyn Fn(&Walked) -> bool>;
 /// The rules a walk runs.
-type Rules = Rc<RefCell<Vec<Rule>>>;
+// A scope takes no closure that is not `Send`.
+#[allow(clippy::disallowed_types)]
+type Rules = Rc<std::cell::RefCell<Vec<Rule>>>;
 
 /// Two buttons, a focusable div (`field`) and a div without a tab index (`plain`) under one
 /// parent. [`scene`] and [`input_scene`] run the dispatch on a [`FakeScript`]. A listener

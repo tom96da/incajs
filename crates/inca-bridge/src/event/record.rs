@@ -7,63 +7,43 @@
 use std::cell::Cell;
 
 use inca_jsfence::ScopedCell;
-// `IncaEvent`, `Held` and `State` derive `JsLifetime`. `IncaEvent` holds JS values through `Held`,
-// whose trace names them. `State` holds none.
-#[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
 use rquickjs::class::{JsClass, Readable, Trace, Tracer};
 use rquickjs::function::Constructor;
-use rquickjs::{Ctx, Object, Result as JsResult};
+use rquickjs::{Ctx, Object, Result as JsResult, Value};
 
 use super::payload::Payload;
+use crate::bindings::{JsList, JsSlot};
 use inca_document::Flags;
 
-// A derive on a struct with a lifetime generates items that an `allow` on the struct does not
-// cover, so the struct sits in a module of its own.
-#[allow(clippy::disallowed_macros, clippy::disallowed_types)]
-mod incaevent {
-    use rquickjs::JsLifetime;
-
-    use super::{Held, State};
-
-    /// An event: the object every listener of one walk receives, and the state
-    /// its getters and methods read.
-    #[derive(JsLifetime)]
-    pub(in crate::event) struct IncaEvent<'js> {
-        pub(in crate::event) state: State,
-        pub(in crate::event) held: Held<'js>,
-    }
+/// An event: the object every listener of one walk receives, and the state
+/// its getters and methods read.
+// `IncaEvent` holds JS values only through `Held`, whose trace names them.
+#[allow(clippy::disallowed_macros)]
+#[derive(JsLifetime)]
+pub(super) struct IncaEvent<'js> {
+    pub(in crate::event) state: State,
+    pub(in crate::event) held: Held<'js>,
 }
 
-pub(super) use incaevent::IncaEvent;
-
-// A derive on a struct with a lifetime generates items that an `allow` on the struct does not
-// cover, so the struct sits in a module of its own.
-#[allow(clippy::disallowed_macros, clippy::disallowed_types)]
-mod held {
-    use rquickjs::{JsLifetime, Value};
-
-    use crate::bindings::{JsList, JsSlot};
-
-    /// Every JS value an event holds. Each one is traced, so it lives as long as
-    /// the event, and a cycle through it is collected. An untraced value aborts
-    /// the process when the runtime drops.
-    #[derive(JsLifetime)]
-    pub(in crate::event) struct Held<'js> {
-        /// What stands for the node the event was last dispatched at, `None`
-        /// before the first dispatch.
-        pub(in crate::event) target: JsSlot<'js>,
-        /// What stands for each node of the path while a walk runs, target
-        /// first. Empty outside a walk.
-        pub(in crate::event) path: JsList<'js>,
-        /// What stands for the other node of a mouse or focus event.
-        pub(in crate::event) related: Option<Value<'js>>,
-        /// The `detail` of a `CustomEvent`, `None` for any other event.
-        pub(in crate::event) detail: JsSlot<'js>,
-    }
+/// Every JS value an event holds. Each one is traced, so it lives as long as
+/// the event, and a cycle through it is collected. An untraced value aborts
+/// the process when the runtime drops.
+// The trace of `Held` names each of its JS values.
+#[allow(clippy::disallowed_macros)]
+#[derive(JsLifetime)]
+pub(super) struct Held<'js> {
+    /// What stands for the node the event was last dispatched at, `None`
+    /// before the first dispatch.
+    pub(in crate::event) target: JsSlot<'js>,
+    /// What stands for each node of the path while a walk runs, target
+    /// first. Empty outside a walk.
+    pub(in crate::event) path: JsList<'js>,
+    /// What stands for the other node of a mouse or focus event.
+    pub(in crate::event) related: Option<Value<'js>>,
+    /// The `detail` of a `CustomEvent`, `None` for any other event.
+    pub(in crate::event) detail: JsSlot<'js>,
 }
-
-pub(super) use held::Held;
 
 /// The fields of an [`IncaEvent`] that hold no JS value. It has no lifetime
 /// parameter, so a JS value cannot be added here. A walk sets the cells
@@ -149,7 +129,6 @@ mod tests {
     };
     use inca_document::{EventPayload, MousePayload};
     use rquickjs::Class;
-    use rquickjs::Value;
     use rstest::rstest;
 
     #[test]

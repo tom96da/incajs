@@ -46,7 +46,6 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::Host;
     use crate::test_support::engine_with_bindings;
-    use std::cell::RefCell;
     use std::rc::Rc;
 
     #[test]
@@ -73,7 +72,9 @@ mod tests {
 
     /// Evaluates `script` against bindings whose style warnings are
     /// collected, and returns them with the host.
-    fn warnings_from(script: &str) -> (Rc<RefCell<Vec<String>>>, Rc<Host>) {
+    // A log of one test.
+    #[allow(clippy::disallowed_types)]
+    fn warnings_from(script: &str) -> (Rc<std::cell::RefCell<Vec<String>>>, Rc<Host>) {
         let (engine, host) = engine_with_bindings();
         let warnings = host
             .document

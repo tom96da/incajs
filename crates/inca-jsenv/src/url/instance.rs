@@ -12,6 +12,8 @@ use crate::class::plain_class;
 
 /// A `URL` instance. Its `searchParams` object is created with it and traced, so a cycle
 /// through it is collected.
+// The trace of `UrlInstance` names its one JS value, `params`.
+#[allow(clippy::disallowed_macros)]
 #[derive(JsLifetime)]
 pub(super) struct UrlInstance<'js> {
     pub(super) state: Shared,

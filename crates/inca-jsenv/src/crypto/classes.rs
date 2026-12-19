@@ -6,8 +6,6 @@
 //! The one instance of each lives in the vault, so a script that replaces a property of the global
 //! changes nothing here.
 
-// `CryptoInstance` and `SubtleInstance` derive `JsLifetime`, and the classes hold no JS value.
-#[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
 use rquickjs::{Class, Ctx, Function, Object, Result as JsResult};
 

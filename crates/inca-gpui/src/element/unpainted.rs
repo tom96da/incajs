@@ -71,7 +71,6 @@ impl Element for Unpainted {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use std::cell::RefCell;
     use std::rc::Rc;
 
     use gpui::{Size, Styled, TestAppContext, canvas, point, px, size};
@@ -85,13 +84,15 @@ mod tests {
 
     /// `(prepaint bounds, painted)` of a 30x20 canvas that `painted_if_visible` wraps for a node
     /// with `visibility`.
+    // State of one test.
+    #[allow(clippy::disallowed_types)]
     fn drawn_canvas(cx: &mut TestAppContext, visibility: &str) -> (Option<Size<Pixels>>, bool) {
         let mut tree = VirtualTree::new();
         let node = tree.create_node("div").unwrap();
         set_style(&mut tree, node, "visibility", visibility).unwrap();
         let spec = build_spec(&tree, &StyleCache::new(), node).unwrap();
-        let prepainted = Rc::new(RefCell::new(None));
-        let painted = Rc::new(RefCell::new(false));
+        let prepainted = Rc::new(std::cell::RefCell::new(None));
+        let painted = Rc::new(std::cell::RefCell::new(false));
         let (seen, done) = (Rc::clone(&prepainted), Rc::clone(&painted));
         let element = canvas(
             move |bounds, _, _| *seen.borrow_mut() = Some(bounds.size),

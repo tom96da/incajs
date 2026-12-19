@@ -19,6 +19,8 @@ use gpui::{
 };
 use inca_test_macros::gpui_cases;
 
+// State of one test.
+#[allow(clippy::disallowed_types)]
 type Log = Rc<RefCell<Vec<String>>>;
 
 fn say(log: &Log, text: &str) -> impl Fn(&mut Window, &mut App) + 'static + use<> {
@@ -266,6 +268,8 @@ fn gpui_skips_focus_on_press_when_mousedown_default_is_prevented(cx: &mut TestAp
     assert_eq!(focused(&mut cx), (true, false));
 }
 
+// State of one test.
+#[allow(clippy::disallowed_types)]
 #[gpui::test]
 fn gpui_lets_a_deferred_task_read_default_prevented_as_the_event_left_it(cx: &mut TestAppContext) {
     let seen = Rc::new(RefCell::new(None));
@@ -498,6 +502,8 @@ fn gpui_skips_the_key_listeners_of_a_self_tracked_root_when_nothing_is_focused(
 
 gpui::actions!(inca_gpui_pins, [Pin]);
 
+// State of one test.
+#[allow(clippy::disallowed_types)]
 #[gpui::test]
 fn gpui_runs_a_keybinding_and_its_action_before_any_key_listener(cx: &mut TestAppContext) {
     let log = Log::default();

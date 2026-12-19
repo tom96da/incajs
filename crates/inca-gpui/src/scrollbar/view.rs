@@ -248,7 +248,6 @@ pub(crate) fn scrollbar<E: EventSink + Clone + 'static>(
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use std::cell::RefCell;
     use std::rc::Rc;
     use std::time::Duration;
 
@@ -261,7 +260,9 @@ mod tests {
     use inca_node::tree::NodeId;
     use inca_style::set_style;
 
-    type States = Rc<RefCell<Vec<Entity<ScrollbarState>>>>;
+    // State of one test.
+    #[allow(clippy::disallowed_types)]
+    type States = Rc<std::cell::RefCell<Vec<Entity<ScrollbarState>>>>;
 
     const Y: WheelAxes = WheelAxes { x: false, y: true };
     /// Scrolls on y alone, so the container has one bar.

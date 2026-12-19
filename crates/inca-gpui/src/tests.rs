@@ -37,9 +37,13 @@ pub(crate) fn text(s: &str) -> AttributeValue {
 }
 
 /// `(event, target, mouse_target, pressed_target)` of each report.
+// State of one test.
+#[allow(clippy::disallowed_types)]
 pub(crate) type Calls = Rc<RefCell<Vec<(String, NodeId, Option<NodeId>, Option<NodeId>)>>>;
 
 // Records what the tracker reports; a release is `"release"`.
+// State of one test.
+#[allow(clippy::disallowed_types)]
 #[derive(Clone)]
 pub(crate) struct Probe {
     pub(crate) tracks: bool,
@@ -228,6 +232,8 @@ impl Render for ProbeView {
     }
 }
 
+// State of one test.
+#[allow(clippy::disallowed_types)]
 pub(crate) struct Scene {
     pub(crate) cx: VisualTestContext,
     pub(crate) calls: Calls,
@@ -260,6 +266,8 @@ pub(crate) fn probe() -> Probe {
 }
 
 /// A probe whose view renders `tree`.
+// State of one test.
+#[allow(clippy::disallowed_types)]
 pub(crate) fn probe_of(tree: VirtualTree) -> Probe {
     Probe {
         tree: Rc::new(RefCell::new(tree)),
@@ -297,10 +305,14 @@ pub(crate) fn probe_tree(cx: &mut TestAppContext, tracks: bool) -> Scene {
 }
 
 /// The entities of type `T` that [`capture_entities`] collected.
+// State of one test.
+#[allow(clippy::disallowed_types)]
 pub(crate) type Entities<T> = Rc<RefCell<Vec<gpui::Entity<T>>>>;
 
 /// Every entity of type `T` created from now on, in creation order. Call it before the first draw
 /// of the window.
+// State of one test.
+#[allow(clippy::disallowed_types)]
 pub(crate) fn capture_entities<T: 'static>(cx: &mut TestAppContext) -> Entities<T> {
     let entities = Rc::new(RefCell::new(Vec::new()));
     let seen = Rc::clone(&entities);

@@ -8,8 +8,6 @@
 
 use std::rc::Rc;
 
-// `TokenList` derives `JsLifetime`, and the class holds a node id and no JS value.
-#[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
 use rquickjs::atom::PredefinedAtom;
 use rquickjs::convert::Coerced;
