@@ -12,7 +12,7 @@ use super::textarea::TextAreaElement;
 use super::textarea_size::TextAreaSizer;
 use super::unpainted::painted_if_visible;
 use super::wheel::{scroll_anchor, wire_scroll};
-use crate::a11y::{A11yFrame, FrameEnd, Links, expose};
+use crate::a11y::{A11yFrame, FrameEnd, Links, SilentText, expose};
 use crate::event_sink::EventSink;
 use crate::pointer::{
     mark_mouse_target, pointer_tracker, root_keys, wire_focus, wire_hover, wire_modifier_keys,
@@ -70,11 +70,17 @@ fn build_element_inner<E: EventSink + Clone + 'static>(
     match &spec.tag {
         ElementTag::Text(content) => {
             let content = SharedString::from(content);
-            if a11y.is_some_and(|(frame, _)| frame.tree.node(spec.id).is_some()) {
-                let id = ElementId::Integer(u64::from(spec.id));
-                painted_if_visible(spec, gpui::Text::new(id, content))
-            } else {
-                painted_if_visible(spec, content)
+            match a11y.filter(|(frame, _)| frame.tree.node(spec.id).is_some()) {
+                Some((frame, _)) => {
+                    let id = ElementId::Integer(u64::from(spec.id));
+                    let text = gpui::Text::new(id, content);
+                    if frame.tree.is_silenced(spec.id) {
+                        painted_if_visible(spec, SilentText(text))
+                    } else {
+                        painted_if_visible(spec, text)
+                    }
+                }
+                None => painted_if_visible(spec, content),
             }
         }
         ElementTag::Container | ElementTag::TextControl { .. } => {

@@ -64,6 +64,7 @@ impl Walk<'_> {
         self.state
             .accessibility_subtree(id)
             .into_iter()
+            .filter(|&id| !self.omits(id))
             .filter_map(|id| tree.get(id))
             .filter(|node| node.kind() == NodeKind::Text)
             .map(VirtualNode::data)

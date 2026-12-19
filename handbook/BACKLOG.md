@@ -2449,9 +2449,9 @@ A fixed entry is deleted and its ID is never reused.
   `Units: document,gpui · Size: M · Impact: Low`
 
   `aria-relevant` has no effect: AccessKit has no field for it, so every live region behaves as the
-  default `additions text`: added nodes and changed text are announced, a removal never is, and
-  `removals` and `all` change nothing. Fix: add the field upstream, then carry it in the
-  accessibility tree.
+  default `additions text`: added nodes and changed text are announced, and `removals` and `all`
+  change nothing. On macOS a removal inside an atomic region announces the remaining text. Fix: add
+  the field upstream, then carry it in the accessibility tree.
 
 - **B-453 The accessibility tree is rebuilt whole after each change**
   `Units: document · Size: M · Impact: Low`
@@ -2545,3 +2545,10 @@ A fixed entry is deleted and its ID is never reused.
   gives the element a role that does not support it. ARIA in HTML lists the roles each element may
   take, and Incarnative.js does not hold that list, so a role that is not allowed also drops the
   state. Fix: keep the list in `inca-document` and ignore the `role` it does not allow.
+
+- **B-466 Linux does not honor `aria-atomic` and `aria-busy`**
+  `Units: gpui · Size: M · Impact: Medium`
+
+  A change in an atomic region announces only the changed text, and a busy region is still
+  announced, since `accesskit_atspi_common` reads neither. Fix: read both upstream, or shape what
+  the accessibility tree announces for AT-SPI as it does for macOS.

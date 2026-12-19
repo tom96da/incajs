@@ -13,6 +13,7 @@ use gpui::{
     WindowOptions, div, prelude::*, px, size,
 };
 
+use inca_document::AccessibilityTree;
 use inca_gpui::{
     A11yFrame, EventSink, NodeLayout, PlatformIds, Scrollbars, build_element, node_gutter,
 };
@@ -85,7 +86,13 @@ impl Render for HostedApp {
         let host = session.cells.document.borrow();
         let top = host.tree().document_element();
         let spec = top.and_then(|id| host.style().spec(host.tree(), id));
-        let tree = window.is_a11y_active().then(|| host.accessibility_tree());
+        let tree = window
+            .is_a11y_active()
+            .then(|| host.frame_accessibility_tree());
+        if tree.as_deref().is_some_and(AccessibilityTree::announces) {
+            // The next frame drops the announced value, so nothing reads it again.
+            window.on_next_frame(|window, _| window.refresh());
+        }
         let a11y = tree.as_deref().map(|tree| A11yFrame {
             document: &host,
             tree,

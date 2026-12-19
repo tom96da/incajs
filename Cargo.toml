@@ -19,6 +19,7 @@ homepage = "https://incajs.tom96da.com/"
 keywords = ["gpui", "quickjs", "desktop-app", "gui", "webview-free"]
 
 [workspace.dependencies]
+accesskit_macos = "0.26"
 base64 = { version = "0.23", default-features = false, features = ["std"] }
 encoding_rs = "0.8.42"
 env_logger = "0.11"

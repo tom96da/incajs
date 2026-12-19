@@ -151,8 +151,9 @@ tree and its style.
   calls under plain keys. A script cannot reach it. The global that opens it returns `undefined`
   outside a call of host code.
 
-The `quickjs` Rust module holds every `unsafe` block written in this repository, wraps `rquickjs`
-in its own style and imports nothing from the other crates.
+The `quickjs` Rust module holds every `unsafe` block written in this repository but one, the macOS
+focus forwarder of `inca-host`. It wraps `rquickjs` in its own style and imports nothing from the
+other crates.
 
 **Seams it owns**:
 - the console output, which `inca-host` passes in with the color decision;

@@ -84,11 +84,12 @@ pub(crate) fn expose<E: EventSink + Clone + 'static>(
     let expected = platform_children(frame.tree, id);
     // `gpui` honors its own claim only below the focused node, so the property is written here.
     let focused = frame.tree.focus() == Some(id);
+    let live = frame.tree.live_override(id);
     let (links, ids) = (Rc::clone(links), Rc::clone(&frame.ids));
     let (sink, scale) = (dispatch.clone(), frame.scale);
     element.a11y_synthetic_children(move |builder| {
         let node = builder.parent_node();
-        write_properties(node, &data, actions);
+        write_properties(node, &data, actions, live);
         let listed = node.children().to_vec();
         node.set_children(arrange(
             &listed,
@@ -189,6 +190,76 @@ impl Element for FrameEnd {
     }
 }
 
+/// A text whose changes are not announced. It inherits the politeness of the nodes above, and
+/// `gpui::Text` has no way to say otherwise.
+pub(crate) struct SilentText(pub(crate) gpui::Text);
+
+impl Element for SilentText {
+    type RequestLayoutState = <gpui::Text as Element>::RequestLayoutState;
+    type PrepaintState = <gpui::Text as Element>::PrepaintState;
+
+    fn id(&self) -> Option<ElementId> {
+        Element::id(&self.0)
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn a11y_role(&self) -> Option<accesskit::Role> {
+        self.0.a11y_role()
+    }
+
+    fn write_a11y_info(&self, node: &mut accesskit::Node) {
+        self.0.write_a11y_info(node);
+        node.set_live(accesskit::Live::Off);
+    }
+
+    fn request_layout(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        inspector_id: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        self.0.request_layout(id, inspector_id, window, cx)
+    }
+
+    fn prepaint(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        request_layout: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        self.0
+            .prepaint(id, inspector_id, bounds, request_layout, window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        inspector_id: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        request_layout: &mut Self::RequestLayoutState,
+        prepaint: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.0.paint(
+            id,
+            inspector_id,
+            bounds,
+            request_layout,
+            prepaint,
+            window,
+            cx,
+        );
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     #![allow(clippy::unwrap_used)]
@@ -209,7 +280,7 @@ pub(crate) mod tests {
     use inca_style::spec::{ElementSpec, build_spec};
     use inca_test_macros::gpui_cases;
 
-    use super::{A11yFrame, FrameEnd, Links, PlatformIds, arrange};
+    use super::{A11yFrame, FrameEnd, Links, PlatformIds, SilentText, arrange};
     use crate::tests::{Probe, frame, mounted, probe};
     use crate::{Scrollbars, build_element};
 
@@ -269,6 +340,26 @@ pub(crate) mod tests {
         assert_eq!(
             Element_::id(text),
             Some(ElementId::Integer(u64::from(spec.id)))
+        );
+    }
+
+    #[gpui::test]
+    fn a_silenced_text_writes_that_it_is_off(_: &mut TestAppContext) {
+        let text = vec![Element("#text", vec![], vec![])];
+        let mut page = page(&[Element("a", vec![("role", "status")], text)]);
+        page.document.set_macos(true);
+        page.tree = page.document.frame_accessibility_tree();
+        let spec = &page.spec_of("a").children[0];
+        let mut node = accesskit::Node::new(accesskit::Role::Label);
+
+        let mut element = built(&page, spec, &probe(), true);
+        let root = element.downcast_mut::<FrameEnd>().unwrap();
+        let text = root.child.downcast_mut::<SilentText>().unwrap();
+        Element_::write_a11y_info(text, &mut node);
+
+        assert_eq!(
+            (node.value(), node.live()),
+            (Some("x"), Some(accesskit::Live::Off))
         );
     }
 
@@ -414,7 +505,8 @@ pub(crate) mod tests {
             states: States::default(),
             properties: Properties::default(),
             live: None,
-            atomic: false,
+            atomic: None,
+            live_text: None,
             focusable: false,
             aria_marked: false,
             range: None,
