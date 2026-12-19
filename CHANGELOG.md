@@ -10,6 +10,8 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.0.39] - 2026-12-20
+
 ### Added
 
 - `visibility` leaves an element out of painting, focus and the accessibility tree ([e7c9b4eb](https://github.com/tom96da/incajs/commit/e7c9b4eb))
@@ -801,7 +803,8 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - prebuilt `inca-host` binaries for linux-x64, linux-arm64, and darwin-arm64, resolved automatically per platform
 - click event dispatch from the native tree back into JS
 
-[Unreleased]: https://github.com/tom96da/incajs/compare/v0.0.38...HEAD
+[Unreleased]: https://github.com/tom96da/incajs/compare/v0.0.39...HEAD
+[0.0.39]: https://github.com/tom96da/incajs/releases/tag/v0.0.39
 [0.0.38]: https://github.com/tom96da/incajs/releases/tag/v0.0.38
 [0.0.37]: https://github.com/tom96da/incajs/releases/tag/v0.0.37
 [0.0.36]: https://github.com/tom96da/incajs/releases/tag/v0.0.36
