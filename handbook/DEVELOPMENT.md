@@ -20,23 +20,10 @@ History is in [PLAN.md](./PLAN.md) and [CHANGELOG.md](../CHANGELOG.md).
 
 ### Recently done
 
-- **Document structure**: `html`, `head` and `body` exist, style elements live in `head`, and an
-  app mounts under `body`.
-- **Window**: `window` is an instance of a global `Window`.
-- **Viewport scroll**: the viewport scrolls when the content overflows, and `window.scrollTo` and
-  the `scroll` event reach it.
-- **Accessible name**: elements have a role and an accessible name, and every node of the
-  automation snapshot carries both.
-- **Text input**: an `input` stops at its `maxlength`, moves and deletes by word, undoes and
-  redoes, sanitizes its value by its type and fires `select` and `selectionchange`.
-  `HTMLInputElement` is available.
-- **Textarea**: a `textarea` wraps its rows, takes line breaks and binds with `v-model`.
-- **Focus ring**: `:focus-visible` matches an indicated focus, an element draws an `outline`, and
-  the state and validity pseudo-classes of form controls match.
-- **Blob**: `Blob` and its object URLs are available.
-- **Static content**: the renderer parses the static content of a Vue template once and copies it.
-- **Config**: an app sets its `frontend` and `bundler` in the config and installs the Vue plugin
-  for Vite.
+- **Accessibility**: assistive technology on macOS and Linux reads and operates an app.
+- **Constraint validation**: a form control reports its validity, fires `invalid` and takes a custom
+  message.
+- **Visibility**: `visibility` leaves an element out of painting, focus and the accessibility tree.
 
 ### In progress
 
@@ -44,8 +31,9 @@ None at the moment.
 
 ### Not started
 
+- Checkbox and radio button toggling, and `label` activating its control.
+- Form submission and reset.
 - `position` and `z-index`.
-- AccessKit for the platform accessibility APIs.
 - React and other frontends. Vue 3 has to be stable first.
 
 ### Foundation

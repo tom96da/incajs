@@ -185,10 +185,8 @@ send.
 
 ## Phase 5: Accessibility (in progress)
 
-Items 1 and 4 began in v0.0.35: `role` and the `aria-*` attributes reflect on
-elements. The accessible name follows in v0.0.36 to v0.0.37 and AccessKit in
-v0.0.39. A screen reader reads a focus path, so Phase 4's focus model comes
-first.
+Items 1 and 4 are done, item 2 is done on macOS and Linux, and item 3 is partly done. A screen
+reader reads a focus path, so Phase 4's focus model comes first.
 
 Electron inherits this layer from Chromium. Incarnative.js renders to the GPU
 directly and inherits none of it, so all of it is ours to build. It is
