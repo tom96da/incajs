@@ -3,9 +3,9 @@
 
 //! The console object, the level and decoration of each line, and the methods `install` defines.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
+use inca_jsfence::ScopedCell;
 use rquickjs::{
     Ctx, Function, Object, Result as JsResult, Value,
     function::{IntoJsFunc, Opt, Rest},
@@ -62,7 +62,7 @@ pub type Output = Rc<dyn Fn(Level, &str)>;
 
 pub(super) struct Console {
     output: Output,
-    pub(super) state: RefCell<State>,
+    pub(super) state: ScopedCell<State>,
     pub(super) color: bool,
 }
 
@@ -75,7 +75,7 @@ impl Console {
     /// Writes `body` behind the group guides and the level's symbol; later
     /// lines align under the first one's text.
     pub(super) fn write(&self, level: Level, body: &str) {
-        let depth = self.state.borrow().depth();
+        let depth = self.state.with(|state, ()| state.depth(), ());
         let guide = paint(self.color, Style::Grey, GROUP_INDENT);
         let guides = guide.repeat(depth);
         let bare_guides = match depth {
@@ -128,14 +128,20 @@ impl Console {
         };
         let header = format!("{marker} {label}");
         self.write(Level::Log, header.trim_end());
-        self.state.borrow_mut().open_group();
+        self.state.with_mut(|state, ()| state.open_group(), ());
     }
 
     pub(super) fn time_log(&self, label: &str, data: &[Value<'_>], end: bool) {
         let elapsed = if end {
-            self.state.borrow_mut().end_timer(label)
+            self.state.with_mut(
+                |state, label: String| state.end_timer(&label),
+                label.to_owned(),
+            )
         } else {
-            self.state.borrow().elapsed_ms(label)
+            self.state.with(
+                |state, label: String| state.elapsed_ms(&label),
+                label.to_owned(),
+            )
         };
         let Some(elapsed) = elapsed else {
             self.warn(&format!("Timer '{label}' does not exist"));
@@ -180,7 +186,7 @@ pub fn install(ctx: &Ctx<'_>, output: &Output, color: bool) -> JsResult<()> {
     let console = Object::new(ctx.clone())?;
     let shared = Rc::new(Console {
         output: Rc::clone(output),
-        state: RefCell::new(State::default()),
+        state: ScopedCell::new(State::default()),
         color,
     });
 
@@ -282,12 +288,12 @@ fn group_collapsed(c: Rc<Console>) -> impl Fn(Ctx<'_>, Rest<Value<'_>>) {
 
 /// `console.groupEnd`: closes the innermost group.
 fn group_end(c: Rc<Console>) -> impl Fn() {
-    move || c.state.borrow_mut().close_group()
+    move || c.state.with_mut(|state, ()| state.close_group(), ())
 }
 
 /// `console.clear`: closes every group.
 fn clear(c: Rc<Console>) -> impl Fn() {
-    move || c.state.borrow_mut().close_all_groups()
+    move || c.state.with_mut(|state, ()| state.close_all_groups(), ())
 }
 
 /// `console.dir`: prints the value with its strings quoted.
@@ -644,10 +650,12 @@ mod tests {
 
     #[test]
     fn a_context_keeps_printing_after_another_context_is_dropped() {
-        let written = Rc::new(RefCell::new(Vec::new()));
+        let written = Rc::new(ScopedCell::new(Vec::new()));
         let output: Output = {
             let sink = Rc::clone(&written);
-            Rc::new(move |_, message| sink.borrow_mut().push(message.to_owned()))
+            Rc::new(move |_, message| {
+                sink.with_mut(Vec::push, message.to_owned());
+            })
         };
         let runtime = Runtime::new().unwrap();
         let first = Context::full(&runtime).unwrap();
@@ -663,7 +671,7 @@ mod tests {
             assert!(!ctx.has_exception());
         });
         assert_eq!(
-            written.take(),
+            written.with(|all, ()| all.clone(), ()),
             ["1970-01-01T00:00:00.000Z Map(1) { 1 => 2 } /x/g Set(1) { 3 }"]
         );
     }

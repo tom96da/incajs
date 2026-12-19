@@ -3,13 +3,12 @@
 
 //! The promise jobs of an [`Engine`] and the modules that wait on them.
 
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use crate::collect::{collected, collector};
+use std::cell::Cell;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use rquickjs::function::Rest;
-use rquickjs::{Ctx, Function, Module, Object, Promise, Value};
+use rquickjs::{Ctx, Function, Module, Object, Promise};
 
 use super::runtime::{Engine, EngineError, EngineResult, ErrorReporter};
 use crate::loader::canonical_name;
@@ -23,8 +22,8 @@ pub(super) const TAKE: &str = "takeRejections";
 /// Puts the rejection tracker's functions into the vault it is called with.
 /// They keep each promise rejected with no handler yet, mapped to its reason,
 /// and read the `Map` methods they were made with, so a script that replaces
-/// `Map.prototype` members changes nothing. `takeRejections(each)` calls
-/// `each(reason)` per entry, then empties the map.
+/// `Map.prototype` members changes nothing. `takeRejections(each, bag)` calls
+/// `each` per entry with `bag` as its `this`, then empties the map.
 pub(super) const TRACKER_JS: &str = r"
     (vault) => {
         const { apply } = Reflect;
@@ -37,8 +36,8 @@ pub(super) const TRACKER_JS: &str = r"
                 apply(set, pending, [promise, reason]);
             }
         };
-        vault.takeRejections = (each) => {
-            apply(forEach, pending, [each]);
+        vault.takeRejections = (each, bag) => {
+            apply(forEach, pending, [each, bag]);
             apply(clear, pending, []);
         };
     }
@@ -68,7 +67,9 @@ impl Engine {
     #[must_use]
     pub fn run_jobs(&self) -> Vec<EngineError> {
         self.watchdog.arm();
-        let mut failures = self.startup_failures.take();
+        let mut failures = self
+            .startup_failures
+            .with_mut(|held, ()| std::mem::take(held), ());
         while self.run_job(&mut failures) && !self.watchdog.tripped() {}
         if self.rejected.replace(false) {
             failures.extend(
@@ -168,7 +169,7 @@ impl Engine {
             }
             let mut failures = Vec::new();
             let ran = self.run_job(&mut failures);
-            self.startup_failures.borrow_mut().extend(failures);
+            self.startup_failures.with_mut(Vec::extend, failures);
             if !ran || self.watchdog.tripped() {
                 return None;
             }
@@ -204,22 +205,21 @@ impl Engine {
 /// The reasons of the promises still rejected with no handler, which this
 /// forgets. A failed take reports what it collected and sets `rejected`, so
 /// the next drain takes the rest.
-fn take_rejections<'js>(ctx: &Ctx<'js>, rejected: &Cell<bool>) -> Vec<EngineError> {
-    let reasons = Rc::new(RefCell::new(Vec::new()));
-    let sink = Rc::clone(&reasons);
-    let taken = Function::new(ctx.clone(), move |args: Rest<Value<'js>>| {
-        if let Some(reason) = args.0.into_iter().next() {
-            sink.borrow_mut().push(reason);
-        }
-    })
-    .and_then(|each| vault(ctx)?.get::<_, Function>(TAKE)?.call::<_, ()>((each,)));
-    if taken.is_err() {
+fn take_rejections(ctx: &Ctx<'_>, rejected: &Cell<bool>) -> Vec<EngineError> {
+    let collect = collector(ctx);
+    let taken = collect.as_ref().ok().map(|(each, bag)| {
+        vault(ctx)?
+            .get::<_, Function>(TAKE)?
+            .call::<_, ()>((each.clone(), bag.clone()))
+    });
+    if !matches!(taken, Some(Ok(()))) {
         rejected.set(true);
     }
-    reasons
-        .take()
+    collect
+        .and_then(|(_, bag)| collected(&bag))
+        .unwrap_or_default()
         .iter()
-        .map(EngineError::from_thrown)
+        .map(|(reason, _)| EngineError::from_thrown(reason))
         .collect()
 }
 
@@ -251,6 +251,9 @@ pub fn report_jobs(engine: &Engine, reporter: &ErrorReporter) {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
+    use std::rc::Rc;
+
+    use inca_jsfence::ScopedCell;
     use rstest::rstest;
 
     use super::*;
@@ -602,15 +605,20 @@ mod tests {
         engine
             .eval::<()>("Promise.resolve().then(() => { throw new Error('boom'); });")
             .unwrap();
-        let reported: Rc<RefCell<Vec<EngineError>>> = Rc::new(RefCell::new(Vec::new()));
+        let reported: Rc<ScopedCell<Vec<EngineError>>> = Rc::new(ScopedCell::new(Vec::new()));
         let sink = Rc::clone(&reported);
-        let report: ErrorReporter = Rc::new(move |err| sink.borrow_mut().push(err.clone()));
+        let report: ErrorReporter = Rc::new(move |err| {
+            sink.with_mut(Vec::push, err.clone());
+        });
 
         report_jobs(&engine, &report);
-        assert_eq!(reported.borrow().len(), 1);
-        assert_eq!(reported.borrow()[0].message(), "Error: boom");
+        assert_eq!(reported.with(|all, ()| all.len(), ()), 1);
+        assert_eq!(
+            reported.with(|all, ()| all[0].message().to_owned(), ()),
+            "Error: boom"
+        );
 
         report_jobs(&engine, &report);
-        assert_eq!(reported.borrow().len(), 1);
+        assert_eq!(reported.with(|all, ()| all.len(), ()), 1);
     }
 }

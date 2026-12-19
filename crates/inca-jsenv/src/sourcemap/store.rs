@@ -3,7 +3,9 @@
 
 //! The runtime's store of source maps.
 
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{collections::HashMap, rc::Rc};
+
+use inca_jsfence::ScopedCell;
 
 // `SourceMaps` derives `JsLifetime` to live in the context userdata, and it holds no JS value.
 #[allow(clippy::disallowed_types)]
@@ -14,8 +16,17 @@ use super::remap::{Entry, StackPaths};
 /// The source maps of one runtime, keyed by the filename `QuickJS` reports.
 // `SourceMaps` holds parsed maps and paths and no JS value, so the derive is sound.
 #[allow(clippy::disallowed_macros)]
-#[derive(Default, JsLifetime)]
+#[derive(JsLifetime)]
 pub(super) struct SourceMaps {
-    pub(super) entries: RefCell<HashMap<String, Rc<Entry>>>,
+    pub(super) entries: ScopedCell<HashMap<String, Rc<Entry>>>,
     pub(super) paths: StackPaths,
+}
+
+impl Default for SourceMaps {
+    fn default() -> Self {
+        Self {
+            entries: ScopedCell::new(HashMap::new()),
+            paths: StackPaths::default(),
+        }
+    }
 }

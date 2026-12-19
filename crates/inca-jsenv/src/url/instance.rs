@@ -3,9 +3,6 @@
 
 //! The `URL` and `URLSearchParams` instances.
 
-// `UrlInstance` and `ParamsInstance` derive `JsLifetime`. Only `UrlInstance` holds a JS value, its
-// `searchParams` object, and its trace names it.
-
 use rquickjs::class::{JsClass, Readable, Trace, Tracer};
 use rquickjs::function::Constructor;
 use rquickjs::{Class, Ctx, JsLifetime, Object, Result as JsResult};

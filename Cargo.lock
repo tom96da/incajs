@@ -2883,6 +2883,7 @@ dependencies = [
  "base64",
  "encoding_rs",
  "getrandom 0.4.3",
+ "inca-jsfence",
  "percent-encoding",
  "rquickjs",
  "rstest",

@@ -3,11 +3,12 @@
 
 //! The engine with its builder, and the error and the reporter of its failures.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::fmt;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+use inca_jsfence::ScopedCell;
 use rquickjs::{Coerced, Context, Ctx, FromJs, Function, Object, Runtime, Value};
 
 use crate::limits::{Limits, Watchdog, interrupted, null_under_memory_limit, record_limits};
@@ -144,7 +145,7 @@ pub struct Engine {
     /// Jobs that threw while [`poll_module`](Self::poll_module) drove a
     /// module's top-level `await`. The next [`run_jobs`](Self::run_jobs)
     /// returns them first.
-    pub(super) startup_failures: RefCell<Vec<EngineError>>,
+    pub(super) startup_failures: ScopedCell<Vec<EngineError>>,
     /// Whether a promise was rejected with no handler since the last take of
     /// the rejections.
     pub(super) rejected: Rc<Cell<bool>>,
@@ -177,7 +178,7 @@ impl Engine {
         let engine = Self {
             runtime,
             context,
-            startup_failures: RefCell::new(Vec::new()),
+            startup_failures: ScopedCell::new(Vec::new()),
             rejected: Rc::new(Cell::new(false)),
             watchdog: Rc::new(Watchdog::new(limits.time)),
         };

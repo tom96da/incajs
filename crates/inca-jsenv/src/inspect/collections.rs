@@ -3,11 +3,10 @@
 
 //! `Map`, `Set` and typed-array values.
 
-use std::cell::RefCell;
+use crate::collect::{collected, collector};
 use std::fmt::Write;
-use std::rc::Rc;
 
-use rquickjs::function::{Rest, This};
+use rquickjs::function::This;
 use rquickjs::{Function, Object, Value};
 
 use super::array::{separate, write_more};
@@ -107,21 +106,14 @@ pub(super) fn write_typed_array<'js>(
 /// before any exception, which is cleared.
 fn items<'js>(value: &Value<'js>, each: &Function<'js>) -> Vec<(Value<'js>, Value<'js>)> {
     let ctx = value.ctx();
-    let found = Rc::new(RefCell::new(Vec::new()));
-    let sink = Rc::clone(&found);
-    let visit = settled(
+    let Some((visit, bag)) = settled(ctx, collector(ctx)) else {
+        return Vec::new();
+    };
+    settled(
         ctx,
-        Function::new(ctx.clone(), move |args: Rest<Value<'js>>| {
-            let mut args = args.0.into_iter();
-            if let (Some(item), Some(key)) = (args.next(), args.next()) {
-                sink.borrow_mut().push((item, key));
-            }
-        }),
+        each.call::<_, ()>((This(value.clone()), visit, bag.clone())),
     );
-    if let Some(visit) = visit {
-        settled(ctx, each.call::<_, ()>((This(value.clone()), visit)));
-    }
-    found.take()
+    settled(ctx, collected(&bag)).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -294,6 +286,15 @@ mod tests {
     fn map_text(total: usize, shown: usize, tail: &str) -> String {
         let items: Vec<String> = (0..shown).map(|i| format!("{i} => {i}")).collect();
         format!("Map({total}) {{ {}{tail} }}", items.join(", "))
+    }
+
+    #[test]
+    fn a_setter_on_array_prototype_does_not_change_the_entries() {
+        let setup = "Object.defineProperty(Array.prototype, '0', { set() { throw 1; } });";
+        assert_eq!(
+            after(setup, "new Map([[1, 2]])", false),
+            "Map(1) { 1 => 2 }"
+        );
     }
 
     #[rstest]

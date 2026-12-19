@@ -3,8 +3,9 @@
 
 //! The store of object URLs: one map per realm from a `blob:` URL to the data it names.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
+
+use inca_jsfence::ScopedCell;
 
 // `BlobUrls` derives `JsLifetime`, and the map holds plain bytes and no JS value.
 #[allow(clippy::disallowed_types)]
@@ -27,7 +28,7 @@ const NOT_A_BLOB: &str = "the object is not a Blob. pass a Blob";
 // `BlobUrls` holds plain bytes and no JS value, so the derive is sound.
 #[allow(clippy::disallowed_macros)]
 #[derive(JsLifetime)]
-pub(super) struct BlobUrls(pub(super) RefCell<HashMap<String, BlobData>>);
+pub(super) struct BlobUrls(pub(super) ScopedCell<HashMap<String, BlobData>>);
 
 plain_class!(BlobUrls, "BlobUrls");
 
@@ -39,7 +40,8 @@ plain_class!(BlobUrls, "BlobUrls");
 pub(super) fn install(ctx: &Ctx<'_>) -> JsResult<()> {
     let proto = Object::new(ctx.clone())?;
     proto.set_prototype(None)?;
-    let store = Class::instance_proto(BlobUrls(RefCell::default()), proto)?;
+    let entries = ScopedCell::new(HashMap::new());
+    let store = Class::instance_proto(BlobUrls(entries), proto)?;
     vault(ctx)?.set(STORE, store)
 }
 
@@ -56,11 +58,12 @@ pub(crate) fn create<'js>(ctx: &Ctx<'js>, blob: &Value<'js>) -> JsResult<String>
         .0
         .clone();
     let url = format!("blob:null/{}", random_uuid(ctx)?);
-    store(ctx)?
-        .borrow()
-        .0
-        .borrow_mut()
-        .insert(url.clone(), data);
+    store(ctx)?.borrow().0.with_mut(
+        |entries, (url, data)| {
+            entries.insert(url, data);
+        },
+        (url.clone(), data),
+    );
     Ok(url)
 }
 
@@ -74,7 +77,12 @@ pub(crate) fn revoke(ctx: &Ctx<'_>, url: &str) -> JsResult<()> {
     if let Ok(url) = Url::parse(url)
         && url.scheme() == "blob"
     {
-        store(ctx)?.borrow().0.borrow_mut().remove(url.as_str());
+        store(ctx)?.borrow().0.with_mut(
+            |entries, url: Url| {
+                entries.remove(url.as_str());
+            },
+            url,
+        );
     }
     Ok(())
 }
@@ -101,7 +109,10 @@ pub fn resolve_blob_url(ctx: &Ctx<'_>, url: &str) -> JsResult<Option<BlobData>> 
         return Ok(None);
     }
     url.set_fragment(None);
-    let entry = store.borrow().0.borrow().get(url.as_str()).cloned();
+    let entry = store
+        .borrow()
+        .0
+        .with(|entries, url: Url| entries.get(url.as_str()).cloned(), url);
     Ok(entry)
 }
 
@@ -121,11 +132,12 @@ mod tests {
     /// Puts the data of `bytes` in the store of the realm of `ctx` under `URL`.
     fn put(ctx: &Ctx<'_>, bytes: &[u8]) {
         let store: Class<'_, BlobUrls> = vault(ctx).unwrap().get(STORE).unwrap();
-        store
-            .borrow()
-            .0
-            .borrow_mut()
-            .insert(URL.to_owned(), BlobData::new(bytes.to_vec(), "text/x"));
+        store.borrow().0.with_mut(
+            |entries, data| {
+                entries.insert(URL.to_owned(), data);
+            },
+            BlobData::new(bytes.to_vec(), "text/x"),
+        );
     }
 
     #[rstest]

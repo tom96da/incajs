@@ -86,9 +86,13 @@ fn define_changing_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResult
         |ctx: Ctx<'js>, This(this): This<Value<'js>>, Rest(args): Rest<Value<'js>>| {
             let state = shared(&ctx, &this)?;
             let (name, value) = name_value(&ctx, "append", &args)?;
-            let mut state = state.borrow_mut();
-            state.list.push((name, value));
-            state.write();
+            state.with_mut(
+                |state, pair| {
+                    state.list.push(pair);
+                    state.write();
+                },
+                (name, value),
+            );
             Ok::<_, Error>(())
         },
     )?;
@@ -100,11 +104,15 @@ fn define_changing_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResult
         |ctx: Ctx<'js>, This(this): This<Value<'js>>, Rest(args): Rest<Value<'js>>| {
             let state = shared(&ctx, &this)?;
             let (name, value) = name_and_value(&ctx, "delete", &args)?;
-            let mut state = state.borrow_mut();
-            state
-                .list
-                .retain(|(n, v)| !(*n == name && value.as_ref().is_none_or(|value| value == v)));
-            state.write();
+            state.with_mut(
+                |state, (name, value): (String, Option<String>)| {
+                    state.list.retain(|(n, v)| {
+                        !(*n == name && value.as_ref().is_none_or(|value| value == v))
+                    });
+                    state.write();
+                },
+                (name, value),
+            );
             Ok::<_, Error>(())
         },
     )?;
@@ -116,23 +124,27 @@ fn define_changing_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResult
         |ctx: Ctx<'js>, This(this): This<Value<'js>>, Rest(args): Rest<Value<'js>>| {
             let state = shared(&ctx, &this)?;
             let (name, value) = name_value(&ctx, "set", &args)?;
-            let mut state = state.borrow_mut();
-            let mut found = false;
-            state.list.retain_mut(|pair| {
-                if pair.0 != name {
-                    return true;
-                }
-                if found {
-                    return false;
-                }
-                found = true;
-                pair.1.clone_from(&value);
-                true
-            });
-            if !found {
-                state.list.push((name, value));
-            }
-            state.write();
+            state.with_mut(
+                |state, (name, value): (String, String)| {
+                    let mut found = false;
+                    state.list.retain_mut(|pair| {
+                        if pair.0 != name {
+                            return true;
+                        }
+                        if found {
+                            return false;
+                        }
+                        found = true;
+                        pair.1.clone_from(&value);
+                        true
+                    });
+                    if !found {
+                        state.list.push((name, value));
+                    }
+                    state.write();
+                },
+                (name, value),
+            );
             Ok::<_, Error>(())
         },
     )?;
@@ -143,11 +155,15 @@ fn define_changing_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResult
         0,
         |ctx: Ctx<'js>, This(this): This<Value<'js>>| {
             let state = shared(&ctx, &this)?;
-            let mut state = state.borrow_mut();
-            state
-                .list
-                .sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
-            state.write();
+            state.with_mut(
+                |state, ()| {
+                    state
+                        .list
+                        .sort_by(|a, b| a.0.encode_utf16().cmp(b.0.encode_utf16()));
+                    state.write();
+                },
+                (),
+            );
             Ok::<_, Error>(())
         },
     )?;
@@ -164,12 +180,16 @@ fn define_reading_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResult<
         |ctx: Ctx<'js>, This(this): This<Value<'js>>, Rest(args): Rest<Value<'js>>| {
             let state = shared(&ctx, &this)?;
             let name = name_of(&ctx, "get", &args)?;
-            let found = state
-                .borrow()
-                .list
-                .iter()
-                .find(|pair| pair.0 == name)
-                .map(|pair| pair.1.clone());
+            let found = state.with(
+                |state, name: String| {
+                    state
+                        .list
+                        .iter()
+                        .find(|pair| pair.0 == name)
+                        .map(|pair| pair.1.clone())
+                },
+                name,
+            );
             match found {
                 Some(value) => value.into_js(&ctx),
                 None => Ok(Value::new_null(ctx)),
@@ -184,13 +204,17 @@ fn define_reading_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResult<
         |ctx: Ctx<'js>, This(this): This<Value<'js>>, Rest(args): Rest<Value<'js>>| {
             let state = shared(&ctx, &this)?;
             let name = name_of(&ctx, "getAll", &args)?;
-            let found: Vec<String> = state
-                .borrow()
-                .list
-                .iter()
-                .filter(|pair| pair.0 == name)
-                .map(|pair| pair.1.clone())
-                .collect();
+            let found: Vec<String> = state.with(
+                |state, name: String| {
+                    state
+                        .list
+                        .iter()
+                        .filter(|pair| pair.0 == name)
+                        .map(|pair| pair.1.clone())
+                        .collect()
+                },
+                name,
+            );
             found.into_js(&ctx)
         },
     )?;
@@ -202,11 +226,15 @@ fn define_reading_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResult<
         |ctx: Ctx<'js>, This(this): This<Value<'js>>, Rest(args): Rest<Value<'js>>| {
             let state = shared(&ctx, &this)?;
             let (name, value) = name_and_value(&ctx, "has", &args)?;
-            let found = state
-                .borrow()
-                .list
-                .iter()
-                .any(|(n, v)| *n == name && value.as_ref().is_none_or(|value| value == v));
+            let found = state.with(
+                |state, (name, value): (String, Option<String>)| {
+                    state
+                        .list
+                        .iter()
+                        .any(|(n, v)| *n == name && value.as_ref().is_none_or(|value| value == v))
+                },
+                (name, value),
+            );
             Ok::<_, Error>(found)
         },
     )?;
@@ -217,7 +245,7 @@ fn define_reading_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResult<
         0,
         |ctx: Ctx<'js>, This(this): This<Value<'js>>| {
             let state = shared(&ctx, &this)?;
-            let text = state.borrow().serialize();
+            let text = state.with(|state, ()| state.serialize(), ());
             Ok::<_, Error>(text)
         },
     )?;
@@ -246,7 +274,7 @@ pub(super) fn define_params<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResul
                 .unwrap_or_else(|| Value::new_undefined(ctx.clone()));
             let mut index = 0;
             loop {
-                let pair = state.borrow().pair_at(index);
+                let pair = state.with(State::pair_at, index);
                 let Some((name, value)) = pair else {
                     return Ok::<_, Error>(());
                 };
@@ -262,7 +290,7 @@ pub(super) fn define_params<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResul
             ctx.clone(),
             |ctx: Ctx<'js>, This(this): This<Value<'js>>| {
                 let state = shared(&ctx, &this)?;
-                let size = state.borrow().list.len();
+                let size = state.with(|state, ()| state.list.len(), ());
                 Ok::<_, Error>(size)
             },
         )?,

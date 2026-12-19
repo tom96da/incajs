@@ -29,7 +29,9 @@ fn label_of(label: &Opt<Value<'_>>) -> String {
 pub(super) fn count(c: Rc<Console>) -> impl Fn(Opt<Value<'_>>) {
     move |label| {
         let label = label_of(&label);
-        let count = c.state.borrow_mut().count(&label);
+        let count = c
+            .state
+            .with_mut(|state, label: String| state.count(&label), label.clone());
         c.write(Level::Log, &format!("{label}: {count}"));
     }
 }
@@ -38,7 +40,11 @@ pub(super) fn count(c: Rc<Console>) -> impl Fn(Opt<Value<'_>>) {
 pub(super) fn count_reset(c: Rc<Console>) -> impl Fn(Opt<Value<'_>>) {
     move |label| {
         let label = label_of(&label);
-        if !c.state.borrow_mut().reset_count(&label) {
+        let known = c.state.with_mut(
+            |state, label: String| state.reset_count(&label),
+            label.clone(),
+        );
+        if !known {
             c.warn(&format!("Count for '{label}' does not exist"));
         }
     }
@@ -48,7 +54,11 @@ pub(super) fn count_reset(c: Rc<Console>) -> impl Fn(Opt<Value<'_>>) {
 pub(super) fn time(c: Rc<Console>) -> impl Fn(Opt<Value<'_>>) {
     move |label| {
         let label = label_of(&label);
-        if !c.state.borrow_mut().start_timer(&label) {
+        let started = c.state.with_mut(
+            |state, label: String| state.start_timer(&label),
+            label.clone(),
+        );
+        if !started {
             c.warn(&format!("Timer '{label}' already exists"));
         }
     }

@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::{
-    cell::{Cell, RefCell},
+    cell::Cell,
     env, fs,
     ops::Deref,
     path::{Path, PathBuf},
@@ -15,6 +15,7 @@ use std::{
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use inca_jsfence::ScopedCell;
 use rquickjs::{Context, Ctx, Runtime, Value};
 use unicode_width::UnicodeWidthStr;
 
@@ -226,10 +227,10 @@ pub(crate) fn lines_written_by(source: &str) -> Vec<(Level, String)> {
 /// Runs `run` against a realm with `console` installed, and returns every
 /// line it wrote.
 pub(crate) fn written_by(color: bool, run: impl FnOnce(&Ctx<'_>)) -> Vec<(Level, String)> {
-    let written = Rc::new(RefCell::new(Vec::new()));
+    let written = Rc::new(ScopedCell::new(Vec::new()));
     let sink = Rc::clone(&written);
     let output: Output = Rc::new(move |level, message| {
-        sink.borrow_mut().push((level, message.to_owned()));
+        sink.with_mut(Vec::push, (level, message.to_owned()));
     });
 
     with_realm(|ctx| {
@@ -238,7 +239,7 @@ pub(crate) fn written_by(color: bool, run: impl FnOnce(&Ctx<'_>)) -> Vec<(Level,
         assert!(!ctx.has_exception(), "a call left an exception pending");
     });
 
-    written.take()
+    written.with_mut(|all, ()| std::mem::take(all), ())
 }
 
 /// The `(level, text)` pairs `source` wrote, joined into one string per

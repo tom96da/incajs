@@ -8,12 +8,12 @@
 
 use std::cell::Cell;
 
-use rquickjs::convert::Coerced;
-use rquickjs::function::{IntoJsFunc, ParamRequirement, Params, Rest};
-use rquickjs::object::Property;
 // The import is for the derive on `Rect`.
 #[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
+use rquickjs::convert::Coerced;
+use rquickjs::function::{IntoJsFunc, ParamRequirement, Params, Rest};
+use rquickjs::object::Property;
 use rquickjs::{Class, Ctx, FromJs, Object, Result as JsResult, Value};
 
 use crate::class::{

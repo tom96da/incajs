@@ -3,7 +3,7 @@
 
 //! The data of a `Blob` and the instance that holds it.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 // `BlobInstance` derives `JsLifetime`, and the class holds plain bytes and no JS value.
 #[allow(clippy::disallowed_types)]
@@ -14,10 +14,10 @@ use crate::class::plain_class;
 /// The bytes and the type of a `Blob`. A slice shares the bytes of the `Blob` it was cut from.
 #[derive(Clone)]
 pub struct BlobData {
-    bytes: Rc<[u8]>,
+    bytes: Arc<[u8]>,
     start: usize,
     end: usize,
-    kind: Rc<str>,
+    kind: Arc<str>,
 }
 
 impl BlobData {
@@ -25,10 +25,10 @@ impl BlobData {
     pub(crate) fn new(bytes: Vec<u8>, kind: &str) -> Self {
         let end = bytes.len();
         Self {
-            bytes: Rc::from(bytes),
+            bytes: Arc::from(bytes),
             start: 0,
             end,
-            kind: Rc::from(kind),
+            kind: Arc::from(kind),
         }
     }
 
@@ -63,10 +63,10 @@ impl BlobData {
         let from = relative(start, size);
         let to = relative(end, size).max(from);
         Self {
-            bytes: Rc::clone(&self.bytes),
+            bytes: Arc::clone(&self.bytes),
             start: self.start + from,
             end: self.start + to,
-            kind: Rc::from(kind),
+            kind: Arc::from(kind),
         }
     }
 }
@@ -138,7 +138,7 @@ mod tests {
         let whole = data();
         let part = whole.slice(0, 3, "a/b");
 
-        assert_eq!(Rc::strong_count(&whole.bytes), 2);
+        assert_eq!(Arc::strong_count(&whole.bytes), 2);
         assert_eq!(part.content_type(), "a/b");
     }
 

@@ -37,6 +37,7 @@
 
 pub mod callbacks;
 pub mod class;
+mod collect;
 pub mod console;
 mod encoding;
 mod engine;

@@ -387,10 +387,10 @@ mod tests {
         let entry = with_realm(|ctx| {
             register(&ctx, "/nonexistent-inca/x.js", src);
             ctx.userdata::<SourceMaps>().and_then(|maps| {
-                maps.entries
-                    .borrow()
-                    .get("/nonexistent-inca/x.js")
-                    .map(Rc::clone)
+                maps.entries.with(
+                    |entries, file| entries.get(file).map(Rc::clone),
+                    "/nonexistent-inca/x.js",
+                )
             })
         });
         assert!(entry.is_some_and(|entry| entry.raw.is_none()));
@@ -404,8 +404,10 @@ mod tests {
         let src = format!("h\nabc\n//# sourceMappingURL={}/b.js.map", dir.display());
         let entry = with_realm(|ctx| {
             register(&ctx, "/", &src);
-            ctx.userdata::<SourceMaps>()
-                .and_then(|maps| maps.entries.borrow().get("/").map(Rc::clone))
+            ctx.userdata::<SourceMaps>().and_then(|maps| {
+                maps.entries
+                    .with(|entries, file| entries.get(file).map(Rc::clone), "/")
+            })
         });
         assert!(entry.is_some_and(|entry| entry.raw.is_none()));
     }

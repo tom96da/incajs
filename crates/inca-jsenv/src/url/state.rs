@@ -4,9 +4,9 @@
 //! The state that a URL and its `searchParams` object share, the install of both classes and the
 //! conversions they share.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
+use inca_jsfence::ScopedCell;
 use rquickjs::{Class, Ctx, Object, Result as JsResult, Value};
 use url::{Url, form_urlencoded, quirks};
 
@@ -27,7 +27,7 @@ pub(super) struct State {
     pub(super) list: Vec<(String, String)>,
 }
 
-pub(super) type Shared = Rc<RefCell<State>>;
+pub(super) type Shared = Rc<ScopedCell<State>>;
 
 fn serialize(list: &[(String, String)]) -> String {
     form_urlencoded::Serializer::new(String::new())
@@ -37,7 +37,7 @@ fn serialize(list: &[(String, String)]) -> String {
 
 impl State {
     pub(super) fn new(url: Option<Url>, list: Vec<(String, String)>) -> Shared {
-        Rc::new(RefCell::new(Self { url, list }))
+        Rc::new(ScopedCell::new(Self { url, list }))
     }
 
     /// Replaces the list with the pairs of the query of the URL.
@@ -121,24 +121,33 @@ pub(crate) enum Printed<'js> {
 pub(crate) fn printed<'js>(value: &Value<'js>, limit: usize) -> Option<Printed<'js>> {
     if let Ok(class) = Class::<UrlInstance>::from_value(value) {
         let class = class.borrow();
-        let state = class.state.borrow();
-        let url = state.url.as_ref()?;
+        let members = class.state.with(
+            |state, ()| {
+                let url = state.url.as_ref()?;
+                Some(
+                    url_class::MEMBERS
+                        .iter()
+                        .map(|&(name, read)| (name, read(url)))
+                        .collect(),
+                )
+            },
+            (),
+        )?;
         return Some(Printed::Url {
-            members: url_class::MEMBERS
-                .iter()
-                .map(|&(name, read)| (name, read(url)))
-                .collect(),
+            members,
             params: class.params.clone().into_value(),
         });
     }
     let class = Class::<ParamsInstance>::from_value(value).ok()?;
     let class = class.borrow();
-    let state = class.0.borrow();
-    let pairs = state.list.iter().take(limit).cloned().collect();
-    Some(Printed::Params {
-        pairs,
-        len: state.list.len(),
-    })
+    let (pairs, len) = class.0.with(
+        |state, limit| {
+            let pairs = state.list.iter().take(limit).cloned().collect();
+            (pairs, state.list.len())
+        },
+        limit,
+    );
+    Some(Printed::Params { pairs, len })
 }
 
 /// `value` converted with `ToString`, with each unpaired surrogate replaced by U+FFFD.
