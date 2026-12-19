@@ -20,10 +20,12 @@ fn remove_event_listener<'js>(
     host: Rc<Host>,
 ) -> impl Fn(Ctx<'js>, JsEventTargetId, String, JsCallbackId) -> JsResult<bool> {
     move |ctx, JsEventTargetId(target), event, JsCallbackId(callback_id)| {
-        let released = host
-            .document
-            .borrow_mut()
-            .remove_listener(target, &event, callback_id);
+        let released = host.document.with_mut(
+            |document, (target, event, callback_id): (_, String, _)| {
+                document.remove_listener(target, &event, callback_id)
+            },
+            (target, event, callback_id),
+        );
         let Some(released) = released else {
             return Ok(false);
         };
@@ -36,7 +38,7 @@ fn remove_event_listener<'js>(
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
-    use crate::test_support::{callback_ids, engine_with_bindings};
+    use crate::test_support::engine_with_bindings;
     use crate::tests::callback_stored;
     use inca_document::EventTargetId;
     use rstest::rstest;
@@ -57,11 +59,7 @@ mod tests {
 
         assert!(removed);
         assert_eq!(
-            callback_ids(
-                host.document.borrow().listeners(),
-                EventTargetId::Node(4),
-                "click"
-            ),
+            host.callback_ids(EventTargetId::Node(4), "click"),
             Vec::<u32>::new()
         );
     }
@@ -149,11 +147,7 @@ mod tests {
 
         assert!(engine.eval::<bool>(&script).unwrap(), "{bad}");
         assert_eq!(
-            callback_ids(
-                host.document.borrow().listeners(),
-                EventTargetId::Node(4),
-                "click"
-            ),
+            host.callback_ids(EventTargetId::Node(4), "click"),
             [1, 2],
             "{bad}"
         );

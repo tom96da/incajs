@@ -16,17 +16,19 @@ use inca_document::EventTargetId;
 /// Runs an untrusted `click` at `target`. A disabled form control, a node that left
 /// the tree and a node whose own click is still running ignore the call.
 pub(crate) fn click(ctx: &Ctx<'_>, host: &Rc<Host>, target: NodeId) {
+    if !host.exists(target) {
+        return;
+    }
+    let disabled = host.document.with(
+        |document, target| inca_node::form::is_disabled(document.tree(), target),
+        target,
+    );
+    if disabled
+        || !host
+            .js
+            .with_mut(|js, target| js.clicking.insert(target), target)
     {
-        let document = host.document.borrow();
-        let tree = document.tree();
-        if tree.get(target).is_none() {
-            return;
-        }
-        if inca_node::form::is_disabled(tree, target)
-            || !host.js.borrow_mut().clicking.insert(target)
-        {
-            return;
-        }
+        return;
     }
     let payload = EventPayload::Mouse(MousePayload::keyboard_click(
         inca_document::Modifiers::none(),
@@ -37,16 +39,15 @@ pub(crate) fn click(ctx: &Ctx<'_>, host: &Rc<Host>, target: NodeId) {
         EventTargetId::Node(target),
         &payload,
     );
-    if listened(
-        &host.document.borrow(),
-        walk.name,
-        walk.flags,
-        walk.target,
-        walk.cut,
-    ) {
+    if listened(host, &walk) {
         run(ctx, host, &walk, next_event_id(host));
     }
-    host.js.borrow_mut().clicking.remove(&target);
+    host.js.with_mut(
+        |js, target| {
+            js.clicking.remove(&target);
+        },
+        target,
+    );
 }
 
 #[cfg(test)]
@@ -94,20 +95,24 @@ mod tests {
     #[test]
     fn click_on_a_disabled_button_does_nothing_and_on_an_enabled_one_runs() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let button = host.document.borrow_mut().create_node("button").unwrap();
+        let button = host.create("button");
         listen(&dispatcher, button, "click", "() => out.push('click')");
-        host.document
-            .borrow_mut()
-            .set_attribute(button, "disabled", true)
-            .unwrap();
+        host.document.with_mut(
+            |document, button| {
+                document.set_attribute(button, "disabled", true).unwrap();
+            },
+            button,
+        );
         let disabled = eval_json(
             &dispatcher,
             &format!("(__inca_native__.click({button}), out.length)"),
         );
-        host.document
-            .borrow_mut()
-            .remove_attribute(button, "disabled")
-            .unwrap();
+        host.document.with_mut(
+            |document, button| {
+                document.remove_attribute(button, "disabled").unwrap();
+            },
+            button,
+        );
         let enabled = eval_json(
             &dispatcher,
             &format!("(__inca_native__.click({button}), out.length)"),
@@ -121,16 +126,14 @@ mod tests {
     #[test]
     fn click_on_a_button_in_a_disabled_fieldset_does_nothing() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let [fieldset, button] =
-            ["fieldset", "button"].map(|tag| host.document.borrow_mut().create_node(tag).unwrap());
-        host.document
-            .borrow_mut()
-            .set_attribute(fieldset, "disabled", true)
-            .unwrap();
-        host.document
-            .borrow_mut()
-            .append_child(&*host.window.borrow(), fieldset, button)
-            .unwrap();
+        let [fieldset, button] = ["fieldset", "button"].map(|tag| host.create(tag));
+        host.document.with_mut(
+            |document, fieldset| {
+                document.set_attribute(fieldset, "disabled", true).unwrap();
+            },
+            fieldset,
+        );
+        host.append(fieldset, button);
         listen(&dispatcher, button, "click", "() => out.push('click')");
         let clicked = eval_json(
             &dispatcher,
@@ -142,7 +145,7 @@ mod tests {
     #[test]
     fn click_inside_the_nodes_own_click_does_nothing_and_a_later_click_runs() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -154,7 +157,7 @@ mod tests {
             &format!("(__inca_native__.click({node}), __inca_native__.click({node}), out)"),
         );
         assert_eq!(got, serde_json::json!(["click", "click"]));
-        assert!(host.js.borrow().clicking.is_empty());
+        assert!(host.js.with(|js, ()| js.clicking.is_empty(), ()));
     }
 
     #[test]
@@ -185,12 +188,16 @@ mod tests {
     #[test]
     fn click_on_an_unheard_node_takes_no_event_id() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         dispatcher
             .engine
             .eval::<()>(&format!("__inca_native__.click({node});"))
             .unwrap();
-        assert_eq!(host.document.borrow_mut().next_event_id(), 1);
+        assert_eq!(
+            host.document
+                .with_mut(|document, ()| document.next_event_id(), ()),
+            1
+        );
     }
 
     #[test]
@@ -216,7 +223,7 @@ mod tests {
     #[test]
     fn click_reports_a_throwing_listener_through_the_pending_failures() {
         let (dispatcher, host, reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -228,6 +235,9 @@ mod tests {
             .eval::<()>(&format!("__inca_native__.click({node});"))
             .unwrap();
         dispatcher.report_pending();
-        assert_eq!(reported.borrow()[0].message(), "Error: boom");
+        assert_eq!(
+            reported.with(|all, ()| all[0].message().to_owned(), ()),
+            "Error: boom"
+        );
     }
 }

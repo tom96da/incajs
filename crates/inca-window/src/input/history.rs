@@ -31,14 +31,16 @@ impl EventDispatcher {
             _ => return false,
         };
         if self.editable(node) {
-            let step = {
-                let document = self.cells.document.borrow();
-                if redo {
-                    document.redo_edit()
-                } else {
-                    document.undo_edit()
-                }
-            };
+            let step = self.cells.document.with(
+                |document, redo| {
+                    if redo {
+                        document.redo_edit()
+                    } else {
+                        document.undo_edit()
+                    }
+                },
+                redo,
+            );
             if let Some((target, step, edit)) = step {
                 self.run_edit(target, &edit, Some(step), window, cx);
             }
@@ -50,6 +52,7 @@ impl EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+    use crate::test_support::{append, create, remove};
     use crate::tests::input::{
         InputScene, cancel_beforeinput, forget, input_scene, log, mark, record, row, walked,
     };
@@ -60,28 +63,34 @@ mod tests {
 
     /// A second `input` beside the one of the scene, with no text.
     fn second_input(s: &InputScene) -> NodeId {
-        let mut document = s.cells.document.borrow_mut();
-        let node = document.create_node("input").unwrap();
-        let window = s.cells.window.borrow();
-        document.append_child(&*window, s.parent, node).unwrap();
-        document.set_style_prop(node, "width", 100.0).unwrap();
-        document.set_style_prop(node, "text_size", 10.0).unwrap();
+        let node = create(&s.cells, "input");
+        append(&s.cells, s.parent, node);
+        s.cells.document.with_mut(
+            |document, node| document.set_style_prop(node, "width", 100.0).unwrap(),
+            node,
+        );
+        s.cells.document.with_mut(
+            |document, node| document.set_style_prop(node, "text_size", 10.0).unwrap(),
+            node,
+        );
         node
     }
 
     /// Takes `node` out of the parent of the scene and appends it again.
     fn reattach(s: &InputScene, node: NodeId) {
-        let mut document = s.cells.document.borrow_mut();
-        let window = s.cells.window.borrow();
-        document.remove_child(&*window, s.parent, node).unwrap();
-        document.append_child(&*window, s.parent, node).unwrap();
+        remove(&s.cells, s.parent, node);
+        append(&s.cells, s.parent, node);
     }
 
     fn value_of(s: &InputScene, node: NodeId) -> String {
-        let document = s.cells.document.borrow();
-        document
-            .text_control(node)
-            .map_or_else(String::new, |state| state.value().to_owned())
+        s.cells.document.with(
+            |document, node| {
+                document
+                    .text_control(node)
+                    .map_or_else(String::new, |state| state.value().to_owned())
+            },
+            node,
+        )
     }
 
     /// The `beforeinput` and `input` walks since the last [`forget`], as `type@node`.
@@ -150,7 +159,11 @@ mod tests {
         cancel_beforeinput(&s);
         s.key(cx, "secondary-z");
         assert_eq!(s.state().value(), "ab");
-        assert!(s.cells.document.borrow().undo_edit().is_some());
+        assert!(
+            s.cells
+                .document
+                .with(|document, ()| document.undo_edit().is_some(), ())
+        );
     }
 
     #[gpui::test]
@@ -199,11 +212,10 @@ mod tests {
     #[case::search("search")]
     fn undo_and_redo_act_the_same_in_every_input_type(cx: &mut TestAppContext, kind: &str) {
         let s = input_scene(cx, "");
-        s.cells
-            .document
-            .borrow_mut()
-            .set_attribute(s.input, "type", kind)
-            .unwrap();
+        s.cells.document.with_mut(
+            |document, (input, kind)| document.set_attribute(input, "type", kind).unwrap(),
+            (s.input, kind),
+        );
         s.focus(cx, s.input);
         s.key(cx, "a b");
         record(&s, s.input, &["beforeinput", "input"]);
@@ -248,11 +260,10 @@ mod tests {
         let s = input_scene(cx, "");
         let b = second_input(&s);
         type_aa(&s, cx, b);
-        s.cells
-            .document
-            .borrow_mut()
-            .set_attribute(b, attribute, true)
-            .unwrap();
+        s.cells.document.with_mut(
+            |document, (b, attribute)| document.set_attribute(b, attribute, true).unwrap(),
+            (b, attribute),
+        );
         s.focus(cx, s.input);
         forget(&s);
         s.key(cx, "secondary-z");
@@ -280,21 +291,19 @@ mod tests {
         s.key(cx, "secondary-z");
         s.key(cx, "secondary-shift-z");
         type_aa(&s, cx, b);
-        s.cells
-            .document
-            .borrow_mut()
-            .set_attribute(b, attribute, true)
-            .unwrap();
+        s.cells.document.with_mut(
+            |document, (b, attribute)| document.set_attribute(b, attribute, true).unwrap(),
+            (b, attribute),
+        );
         s.focus(cx, s.input);
         s.key(cx, "secondary-z");
         assert_eq!(value_of(&s, b), "aa");
         s.key(cx, "secondary-z");
         assert_eq!(s.state().value(), "");
-        s.cells
-            .document
-            .borrow_mut()
-            .remove_attribute(b, attribute)
-            .unwrap();
+        s.cells.document.with_mut(
+            |document, (b, attribute)| document.remove_attribute(b, attribute).unwrap(),
+            (b, attribute),
+        );
         forget(&s);
         s.key(cx, "secondary-shift-z");
         assert_eq!(s.state().value(), "aa");
@@ -447,11 +456,9 @@ mod tests {
         let s = input_scene(cx, "");
         let b = second_input(&s);
         let parent = {
-            let mut document = s.cells.document.borrow_mut();
-            let window = s.cells.window.borrow();
-            let parent = document.create_node("div").unwrap();
-            document.append_child(&*window, s.parent, parent).unwrap();
-            document.append_child(&*window, parent, b).unwrap();
+            let parent = create(&s.cells, "div");
+            append(&s.cells, s.parent, parent);
+            append(&s.cells, parent, b);
             parent
         };
         type_aa(&s, cx, s.input);

@@ -42,13 +42,12 @@ fn insert_markup<'js>(
     move |ctx, JsNodeId(parent), reference, markup, JsNamespace(namespace)| {
         let range = host
             .document
-            .borrow_mut()
-            .insert_markup(
-                &*host.window.borrow(),
-                parent,
-                reference.map(|JsNodeId(id)| id),
-                namespace,
-                &markup,
+            .with_mut_viewing(
+                &host.window,
+                |document, view, (parent, reference, namespace, markup): (_, _, _, String)| {
+                    document.insert_markup(view, parent, reference, namespace, &markup)
+                },
+                (parent, reference.map(|JsNodeId(id)| id), namespace, markup),
             )
             .map_err(|err| throw_tree_error(&ctx, err))?;
         range_value(&ctx, range)
@@ -64,13 +63,12 @@ fn insert_copies<'js>(
     move |ctx, JsNodeId(parent), reference, JsNodeId(first), JsNodeId(last)| {
         let range = host
             .document
-            .borrow_mut()
-            .insert_copies(
-                &*host.window.borrow(),
-                parent,
-                reference.map(|JsNodeId(id)| id),
-                first,
-                last,
+            .with_mut_viewing(
+                &host.window,
+                |document, view, (parent, reference, first, last)| {
+                    document.insert_copies(view, parent, reference, first, last)
+                },
+                (parent, reference.map(|JsNodeId(id)| id), first, last),
             )
             .map_err(|err| throw_tree_error(&ctx, err))?;
         range_value(&ctx, range)

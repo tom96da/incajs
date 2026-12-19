@@ -106,7 +106,10 @@ pub(super) fn type_steps(
 fn focus(window: WindowHandle<HostedApp>, cx: &mut App, node: NodeId) -> Result<(), Failure> {
     let connected = window
         .update(cx, |app, _, _| {
-            app.session.host.document.borrow().tree().is_connected(node)
+            app.session
+                .host
+                .document
+                .with(|document, node| document.tree().is_connected(node), node)
         })
         .map_err(closed)?;
     if !connected {
@@ -117,8 +120,7 @@ fn focus(window: WindowHandle<HostedApp>, cx: &mut App, node: NodeId) -> Result<
             app.session
                 .host
                 .document
-                .borrow_mut()
-                .request_focus(node, true);
+                .with_mut(|document, node| document.request_focus(node, true), node);
         })
         .map_err(closed)?;
     settle(window, cx)?;

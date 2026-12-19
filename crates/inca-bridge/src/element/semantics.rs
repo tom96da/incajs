@@ -35,15 +35,14 @@ pub(crate) fn install(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
             row.idl,
             &ELEMENT,
             move |ctx, host, id, _| {
-                or_null(
-                    ctx,
-                    host.document
-                        .borrow()
-                        .tree()
-                        .get(id)
-                        .and_then(|node| node.attributes().get(attribute))
-                        .map(AttributeValue::text),
-                )
+                let text = host.document.with(
+                    |document, (id, attribute): (_, &'static str)| {
+                        let node = document.tree().get(id)?;
+                        node.attributes().get(attribute).map(AttributeValue::text)
+                    },
+                    (id, attribute),
+                );
+                or_null(ctx, text)
             },
             move |ctx, host, id, _, value| {
                 let text = if value.is_null() || value.is_undefined() {
@@ -51,13 +50,17 @@ pub(crate) fn install(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
                 } else {
                     Some(Coerced::<String>::from_js(ctx, value)?.0)
                 };
-                let mut host = host.document.borrow_mut();
-                if host.tree().get(id).is_some() {
-                    let _ = match text {
-                        Some(text) => host.set_attribute(id, attribute, text),
-                        None => host.remove_attribute(id, attribute),
-                    };
-                }
+                host.document.with_mut(
+                    |document, (id, attribute, text): (_, &'static str, Option<String>)| {
+                        if document.tree().get(id).is_some() {
+                            let _ = match text {
+                                Some(text) => document.set_attribute(id, attribute, text),
+                                None => document.remove_attribute(id, attribute),
+                            };
+                        }
+                    },
+                    (id, attribute, text),
+                );
                 Ok(())
             },
         )?;
@@ -69,17 +72,26 @@ pub(crate) fn install(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
             host,
             "tabIndex",
             &HTML_OR_SVG,
-            |_, host, id, _| Ok(host.document.borrow().tree().tab_index(id).unwrap_or(-1)),
+            |_, host, id, _| {
+                Ok(host.document.with(
+                    |document, id| document.tree().tab_index(id).unwrap_or(-1),
+                    id,
+                ))
+            },
             |ctx, host, id, _, value| {
                 let index = Coerced::<i32>::from_js(ctx, value)?.0;
-                let mut host = host.document.borrow_mut();
-                if host.tree().get(id).is_some() {
-                    let _ = host.set_attribute(
-                        id,
-                        "tabindex",
-                        AttributeValue::Number(f64::from(index)),
-                    );
-                }
+                host.document.with_mut(
+                    |document, (id, index): (_, i32)| {
+                        if document.tree().get(id).is_some() {
+                            let _ = document.set_attribute(
+                                id,
+                                "tabindex",
+                                AttributeValue::Number(f64::from(index)),
+                            );
+                        }
+                    },
+                    (id, index),
+                );
                 Ok(())
             },
         )?;
@@ -112,13 +124,11 @@ fn aria_elements<'js>(
 ) -> impl Fn(Ctx<'js>, JsNodeId, String) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id), attribute| {
         let attribute = element_row(&ctx, &attribute)?;
-        or_null(
-            &ctx,
-            host.document
-                .borrow()
-                .tree()
-                .aria_elements(node_id, attribute),
-        )
+        let elements = host.document.with(
+            |document, (node_id, attribute)| document.tree().aria_elements(node_id, attribute),
+            (node_id, attribute),
+        );
+        or_null(&ctx, elements)
     }
 }
 
@@ -128,11 +138,15 @@ fn set_aria_elements<'js>(
 ) -> impl Fn(Ctx<'js>, JsNodeId, String, Option<Vec<JsNodeId>>) -> JsResult<()> {
     move |ctx, JsNodeId(node_id), attribute, ids| {
         let attribute = element_row(&ctx, &attribute)?;
-        let ids = ids.map(|ids| ids.into_iter().map(|JsNodeId(id)| id).collect());
-        let mut host = host.document.borrow_mut();
-        if host.tree().get(node_id).is_some() {
-            let _ = host.set_aria_elements(node_id, attribute, ids);
-        }
+        let ids = ids.map(|ids| ids.into_iter().map(|JsNodeId(id)| id).collect::<Vec<_>>());
+        host.document.with_mut(
+            |document, (node_id, attribute, ids): (_, _, Option<Vec<_>>)| {
+                if document.tree().get(node_id).is_some() {
+                    let _ = document.set_aria_elements(node_id, attribute, ids);
+                }
+            },
+            (node_id, attribute, ids),
+        );
         Ok(())
     }
 }
@@ -241,7 +255,7 @@ mod tests {
         );
 
         assert_eq!(got, json!(-1));
-        assert!(!host.document.borrow().focus().has_queued_work());
+        assert!(!host.has_queued_focus_work());
     }
 
     #[test]

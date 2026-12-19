@@ -45,22 +45,25 @@ fn found(
     target: &SelectionTarget,
     applies: fn(InputKind) -> bool,
 ) -> JsResult<Found> {
-    let document = host.document.borrow();
-    let Some(element) = document.tree().get(node) else {
-        return Ok(Found::Freed);
-    };
-    if !element.is_html(target.tag) {
-        let message = format!(
-            "node {node} is not {}. call the member on that element",
-            target.tag
-        );
-        return Err(Exception::throw_type(ctx, &message));
+    let found = host.document.with(
+        |document, (node, tag, applies): (_, &'static str, fn(InputKind) -> bool)| {
+            let element = document.tree().get(node)?;
+            Some(element.is_html(tag).then(|| applies(input_kind(element))))
+        },
+        (node, target.tag, applies),
+    );
+    match found {
+        None => Ok(Found::Freed),
+        Some(Some(true)) => Ok(Found::Applies),
+        Some(Some(false)) => Ok(Found::Inapplicable),
+        Some(None) => {
+            let message = format!(
+                "node {node} is not {}. call the member on that element",
+                target.tag
+            );
+            Err(Exception::throw_type(ctx, &message))
+        }
     }
-    Ok(if applies(input_kind(element)) {
-        Found::Applies
-    } else {
-        Found::Inapplicable
-    })
 }
 
 fn invalid_state(ctx: &Ctx<'_>) -> rquickjs::Error {
@@ -74,12 +77,16 @@ fn invalid_state(ctx: &Ctx<'_>) -> rquickjs::Error {
 /// The selection of the text control `node` in UTF-16 code units, and its direction as the platform
 /// reads it. A node with no text state has the state of a new control.
 fn selection_of(host: &Shared, node: NodeId) -> ((u32, u32), Direction) {
-    let document = host.document.borrow();
-    let new_control = TextControlState::default();
-    let state = document.text_control(node).unwrap_or(&new_control);
-    (
-        state.selection_utf16(),
-        state.direction(cfg!(target_os = "macos")),
+    host.document.with(
+        |document, node| {
+            let new_control = TextControlState::default();
+            let state = document.text_control(node).unwrap_or(&new_control);
+            (
+                state.selection_utf16(),
+                state.direction(cfg!(target_os = "macos")),
+            )
+        },
+        node,
     )
 }
 
@@ -109,12 +116,17 @@ fn offset<'js>(ctx: &Ctx<'js>, value: Option<&Value<'js>>) -> JsResult<u32> {
 }
 
 fn set_range(host: &Shared, node: NodeId, start: u32, end: u32, direction: Direction) {
-    host.document.borrow_mut().set_text_control_selection_range(
-        node,
-        start,
-        end,
-        direction,
-        cfg!(target_os = "macos"),
+    host.document.with_mut(
+        |document, (node, start, end, direction)| {
+            document.set_text_control_selection_range(
+                node,
+                start,
+                end,
+                direction,
+                cfg!(target_os = "macos"),
+            );
+        },
+        (node, start, end, direction),
     );
 }
 
@@ -314,12 +326,17 @@ fn install_range_text<'js>(
             };
             let mode = mode_of(ctx, args.get(3))?;
             change(ctx, host, node, target, || {
-                let done = host.document.borrow_mut().set_text_control_range_text(
-                    node,
-                    &replacement,
-                    range,
-                    mode,
-                    cfg!(target_os = "macos"),
+                let done = host.document.with_mut(
+                    |document, (node, replacement, range, mode): (_, String, _, _)| {
+                        document.set_text_control_range_text(
+                            node,
+                            &replacement,
+                            range,
+                            mode,
+                            cfg!(target_os = "macos"),
+                        )
+                    },
+                    (node, replacement.clone(), range, mode),
                 );
                 done.map_err(|RangeError::IndexSize| {
                     Exception::throw_dom(

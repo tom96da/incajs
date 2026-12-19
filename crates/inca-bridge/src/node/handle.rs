@@ -239,13 +239,15 @@ pub(crate) fn install_handle(n: &Natives<'_, '_>) -> JsResult<()> {
 /// `null`. An id the tree does not have gives `null`.
 fn node_handle<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id)| {
-        let found = {
-            let document = host.document.borrow();
-            document
-                .tree()
-                .get(node_id)
-                .map(|node| (HandleParts::of(node), document.tree().top_of(node_id)))
-        };
+        let found = host.document.with(
+            |document, node_id| {
+                document
+                    .tree()
+                    .get(node_id)
+                    .map(|node| (HandleParts::of(node), document.tree().top_of(node_id)))
+            },
+            node_id,
+        );
         let Some((parts, top)) = found else {
             return Ok(Value::new_null(ctx));
         };

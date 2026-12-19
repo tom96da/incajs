@@ -7,7 +7,7 @@
 //! with `__inca_test_listen__` for registering listeners, and a [`TestView`] that stands in for
 //! the window.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -18,6 +18,7 @@ use inca_document::{EventListeners, NodeBox, ScrollRange, View};
 use inca_jsenv::{
     Clock, Engine, EngineError, ErrorReporter, Limits, run_timers, stderr_reporter, system_clock,
 };
+use inca_jsfence::ScopedCell;
 use inca_node::{NodeId, VirtualTree};
 
 use crate::Host;
@@ -83,7 +84,7 @@ pub fn engine_with_bindings() -> (Engine, Rc<Host>) {
 ///
 /// Panics when the engine or the bindings fail to initialise.
 #[cfg(test)]
-pub(crate) fn engine_with_view() -> (Engine, Rc<Host>, Rc<RefCell<TestView>>) {
+pub(crate) fn engine_with_view() -> (Engine, Rc<Host>, Rc<ScopedCell<TestView>>) {
     let engine = Engine::new().unwrap();
     let (host, view) = Host::with_test_view(system_clock());
     let host = Rc::new(host);
@@ -266,8 +267,7 @@ impl Clocked {
     /// Moves the clock by `ms` and runs the timers that are due.
     pub fn advance(&self, ms: u64) {
         self.now.set(self.now.get() + Duration::from_millis(ms));
-        let timers = Rc::clone(&self.host.js.borrow().timers);
-        run_timers(&self.engine, &timers, &stderr_reporter());
+        run_timers(&self.engine, &self.host.timers(), &stderr_reporter());
     }
 
     /// `expr` evaluated and read back as JSON.
@@ -296,10 +296,11 @@ pub fn listen_ahead(engine: &Engine, host: &Rc<Host>, signal: u32, js: &str) {
             .unwrap()
             .unwrap()
     });
-    let added = host.document.borrow_mut().add_plain_listener(
-        EventTargetId::Signal(signal),
-        "abort",
-        callback,
+    let added = host.document.with_mut(
+        |document, (signal, callback)| {
+            document.add_plain_listener(EventTargetId::Signal(signal), "abort", callback)
+        },
+        (signal, callback),
     );
     assert!(
         added.pin.is_empty(),
@@ -353,17 +354,63 @@ pub fn listen_each(
 }
 
 /// Every failure a test reporter received, in order.
-pub type Reported = Rc<RefCell<Vec<EngineError>>>;
+pub type Reported = Rc<ScopedCell<Vec<EngineError>>>;
 
 /// A reporter that appends every failure to the returned list.
 #[must_use]
 pub fn capture_reporter() -> (ErrorReporter, Reported) {
-    let reported: Reported = Rc::new(RefCell::new(Vec::new()));
+    let reported = Reported::default();
     let sink = Rc::clone(&reported);
     (
-        Rc::new(move |err: &EngineError| sink.borrow_mut().push(err.clone())),
+        Rc::new(move |err: &EngineError| {
+            sink.with_mut(Vec::push, err.clone());
+        }),
         reported,
     )
+}
+
+/// The offset the last scroll write left on the node `id`.
+#[cfg(test)]
+pub(crate) fn offset_of(view: &ScopedCell<TestView>, id: NodeId) -> (f32, f32) {
+    view.with(TestView::offset, id)
+}
+
+/// Sets the scroll offset of the node `id`.
+#[cfg(test)]
+pub(crate) fn set_offset(view: &ScopedCell<TestView>, id: NodeId, at: (f32, f32)) {
+    view.with(
+        |view, (id, at)| {
+            view.offsets.with_mut(
+                |offsets, (id, at)| {
+                    offsets.insert(id, at);
+                },
+                (id, at),
+            );
+        },
+        (id, at),
+    );
+}
+
+/// Sets the largest scroll offset of the node `id`.
+#[cfg(test)]
+pub(crate) fn set_max(view: &ScopedCell<TestView>, id: NodeId, max: (f32, f32)) {
+    view.with_mut(
+        |view, (id, max)| {
+            view.max.insert(id, max);
+        },
+        (id, max),
+    );
+}
+
+/// Drops the box of the node `id`.
+#[cfg(test)]
+pub(crate) fn remove_box(view: &ScopedCell<TestView>, id: NodeId) {
+    view.with_mut(
+        |view, id| {
+            view.boxes.remove(&id);
+        },
+        id,
+    );
 }
 
 /// A window that draws nothing. It keeps the boxes and the scroll positions a test sets.
@@ -372,11 +419,21 @@ pub struct TestView {
     /// The box of each node the last frame drew.
     pub boxes: HashMap<NodeId, NodeBox>,
     /// The offset each scroll write left on each container, as `(left, top)`, unclamped.
-    pub offsets: RefCell<HashMap<NodeId, (f32, f32)>>,
+    pub offsets: ScopedCell<HashMap<NodeId, (f32, f32)>>,
     /// The largest offset of each container, as `(left, top)`. A container without one has `0`.
     pub max: HashMap<NodeId, (f32, f32)>,
     /// The mouse buttons held, as the `buttons` bitmask of the events.
     pub held: u8,
+}
+
+impl TestView {
+    /// The offset written on the node `id`, `(0, 0)` with none.
+    fn offset(&self, id: NodeId) -> (f32, f32) {
+        self.offsets.with(
+            |offsets, id| offsets.get(&id).copied().unwrap_or_default(),
+            id,
+        )
+    }
 }
 
 impl View for TestView {
@@ -386,7 +443,7 @@ impl View for TestView {
 
     fn scroll_range(&self, id: NodeId) -> ScrollRange {
         let max = self.max.get(&id).copied().unwrap_or_default();
-        let (left, top) = self.offsets.borrow().get(&id).copied().unwrap_or_default();
+        let (left, top) = self.offset(id);
         ScrollRange {
             offset: (left.min(max.0), top.min(max.1)),
             max,
@@ -394,16 +451,20 @@ impl View for TestView {
     }
 
     fn scroll_to(&self, _tree: &VirtualTree, id: NodeId, left: Option<f64>, top: Option<f64>) {
-        let mut offsets = self.offsets.borrow_mut();
-        let at = offsets.entry(id).or_default();
-        #[allow(clippy::cast_possible_truncation)]
-        let clamped = |v: f64| v.max(0.0) as f32;
-        if let Some(left) = left {
-            at.0 = clamped(left);
-        }
-        if let Some(top) = top {
-            at.1 = clamped(top);
-        }
+        self.offsets.with_mut(
+            |offsets, (id, left, top): (NodeId, Option<f64>, Option<f64>)| {
+                let at = offsets.entry(id).or_default();
+                #[allow(clippy::cast_possible_truncation)]
+                let clamped = |v: f64| v.max(0.0) as f32;
+                if let Some(left) = left {
+                    at.0 = clamped(left);
+                }
+                if let Some(top) = top {
+                    at.1 = clamped(top);
+                }
+            },
+            (id, left, top),
+        );
     }
 
     fn reveal(
@@ -422,22 +483,35 @@ impl View for TestView {
     }
 
     fn reset_scroll(&self, tree: &VirtualTree, id: NodeId) {
-        let mut offsets = self.offsets.borrow_mut();
+        let mut below = Vec::new();
         let mut pending = vec![id];
         while let Some(node) = pending.pop() {
-            if let Some(offset) = offsets.get_mut(&node) {
-                *offset = (0.0, 0.0);
-            }
+            below.push(node);
             if let Some(node) = tree.get(node) {
                 pending.extend(node.children().iter().copied());
             }
         }
+        self.offsets.with_mut(
+            |offsets, below: Vec<NodeId>| {
+                for node in below {
+                    if let Some(offset) = offsets.get_mut(&node) {
+                        *offset = (0.0, 0.0);
+                    }
+                }
+            },
+            below,
+        );
     }
 
     fn forget(&mut self, ids: &[NodeId]) {
         for id in ids {
             self.boxes.remove(id);
-            self.offsets.get_mut().remove(id);
+            self.offsets.with_mut(
+                |offsets, id| {
+                    offsets.remove(&id);
+                },
+                *id,
+            );
             self.max.remove(id);
         }
     }

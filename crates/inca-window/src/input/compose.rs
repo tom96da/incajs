@@ -65,7 +65,10 @@ impl EventDispatcher {
             return;
         };
         let composed = state.value()[range].to_owned();
-        let max = self.cells.document.borrow().max_length(node);
+        let max = self
+            .cells
+            .document
+            .with(inca_document::DocumentState::max_length, node);
         let over = max.is_some_and(|max| state.len_utf16() > max as usize);
         if over && self.editable(node) {
             self.fire_composition(node, "compositionupdate", &composed, window, cx);
@@ -74,7 +77,9 @@ impl EventDispatcher {
             }
         }
         // A commit ends the composition itself, and then this changes nothing.
-        self.cells.document.borrow_mut().unmark_text_control(node);
+        self.cells
+            .document
+            .with_mut(inca_document::DocumentState::unmark_text_control, node);
         self.text_changed(node, window, cx);
         self.fire_composition(node, "compositionend", &composed, window, cx);
     }
@@ -383,19 +388,19 @@ mod tests {
     #[gpui::test]
     fn a_modifier_key_event_names_the_modifier_as_key_and_printed(cx: &mut TestAppContext) {
         let s = input_scene(cx, "ab");
-        let keys = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let keys = std::rc::Rc::new(inca_jsfence::ScopedCell::new(Vec::new()));
         let seen = std::rc::Rc::clone(&keys);
         on_walk(&s, move |walked| {
             if let EventPayload::Key(key) = &walked.payload {
-                seen.borrow_mut()
-                    .push((walked.name.clone(), key.key.clone(), key.printed.clone()));
+                let row = (walked.name.clone(), key.key.clone(), key.printed.clone());
+                seen.with_mut(std::vec::Vec::push, row);
             }
             false
         });
         s.focus(cx, s.input);
         press_shift(&s, cx);
         assert_eq!(
-            keys.borrow().as_slice(),
+            keys.with(|keys, ()| keys.clone(), ()),
             [("keydown".to_owned(), "Shift".to_owned(), "Shift".to_owned())]
         );
     }

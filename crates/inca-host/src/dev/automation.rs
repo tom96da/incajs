@@ -69,7 +69,12 @@ pub(crate) fn settle(window: WindowHandle<HostedApp>, cx: &mut App) -> Result<()
     window
         .update(cx, |app, window, cx| {
             app.session.dispatcher.drain_jobs_and_refresh(window, cx);
-            if app.session.host.js.borrow().frames.is_pending() {
+            if app
+                .session
+                .host
+                .js
+                .with(|js, ()| js.frames.is_pending(), ())
+            {
                 app.session.dispatcher.run_frame_callbacks(window, cx);
             }
         })
@@ -85,9 +90,11 @@ pub(crate) fn settle(window: WindowHandle<HostedApp>, cx: &mut App) -> Result<()
 fn snapshot_of(window: WindowHandle<HostedApp>, cx: &mut App) -> Result<Option<Node>, Failure> {
     window
         .update(cx, |app, _, _| {
-            let document = app.session.host.document.borrow();
-            let window = app.session.cells.window.borrow();
-            snapshot(&document, &mut |id| drawn_box(&window, id))
+            app.session.cells.window.with_viewing(
+                &app.session.cells.document,
+                |window, document, ()| snapshot(document, &mut |id| drawn_box(window, id)),
+                (),
+            )
         })
         .map_err(closed)
 }
@@ -122,9 +129,13 @@ pub(crate) fn click_node(
     settle(window, cx)?;
     let position = window
         .update(cx, |app, _, _| {
-            let document = app.session.host.document.borrow();
-            let window = app.session.cells.window.borrow();
-            nearest_bounds(&document, node, &mut |id| drawn_box(&window, id))
+            app.session.cells.window.with_viewing(
+                &app.session.cells.document,
+                |window, document, node| {
+                    nearest_bounds(document, node, &mut |id| drawn_box(window, id))
+                },
+                node,
+            )
         })
         .map_err(closed)?
         .ok_or_else(|| invalid(format!("no node {node} in the window")))?

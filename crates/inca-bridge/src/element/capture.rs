@@ -43,10 +43,9 @@ fn known_pointer(ctx: &Ctx<'_>, pointer_id: i32) -> JsResult<()> {
 /// throws `InvalidStateError`.
 fn set_capture(ctx: &Ctx<'_>, host: &Rc<Host>, node: NodeId, pointer_id: i32) -> JsResult<()> {
     known_pointer(ctx, pointer_id)?;
-    let connected = host
-        .document
-        .borrow_mut()
-        .request_capture(&*host.window.borrow(), node);
+    let connected =
+        host.document
+            .with_mut_viewing(&host.window, DocumentState::request_capture, node);
     if !connected {
         return Err(Exception::throw_dom(
             ctx,
@@ -65,7 +64,8 @@ fn has_capture(host: &DocumentState, node: NodeId, pointer_id: i32) -> bool {
 /// Releases the capture of the pointer when `node` has it.
 fn release_capture(ctx: &Ctx<'_>, host: &Rc<Host>, node: NodeId, pointer_id: i32) -> JsResult<()> {
     known_pointer(ctx, pointer_id)?;
-    host.document.borrow_mut().release_capture_request(node);
+    host.document
+        .with_mut(DocumentState::release_capture_request, node);
     Ok(())
 }
 
@@ -126,7 +126,10 @@ pub(super) fn pointer_capture<'js>(
         &ELEMENT,
         |ctx, host, id, _, args| {
             let pointer = pointer_id(ctx, "hasPointerCapture", args)?;
-            Ok(has_capture(&host.document.borrow(), id, pointer))
+            Ok(host.document.with(
+                |document, (id, pointer)| has_capture(document, id, pointer),
+                (id, pointer),
+            ))
         },
     )
 }
@@ -142,7 +145,7 @@ mod tests {
     /// A mounted element `el` while the left button is held, and the engine it lives in.
     fn mounted() -> inca_jsenv::Engine {
         let (engine, _host, view) = engine_with_view();
-        view.borrow_mut().held = 1;
+        view.with_mut(|view, ()| view.held = 1, ());
         engine
             .eval::<()>(
                 r"

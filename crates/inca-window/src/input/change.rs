@@ -26,10 +26,10 @@ impl EventDispatcher {
     /// Commits the text of `node` and returns whether a `change` is due. The borrow of the
     /// document ends when it returns. `leaving` tells that the window loses its activation.
     pub(super) fn commit_control(&self, node: NodeId, leaving: bool) -> bool {
-        self.cells
-            .document
-            .borrow_mut()
-            .commit_text_control(node, leaving)
+        self.cells.document.with_mut(
+            |document, (node, leaving)| document.commit_text_control(node, leaving),
+            (node, leaving),
+        )
     }
 
     /// Ends the composition and fires `change` of a text control that loses focus, and records the
@@ -48,8 +48,7 @@ impl EventDispatcher {
             if self
                 .cells
                 .document
-                .borrow_mut()
-                .end_text_control_focus(node)
+                .with_mut(inca_document::DocumentState::end_text_control_focus, node)
             {
                 self.fire_change(node, window, cx);
             }
@@ -60,8 +59,7 @@ impl EventDispatcher {
         {
             self.cells
                 .document
-                .borrow_mut()
-                .begin_text_control_focus(node);
+                .with_mut(inca_document::DocumentState::begin_text_control_focus, node);
             if self.is_multiline(node) {
                 self.state.caret_reveal.set(Some((node, Reveal::Nearest)));
             }
@@ -180,9 +178,13 @@ mod tests {
 
     /// Whether the text control of the scene has the user validity.
     fn user_valid(s: &InputScene) -> bool {
-        let document = s.cells.document.borrow();
-        let control = document.tree().control_state(s.input);
-        control.is_some_and(inca_node::ControlState::has_user_validity)
+        s.cells.document.with(
+            |document, input| {
+                let control = document.tree().control_state(input);
+                control.is_some_and(inca_node::ControlState::has_user_validity)
+            },
+            s.input,
+        )
     }
 
     #[gpui::test]
@@ -215,9 +217,13 @@ mod tests {
         let seen = Rc::new(Cell::new(false));
         let (cells, input, seen_in) = (Rc::clone(&s.cells), s.input, Rc::clone(&seen));
         act_at(s, input, "change", move |_| {
-            let document = cells.document.borrow();
-            let control = document.tree().control_state(input);
-            seen_in.set(control.is_some_and(inca_node::ControlState::has_user_validity));
+            seen_in.set(cells.document.with(
+                |document, input| {
+                    let control = document.tree().control_state(input);
+                    control.is_some_and(inca_node::ControlState::has_user_validity)
+                },
+                input,
+            ));
         });
         seen
     }
@@ -277,7 +283,9 @@ mod tests {
 
     /// Blurs the input through the script and draws the frame that applies it.
     fn script_blur(s: &InputScene, cx: &mut TestAppContext) {
-        s.cells.document.borrow_mut().request_blur(s.input);
+        s.cells
+            .document
+            .with_mut(inca_document::DocumentState::request_blur, s.input);
         s.draw(cx);
         cx.run_until_parked();
     }

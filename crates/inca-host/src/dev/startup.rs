@@ -153,7 +153,7 @@ mod tests {
         let sender = serve(cx, &waits_then_mounts(300, 150), TEST_ENTRY_PATH, &writer);
         cx.run_until_parked();
         assert!(the_window(cx).is_none());
-        assert!(capturing.0.borrow().is_empty());
+        assert_eq!(capturing.sent(), Vec::<String>::new());
 
         notify(&sender, "go");
         cx.run_until_parked();
@@ -333,7 +333,7 @@ mod tests {
         cx.run_until_parked();
 
         assert_eq!(sender.receiver_count(), 0, "the loop ended");
-        assert!(capturing.0.borrow().is_empty());
+        assert_eq!(capturing.sent(), Vec::<String>::new());
     }
 
     /// An entry that settles on `go`, reports a failed load on `fail` and
@@ -363,7 +363,7 @@ mod tests {
         cx.executor().advance_clock(LOAD_TIMEOUT * 3);
         cx.run_until_parked();
         assert!(the_window(cx).is_none());
-        assert!(capturing.0.borrow().is_empty());
+        assert_eq!(capturing.sent(), Vec::<String>::new());
 
         notify(&sender, "go");
         cx.run_until_parked();
@@ -455,7 +455,7 @@ mod tests {
         cx.run_until_parked();
 
         assert!(the_window(cx).is_none());
-        assert!(capturing.0.borrow().is_empty());
+        assert_eq!(capturing.sent(), Vec::<String>::new());
     }
 
     #[gpui::test]
@@ -475,7 +475,7 @@ mod tests {
         cx.executor().advance_clock(Duration::from_millis(1));
         cx.run_until_parked();
         assert!(the_window(cx).is_none());
-        assert!(capturing.0.borrow().is_empty());
+        assert_eq!(capturing.sent(), Vec::<String>::new());
 
         cx.executor().advance_clock(Duration::from_secs(2));
         cx.run_until_parked();

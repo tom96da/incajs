@@ -5,7 +5,6 @@
 
 #![allow(clippy::unwrap_used, unused_imports)]
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{AppContext as _, TestAppContext};
@@ -48,7 +47,11 @@ fn a_freed_input_drops_its_state() {
     engine
         .eval::<()>("__inca_native__.destroyNode(globalThis.node)")
         .unwrap();
-    assert!(cells.document.borrow().text_control(node).is_none());
+    assert!(
+        cells
+            .document
+            .with(|d, node| d.text_control(node).is_none(), node)
+    );
     assert_eq!(
         dispatcher.dispatcher().text_control_layout(node),
         TextControlLayout::default()
@@ -58,12 +61,11 @@ fn a_freed_input_drops_its_state() {
 #[test]
 fn click_on_a_disabled_input_runs_nothing() {
     let (dispatcher, cells, _reported) = dispatcher_with_engine();
-    let input = cells.document.borrow_mut().create_node("input").unwrap();
-    cells
-        .document
-        .borrow_mut()
-        .set_attribute(input, "disabled", true)
-        .unwrap();
+    let input = create(&cells, "input");
+    cells.document.with_mut(
+        |document, input| document.set_attribute(input, "disabled", true).unwrap(),
+        input,
+    );
     listen(&dispatcher, input, "click", "() => out.push('click')");
     let got = eval_json(
         &dispatcher,
@@ -116,7 +118,11 @@ fn enter_after_a_beforeinput_that_destroys_the_input_leaves_no_state(cx: &mut Te
     );
     s.key(cx, "enter");
     assert_eq!(types(&s), Vec::<String>::new());
-    assert!(s.cells.document.borrow().text_control(s.input).is_none());
+    assert!(
+        s.cells
+            .document
+            .with(|d, input| d.text_control(input).is_none(), s.input)
+    );
 }
 
 #[gpui::test]
@@ -273,15 +279,15 @@ fn set_range_text_fires_no_beforeinput_and_no_input(cx: &mut TestAppContext) {
 #[gpui::test]
 fn an_undo_that_a_listener_voids_leaves_the_steps_of_other_inputs(cx: &mut TestAppContext) {
     let s = js_input_scene(cx, "");
-    let other = {
-        let mut h = s.cells.document.borrow_mut();
-        let other = h.create_node("input").unwrap();
-        h.append_child(&*s.cells.window.borrow(), s.parent, other)
-            .unwrap();
-        h.set_style_prop(other, "width", 100.0).unwrap();
-        h.set_style_prop(other, "text_size", 10.0).unwrap();
-        other
-    };
+    let other = create(&s.cells, "input");
+    append(&s.cells, s.parent, other);
+    s.cells.document.with_mut(
+        |h, other| {
+            h.set_style_prop(other, "width", 100.0).unwrap();
+            h.set_style_prop(other, "text_size", 10.0).unwrap();
+        },
+        other,
+    );
     s.focus(cx, other);
     s.key(cx, "o");
     s.focus(cx, s.input);
@@ -305,13 +311,9 @@ fn an_undo_that_a_listener_voids_leaves_the_steps_of_other_inputs(cx: &mut TestA
         (vec!["beforeinput".to_owned()], "a".to_owned())
     );
     s.key(cx, "secondary-z");
-    let other_value = s
-        .cells
-        .document
-        .borrow()
-        .text_control(other)
-        .unwrap()
-        .value()
-        .to_owned();
+    let other_value = s.cells.document.with(
+        |document, other| document.text_control(other).unwrap().value().to_owned(),
+        other,
+    );
     assert_eq!(other_value, "");
 }

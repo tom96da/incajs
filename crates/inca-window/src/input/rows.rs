@@ -48,7 +48,7 @@ impl EventDispatcher {
                 self.move_across_rows(node, rows, shift, window, cx);
             }
             key @ ("pageup" | "pagedown") if plain => {
-                let line_height = self.with_text_layout(node, |layout| layout.line_height);
+                let line_height = self.with_text_layout(node, |layout, ()| layout.line_height, ());
                 let rows = page_rows(self.client_height(node), line_height);
                 let rows = if key == "pageup" { -rows } else { rows };
                 self.move_across_rows(node, rows, shift, window, cx);
@@ -57,14 +57,21 @@ impl EventDispatcher {
             "home" if plain => {
                 let state = self.text_control_state(node);
                 let (caret, upstream) = (state.caret(), state.upstream());
-                let start = self.with_text_layout(node, |layout| layout.row_start(caret, upstream));
+                let start = self.with_text_layout(
+                    node,
+                    |layout, (caret, upstream)| layout.row_start(caret, upstream),
+                    (caret, upstream),
+                );
                 self.move_caret(node, Motion::RowStart(start), shift, window, cx);
             }
             "end" if plain => {
                 let state = self.text_control_state(node);
                 let (caret, upstream) = (state.caret(), state.upstream());
-                let (at, soft) =
-                    self.with_text_layout(node, |layout| layout.row_end(caret, upstream));
+                let (at, soft) = self.with_text_layout(
+                    node,
+                    |layout, (caret, upstream)| layout.row_end(caret, upstream),
+                    (caret, upstream),
+                );
                 let motion = Motion::RowEnd { at, upstream: soft };
                 self.move_caret(node, motion, shift, window, cx);
             }
@@ -86,11 +93,12 @@ impl EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.cells.document.borrow_mut().move_text_control_caret(
-            node,
-            motion,
-            extend,
-            cfg!(target_os = "macos"),
+        self.cells.document.with_mut(
+            |document, (node, motion, extend)| {
+                let macos = cfg!(target_os = "macos");
+                document.move_text_control_caret(node, motion, extend, macos);
+            },
+            (node, motion, extend),
         );
         self.text_changed(node, window, cx);
     }
@@ -113,10 +121,14 @@ impl EventDispatcher {
             .get()
             .filter(|&(held, at, _)| held == node && at == caret);
         let past = if rows < 0 { 0 } else { state.value().len() };
-        let (goal, target) = self.with_text_layout(node, |layout| {
-            let goal = held.map_or_else(|| layout.point_of(caret, upstream).0, |(_, _, x)| x);
-            (goal, layout.vertical(caret, upstream, goal, rows))
-        });
+        let (goal, target) = self.with_text_layout(
+            node,
+            |layout, (held, caret, upstream, rows): (Option<(_, _, f32)>, _, _, _)| {
+                let goal = held.map_or_else(|| layout.point_of(caret, upstream).0, |(_, _, x)| x);
+                (goal, layout.vertical(caret, upstream, goal, rows))
+            },
+            (held, caret, upstream, rows),
+        );
         let target = target.unwrap_or(past);
         self.move_caret(node, Motion::To(target), extend, window, cx);
         let moved = self.text_control_state(node).caret();
@@ -125,9 +137,11 @@ impl EventDispatcher {
 
     /// The height of the client rectangle that the last frame recorded for `node`.
     fn client_height(&self, node: NodeId) -> f32 {
-        let window = self.cells.window.borrow();
-        let layouts = window.layout.borrow();
-        layouts.get(&node).map_or(0.0, |l| l.client_rect().height)
+        let layout = self
+            .cells
+            .window
+            .with(super::super::view::WindowState::layout_of, node);
+        layout.map_or(0.0, |l| l.client_rect().height)
     }
 }
 
@@ -460,11 +474,14 @@ mod tests {
     fn page_down_makes_the_row_of_the_caret_the_top_row(cx: &mut TestAppContext) {
         let s = numbered(cx, 30, "12");
         let lh = s.layout().line_height;
-        s.cells
-            .window
-            .borrow()
-            .scroll_handle(s.input)
-            .set_offset(gpui::point(gpui::px(0.0), gpui::px(-5.0 * lh)));
+        s.cells.window.with(
+            |window, (input, lh)| {
+                window
+                    .scroll_handle(input)
+                    .set_offset(gpui::point(gpui::px(0.0), gpui::px(-5.0 * lh)));
+            },
+            (s.input, lh),
+        );
         s.select(row_start(7), row_start(7));
         s.key(cx, "pagedown");
         assert_eq!(s.state().selection(), row_start(17)..row_start(17));

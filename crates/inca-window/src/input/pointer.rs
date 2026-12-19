@@ -37,21 +37,24 @@ impl EventDispatcher {
         let (offset, upstream) =
             self.text_control_offset_at(target, mouse.client_x, mouse.client_y);
         let (extend, places) = if menu {
-            let selection = self
-                .cells
-                .document
-                .borrow()
-                .text_control(target)
-                .map_or_default(TextControlState::selection);
+            let selection = self.cells.document.with(
+                |document, target| {
+                    let state = document.text_control(target);
+                    state.map_or_default(TextControlState::selection)
+                },
+                target,
+            );
             (false, !(selection.start..=selection.end).contains(&offset))
         } else {
             (mouse.modifiers.shift(), true)
         };
         if places {
-            self.cells
-                .document
-                .borrow_mut()
-                .place_text_control_caret(target, offset, extend, upstream, macos);
+            self.cells.document.with_mut(
+                |document, (target, offset, extend, upstream, macos)| {
+                    document.place_text_control_caret(target, offset, extend, upstream, macos);
+                },
+                (target, offset, extend, upstream, macos),
+            );
         }
         if !menu {
             self.state.input_drag.set(Some(target));
@@ -70,12 +73,12 @@ impl EventDispatcher {
             return;
         }
         let (offset, upstream) = self.text_control_offset_at(node, mouse.client_x, mouse.client_y);
-        self.cells.document.borrow_mut().place_text_control_caret(
-            node,
-            offset,
-            true,
-            upstream,
-            cfg!(target_os = "macos"),
+        self.cells.document.with_mut(
+            |document, (node, offset, upstream)| {
+                let macos = cfg!(target_os = "macos");
+                document.place_text_control_caret(node, offset, true, upstream, macos);
+            },
+            (node, offset, upstream),
         );
         self.text_changed(node, window, cx);
     }

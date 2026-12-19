@@ -31,7 +31,10 @@ impl EventDispatcher {
             self.reset_pointer(window, cx);
         }
         self.cells.observe_focus(window, cx);
-        let changed = self.cells.document.borrow_mut().set_window_blurred(!active);
+        let changed = self
+            .cells
+            .document
+            .with_mut(inca_document::DocumentState::set_window_blurred, !active);
         self.restyle(changed, false, window);
         let focused = self.cells.focused_node(window, cx);
         if active {
@@ -57,18 +60,24 @@ impl EventDispatcher {
     /// press state and a canceled `pointerdown`. The release of a button the window never sees
     /// would leave them set.
     fn reset_pointer(&self, window: &mut Window, cx: &mut App) {
-        self.cells.document.borrow_mut().cancel_capture_request();
+        self.cells
+            .document
+            .with_mut(|document, ()| document.cancel_capture_request(), ());
         let payload = EventPayload::Mouse(mouse_at(gpui::Point::default(), window.modifiers()));
         self.process_capture(&payload, NO_BUTTON, window, cx);
         self.state.pointerdown_canceled.set(false);
         self.state.input_drag.set(None);
-        {
-            let mut window = self.cells.window.borrow_mut();
-            window.held_buttons = 0;
-            window.capture_active = None;
-            // A `lostpointercapture` listener can request a capture again.
-            self.cells.document.borrow_mut().cancel_capture_request();
-        }
+        self.cells.window.with_mut(
+            |window, ()| {
+                window.held_buttons = 0;
+                window.capture_active = None;
+            },
+            (),
+        );
+        // A `lostpointercapture` listener can request a capture again.
+        self.cells
+            .document
+            .with_mut(|document, ()| document.cancel_capture_request(), ());
         self.clear_press(window);
     }
 }
@@ -76,6 +85,7 @@ impl EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+    use crate::test_support::document_node;
     use crate::tests::{FakeScript, Frame, draw, fake_focus_scene, is_focused, set_active, state};
     use crate::{Cells, EventDispatcher};
     use gpui::{AppContext as _, TestAppContext};
@@ -117,7 +127,9 @@ mod tests {
     fn focusing_in_an_inactive_window_fires_focus_when_it_activates(cx: &mut TestAppContext) {
         let (dispatcher, cells, fake, window, node) = inactive_scene(cx);
 
-        cells.document.borrow_mut().request_focus(node, true);
+        cells
+            .document
+            .with_mut(|document, node| document.request_focus(node, true), node);
         draw(cx, window);
         let held = focus_events(&fake);
         set_active(cx, window, &dispatcher, true);
@@ -137,9 +149,13 @@ mod tests {
     fn focusing_then_blurring_in_an_inactive_window_fires_nothing(cx: &mut TestAppContext) {
         let (dispatcher, cells, fake, window, node) = inactive_scene(cx);
 
-        cells.document.borrow_mut().request_focus(node, true);
+        cells
+            .document
+            .with_mut(|document, node| document.request_focus(node, true), node);
         draw(cx, window);
-        cells.document.borrow_mut().request_blur(node);
+        cells
+            .document
+            .with_mut(inca_document::DocumentState::request_blur, node);
         draw(cx, window);
         set_active(cx, window, &dispatcher, true);
 
@@ -152,14 +168,18 @@ mod tests {
     ) {
         let (dispatcher, cells, fake, window, node) = inactive_scene(cx);
         set_active(cx, window, &dispatcher, true);
-        cells.document.borrow_mut().request_focus(node, true);
+        cells
+            .document
+            .with_mut(|document, node| document.request_focus(node, true), node);
         draw(cx, window);
         fake.take();
 
         set_active(cx, window, &dispatcher, false);
         {
-            let document = &mut *cells.document.borrow_mut();
-            document.set_attribute(node, "inert", true).unwrap();
+            cells.document.with_mut(
+                |document, node| document.set_attribute(node, "inert", true).unwrap(),
+                node,
+            );
         }
         draw(cx, window);
         set_active(cx, window, &dispatcher, true);
@@ -177,7 +197,9 @@ mod tests {
     ) {
         let (dispatcher, cells, fake, window, node) = inactive_scene(cx);
         set_active(cx, window, &dispatcher, true);
-        cells.document.borrow_mut().request_focus(node, true);
+        cells
+            .document
+            .with_mut(|document, node| document.request_focus(node, true), node);
         draw(cx, window);
         fake.take();
 
@@ -201,7 +223,9 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         let (dispatcher, cells, fake, window, node) = inactive_scene(cx);
-        cells.document.borrow_mut().request_focus(node, true);
+        cells
+            .document
+            .with_mut(|document, node| document.request_focus(node, true), node);
         draw(cx, window);
 
         set_active(cx, window, &dispatcher, true);
@@ -219,7 +243,9 @@ mod tests {
     ) {
         let (dispatcher, cells, fake, window, node) = inactive_scene(cx);
         set_active(cx, window, &dispatcher, true);
-        cells.document.borrow_mut().request_focus(node, true);
+        cells
+            .document
+            .with_mut(|document, node| document.request_focus(node, true), node);
         draw(cx, window);
         fake.take();
 
@@ -248,12 +274,15 @@ mod tests {
         cx: &mut TestAppContext,
     ) -> (Rc<EventDispatcher>, Rc<FakeScript>, Handle) {
         let (dispatcher, cells, fake, window, node) = fake_focus_scene(cx);
-        cells.document.borrow_mut().request_focus(node, true);
+        cells
+            .document
+            .with_mut(|document, node| document.request_focus(node, true), node);
         draw(cx, window);
         fake.take();
         {
-            let document = &mut *cells.document.borrow_mut();
-            document.drop_focus_in(node);
+            cells
+                .document
+                .with_mut(inca_document::DocumentState::drop_focus_in, node);
         }
         (dispatcher, fake, window)
     }
@@ -280,7 +309,7 @@ mod tests {
     ) -> bool {
         cx.update_window(window.into(), |_, window, cx| {
             dispatcher.window_activated(active, window, cx);
-            is_focused(&cells.document.borrow(), node)
+            cells.document.with(is_focused, node)
         })
         .unwrap()
     }
@@ -288,7 +317,9 @@ mod tests {
     #[gpui::test]
     fn deactivating_the_window_clears_the_focus_state(cx: &mut TestAppContext) {
         let (dispatcher, cells, _fake, window, node) = fake_focus_scene(cx);
-        cells.document.borrow_mut().request_focus(node, true);
+        cells
+            .document
+            .with_mut(|document, node| document.request_focus(node, true), node);
         draw(cx, window);
 
         assert!(!focused_after_activation(
@@ -302,7 +333,9 @@ mod tests {
     #[gpui::test]
     fn activating_the_window_restores_the_focus_state(cx: &mut TestAppContext) {
         let (dispatcher, cells, _fake, window, node) = fake_focus_scene(cx);
-        cells.document.borrow_mut().request_focus(node, true);
+        cells
+            .document
+            .with_mut(|document, node| document.request_focus(node, true), node);
         draw(cx, window);
         set_active(cx, window, &dispatcher, false);
 
@@ -318,17 +351,22 @@ mod tests {
     fn activating_the_window_writes_the_node_gpui_focused_meanwhile(cx: &mut TestAppContext) {
         let (dispatcher, cells, _fake, window, first) = fake_focus_scene(cx);
         let second = crate::tests::fake_focusable_node(&cells);
-        cells.document.borrow_mut().request_focus(first, true);
+        cells
+            .document
+            .with_mut(|document, first| document.request_focus(first, true), first);
         draw(cx, window);
         set_active(cx, window, &dispatcher, false);
-        let handle = cells.window.borrow().focus.handle(second).unwrap();
+        let handle = cells.window.with(
+            |window, second| window.focus.handle(second).unwrap(),
+            second,
+        );
 
         let focused = cx
             .update_window(window.into(), |_, window, cx| {
                 handle.focus(window, cx);
                 dispatcher.window_activated(true, window, cx);
-                let document = cells.document.borrow();
-                (is_focused(&document, second), is_focused(&document, first))
+                let focused = |node| cells.document.with(is_focused, node);
+                (focused(second), focused(first))
             })
             .unwrap();
 
@@ -338,22 +376,38 @@ mod tests {
     #[gpui::test]
     fn deactivating_the_window_clears_the_press_state(cx: &mut TestAppContext) {
         let (dispatcher, cells, _fake, window, node) = fake_focus_scene(cx);
-        let path: Vec<_> = cells.document.borrow().tree().ancestors(node).collect();
-        cells.document.borrow_mut().set_active_path(&path);
+        let path: Vec<_> = cells.document.with(
+            |document, node| document.tree().ancestors(node).collect(),
+            node,
+        );
+        cells
+            .document
+            .with_mut(|document, path| document.set_active_path(&path), path);
         set_active(cx, window, &dispatcher, false);
 
-        assert!(!state(&cells.document.borrow(), node, ":active"));
+        assert!(
+            !cells
+                .document
+                .with(|document, node| state(document, node, ":active"), node)
+        );
     }
 
     #[gpui::test]
     fn deactivating_the_window_keeps_the_active_element(cx: &mut TestAppContext) {
         let (dispatcher, cells, _fake, window, node) = fake_focus_scene(cx);
-        cells.document.borrow_mut().request_focus(node, true);
+        cells
+            .document
+            .with_mut(|document, node| document.request_focus(node, true), node);
         draw(cx, window);
 
         set_active(cx, window, &dispatcher, false);
 
-        let document = cells.document.borrow();
-        assert_eq!(document.active_element(document.document()), Some(node));
+        assert_eq!(
+            cells.document.with(
+                inca_document::DocumentState::active_element,
+                document_node(&cells)
+            ),
+            Some(node)
+        );
     }
 }

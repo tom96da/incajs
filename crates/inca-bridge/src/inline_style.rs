@@ -69,18 +69,37 @@ fn node_of<'js>(ctx: &Ctx<'js>, this: &Value<'js>) -> JsResult<NodeId> {
 }
 
 /// What `read` makes of the node, the default when the node is freed.
-fn read<T: Default>(host: &Host, node: NodeId, read: impl Fn(&VirtualNode) -> T) -> T {
-    host.document
-        .borrow()
-        .tree()
-        .get(node)
-        .map_or_else(T::default, read)
+fn read<A: Send + 'static, T: Default + 'static>(
+    host: &Host,
+    node: NodeId,
+    read: fn(&VirtualNode, A) -> T,
+    arg: A,
+) -> T {
+    host.document.with(
+        |document, (node, read, arg): (_, fn(&VirtualNode, A) -> T, A)| {
+            document
+                .tree()
+                .get(node)
+                .map_or_else(T::default, |node| read(node, arg))
+        },
+        (node, read, arg),
+    )
+}
+
+/// Writes one style property; a freed node drops the write.
+fn set_property(host: &Host, node: NodeId, name: String, value: String) {
+    host.document.with_mut(
+        |document, (node, name, value): (_, String, String)| {
+            let _ = document.set_style_property(node, &name, &value);
+        },
+        (node, name, value),
+    );
 }
 
 fn define_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> JsResult<()> {
     let h = host.clone();
     define_this_getter(ctx, proto, "length", move |ctx, this| {
-        let length = read(&h, node_of(ctx, &this)?, style_length);
+        let length = read(&h, node_of(ctx, &this)?, |node, ()| style_length(node), ());
         Ok(saturated(length))
     })?;
     let (get, set) = (host.clone(), host.clone());
@@ -88,12 +107,20 @@ fn define_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> 
         ctx,
         proto,
         "cssText",
-        move |ctx, this| Ok(read(&get, node_of(ctx, &this)?, css_text)),
+        move |ctx, this| {
+            let node = node_of(ctx, &this)?;
+            Ok(read(&get, node, |node, ()| css_text(node), ()))
+        },
         move |ctx, this, value: Value<'js>| {
             let node = node_of(ctx, &this)?;
             let value = text_or_empty(ctx, &value)?;
             // A freed node drops the write.
-            let _ = set.document.borrow_mut().set_style_text(node, &value);
+            set.document.with_mut(
+                |document, (node, value): (_, String)| {
+                    let _ = document.set_style_text(node, &value);
+                },
+                (node, value),
+            );
             Ok(())
         },
     )?;
@@ -102,7 +129,12 @@ fn define_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> 
         let node = node_of(ctx, &this)?;
         require(ctx, "getPropertyValue", args, 1)?;
         let name = text(ctx, &args[0])?;
-        Ok(read(&h, node, |node| style_property_value(node, &name)))
+        Ok(read(
+            &h,
+            node,
+            |node, name: String| style_property_value(node, &name),
+            name,
+        ))
     })?;
     let h = host.clone();
     define_this_method(ctx, proto, "setProperty", 2, move |ctx, this, args| {
@@ -120,10 +152,7 @@ fn define_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> 
             return Ok(());
         }
         // A freed node drops the write.
-        let _ = h
-            .document
-            .borrow_mut()
-            .set_style_property(node, &name, &value);
+        set_property(&h, node, name, value);
         Ok(())
     })?;
     let h = host.clone();
@@ -131,7 +160,10 @@ fn define_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> 
         let node = node_of(ctx, &this)?;
         require(ctx, "removeProperty", args, 1)?;
         let name = text(ctx, &args[0])?;
-        let former = h.document.borrow_mut().remove_style_property(node, &name);
+        let former = h.document.with_mut(
+            |document, (node, name): (_, String)| document.remove_style_property(node, &name),
+            (node, name),
+        );
         Ok(former.unwrap_or_default())
     })?;
     define_this_method(ctx, proto, "getPropertyPriority", 1, |ctx, this, args| {
@@ -145,9 +177,12 @@ fn define_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> 
         let node = node_of(ctx, &this)?;
         require(ctx, "item", args, 1)?;
         let index = unsigned(Coerced::<i32>::from_js(ctx, args[0].clone())?);
-        Ok(read(&h, node, |node| {
-            style_item(node, index as usize).unwrap_or_default()
-        }))
+        Ok(read(
+            &h,
+            node,
+            |node, index| style_item(node, index).unwrap_or_default(),
+            index as usize,
+        ))
     })?;
     Ok(())
 }
@@ -164,18 +199,18 @@ fn define_properties<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) 
             &name,
             move |ctx, this| {
                 let node = node_of(ctx, &this)?;
-                Ok(read(&get, node, |node| {
-                    style_property_value(node, &read_name)
-                }))
+                Ok(read(
+                    &get,
+                    node,
+                    |node, name: String| style_property_value(node, &name),
+                    read_name.clone(),
+                ))
             },
             move |ctx, this, value: Value<'js>| {
                 let node = node_of(ctx, &this)?;
                 let value = text_or_empty(ctx, &value)?;
                 // A freed node drops the write.
-                let _ = set
-                    .document
-                    .borrow_mut()
-                    .set_style_property(node, &write_name, &value);
+                set_property(&set, node, write_name.clone(), value);
                 Ok(())
             },
         )?;
@@ -196,7 +231,9 @@ mod tests {
     /// `style`. Returns what `body` returns as JSON, and the warning lines the host printed.
     fn exec(body: &str) -> (Value, Vec<String>) {
         let (engine, host) = engine_with_bindings();
-        let warnings = host.document.borrow_mut().record_warnings();
+        let warnings = host
+            .document
+            .with_mut(|document, ()| document.record_warnings(), ());
         let json: String = engine
             .eval(&format!(
                 r"
@@ -681,11 +718,11 @@ mod tests {
                 ",
             )
             .unwrap();
-        host.document.borrow_mut().take_tab_dirty();
+        host.take_tab_dirty();
 
         engine.eval::<()>(write).unwrap();
 
-        let dirty = host.document.borrow_mut().take_tab_dirty();
+        let dirty = host.take_tab_dirty();
         assert_eq!(dirty.contains(&node), queued);
     }
 }

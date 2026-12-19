@@ -44,19 +44,23 @@ pub(crate) fn install_textarea_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResu
             if !is_live(ctx, host, node)? {
                 return Ok(String::new());
             }
-            Ok(host
-                .document
-                .borrow()
-                .text_control(node)
-                .map_or_else(String::new, |state| state.value().to_owned()))
+            Ok(host.document.with(
+                |document, node| {
+                    document
+                        .text_control(node)
+                        .map_or_else(String::new, |state| state.value().to_owned())
+                },
+                node,
+            ))
         },
         |ctx, host, node, _, value| {
             let text = text_or_empty(ctx, &value)?;
             if is_live(ctx, host, node)? {
-                host.document.borrow_mut().set_text_control_value(
-                    node,
-                    &text,
-                    cfg!(target_os = "macos"),
+                host.document.with_mut(
+                    |document, (node, text): (_, String)| {
+                        document.set_text_control_value(node, &text, cfg!(target_os = "macos"));
+                    },
+                    (node, text),
                 );
             }
             Ok(())
@@ -72,12 +76,10 @@ pub(crate) fn install_textarea_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResu
             if !is_live(ctx, host, node)? {
                 return Ok(String::new());
             }
-            Ok(host
-                .document
-                .borrow()
-                .tree()
-                .child_text_content(node)
-                .unwrap_or_default())
+            Ok(host.document.with(
+                |document, node| document.tree().child_text_content(node).unwrap_or_default(),
+                node,
+            ))
         },
     )?;
     getter(
@@ -90,12 +92,14 @@ pub(crate) fn install_textarea_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResu
             if !is_live(ctx, host, node)? {
                 return Ok(0);
             }
-            Ok(saturated(
-                host.document
-                    .borrow()
-                    .text_control(node)
-                    .map_or(0, inca_document::TextControlState::len_utf16),
-            ))
+            Ok(saturated(host.document.with(
+                |document, node| {
+                    document
+                        .text_control(node)
+                        .map_or(0, inca_document::TextControlState::len_utf16)
+                },
+                node,
+            )))
         },
     )?;
     getter(
@@ -132,7 +136,10 @@ fn install_reflections<'js>(
             &HTML_ELEMENT,
             move |ctx, host, node, _| {
                 is_live(ctx, host, node)?;
-                let value = host.document.borrow().reflected(node, &row);
+                let value = host.document.with(
+                    |document, (node, row)| document.reflected(node, &row),
+                    (node, row),
+                );
                 reflected_to_js(ctx, value)
             },
             move |ctx, host, node, _, value| {
@@ -141,7 +148,10 @@ fn install_reflections<'js>(
                 if !live {
                     return Ok(());
                 }
-                let written = host.document.borrow_mut().set_reflected(node, &row, value);
+                let written = host.document.with_mut(
+                    |document, (node, row, value)| document.set_reflected(node, &row, value),
+                    (node, row, value),
+                );
                 written.map_err(|ReflectError::IndexSize| {
                     Exception::throw_dom(
                         ctx,
@@ -158,11 +168,13 @@ fn install_reflections<'js>(
 /// Whether the host still has the receiver `node`. Throws a `TypeError` unless a live node is an
 /// HTML `textarea`.
 fn is_live(ctx: &Ctx<'_>, host: &Shared, node: NodeId) -> JsResult<bool> {
-    let document = host.document.borrow();
-    let Some(element) = document.tree().get(node) else {
+    let Some(is_textarea) = host.document.with(
+        |document, node| Some(document.tree().get(node)?.is_html("textarea")),
+        node,
+    ) else {
         return Ok(false);
     };
-    if !element.is_html("textarea") {
+    if !is_textarea {
         let message =
             format!("node {node} is not a textarea. call the member on a textarea element");
         return Err(Exception::throw_type(ctx, &message));

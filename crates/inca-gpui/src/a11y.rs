@@ -10,6 +10,7 @@ mod role;
 mod runs;
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::prelude::*;
@@ -17,7 +18,10 @@ use gpui::{
     AnyElement, App, Bounds, Div, ElementId, GlobalElementId, InspectorElementId, LayoutId, Pixels,
     Stateful, Window, accesskit,
 };
-use inca_document::{AccessibilityTree, AccessibleAction, Content, DocumentState};
+use inca_document::{
+    AccessibilityTree, AccessibleAction, AccessibleActions, Content, DocumentState, Words,
+};
+use inca_node::NodeId;
 use inca_style::spec::ElementSpec;
 
 pub use actions::A11yRequest;
@@ -32,12 +36,35 @@ use runs::{RunMap, text_runs};
 
 use crate::event_sink::EventSink;
 
+/// What the platform node of each element reads from the document beside the accessibility tree.
+pub type NodeReads = HashMap<NodeId, (Words, AccessibleActions)>;
+
+/// The [`NodeReads`] of the elements of `spec` and its subtree that `tree` holds.
+#[must_use]
+pub fn node_reads(
+    document: &DocumentState,
+    tree: &AccessibilityTree,
+    spec: &ElementSpec,
+) -> NodeReads {
+    let mut reads = NodeReads::new();
+    let mut pending = vec![spec];
+    while let Some(spec) = pending.pop() {
+        let id = spec.id;
+        if let Some(Content::Element(_)) = tree.node(id).map(|entry| &entry.content) {
+            let words = document.text_control_words(id);
+            reads.insert(id, (words, document.accessible_actions(id)));
+        }
+        pending.extend(&spec.children);
+    }
+    reads
+}
+
 /// What the builder needs while assistive technology is active.
 pub struct A11yFrame<'a> {
-    /// The document that is drawn.
-    pub document: &'a DocumentState,
-    /// Its accessibility tree.
+    /// The accessibility tree of the document that is drawn.
     pub tree: &'a AccessibilityTree,
+    /// What [`node_reads`] read from that document.
+    pub reads: &'a NodeReads,
     /// The scale factor of the window.
     pub scale: f32,
     /// The ids that the window keeps between frames.
@@ -63,6 +90,9 @@ pub(crate) fn expose<E: EventSink + Clone + 'static>(
     let Some(role) = node_role(frame.tree, id, data) else {
         return element;
     };
+    let Some(&(words, actions)) = frame.reads.get(&id) else {
+        return element;
+    };
     let runs = DrawnRuns::default();
     element = element.role(role);
     for action in AccessibleAction::ALL.map(platform_action) {
@@ -78,8 +108,6 @@ pub(crate) fn expose<E: EventSink + Clone + 'static>(
         });
     }
     let data = data.clone();
-    let words = frame.document.text_control_words(id);
-    let actions = frame.document.accessible_actions(id);
     let pushed = pushed_children(spec, frame.tree);
     let expected = platform_children(frame.tree, id);
     // `gpui` honors its own claim only below the focused node, so the property is written here.
@@ -280,14 +308,15 @@ pub(crate) mod tests {
     use inca_style::spec::{ElementSpec, build_spec};
     use inca_test_macros::gpui_cases;
 
-    use super::{A11yFrame, FrameEnd, Links, PlatformIds, SilentText, arrange};
+    use super::{A11yFrame, FrameEnd, Links, PlatformIds, SilentText, arrange, node_reads};
     use crate::tests::{Probe, frame, mounted, probe};
     use crate::{Scrollbars, build_element};
 
     fn built(page: &Page, spec: &ElementSpec, probe: &Probe, active: bool) -> AnyElement {
+        let reads = node_reads(&page.document, &page.tree, spec);
         let frame = A11yFrame {
-            document: &page.document,
             tree: &page.tree,
+            reads: &reads,
             scale: 1.0,
             ids: Rc::default(),
         };

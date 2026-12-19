@@ -71,20 +71,18 @@ fn node_of<'js>(ctx: &Ctx<'js>, this: &Value<'js>) -> JsResult<NodeId> {
 
 /// The tokens of the node, empty when the node is freed.
 pub(super) fn tokens_of(host: &Host, node: NodeId) -> Vec<String> {
-    host.document
-        .borrow()
-        .tree()
-        .class_tokens(node)
-        .unwrap_or_default()
+    host.document.with(
+        |document, node| document.tree().class_tokens(node).unwrap_or_default(),
+        node,
+    )
 }
 
 /// The `class` text of the node, empty when the node is freed.
 fn value_of(host: &Host, node: NodeId) -> String {
-    host.document
-        .borrow()
-        .tree()
-        .class_value(node)
-        .unwrap_or_default()
+    host.document.with(
+        |document, node| document.tree().class_value(node).unwrap_or_default(),
+        node,
+    )
 }
 
 fn texts<'js>(ctx: &Ctx<'js>, args: &[Value<'js>]) -> JsResult<Vec<String>> {
@@ -122,10 +120,11 @@ fn define_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> 
         move |ctx, this| Ok(value_of(&read, node_of(ctx, &this)?)),
         move |ctx, this, Coerced(value): Coerced<String>| {
             let node = node_of(ctx, &this)?;
-            let result = write.document.borrow_mut().set_attribute(
-                node,
-                "class",
-                AttributeValue::String(value),
+            let result = write.document.with_mut(
+                |document, (node, value)| {
+                    document.set_attribute(node, "class", AttributeValue::String(value))
+                },
+                (node, value),
             );
             written(ctx, result.map_err(ClassListError::Tree))
         },
@@ -149,20 +148,44 @@ fn define_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> 
         let token = text(ctx, &args[0])?;
         Ok(tokens_of(&h, node).contains(&token))
     })?;
+    define_writes(ctx, proto, host)?;
+    define_this_method(ctx, proto, "supports", 1, |ctx, this, _| {
+        node_of(ctx, &this)?;
+        Err::<(), _>(Exception::throw_type(
+            ctx,
+            "class defines no supported tokens. use contains to look for a token",
+        ))
+    })?;
+    define_for_each(ctx, proto, host)?;
+    define_iterators(ctx, proto)
+}
+
+/// Defines `add`, `remove`, `toggle` and `replace`.
+fn define_writes<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> JsResult<()> {
     let h = host.clone();
     define_this_method(ctx, proto, "add", 0, move |ctx, this, args| {
         let node = node_of(ctx, &this)?;
         let tokens = texts(ctx, args)?;
-        let tokens: Vec<&str> = tokens.iter().map(String::as_str).collect();
-        let result = h.document.borrow_mut().add_classes(node, &tokens);
+        let result = h.document.with_mut(
+            |document, (node, tokens): (_, Vec<String>)| {
+                let tokens: Vec<&str> = tokens.iter().map(String::as_str).collect();
+                document.add_classes(node, &tokens)
+            },
+            (node, tokens),
+        );
         written(ctx, result)
     })?;
     let h = host.clone();
     define_this_method(ctx, proto, "remove", 0, move |ctx, this, args| {
         let node = node_of(ctx, &this)?;
         let tokens = texts(ctx, args)?;
-        let tokens: Vec<&str> = tokens.iter().map(String::as_str).collect();
-        let result = h.document.borrow_mut().remove_classes(node, &tokens);
+        let result = h.document.with_mut(
+            |document, (node, tokens): (_, Vec<String>)| {
+                let tokens: Vec<&str> = tokens.iter().map(String::as_str).collect();
+                document.remove_classes(node, &tokens)
+            },
+            (node, tokens),
+        );
         written(ctx, result)
     })?;
     let h = host.clone();
@@ -176,7 +199,12 @@ fn define_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> 
             }
             _ => None,
         };
-        let result = h.document.borrow_mut().toggle_class(node, &token, force);
+        let result = h.document.with_mut(
+            |document, (node, token, force): (_, String, _)| {
+                document.toggle_class(node, &token, force)
+            },
+            (node, token, force),
+        );
         written(ctx, result)
     })?;
     let h = host.clone();
@@ -184,21 +212,15 @@ fn define_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> 
         let node = node_of(ctx, &this)?;
         require(ctx, "replace", args, 2)?;
         let (token, new_token) = (text(ctx, &args[0])?, text(ctx, &args[1])?);
-        let result = h
-            .document
-            .borrow_mut()
-            .replace_class(node, &token, &new_token);
+        let result = h.document.with_mut(
+            |document, (node, token, new_token): (_, String, String)| {
+                document.replace_class(node, &token, &new_token)
+            },
+            (node, token, new_token),
+        );
         written(ctx, result)
-    })?;
-    define_this_method(ctx, proto, "supports", 1, |ctx, this, _| {
-        node_of(ctx, &this)?;
-        Err::<(), _>(Exception::throw_type(
-            ctx,
-            "class defines no supported tokens. use contains to look for a token",
-        ))
-    })?;
-    define_for_each(ctx, proto, host)?;
-    define_iterators(ctx, proto)
+    })
+    .map(drop)
 }
 
 fn define_for_each<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> JsResult<()> {

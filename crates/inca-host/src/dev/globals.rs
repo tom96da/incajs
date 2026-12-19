@@ -164,8 +164,8 @@ pub(crate) fn call_dev_receive(
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
+    use inca_jsfence::ScopedCell;
     use rstest::rstest;
-    use std::cell::RefCell;
 
     fn engine_with_dev(on_send: DevSend) -> Engine {
         let engine = Engine::new().unwrap();
@@ -175,17 +175,17 @@ mod tests {
 
     #[test]
     fn send_parses_params_and_calls_the_callback() {
-        let calls: Rc<RefCell<Vec<(String, Value)>>> = Rc::new(RefCell::new(Vec::new()));
+        let calls: Rc<ScopedCell<Vec<(String, Value)>>> = Rc::default();
         let sink = Rc::clone(&calls);
         let engine = engine_with_dev(Rc::new(move |method: &str, params: Value| {
-            sink.borrow_mut().push((method.to_owned(), params));
+            sink.with_mut(Vec::push, (method.to_owned(), params));
         }));
 
         engine
             .eval::<()>(r"__inca_dev__.send('testEvent', JSON.stringify({ a: 1 }));")
             .unwrap();
 
-        let calls = calls.borrow();
+        let calls = calls.with(|calls, ()| calls.clone(), ());
         assert_eq!(calls.len(), 1);
         assert_eq!(
             calls[0],

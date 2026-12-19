@@ -365,16 +365,12 @@ struct BarRoot {
 impl Render for BarRoot {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.dispatcher.begin_frame(window, cx);
-        let host = self.host.document.borrow();
-        render_tree(
-            host.tree(),
-            host.style(),
+        render(
+            &self.host.document,
             self.node,
             &self.dispatcher,
             Scrollbars::Classic,
-            None,
         )
-        .unwrap()
     }
 }
 

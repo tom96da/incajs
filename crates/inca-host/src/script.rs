@@ -3,13 +3,13 @@
 
 //! The script of a window, run by the bridge.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
 use inca_bridge::{Host, JsScript, JsState};
 use inca_document::{DocumentState, Outcome, Released, View, Walk};
 use inca_jsenv::{Clock, Frames, Timers};
+use inca_jsfence::ScopedCell;
 use inca_window::{Cells, Script, WindowState};
 
 /// The host of the bindings and the cells of the dispatch over one document, one window state and
@@ -21,9 +21,9 @@ pub fn compose(clock: Clock) -> (Rc<Host>, Rc<Cells>) {
     });
     let timers = Timers::new(clock, Rc::clone(&send));
     let frames = Frames::new(send);
-    let document = Rc::new(RefCell::new(DocumentState::default()));
-    let window = Rc::new(RefCell::new(WindowState::new(wake)));
-    let view: Rc<RefCell<dyn View>> = Rc::clone(&window) as Rc<RefCell<dyn View>>;
+    let document = Rc::new(ScopedCell::new(DocumentState::default()));
+    let window = Rc::new(ScopedCell::new(WindowState::new(wake)));
+    let view: Rc<ScopedCell<dyn View>> = Rc::clone(&window) as Rc<ScopedCell<dyn View>>;
     let host = Rc::new(Host::new(
         Rc::clone(&document),
         view,

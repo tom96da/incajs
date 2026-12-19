@@ -462,13 +462,16 @@ fn scroll_after(cx: &mut TestAppContext, call: &str) -> (f32, bool) {
                 ",
         )
         .unwrap();
-    let root = crate::support::body(&host.cells.document.borrow());
+    let root = inca_window::test_support::body_of(&host.cells);
     let window = mount_active(cx, &host, &engine, root);
 
     engine.eval::<()>(call).unwrap();
     draw(cx, window);
 
-    let offset = host.cells.window.borrow().scroll_handle(container).offset();
+    let offset = host.cells.window.with(
+        |window, container| window.scroll_handle(container).offset(),
+        container,
+    );
     let focused = engine
         .eval::<bool>("__inca_native__.activeElement(__inca_native__.documentNodeId()) === ids[6]")
         .unwrap();

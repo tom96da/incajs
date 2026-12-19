@@ -6,9 +6,10 @@
 
 use crate::bindings::Host;
 use crate::bindings::Natives;
-use crate::bindings::convert::{JsNodeId, existing_node, option_of, or_null};
+use crate::bindings::convert::{JsNodeId, option_of, or_null};
 use crate::bindings::members::method;
 use crate::node::handle::{HTML_ELEMENT, HTML_OR_SVG};
+use inca_document::DocumentState;
 use inca_jsenv::required_prototype;
 use rquickjs::convert::Coerced;
 use rquickjs::{Ctx, FromJs, Object, Result as JsResult, Value};
@@ -31,25 +32,29 @@ fn focus_node<'js>(
     host: Rc<Host>,
 ) -> impl Fn(Ctx<'js>, JsNodeId, crate::bindings::convert::Flag) -> JsResult<()> {
     move |ctx, JsNodeId(node_id), prevent_scroll| {
-        let mut host = host.document.borrow_mut();
-        existing_node(&ctx, host.tree(), node_id)?;
-        host.request_focus(node_id, prevent_scroll.0.flatten() != Some(true));
+        host.require_node(&ctx, node_id)?;
+        host.document.with_mut(
+            |document, (node_id, scroll)| document.request_focus(node_id, scroll),
+            (node_id, prevent_scroll.0.flatten() != Some(true)),
+        );
         Ok(())
     }
 }
 
 #[cfg(any(test, feature = "test-support"))]
 fn blur_node(host: Rc<Host>) -> impl Fn(JsNodeId) {
-    move |JsNodeId(node_id)| host.document.borrow_mut().request_blur(node_id)
+    move |JsNodeId(node_id)| {
+        host.document.with_mut(DocumentState::request_blur, node_id);
+    }
 }
 
 /// The id of the active element of the document `id`; `null` for a node that is no document or
 /// a document with neither a focused node, a body element nor a document element.
 fn active_element<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id)| {
-        let document = host.document.borrow();
-        existing_node(&ctx, document.tree(), node_id)?;
-        or_null(&ctx, document.active_element(node_id))
+        host.require_node(&ctx, node_id)?;
+        let active = host.document.with(DocumentState::active_element, node_id);
+        or_null(&ctx, active)
     }
 }
 
@@ -77,13 +82,19 @@ fn define_focus<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> Js
         &HTML_OR_SVG,
         |ctx, host, id, _, args| {
             let (visible, prevent) = focus_options(ctx, args)?;
-            let mut host = host.document.borrow_mut();
-            if host.tree().is_connected(id) {
-                match visible {
-                    Some(visible) => host.request_focus_visible(id, !prevent, visible),
-                    None => host.request_focus(id, !prevent),
-                }
-            }
+            host.document.with_mut(
+                |document, (id, visible, prevent): (_, Option<bool>, bool)| {
+                    if document.tree().is_connected(id) {
+                        match visible {
+                            Some(visible) => {
+                                document.request_focus_visible(id, !prevent, visible);
+                            }
+                            None => document.request_focus(id, !prevent),
+                        }
+                    }
+                },
+                (id, visible, prevent),
+            );
             Ok(())
         },
     )?;
@@ -95,9 +106,8 @@ fn define_focus<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> Js
         0,
         &HTML_OR_SVG,
         |_, host, id, _, _| {
-            let mut host = host.document.borrow_mut();
-            if host.tree().get(id).is_some() {
-                host.request_blur(id);
+            if host.exists(id) {
+                host.document.with_mut(DocumentState::request_blur, id);
             }
             Ok(())
         },
@@ -116,7 +126,7 @@ pub(crate) fn install(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
         0,
         &HTML_ELEMENT,
         |ctx, host, id, _, _| {
-            if host.document.borrow().tree().get(id).is_some() {
+            if host.exists(id) {
                 crate::event::click(ctx, host, id);
             }
             Ok(())
@@ -143,8 +153,7 @@ mod tests {
         let node: u32 = engine
             .eval("globalThis.n = __inca_native__.createNode('div')[0].__node_id")
             .unwrap();
-        let dirty = |host: &Rc<Host>| host.document.borrow_mut().take_tab_dirty();
-        assert!(dirty(&host).is_empty());
+        assert!(host.take_tab_dirty().is_empty());
 
         engine
             .eval::<()>(
@@ -156,7 +165,7 @@ mod tests {
                 ",
             )
             .unwrap();
-        assert!(dirty(&host).is_empty());
+        assert!(host.take_tab_dirty().is_empty());
 
         // A subtree check queues only nodes that have a tabindex.
         for call in [
@@ -175,15 +184,19 @@ mod tests {
             engine
                 .eval::<()>(&format!("__inca_native__.{call}"))
                 .unwrap();
-            assert!(dirty(&host).contains(&node), "{call}");
+            assert!(host.take_tab_dirty().contains(&node), "{call}");
         }
         engine
             .eval::<()>("__inca_native__.setAttribute(n, 'tabIndex', 1)")
             .unwrap();
-        let host = host.document.borrow();
-        let attrs = host.tree().get(node).unwrap().attributes();
-        assert_eq!(attrs.get("tabindex"), Some(&AttributeValue::Number(1.0)));
-        assert!(!attrs.contains_key("tabIndex"));
+        host.document.with(
+            |document, node| {
+                let attrs = document.tree().get(node).unwrap().attributes();
+                assert_eq!(attrs.get("tabindex"), Some(&AttributeValue::Number(1.0)));
+                assert!(!attrs.contains_key("tabIndex"));
+            },
+            node,
+        );
     }
 
     #[test]
@@ -340,11 +353,11 @@ mod tests {
     #[test]
     fn blur_of_a_node_the_tree_has_queues_a_request() {
         let (engine, host) = with_loose_node();
-        assert!(!host.document.borrow().focus().has_queued_work());
+        assert!(!host.has_queued_focus_work());
 
         engine.eval::<()>("el.blur()").unwrap();
 
-        assert!(host.document.borrow().focus().has_queued_work());
+        assert!(host.has_queued_focus_work());
     }
 
     #[test]
@@ -356,7 +369,7 @@ mod tests {
 
         engine.eval::<()>("el.blur()").unwrap();
 
-        assert!(!host.document.borrow().focus().has_queued_work());
+        assert!(!host.has_queued_focus_work());
     }
 
     #[rstest]
@@ -368,7 +381,7 @@ mod tests {
 
         engine.eval::<()>("el.focus()").unwrap();
 
-        assert!(!host.document.borrow().focus().has_queued_work());
+        assert!(!host.has_queued_focus_work());
     }
 
     /// An engine with the global `el`, a connected `button` that has a `tabindex`.
@@ -389,7 +402,10 @@ mod tests {
     }
 
     fn queried_indication(host: &Rc<Host>) -> Option<bool> {
-        match host.document.borrow().query_focus() {
+        match host
+            .document
+            .with(|document, ()| document.query_focus(), ())
+        {
             MatchFocus::Given(Some(_), indicated) => Some(indicated),
             _ => None,
         }
@@ -467,15 +483,18 @@ mod tests {
 
         let id: u32 = engine.eval("el.__node_id").unwrap();
         engine.eval::<()>(call).unwrap();
-        let mut document = host.document.borrow_mut();
-        let _plan = document.plan_focus_frame();
-
-        let nodes: Vec<u32> = document
-            .take_reveals()
-            .fresh
-            .iter()
-            .map(|reveal| reveal.node)
-            .collect();
+        let nodes: Vec<u32> = host.document.with_mut(
+            |document, ()| {
+                let _plan = document.plan_focus_frame();
+                document
+                    .take_reveals()
+                    .fresh
+                    .iter()
+                    .map(|reveal| reveal.node)
+                    .collect()
+            },
+            (),
+        );
         assert_eq!(nodes, vec![id; fresh]);
     }
 

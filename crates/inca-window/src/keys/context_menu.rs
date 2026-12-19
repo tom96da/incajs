@@ -24,7 +24,11 @@ impl EventDispatcher {
         let (target, x, y) = {
             let node = target.or_else(|| self.cells.focused_node(window, cx));
             let boxed = node.and_then(|node| {
-                let center = self.cells.window.borrow().layout_of(node)?.bounds.center();
+                let layout = self
+                    .cells
+                    .window
+                    .with(super::super::view::WindowState::layout_of, node);
+                let center = layout?.bounds.center();
                 Some((node, f32::from(center.x), f32::from(center.y)))
             });
             boxed.unwrap_or_else(|| (self.cells.container_at(1.0, 1.0), 1.0, 1.0))
@@ -48,6 +52,7 @@ pub(super) fn shift_f10_opens_context_menu(macos: bool) -> bool {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+    use crate::test_support::html_of;
     use crate::tests::Walked;
     use crate::tests::keys::{Scene, scene};
     use gpui::{Keystroke, TestAppContext};
@@ -70,15 +75,14 @@ mod tests {
     }
 
     fn center_of(s: &Scene, node: NodeId) -> (f32, f32) {
-        let layout = s
-            .cells
-            .window
-            .borrow()
-            .layout
-            .borrow()
-            .get(&node)
-            .copied()
-            .unwrap();
+        let layout = s.cells.window.with(
+            |window, node| {
+                window
+                    .layout
+                    .with(|layout, node| layout.get(&node).copied().unwrap(), node)
+            },
+            node,
+        );
         let center = layout.bounds.center();
         (f32::from(center.x), f32::from(center.y))
     }
@@ -182,11 +186,10 @@ mod tests {
     fn contextmenu_key_without_focus_targets_the_container_at_1_1(cx: &mut TestAppContext) {
         let s = scene(cx);
         for style in ["width", "height"] {
-            s.cells
-                .document
-                .borrow_mut()
-                .set_style_prop(s.first, style, 100.0)
-                .unwrap();
+            s.cells.document.with_mut(
+                |document, (first, style)| document.set_style_prop(first, style, 100.0).unwrap(),
+                (s.first, style),
+            );
         }
         s.in_window(cx, |_, window, cx| window.draw(cx).clear(cx));
         s.key(cx, "menu", false, false);
@@ -201,18 +204,23 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         let s = scene(cx);
-        s.cells
-            .document
-            .borrow_mut()
-            .set_style_prop(s.first, "width", 100.0)
-            .unwrap();
-        s.cells
-            .document
-            .borrow_mut()
-            .set_style_prop(s.first, "height", 100.0)
-            .unwrap();
+        s.cells.document.with_mut(
+            |document, first| document.set_style_prop(first, "width", 100.0).unwrap(),
+            s.first,
+        );
+        s.cells.document.with_mut(
+            |document, first| document.set_style_prop(first, "height", 100.0).unwrap(),
+            s.first,
+        );
         s.focus(cx, s.field);
-        s.cells.window.borrow().layout.borrow_mut().remove(&s.field);
+        s.cells.window.with(
+            |window, field| {
+                window
+                    .layout
+                    .with_mut(|layout, field| layout.remove(&field), field)
+            },
+            s.field,
+        );
         s.key(cx, "menu", false, false);
         let menu = contextmenu(&s);
         assert_eq!(menu.target, EventTargetId::Node(s.first));
@@ -223,7 +231,7 @@ mod tests {
     #[gpui::test]
     fn contextmenu_key_outside_every_box_targets_html(cx: &mut TestAppContext) {
         let s = scene(cx);
-        let html = s.cells.document.borrow().tree().document_element().unwrap();
+        let html = html_of(&s.cells);
         s.key(cx, "menu", false, false);
         assert_eq!(contextmenu(&s).target, EventTargetId::Node(html));
     }

@@ -4,8 +4,9 @@
 //! The native record of an event: the structs, their lifetime marker and
 //! their trace.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 
+use inca_jsfence::ScopedCell;
 // `IncaEvent`, `Held` and `State` derive `JsLifetime`. `IncaEvent` holds JS values through `Held`,
 // whose trace names them. `State` holds none.
 #[allow(clippy::disallowed_types)]
@@ -40,9 +41,9 @@ pub(super) use incaevent::IncaEvent;
 // cover, so the struct sits in a module of its own.
 #[allow(clippy::disallowed_macros, clippy::disallowed_types)]
 mod held {
-    use std::cell::RefCell;
-
     use rquickjs::{JsLifetime, Value};
+
+    use crate::bindings::{JsList, JsSlot};
 
     /// Every JS value an event holds. Each one is traced, so it lives as long as
     /// the event, and a cycle through it is collected. An untraced value aborts
@@ -51,14 +52,14 @@ mod held {
     pub(in crate::event) struct Held<'js> {
         /// What stands for the node the event was last dispatched at, `None`
         /// before the first dispatch.
-        pub(in crate::event) target: RefCell<Option<Value<'js>>>,
+        pub(in crate::event) target: JsSlot<'js>,
         /// What stands for each node of the path while a walk runs, target
         /// first. Empty outside a walk.
-        pub(in crate::event) path: RefCell<Vec<Value<'js>>>,
+        pub(in crate::event) path: JsList<'js>,
         /// What stands for the other node of a mouse or focus event.
         pub(in crate::event) related: Option<Value<'js>>,
         /// The `detail` of a `CustomEvent`, `None` for any other event.
-        pub(in crate::event) detail: RefCell<Option<Value<'js>>>,
+        pub(in crate::event) detail: JsSlot<'js>,
     }
 }
 
@@ -72,7 +73,7 @@ pub(super) use held::Held;
 #[allow(clippy::disallowed_macros)]
 #[derive(JsLifetime)]
 pub(super) struct State {
-    pub(super) name: RefCell<String>,
+    pub(super) name: ScopedCell<String>,
     pub(super) flags: Cell<Flags>,
     pub(super) payload: Payload,
     pub(super) time_stamp: f64,
@@ -194,7 +195,7 @@ mod tests {
     #[test]
     fn a_host_event_owns_only_is_trusted() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -242,7 +243,7 @@ mod tests {
     #[test]
     fn every_event_shares_one_is_trusted_getter() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(&dispatcher, node, "click", "(e) => (globalThis.kept = e)");
         fire_and_read(&dispatcher, node, "click", &EventPayload::None);
 
@@ -272,7 +273,7 @@ mod tests {
         #[case] key: &str,
     ) {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -318,7 +319,7 @@ mod tests {
         #[case] check: &str,
     ) {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -341,7 +342,7 @@ mod tests {
     #[test]
     fn a_field_getter_throws_type_error_for_an_event_of_another_kind() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         for event in ["mousedown", "click", "wheel", "keydown", "focus"] {
             listen(
                 &dispatcher,
@@ -422,7 +423,7 @@ mod tests {
     #[test]
     fn a_mouse_field_getter_reads_a_wheel_event() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         for event in ["mousedown", "wheel"] {
             listen(
                 &dispatcher,
@@ -563,7 +564,7 @@ mod tests {
         #[case] want: serde_json::Value,
     ) {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -594,7 +595,7 @@ mod tests {
         #[case] want: u32,
     ) {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -624,7 +625,7 @@ mod tests {
         #[case] want: u32,
     ) {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -647,7 +648,7 @@ mod tests {
     #[test]
     fn the_view_of_a_host_event_reads_null() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -673,7 +674,7 @@ mod tests {
         #[case] want: u32,
     ) {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(&dispatcher, node, event, "(e) => out.push(e.which)");
 
         let out = fire_and_read(&dispatcher, node, event, &payload);
@@ -689,7 +690,7 @@ mod tests {
         #[case] payload: EventPayload,
     ) {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(&dispatcher, node, event, "(e) => out.push(e.detail)");
 
         let out = fire_and_read(&dispatcher, node, event, &payload);

@@ -22,24 +22,28 @@ impl EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) -> bool {
-        let (lost, got) = {
-            let mut document = self.cells.document.borrow_mut();
-            let mut window_state = self.cells.window.borrow_mut();
-            let pending = document.drop_stale_capture_request();
-            let lost = window_state.capture_active.map(|node| {
-                if document.tree().is_connected(node) {
-                    EventTargetId::Node(node)
-                } else {
-                    EventTargetId::Node(document.document())
-                }
-            });
-            let got = pending.map(EventTargetId::Node);
-            if lost == got {
-                return false;
-            }
-            window_state.capture_active = pending;
-            (lost, got)
-        };
+        let held = self.captured();
+        let (pending, lost) = self.cells.document.with_mut(
+            |document, held: Option<NodeId>| {
+                let pending = document.drop_stale_capture_request();
+                let lost = held.map(|node| {
+                    if document.tree().is_connected(node) {
+                        EventTargetId::Node(node)
+                    } else {
+                        EventTargetId::Node(document.document())
+                    }
+                });
+                (pending, lost)
+            },
+            held,
+        );
+        let got = pending.map(EventTargetId::Node);
+        if lost == got {
+            return false;
+        }
+        self.cells
+            .window
+            .with_mut(|window, pending| window.capture_active = pending, pending);
         let capture = pointer_payload(payload, button);
         for (event, target) in [("lostpointercapture", lost), ("gotpointercapture", got)] {
             match target {
@@ -55,7 +59,9 @@ impl EventDispatcher {
 
     /// The node holding the capture.
     pub(super) fn captured(&self) -> Option<NodeId> {
-        self.cells.window.borrow().capture_active
+        self.cells
+            .window
+            .with(|window, ()| window.capture_active, ())
     }
 
     /// The node the pointer events of an input over `target` go to.
@@ -85,8 +91,9 @@ impl EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+    use crate::test_support::{append, document_node, has_state};
     use crate::tests::pointer::{Scene, scene};
-    use crate::tests::state;
+
     use gpui::TestAppContext;
     use inca_document::{EventPayload, MousePayload, PointerSource};
     use inca_gpui::EventSink;
@@ -289,11 +296,7 @@ mod tests {
         let mut s = captured(cx, "a");
         let (a, b) = (s.a, s.b);
         s.moved(a, (2.0, 2.0));
-        s.cells
-            .document
-            .borrow_mut()
-            .append_child(&*s.cells.window.borrow(), b, a)
-            .unwrap();
+        append(&s.cells, b, a);
         s.take();
         s.moved(b, (5.0, 5.0));
         let got = s.take();
@@ -323,15 +326,14 @@ mod tests {
         let mut s = captured(cx, "a");
         let (a, b) = (s.a, s.b);
         s.moved(a, (2.0, 2.0));
-        let document = s.cells.document.borrow().document();
+        let document = document_node(&s.cells);
         s.watch(document);
         s.take();
-        drop(
-            s.cells
-                .document
-                .borrow_mut()
-                .destroy_node(&mut *s.cells.window.borrow_mut(), a),
-        );
+        drop(s.cells.document.with_mut_both(
+            &s.cells.window,
+            |document, window, a| document.destroy_node(window, a),
+            a,
+        ));
         s.moved(b, (5.0, 5.0));
         let got = s.take();
         assert_eq!(
@@ -362,10 +364,9 @@ mod tests {
         let a = s.a;
         s.moved(a, (2.0, 2.0));
         s.moved(a, (3.0, 3.0));
-        let cells = s.cells.document.borrow();
 
-        assert!(state(&cells, s.a, ":hover"));
-        assert!(!state(&cells, s.b, ":hover"));
+        assert!(has_state(&s.cells, s.a, ":hover"));
+        assert!(!has_state(&s.cells, s.b, ":hover"));
     }
 
     #[gpui::test]

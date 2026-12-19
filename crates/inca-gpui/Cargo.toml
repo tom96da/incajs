@@ -52,6 +52,5 @@ gpui_platform = { workspace = true, features = ["font-kit"] }
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dev-dependencies]
 gpui_platform = { workspace = true, features = ["wayland", "x11"] }
 
-
 [lints]
 workspace = true

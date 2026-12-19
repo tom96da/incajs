@@ -17,23 +17,25 @@ struct Disabled {
 
 fn mount_disabled(cx: &mut TestAppContext, listening: &[(&str, &[&str])]) -> Disabled {
     let host = Rig::default();
-    let (root, button, kid) = {
-        let view = host.window.borrow();
-        let mut host = host.document.borrow_mut();
-        let root = host.create_node("div").unwrap();
-        host.set_style_prop(root, "width", 200.0).unwrap();
-        host.set_style_prop(root, "height", 200.0).unwrap();
-        let button = host.create_node("button").unwrap();
-        host.set_style_prop(button, "width", 100.0).unwrap();
-        host.set_style_prop(button, "height", 50.0).unwrap();
-        host.set_attribute(button, "disabled", true).unwrap();
-        host.append_child(&*view, root, button).unwrap();
-        let kid = host.create_node("div").unwrap();
-        host.set_style_prop(kid, "width", 100.0).unwrap();
-        host.set_style_prop(kid, "height", 50.0).unwrap();
-        host.append_child(&*view, button, kid).unwrap();
-        (root, button, kid)
-    };
+    let (root, button, kid) = host.cells.document.with_mut_viewing(
+        &host.cells.window,
+        |host, view, ()| {
+            let root = host.create_node("div").unwrap();
+            host.set_style_prop(root, "width", 200.0).unwrap();
+            host.set_style_prop(root, "height", 200.0).unwrap();
+            let button = host.create_node("button").unwrap();
+            host.set_style_prop(button, "width", 100.0).unwrap();
+            host.set_style_prop(button, "height", 50.0).unwrap();
+            host.set_attribute(button, "disabled", true).unwrap();
+            host.append_child(view, root, button).unwrap();
+            let kid = host.create_node("div").unwrap();
+            host.set_style_prop(kid, "width", 100.0).unwrap();
+            host.set_style_prop(kid, "height", 50.0).unwrap();
+            host.append_child(view, button, kid).unwrap();
+            (root, button, kid)
+        },
+        (),
+    );
     let engine = wiring::engine_for(&host);
     engine.eval::<()>("globalThis.seen = [];").unwrap();
     for (name, events) in listening {
@@ -114,11 +116,12 @@ fn a_disabled_button_and_its_ancestors_get_no_pointer_event(
 
     d.press_and_release((10.0, 10.0), click_count);
     let disabled = d.seen();
-    d.host
-        .document
-        .borrow_mut()
-        .remove_attribute(d.button, "disabled")
-        .unwrap();
+    d.host.document.with_mut(
+        |document, button| {
+            document.remove_attribute(button, "disabled").unwrap();
+        },
+        d.button,
+    );
     d.press_and_release((10.0, 10.0), click_count);
 
     assert_eq!(disabled, []);

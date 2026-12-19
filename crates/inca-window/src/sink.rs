@@ -18,16 +18,16 @@ impl EventSink for EventDispatcher {
     }
 
     fn clear_layout(&self) {
-        self.cells.window.borrow().layout.borrow_mut().clear();
+        self.cells
+            .window
+            .with(|window, ()| window.clear_layout(), ());
     }
 
     fn record_layout(&self, node_id: NodeId, layout: inca_gpui::NodeLayout) {
-        self.cells
-            .window
-            .borrow()
-            .layout
-            .borrow_mut()
-            .insert(node_id, layout);
+        self.cells.window.with(
+            |window, (node_id, layout)| window.record_layout(node_id, layout),
+            (node_id, layout),
+        );
     }
 
     fn fire(
@@ -57,22 +57,34 @@ impl EventSink for EventDispatcher {
     }
 
     fn focus_handle(&self, node_id: NodeId) -> Option<gpui::FocusHandle> {
-        let document = self.cells.document.borrow();
-        let window = self.cells.window.borrow();
-        window.focus.handle(node_id).or_else(|| {
-            (Some(node_id) == document.tree().document_element())
-                .then(|| window.focus.parked_handle())
+        self.cells.focus_handle(node_id).or_else(|| {
+            let top = self
+                .cells
+                .document
+                .with(|document, ()| document.tree().document_element(), ());
+            (Some(node_id) == top)
+                .then(|| {
+                    self.cells
+                        .window
+                        .with(|window, ()| window.focus.parked_handle(), ())
+                })
                 .flatten()
         })
     }
 
     fn scroll_handle(&self, node_id: NodeId) -> Option<ScrollHandle> {
-        Some(self.cells.window.borrow().scroll_handle(node_id))
+        Some(
+            self.cells
+                .window
+                .with(super::view::WindowState::scroll_handle, node_id),
+        )
     }
 
     fn wheel_axes(&self, node_id: NodeId) -> Option<inca_style::WheelAxes> {
-        let document = self.cells.document.borrow();
-        inca_style::wheel_axes(document.tree(), document.style(), node_id)
+        self.cells.document.with(
+            |document, node_id| inca_style::wheel_axes(document.tree(), document.style(), node_id),
+            node_id,
+        )
     }
 
     /// The first call of an update computes the delta and defers clearing it,
@@ -179,14 +191,16 @@ impl EventSink for EventDispatcher {
     }
 
     fn hover_changed(&self, node_id: NodeId, hovered: bool, window: &mut Window, cx: &mut App) {
-        {
-            let mut set = self.state.hovered.borrow_mut();
-            if hovered {
-                set.insert(node_id);
-            } else {
-                set.remove(&node_id);
-            }
-        }
+        self.state.hovered.with_mut(
+            |set, (node_id, hovered)| {
+                if hovered {
+                    set.insert(node_id);
+                } else {
+                    set.remove(&node_id);
+                }
+            },
+            (node_id, hovered),
+        );
         self.schedule_hover_report(window, cx);
     }
 
@@ -270,11 +284,10 @@ impl EventSink for EventDispatcher {
     }
 
     fn record_text_control(&self, node_id: NodeId, layout: TextControlLayout) {
-        let window = self.cells.window.borrow();
-        window
-            .text_control_layouts
-            .borrow_mut()
-            .insert(node_id, layout);
+        self.cells.window.with(
+            |window, (node_id, layout)| window.record_text_control(node_id, layout),
+            (node_id, layout),
+        );
     }
 
     fn input_request(
@@ -310,7 +323,10 @@ impl EventDispatcher {
     /// Runs the key step of the focus before the dispatch, so a `keydown` listener sees the
     /// indication, and redraws when a rule reads it. Returns whether it redrew.
     fn key_pressed(&self, counts: bool, window: &mut Window) -> bool {
-        let changed = self.cells.document.borrow_mut().key_pressed(counts);
+        let changed = self
+            .cells
+            .document
+            .with_mut(inca_document::DocumentState::key_pressed, counts);
         self.restyle(changed, false, window)
     }
 }
@@ -319,7 +335,7 @@ impl EventDispatcher {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::EventDispatcher;
-    use crate::test_support::{body, cells};
+    use crate::test_support::{append, body, body_of, cells, document_node, html_of, remove};
     use crate::tests::keys::{Scene, scene, send_key};
     use crate::tests::{FakeScript, Walked, fake_dispatcher};
     use gpui::{Keystroke, Modifiers, TestAppContext, VisualTestContext};
@@ -336,7 +352,13 @@ mod tests {
     fn an_out_of_range_button_does_not_panic() {
         let (dispatcher, _host, _fake) = fake_dispatcher();
         assert_eq!(dispatcher.update_held_buttons("mousedown", 200), 0);
-        assert_eq!(dispatcher.cells.window.borrow().held_buttons, 0);
+        assert_eq!(
+            dispatcher
+                .cells
+                .window
+                .with(|window, ()| window.held_buttons, ()),
+            0
+        );
     }
 
     #[test]
@@ -363,7 +385,7 @@ mod tests {
     fn the_element_of_the_document_answers_with_the_parked_handle(cx: &mut TestAppContext) {
         let (dispatcher, cells, _fake) = fake_dispatcher();
         park(cx, &dispatcher);
-        let html = cells.document.borrow().tree().document_element().unwrap();
+        let html = html_of(&cells);
 
         assert!(inca_gpui::EventSink::focus_handle(&dispatcher, html).is_some());
     }
@@ -372,33 +394,16 @@ mod tests {
     fn html_outside_the_document_answers_with_no_handle(cx: &mut TestAppContext) {
         let (dispatcher, cells, _fake) = fake_dispatcher();
         park(cx, &dispatcher);
-        let html = {
-            let state = &mut *cells.document.borrow_mut();
-            let document = state.document();
-            let html = state.tree().document_element().unwrap();
-            state
-                .remove_child(&*cells.window.borrow(), document, html)
-                .unwrap();
-            html
-        };
+        let html = html_of(&cells);
+        remove(&cells, document_node(&cells), html);
 
         assert!(inca_gpui::EventSink::focus_handle(&dispatcher, html).is_none());
     }
 
     /// `html`, `body` and the document of the scene.
     fn top_nodes(s: &Scene) -> (NodeId, NodeId, NodeId) {
-        let document = s.cells.document.borrow();
-        let html = document.tree().document_element().unwrap();
-        (html, body(&document), document.document())
-    }
-
-    /// Takes `child` out of `parent` in the document of the scene.
-    fn remove(s: &Scene, parent: NodeId, child: NodeId) {
-        s.cells
-            .document
-            .borrow_mut()
-            .remove_child(&*s.cells.window.borrow(), parent, child)
-            .unwrap();
+        let html = html_of(&s.cells);
+        (html, body_of(&s.cells), document_node(&s.cells))
     }
 
     /// `type@target:key` of each key walk in `walks`.
@@ -421,7 +426,7 @@ mod tests {
     /// window that draws no node, so the detached tree is never rendered.
     fn detached(
         cx: &mut TestAppContext,
-        removed: impl Fn(&DocumentState) -> (NodeId, NodeId),
+        removed: fn(&DocumentState) -> (NodeId, NodeId),
     ) -> (
         EventDispatcher,
         Rc<FakeScript>,
@@ -429,13 +434,12 @@ mod tests {
         &mut VisualTestContext,
     ) {
         let (dispatcher, cells, fake) = fake_dispatcher();
-        let html = cells.document.borrow().tree().document_element().unwrap();
-        let (parent, child) = removed(&cells.document.borrow());
-        cells
-            .document
-            .borrow_mut()
-            .remove_child(&*cells.window.borrow(), parent, child)
-            .unwrap();
+        let html = html_of(&cells);
+        let (parent, child) = cells.document.with(
+            |document, removed: fn(&DocumentState) -> (NodeId, NodeId)| removed(document),
+            removed,
+        );
+        remove(&cells, parent, child);
         (dispatcher, fake, html, cx.add_empty_window())
     }
 
@@ -486,16 +490,12 @@ mod tests {
             s.dispatcher
                 .modifiers_changed(Modifiers::none(), window, cx);
         });
-        remove(&s, document, html);
+        remove(&s.cells, document, html);
         s.in_window(cx, |s, window, cx| {
             s.dispatcher.modifiers_changed(shift, window, cx);
         });
         let without = key_walks(&s);
-        s.cells
-            .document
-            .borrow_mut()
-            .append_child(&*s.cells.window.borrow(), document, html)
-            .unwrap();
+        append(&s.cells, document, html);
 
         s.in_window(cx, |s, window, cx| {
             s.dispatcher.modifiers_changed(both, window, cx);
@@ -634,12 +634,11 @@ mod tests {
         s.focus(cx, s.first);
         let (other, _wake) = cells();
         // A view other than the window's keeps the handle, so the platform focus names a gone node.
-        drop(
-            s.cells
-                .document
-                .borrow_mut()
-                .destroy_node(&mut *other.window.borrow_mut(), s.first),
-        );
+        drop(s.cells.document.with_mut_both(
+            &other.window,
+            |document, window, first| document.destroy_node(window, first),
+            s.first,
+        ));
         s.forget();
 
         s.key(cx, "f5", false, false);
@@ -656,7 +655,10 @@ mod tests {
     }
 
     fn indicated(s: &Scene, node: NodeId) -> bool {
-        s.cells.document.borrow().tree().is_focus_indicated(node)
+        s.cells.document.with(
+            |document, node| document.tree().is_focus_indicated(node),
+            node,
+        )
     }
 
     #[gpui_cases]
@@ -772,10 +774,10 @@ mod tests {
     fn a_prevented_mousedown_leaves_the_keyboard_as_the_last_input(cx: &mut TestAppContext) {
         let s = scene(cx);
         s.key(cx, "a", false, false);
-        s.cells
-            .document
-            .borrow_mut()
-            .request_focus_visible(s.first, false, false);
+        s.cells.document.with_mut(
+            |document, first| document.request_focus_visible(first, false, false),
+            s.first,
+        );
         s.focus(cx, s.first);
         s.cancel_at(s.second, "mousedown");
         s.mouse_down(cx, s.second);

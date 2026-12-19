@@ -154,6 +154,7 @@ fn types_character(keystroke: &gpui::Keystroke, macos: bool) -> bool {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+    use crate::test_support::{append, create, html_of};
     use crate::tests::keys::{Scene, input_scene, scene};
     use gpui::{Keystroke, TestAppContext};
     use inca_gpui::InputRequest;
@@ -358,7 +359,10 @@ mod tests {
         let (cells, button, field) = (s.cells.clone(), s.first, s.field);
         s.on_walk(move |walked| {
             if walked.name == "keydown" && walked.target_text() == field.to_string() {
-                cells.document.borrow_mut().request_focus(button, false);
+                cells.document.with_mut(
+                    |document, button| document.request_focus(button, false),
+                    button,
+                );
             }
             false
         });
@@ -438,16 +442,15 @@ mod tests {
     impl Scene {
         /// Moves `plain` between `first` and `second`.
         fn plain_between_the_buttons(&self) {
-            self.cells
-                .document
-                .borrow_mut()
-                .insert_before(
-                    &*self.cells.window.borrow(),
-                    self.parent,
-                    self.plain,
-                    Some(self.second),
-                )
-                .unwrap();
+            self.cells.document.with_mut_viewing(
+                &self.cells.window,
+                |document, window, (parent, plain, second)| {
+                    document
+                        .insert_before(window, parent, plain, Some(second))
+                        .unwrap()
+                },
+                (self.parent, self.plain, self.second),
+            );
         }
     }
 
@@ -475,7 +478,7 @@ mod tests {
         let s = scene(cx);
         s.plain_between_the_buttons();
         s.mouse_down(cx, s.plain);
-        let html = s.cells.document.borrow().tree().document_element().unwrap();
+        let html = html_of(&s.cells);
         s.mouse_down(cx, html);
         s.key(cx, "shift-tab", false, false);
         assert_eq!(s.focused(cx), Some(s.field));
@@ -552,11 +555,12 @@ mod tests {
         let node = match origin {
             "button" => s.button,
             "a" => {
-                let mut document = s.cells.document.borrow_mut();
-                let link = document.create_node("a").unwrap();
-                document.set_attribute(link, "href", "u").unwrap();
-                let window = s.cells.window.borrow();
-                document.append_child(&*window, s.parent, link).unwrap();
+                let link = create(&s.cells, "a");
+                s.cells.document.with_mut(
+                    |document, link| document.set_attribute(link, "href", "u").unwrap(),
+                    link,
+                );
+                append(&s.cells, s.parent, link);
                 link
             }
             _ => s.input,
@@ -617,9 +621,10 @@ mod tests {
     #[gpui::test]
     fn a_control_tab_at_a_div_is_not_consumed(cx: &mut TestAppContext) {
         let s = tab_scene(cx, "button");
-        let mut document = s.cells.document.borrow_mut();
-        document.set_attribute(s.parent, "tabindex", "0").unwrap();
-        drop(document);
+        s.cells.document.with_mut(
+            |document, parent| document.set_attribute(parent, "tabindex", "0").unwrap(),
+            s.parent,
+        );
         s.focus(cx, s.parent);
         assert!(!s.key(cx, "ctrl-tab"));
     }
@@ -627,7 +632,10 @@ mod tests {
     #[gpui::test]
     fn a_typed_key_with_nothing_focused_fires_its_key_events_at_body(cx: &mut TestAppContext) {
         let s = scene(cx);
-        let body = crate::test_support::body(&s.cells.document.borrow());
+        let body = s
+            .cells
+            .document
+            .with(|document, ()| crate::test_support::body(document), ());
         s.key(cx, "x->x", false, false);
         s.key(cx, "x", true, false);
         assert_eq!(

@@ -42,7 +42,11 @@ pub(crate) fn maybe_auto_resize_to_content(app: &HostedApp, window: &mut Window)
         return;
     }
     let window_config = app.window_config.as_ref();
-    let content = content_window_size(&app.session.host.document.borrow());
+    let content = app
+        .session
+        .host
+        .document
+        .with(|document, ()| content_window_size(document), ());
     let ready =
         |done: bool, pick: fn(&config::WindowConfig) -> Option<f32>, content: Option<f32>| {
             !done
@@ -280,14 +284,18 @@ mod tests {
 
     /// Declares each given dimension on `html`.
     fn mount_partial(app: &HostedApp, width: Option<f64>, height: Option<f64>) {
-        let mut host = app.session.host.document.borrow_mut();
-        let content = host.tree().document_element().unwrap();
-        if let Some(width) = width {
-            host.set_style_prop(content, "width", width).unwrap();
-        }
-        if let Some(height) = height {
-            host.set_style_prop(content, "height", height).unwrap();
-        }
+        app.session.host.document.with_mut(
+            |host, (width, height): (Option<f64>, Option<f64>)| {
+                let content = host.tree().document_element().unwrap();
+                if let Some(width) = width {
+                    host.set_style_prop(content, "width", width).unwrap();
+                }
+                if let Some(height) = height {
+                    host.set_style_prop(content, "height", height).unwrap();
+                }
+            },
+            (width, height),
+        );
     }
 
     #[gpui::test]

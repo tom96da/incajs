@@ -9,6 +9,7 @@
 
 use crate::support::rig::{self as wiring, Rig};
 use gpui::{TestAppContext, prelude::*};
+use inca_document::DocumentState;
 use inca_jsenv::Engine;
 use inca_node::NodeId;
 use inca_test_macros::gpui_cases;
@@ -20,18 +21,18 @@ fn build_focusable_pair() -> (Rig, NodeId, NodeId) {
     (host, parent, children[0])
 }
 
+fn children_of(host: &Rig, parent: NodeId) -> Vec<NodeId> {
+    host.document.with(
+        |document, parent| document.tree().get(parent).unwrap().children().to_vec(),
+        parent,
+    )
+}
+
 /// Records `type:target` of `"focus"` and `"blur"` on the children of
 /// `parent`.
 fn install_focus_recorder(engine: &Engine, host: &Rig, parent: NodeId) {
     engine.eval::<()>("globalThis.seen = [];").unwrap();
-    let children = host
-        .document
-        .borrow()
-        .tree()
-        .get(parent)
-        .unwrap()
-        .children()
-        .to_vec();
+    let children = children_of(host, parent);
     wiring::listen_each(
         engine,
         &children,
@@ -56,7 +57,7 @@ fn focus_node_dispatches_focus_next_frame(cx: &mut TestAppContext) {
     );
 
     cx.update_window(window.into(), |_root, window, cx| {
-        host.document.borrow_mut().request_focus(a, true);
+        wiring::request_focus(&host, a);
         window.draw(cx).clear(cx);
     })
     .unwrap();
@@ -79,7 +80,7 @@ fn blur_node_with_nothing_focused_reports_nothing(cx: &mut TestAppContext) {
     let window = wiring::mount_active(cx, &host, &engine, parent);
 
     cx.update_window(window.into(), |_root, window, cx| {
-        host.document.borrow_mut().request_blur(a);
+        host.document.with_mut(DocumentState::request_blur, a);
         window.draw(cx).clear(cx);
     })
     .unwrap();
@@ -104,7 +105,7 @@ fn destroying_a_focused_node_reports_no_blur(cx: &mut TestAppContext) {
     let window = wiring::mount_active(cx, &host, &engine, parent);
 
     cx.update_window(window.into(), |_root, window, cx| {
-        host.document.borrow_mut().request_focus(a, true);
+        wiring::request_focus(&host, a);
         window.draw(cx).clear(cx);
     })
     .unwrap();
@@ -112,11 +113,11 @@ fn destroying_a_focused_node_reports_no_blur(cx: &mut TestAppContext) {
     engine.eval::<()>("globalThis.seen = [];").unwrap();
 
     cx.update_window(window.into(), |_root, window, cx| {
-        drop(
-            host.document
-                .borrow_mut()
-                .destroy_node(&mut *host.window.borrow_mut(), a),
-        );
+        drop(host.cells.document.with_mut_both(
+            &host.cells.window,
+            |document, window, a| document.destroy_node(window, a),
+            a,
+        ));
         window.draw(cx).clear(cx);
     })
     .unwrap();
@@ -135,17 +136,14 @@ fn destroying_a_focused_node_reports_no_blur(cx: &mut TestAppContext) {
 #[gpui::test]
 fn two_focus_node_calls_before_the_next_frame_both_take_effect(cx: &mut TestAppContext) {
     let (host, parent, a) = build_focusable_pair();
-    let b = {
-        let host = host.document.borrow();
-        host.tree().get(parent).unwrap().children()[1]
-    };
+    let b = children_of(&host, parent)[1];
     let engine = wiring::engine_for(&host);
     install_focus_recorder(&engine, &host, parent);
     let window = wiring::mount_active(cx, &host, &engine, parent);
 
     cx.update_window(window.into(), |_root, window, cx| {
-        host.document.borrow_mut().request_focus(a, true);
-        host.document.borrow_mut().request_focus(b, true);
+        wiring::request_focus(&host, a);
+        wiring::request_focus(&host, b);
         window.draw(cx).clear(cx);
     })
     .unwrap();
@@ -197,19 +195,12 @@ fn blur_node_of_a_node_that_is_not_focused_is_a_no_op(
     other: Option<usize>,
 ) {
     let (host, parent, a) = build_focusable_pair();
-    let other_id = other.map_or(999, |i| {
-        host.document
-            .borrow()
-            .tree()
-            .get(parent)
-            .unwrap()
-            .children()[i]
-    });
+    let other_id = other.map_or(999, |i| children_of(&host, parent)[i]);
     let engine = wiring::engine_for(&host);
     install_focus_recorder(&engine, &host, parent);
     let window = wiring::mount_active(cx, &host, &engine, parent);
     cx.update_window(window.into(), |_root, window, cx| {
-        host.document.borrow_mut().request_focus(a, true);
+        wiring::request_focus(&host, a);
         window.draw(cx).clear(cx);
     })
     .unwrap();
@@ -217,7 +208,8 @@ fn blur_node_of_a_node_that_is_not_focused_is_a_no_op(
     engine.eval::<()>("globalThis.seen = [];").unwrap();
 
     cx.update_window(window.into(), |_root, window, cx| {
-        host.document.borrow_mut().request_blur(other_id);
+        host.document
+            .with_mut(DocumentState::request_blur, other_id);
         window.draw(cx).clear(cx);
     })
     .unwrap();
@@ -236,13 +228,7 @@ fn blur_node_of_a_node_that_is_not_focused_is_a_no_op(
 #[gpui::test]
 fn each_focus_transition_gets_its_own_event_id(cx: &mut TestAppContext) {
     let (host, parent, a) = build_focusable_pair();
-    let b = host
-        .document
-        .borrow()
-        .tree()
-        .get(parent)
-        .unwrap()
-        .children()[1];
+    let b = children_of(&host, parent)[1];
     let engine = wiring::engine_for(&host);
     engine.eval::<()>("globalThis.seen = [];").unwrap();
     for node in [a, b] {
@@ -263,7 +249,7 @@ fn each_focus_transition_gets_its_own_event_id(cx: &mut TestAppContext) {
     for targets in [vec![a, b], vec![a]] {
         cx.update_window(window.into(), |_root, window, cx| {
             for target in targets {
-                host.document.borrow_mut().request_focus(target, true);
+                wiring::request_focus(&host, target);
             }
             window.draw(cx).clear(cx);
         })
@@ -298,13 +284,7 @@ fn focus_changes_fire_four_events_with_related_targets(cx: &mut TestAppContext) 
         RemoveTabindex(usize),
     }
     let (host, parent, a) = build_focusable_pair();
-    let b = host
-        .document
-        .borrow()
-        .tree()
-        .get(parent)
-        .unwrap()
-        .children()[1];
+    let b = children_of(&host, parent)[1];
     let engine = wiring::engine_for(&host);
     engine.eval::<()>("globalThis.seen = [];").unwrap();
     for (node, events) in [
@@ -364,15 +344,18 @@ fn focus_changes_fire_four_events_with_related_targets(cx: &mut TestAppContext) 
     for (step, want) in steps {
         engine.eval::<()>("globalThis.seen = [];").unwrap();
         cx.update_window(window.into(), |_root, window, cx| {
-            let mut host = host.document.borrow_mut();
             match step {
-                Step::Focus(i) => host.request_focus(nodes[i], true),
-                Step::Blur(i) => host.request_blur(nodes[i]),
-                Step::RemoveTabindex(i) => {
-                    host.remove_attribute(nodes[i], "tabindex").unwrap();
-                }
+                Step::Focus(i) => wiring::request_focus(&host, nodes[i]),
+                Step::Blur(i) => host
+                    .document
+                    .with_mut(DocumentState::request_blur, nodes[i]),
+                Step::RemoveTabindex(i) => host.document.with_mut(
+                    |document, node| {
+                        document.remove_attribute(node, "tabindex").unwrap();
+                    },
+                    nodes[i],
+                ),
             }
-            drop(host);
             window.draw(cx).clear(cx);
         })
         .unwrap();
@@ -404,7 +387,7 @@ fn an_ancestor_becoming_display_none_blurs_the_focused_node(cx: &mut TestAppCont
     }
     let window = wiring::mount_active(cx, &host, &engine, parent);
     cx.update_window(window.into(), |_, window, cx| {
-        host.document.borrow_mut().request_focus(a, true);
+        wiring::request_focus(&host, a);
         window.draw(cx).clear(cx);
     })
     .unwrap();
@@ -428,7 +411,7 @@ fn an_ancestor_becoming_display_none_blurs_the_focused_node(cx: &mut TestAppCont
 #[gpui::test]
 fn a_node_that_was_never_attached_cannot_take_focus(cx: &mut TestAppContext) {
     let (host, parent, _) = wiring::focusable_tree(0, false);
-    let body = crate::support::body(&host.document.borrow());
+    let body = wiring::body_of(&host.cells);
     let engine = wiring::engine_for(&host);
     let window = wiring::mount_active(cx, &host, &engine, parent);
     engine
@@ -481,14 +464,8 @@ fn a_node_focused_before_its_first_insert_takes_focus_when_inserted(cx: &mut Tes
 #[gpui::test]
 fn focusing_a_node_that_takes_no_focus_reaches_no_listener(cx: &mut TestAppContext) {
     let (host, parent, _) = build_focusable_pair();
-    let plain = {
-        let mut document = host.document.borrow_mut();
-        let plain = document.create_node("div").unwrap();
-        document
-            .append_child(&*host.window.borrow(), parent, plain)
-            .unwrap();
-        plain
-    };
+    let plain = wiring::create(&host.cells, "div");
+    wiring::append(&host.cells, parent, plain);
     let engine = wiring::engine_for(&host);
     install_focus_recorder(&engine, &host, parent);
     let window = wiring::mount_active(cx, &host, &engine, parent);

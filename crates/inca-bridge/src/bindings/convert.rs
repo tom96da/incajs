@@ -6,7 +6,7 @@ use rquickjs::function::Opt;
 use rquickjs::{Class, Ctx, Exception, FromJs, IntoJs, Result as JsResult, Value};
 
 use inca_document::geometry::Align;
-use inca_node::{MarkupNamespace, NodeId, TreeError, VirtualNode, VirtualTree};
+use inca_node::{MarkupNamespace, NodeId, TreeError};
 
 use crate::abort::IncaSignal;
 use crate::event::WINDOW_TAG;
@@ -249,16 +249,6 @@ pub(crate) fn or_null<'js, T: IntoJs<'js>>(
         Some(value) => value.into_js(ctx),
         None => Ok(Value::new_null(ctx.clone())),
     }
-}
-
-/// The node `id` of `tree`, or a thrown `TypeError` when it does not exist.
-pub(crate) fn existing_node<'a>(
-    ctx: &Ctx<'_>,
-    tree: &'a VirtualTree,
-    id: NodeId,
-) -> JsResult<&'a VirtualNode> {
-    tree.get(id)
-        .ok_or_else(|| throw_tree_error(ctx, TreeError::NodeNotFound(id)))
 }
 
 pub(crate) fn throw_tree_error(ctx: &Ctx<'_>, err: TreeError) -> rquickjs::Error {

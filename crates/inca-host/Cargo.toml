@@ -25,6 +25,7 @@ inca-bridge = { path = "../inca-bridge" }
 inca-document = { path = "../inca-document" }
 inca-gpui = { path = "../inca-gpui" }
 inca-jsenv = { path = "../inca-jsenv" }
+inca-jsfence = { path = "../inca-jsfence" }
 inca-node = { path = "../inca-node" }
 inca-style = { path = "../inca-style" }
 inca-window = { path = "../inca-window" }

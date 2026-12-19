@@ -33,16 +33,12 @@ fn repeated_builds_with_no_event_never_touch_the_js_engine() {
     let dispatcher = host.dispatcher(&engine, inca_jsenv::stderr_reporter());
 
     for _ in 0..5 {
-        let host = host.document.borrow();
-        let _ = render_tree(
-            host.tree(),
-            host.style(),
+        let _ = render(
+            &host.document,
             node,
             dispatcher.dispatcher(),
             Scrollbars::Overlay,
-            None,
-        )
-        .unwrap();
+        );
     }
 
     assert_eq!(
@@ -110,13 +106,15 @@ fn click_dispatches_to_js_exactly_once(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_listener_registered_after_the_first_render_still_fires(cx: &mut TestAppContext) {
     let host = Rig::default();
-    let node = {
-        let mut host = host.document.borrow_mut();
-        let node = host.create_node("div").unwrap();
-        host.set_style_prop(node, "width", 100.0).unwrap();
-        host.set_style_prop(node, "height", 100.0).unwrap();
-        node
-    };
+    let node = host.document.with_mut(
+        |host, ()| {
+            let node = host.create_node("div").unwrap();
+            host.set_style_prop(node, "width", 100.0).unwrap();
+            host.set_style_prop(node, "height", 100.0).unwrap();
+            node
+        },
+        (),
+    );
     let engine = wiring::engine_for(&host);
     let dispatcher = host.dispatcher(&engine, inca_jsenv::stderr_reporter());
 
@@ -228,7 +226,7 @@ fn failures_from_click(cx: &mut TestAppContext, body: &str) -> Vec<EngineError> 
     cx.simulate_click(point(px(10.0), px(10.0)), Modifiers::none());
     cx.run_until_parked();
 
-    reported.take()
+    wiring::errors(&reported)
 }
 
 #[gpui::test]

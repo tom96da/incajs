@@ -19,5 +19,5 @@ pub(crate) use insert_markup::install_insert_markup;
 pub(crate) use insert_nodes::install_insert_nodes;
 pub(crate) use links::install as install_members;
 pub(crate) use links::install_node;
-pub(crate) use mutation::{install_mutation, removed_subtrees};
+pub(crate) use mutation::{install_mutation, removed_array, removed_lists};
 pub(crate) use tree::install_tree;

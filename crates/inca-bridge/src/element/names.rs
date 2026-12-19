@@ -8,7 +8,7 @@
 
 use std::rc::Rc;
 
-use rquickjs::{Ctx, Exception, IntoJs, Result as JsResult, Value};
+use rquickjs::{Ctx, Exception, Result as JsResult, Value};
 
 use inca_document::{NameError, is_element_local_name, validate_and_extract};
 use inca_jsenv::class::define_this_getter;
@@ -50,8 +50,7 @@ fn create_element<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, String) -> JsResult<
         let proto = prototype_of(&ctx, &parts)?;
         let id = host
             .document
-            .borrow_mut()
-            .create_node(tag)
+            .with_mut(|document, tag: String| document.create_node(tag), tag)
             .map_err(|err| throw_tree_error(&ctx, err))?;
         handle_result(&ctx, proto, &parts, id, Some(id))
     }
@@ -71,8 +70,20 @@ fn create_element_ns<'js>(
         let proto = prototype_of(&ctx, &parts)?;
         let id = host
             .document
-            .borrow_mut()
-            .create_element_ns(namespace.as_deref(), prefix, local_name)
+            .with_mut(
+                |document, (namespace, prefix, local_name): (Option<String>, Option<String>, String)| {
+                    document.create_element_ns(
+                        namespace.as_deref(),
+                        prefix.as_deref(),
+                        &local_name,
+                    )
+                },
+                (
+                    namespace.clone(),
+                    prefix.map(str::to_owned),
+                    local_name.to_owned(),
+                ),
+            )
             .map_err(|err| throw_tree_error(&ctx, err))?;
         handle_result(&ctx, proto, &parts, id, Some(id))
     }
@@ -80,7 +91,7 @@ fn create_element_ns<'js>(
 
 /// The key an attribute called `name` has on the node `node_id`.
 fn attribute_key<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId, String) -> JsResult<String> {
-    move |ctx, JsNodeId(node_id), name| folded_key(&ctx, &host.document.borrow(), node_id, &name)
+    move |ctx, JsNodeId(node_id), name| folded_key(&ctx, &host, node_id, &name)
 }
 
 fn throw_name_error(ctx: &Ctx<'_>, err: NameError) -> rquickjs::Error {
@@ -103,36 +114,42 @@ pub(super) fn install_names<'js>(
     proto: &rquickjs::Object<'js>,
     host: &Rc<Host>,
 ) -> JsResult<()> {
-    define_name(ctx, proto, host, "tagName", |ctx, node| {
-        node.map_or_else(String::new, |node| node.tag_name().into_owned())
-            .into_js(ctx)
+    define_name(ctx, proto, host, "tagName", |node| {
+        Some(node.map_or_else(String::new, |node| node.tag_name().into_owned()))
     })?;
-    define_name(ctx, proto, host, "localName", |ctx, node| {
-        node.map_or_else(String::new, |node| node.local_name().to_owned())
-            .into_js(ctx)
+    define_name(ctx, proto, host, "localName", |node| {
+        Some(node.map_or_else(String::new, |node| node.local_name().to_owned()))
     })?;
-    define_name(ctx, proto, host, "namespaceURI", |ctx, node| {
-        or_null(ctx, node.and_then(|node| node.namespace_uri()))
+    define_name(ctx, proto, host, "namespaceURI", |node| {
+        node.and_then(|node| node.namespace_uri())
+            .map(str::to_owned)
     })?;
-    define_name(ctx, proto, host, "prefix", |ctx, node| {
-        or_null(ctx, node.and_then(|node| node.prefix()))
+    define_name(ctx, proto, host, "prefix", |node| {
+        node.and_then(|node| node.prefix()).map(str::to_owned)
     })?;
     Ok(())
 }
 
+/// One name of an element, `None` for a name that reads `null`.
+type NameRead = fn(Option<&VirtualNode>) -> Option<String>;
+
 /// Defines the getter `key`, which reads `read` over the node of the receiver, `None` when the
-/// host has freed it.
+/// host has freed it. A `None` from `read` gives `null`.
 fn define_name<'js>(
     ctx: &Ctx<'js>,
     proto: &rquickjs::Object<'js>,
     host: &Rc<Host>,
     key: &str,
-    read: impl Fn(&Ctx<'js>, Option<&VirtualNode>) -> JsResult<Value<'js>> + 'js,
+    read: NameRead,
 ) -> JsResult<()> {
     let host = Rc::clone(host);
     define_this_getter(ctx, proto, key, move |ctx, this: Value<'js>| {
         let (node, _, _) = receiver_of(ctx, &this, &ELEMENT)?;
-        read(ctx, host.document.borrow().tree().get(node))
+        let name = host.document.with(
+            |document, (node, read): (_, NameRead)| read(document.tree().get(node)),
+            (node, read),
+        );
+        or_null(ctx, name)
     })
 }
 
@@ -151,6 +168,13 @@ mod tests {
     use crate::tests::{NO_PROTOTYPE, bare_engine, result_past_index_setters, thrown_and_made};
 
     const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
+
+    fn local_name(host: &crate::Host, id: u32) -> String {
+        host.document.with(
+            |document, id| document.tree().get(id).unwrap().local_name().to_owned(),
+            id,
+        )
+    }
 
     #[rstest]
     #[case::upper("DIV", "div")]
@@ -176,10 +200,7 @@ mod tests {
             .eval("Object.getPrototypeOf(e) === __inca_native__.interfacePrototypes().HTMLElement")
             .unwrap();
 
-        assert_eq!(
-            host.document.borrow().tree().get(id).unwrap().local_name(),
-            tag
-        );
+        assert_eq!(local_name(&host, id), tag);
         assert!(html);
     }
 
@@ -232,10 +253,7 @@ mod tests {
             .eval("__inca_native__.createElementNS(null, 'a')[0].__node_id")
             .unwrap();
 
-        assert_eq!(
-            host.document.borrow().tree().get(id).unwrap().local_name(),
-            "a"
-        );
+        assert_eq!(local_name(&host, id), "a");
     }
 
     #[rstest]

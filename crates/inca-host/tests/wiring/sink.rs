@@ -5,7 +5,6 @@
 
 #![allow(clippy::unwrap_used, unused_imports)]
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{AppContext as _, TestAppContext};
@@ -21,7 +20,7 @@ use inca_node::NodeId;
 #[gpui::test]
 fn base_fields_follow_the_spec_rows_and_prevent_default_needs_cancelable(cx: &mut TestAppContext) {
     let (dispatcher, cells, _reported) = dispatcher_with_engine();
-    let node = cells.document.borrow_mut().create_node("div").unwrap();
+    let node = create(&cells, "div");
     dispatcher.engine.eval::<()>(RECORDER).unwrap();
     let cx = cx.add_empty_window();
     let mut mismatches = Vec::new();
@@ -86,7 +85,7 @@ fn base_fields_follow_the_spec_rows_and_prevent_default_needs_cancelable(cx: &mu
 #[gpui::test]
 fn an_unlisted_event_name_takes_all_three_flags_false(cx: &mut TestAppContext) {
     let (dispatcher, cells, _reported) = dispatcher_with_engine();
-    let node = cells.document.borrow_mut().create_node("div").unwrap();
+    let node = create(&cells, "div");
     dispatcher.engine.eval::<()>(RECORDER).unwrap();
     listen(&dispatcher, node, "menu:1", "record");
     let cx = cx.add_empty_window();
@@ -105,13 +104,9 @@ fn an_unlisted_event_name_takes_all_three_flags_false(cx: &mut TestAppContext) {
 #[gpui::test]
 fn fire_walks_up_only_bubbling_events_and_reports_prevention(cx: &mut TestAppContext) {
     let (dispatcher, cells, _reported) = dispatcher_with_engine();
-    let parent = cells.document.borrow_mut().create_node("div").unwrap();
-    let child = cells.document.borrow_mut().create_node("div").unwrap();
-    cells
-        .document
-        .borrow_mut()
-        .append_child(&*cells.window.borrow(), parent, child)
-        .unwrap();
+    let parent = create(&cells, "div");
+    let child = create(&cells, "div");
+    append(&cells, parent, child);
     dispatcher.engine.eval::<()>(RECORDER).unwrap();
     dispatcher
         .engine
@@ -149,7 +144,11 @@ fn fire_walks_up_only_bubbling_events_and_reports_prevention(cx: &mut TestAppCon
         ("click", 99, "record", &[parent], &[], false),
     ];
     for (event, start, listener, listening, reached, prevented) in rows {
-        drop(cells.document.borrow_mut().remove_every_listener());
+        drop(
+            cells
+                .document
+                .with_mut(|document, ()| document.remove_every_listener(), ()),
+        );
         for node in listening {
             listen(&dispatcher, *node, event, listener);
         }
@@ -199,7 +198,7 @@ fn fire_walks_up_only_bubbling_events_and_reports_prevention(cx: &mut TestAppCon
 )]
 fn the_legacy_members_follow_the_event_state(cx: &mut TestAppContext, expr: &str, want: &str) {
     let (dispatcher, cells, _reported) = dispatcher_with_engine();
-    let node = cells.document.borrow_mut().create_node("div").unwrap();
+    let node = create(&cells, "div");
     dispatcher
         .engine
         .eval::<()>(&format!(
@@ -223,19 +222,11 @@ fn the_legacy_members_follow_the_event_state(cx: &mut TestAppContext, expr: &str
 #[gpui::test]
 fn a_keyboard_click_starts_at_the_innermost_node_with_a_listener(cx: &mut TestAppContext) {
     let (dispatcher, cells, _reported) = dispatcher_with_engine();
-    let outer = cells.document.borrow_mut().create_node("div").unwrap();
-    let parent = cells.document.borrow_mut().create_node("div").unwrap();
-    let button = cells.document.borrow_mut().create_node("button").unwrap();
-    cells
-        .document
-        .borrow_mut()
-        .append_child(&*cells.window.borrow(), outer, parent)
-        .unwrap();
-    cells
-        .document
-        .borrow_mut()
-        .append_child(&*cells.window.borrow(), parent, button)
-        .unwrap();
+    let outer = create(&cells, "div");
+    let parent = create(&cells, "div");
+    let button = create(&cells, "button");
+    append(&cells, outer, parent);
+    append(&cells, parent, button);
     dispatcher.engine.eval::<()>(RECORDER).unwrap();
     listen(&dispatcher, parent, "click", "record");
     listen(&dispatcher, outer, "click", "record");
@@ -323,12 +314,10 @@ fn composed_path_lists_the_target_and_its_ancestors(cx: &mut TestAppContext) {
         serde_json::json!([parent, outer])
     );
     assert_eq!(
-        cells
-            .document
-            .borrow()
-            .tree()
-            .ancestors(child)
-            .collect::<Vec<_>>(),
+        cells.document.with(
+            |document, child| document.tree().ancestors(child).collect::<Vec<_>>(),
+            child
+        ),
         [child, parent, outer]
     );
     let after = dispatcher
@@ -371,7 +360,7 @@ fn mouse_events_carry_the_aliases_and_the_pointer_fields_of_their_type(
     fields: &str,
 ) {
     let (dispatcher, cells, _reported) = dispatcher_with_engine();
-    let node = cells.document.borrow_mut().create_node("div").unwrap();
+    let node = create(&cells, "div");
     dispatcher
         .engine
         .eval::<()>(

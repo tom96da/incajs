@@ -58,11 +58,14 @@ impl Harness {
     /// Panics when the document has no drawn document element.
     #[must_use]
     pub fn snapshot(&self) -> Node {
-        let window = self.cells.window.borrow();
-        snapshot(&self.cells.document.borrow(), &mut |id| {
-            drawn_box(&window, id)
-        })
-        .expect("the document has a drawn document element")
+        self.cells
+            .window
+            .with_viewing(
+                &self.cells.document,
+                |window, document, ()| snapshot(document, &mut |id| drawn_box(window, id)),
+                (),
+            )
+            .expect("the document has a drawn document element")
     }
 
     /// Reports `modifiers` as the modifier keys held now, with caps lock off,
@@ -277,11 +280,17 @@ mod tests {
     #[should_panic(expected = "the document has a drawn document element")]
     fn snapshot_panics_without_a_drawn_document_element(cx: &mut TestAppContext) {
         let h = Harness::load(cx, TEST_ENTRY_PATH, "");
-        let mut tree = inca_node::VirtualTree::new();
-        let [document, style] = ["#document", "style"].map(|tag| tree.create_node(tag).unwrap());
-        tree.append_child(document, style).unwrap();
-        tree.set_document(document);
-        *h.cells.document.borrow_mut() = inca_document::DocumentState::from_tree(tree);
+        h.cells.document.with_mut(
+            |document, ()| {
+                let mut tree = inca_node::VirtualTree::new();
+                let [root, style] =
+                    ["#document", "style"].map(|tag| tree.create_node(tag).unwrap());
+                tree.append_child(root, style).unwrap();
+                tree.set_document(root);
+                *document = inca_document::DocumentState::from_tree(tree);
+            },
+            (),
+        );
         let _ = h.snapshot();
     }
 

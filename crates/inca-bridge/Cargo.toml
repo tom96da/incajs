@@ -20,6 +20,7 @@ publish = false
 [dependencies]
 inca-document = { path = "../inca-document" }
 inca-jsenv = { path = "../inca-jsenv" }
+inca-jsfence = { path = "../inca-jsfence" }
 inca-node = { path = "../inca-node" }
 inca-style = { path = "../inca-style" }
 rquickjs.workspace = true

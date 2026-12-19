@@ -34,7 +34,10 @@ impl EventDispatcher {
         if step.is_none() && edit.range.is_empty() && edit.text.is_empty() {
             return;
         }
-        let connected = self.cells.document.borrow().tree().is_connected(node);
+        let connected = self
+            .cells
+            .document
+            .with(|document, node| document.tree().is_connected(node), node);
         if !connected
             || self.text_control_state(node).value() != before
             || (step.is_none() && !self.editable(node))
@@ -42,11 +45,12 @@ impl EventDispatcher {
             return;
         }
         let macos = cfg!(target_os = "macos");
-        let applied = self
-            .cells
-            .document
-            .borrow_mut()
-            .apply_text_control_edit(node, edit, step, macos);
+        let applied = self.cells.document.with_mut(
+            |document, (node, edit, step, macos): (_, Edit, _, _)| {
+                document.apply_text_control_edit(node, &edit, step, macos)
+            },
+            (node, edit.clone(), step, macos),
+        );
         let Some(applied) = applied else {
             return;
         };
@@ -59,6 +63,7 @@ impl EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+    use crate::test_support::remove;
     use crate::tests::input::{
         act_at, cancel, cancel_beforeinput, keydown, line_break_rows, mark, replace, row,
         set_attributes, write_value,
@@ -365,8 +370,12 @@ mod tests {
         let input = s.input;
         let attribute = attribute.to_owned();
         act_at(&s, input, "beforeinput", move |cells| {
-            let mut document = cells.document.borrow_mut();
-            document.set_attribute(input, &attribute, true).unwrap();
+            cells.document.with_mut(
+                |document, (input, attribute)| {
+                    document.set_attribute(input, &attribute, true).unwrap();
+                },
+                (input, attribute.clone()),
+            );
         });
         s.focus(cx, s.input);
         s.key(cx, "x");
@@ -380,11 +389,7 @@ mod tests {
         record(&s, s.input, &["input"]);
         let (parent, input) = (s.parent, s.input);
         act_at(&s, input, "beforeinput", move |cells| {
-            cells
-                .document
-                .borrow_mut()
-                .remove_child(&*cells.window.borrow(), parent, input)
-                .unwrap();
+            remove(cells, parent, input);
         });
         s.request(cx, replace("x"));
         assert_eq!(types(&s), Vec::<String>::new());

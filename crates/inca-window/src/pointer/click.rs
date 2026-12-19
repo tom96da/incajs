@@ -53,6 +53,7 @@ impl EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+    use crate::test_support::{append, create};
     use crate::tests::{Walked, fake_dispatcher, tree_of_three};
     use gpui::{MouseButton, MouseUpEvent, TestAppContext};
     use inca_gpui::EventSink as _;
@@ -71,10 +72,8 @@ mod tests {
         let (dispatcher, cells, _fake) = fake_dispatcher();
         let [outer, parent, child] = tree_of_three(&cells);
         let other = {
-            let mut h = cells.document.borrow_mut();
-            let other = h.create_node("div").unwrap();
-            h.append_child(&*cells.window.borrow(), parent, other)
-                .unwrap();
+            let other = create(&cells, "div");
+            append(&cells, parent, other);
             other
         };
         let nodes = [outer, parent, child, other];
@@ -89,10 +88,9 @@ mod tests {
         let (dispatcher, cells, fake) = fake_dispatcher();
         let [_, parent, a] = tree_of_three(&cells);
         let (b, apart) = {
-            let mut h = cells.document.borrow_mut();
-            let b = h.create_node("div").unwrap();
-            h.append_child(&*cells.window.borrow(), parent, b).unwrap();
-            (b, h.create_node("div").unwrap())
+            let b = create(&cells, "div");
+            append(&cells, parent, b);
+            (b, create(&cells, "div"))
         };
         let release = MouseUpEvent {
             button: MouseButton::Left,
@@ -120,12 +118,11 @@ mod tests {
         assert!(clicked(Some(a), apart).is_empty(), "no common ancestor");
         assert!(clicked(None, a).is_empty(), "no press container");
 
-        drop(
-            cells
-                .document
-                .borrow_mut()
-                .destroy_node(&mut *cells.window.borrow_mut(), b),
-        );
+        drop(cells.document.with_mut_both(
+            &cells.window,
+            |document, window, b| document.destroy_node(window, b),
+            b,
+        ));
         assert!(clicked(Some(a), b).is_empty(), "the release node is gone");
         assert!(clicked(Some(b), a).is_empty(), "the press node is gone");
     }

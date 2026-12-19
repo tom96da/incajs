@@ -3,7 +3,6 @@
 
 //! The classes `AbortController` and `AbortSignal`, their prototypes and members.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use inca_jsenv::class::{
@@ -17,7 +16,7 @@ use rquickjs::{Class, Ctx, Exception, Function, Object, Result as JsResult, Valu
 
 use super::table::Table;
 use super::{abort_signal, new_signal, statics};
-use crate::bindings::Host;
+use crate::bindings::{Host, JsSlot};
 use crate::interfaces::define_unconstructable;
 
 pub(crate) use instance::{IncaController, IncaSignal};
@@ -26,16 +25,16 @@ pub(crate) use instance::{IncaController, IncaSignal};
 // cover, so the structs sit in a module of their own.
 #[allow(clippy::disallowed_macros, clippy::disallowed_types)]
 mod instance {
-    use std::cell::RefCell;
+    use rquickjs::{Class, JsLifetime};
 
-    use rquickjs::{Class, JsLifetime, Value};
+    use crate::bindings::JsSlot;
 
     /// An `AbortSignal` object. The reason is traced, so a reason that refers to its signal is a
     /// cycle the engine collects.
     #[derive(JsLifetime)]
     pub(crate) struct IncaSignal<'js> {
         pub(super) id: u32,
-        pub(super) reason: RefCell<Option<Value<'js>>>,
+        pub(super) reason: JsSlot<'js>,
     }
 
     /// An `AbortController` object. The signal is traced, so a script that holds the controller
@@ -50,7 +49,7 @@ impl<'js> IncaSignal<'js> {
     pub(super) fn new(id: u32) -> Self {
         Self {
             id,
-            reason: RefCell::new(None),
+            reason: JsSlot::default(),
         }
     }
 
@@ -134,7 +133,10 @@ impl<'js> IntoJsFunc<'js, ()> for Construct {
             return Err(needs_new(ctx, "AbortController"));
         }
         let table = Table::open(ctx)?;
-        let id = self.host.document.borrow_mut().create_signal();
+        let id = self
+            .host
+            .document
+            .with_mut(|document, ()| document.create_signal(), ());
         let signal = new_signal(ctx, &table, id)?;
         let proto = new_target_prototype(&params, required_prototype(ctx, "AbortController")?)?;
         let controller = IncaController { signal };
@@ -199,7 +201,9 @@ fn define_signal<'js>(ctx: &Ctx<'js>, host: &Rc<Host>, event_target: &Object<'js
     define_this_getter(ctx, &proto, "aborted", move |ctx, this| {
         let signal = receiver::<IncaSignal>(ctx, &this)?;
         let id = signal.borrow().id;
-        Ok(state.document.borrow().signals().is_aborted(id))
+        Ok(state
+            .document
+            .with(|document, id| document.signals().is_aborted(id), id))
     })?;
     define_this_getter(ctx, &proto, "reason", |ctx, this| {
         let signal = receiver::<IncaSignal>(ctx, &this)?;

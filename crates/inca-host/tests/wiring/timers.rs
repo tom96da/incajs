@@ -64,9 +64,7 @@ fn a_throwing_timer_callback_reaches_the_reporter(cx: &mut TestAppContext) {
 
     advance(cx, 10);
 
-    let messages: Vec<String> = scene
-        .reported
-        .borrow()
+    let messages: Vec<String> = errors(&scene.reported)
         .iter()
         .map(|err| err.message().to_owned())
         .collect();
@@ -100,8 +98,7 @@ fn a_listener_error_raised_by_a_callback_is_reported_after_its_error(cx: &mut Te
     window.executor().advance_clock(Duration::from_millis(10));
     window.run_until_parked();
 
-    let messages: Vec<String> = reported
-        .borrow()
+    let messages: Vec<String> = errors(&reported)
         .iter()
         .map(|err| err.message().to_owned())
         .collect();
@@ -134,18 +131,16 @@ fn a_timer_callback_sees_the_focus_the_window_applied(cx: &mut TestAppContext) {
     let host = host_on_executor_clock(cx);
     let engine = engine_for(&host);
     let dispatcher = host.dispatcher(&engine, inca_jsenv::stderr_reporter());
-    let node = {
-        let mut document = host.document.borrow_mut();
-        let node = document.create_node("div").unwrap();
-        let root = body(&document);
-        document
-            .append_child(&*host.window.borrow(), root, node)
-            .unwrap();
-        document
-            .set_attribute(node, "tabindex", inca_node::AttributeValue::from("0"))
-            .unwrap();
-        node
-    };
+    let node = create(&host.cells, "div");
+    append(&host.cells, body_of(&host.cells), node);
+    host.document.with_mut(
+        |document, node| {
+            document
+                .set_attribute(node, "tabindex", inca_node::AttributeValue::from("0"))
+                .unwrap();
+        },
+        node,
+    );
     engine
         .eval::<()>(
             r"
@@ -194,7 +189,7 @@ fn run_timers_idle_runs_due_callbacks_without_a_window(cx: &mut TestAppContext) 
     dispatcher.run_timers_idle();
 
     assert_eq!(engine.eval::<String>("log.join(',')").unwrap(), "a");
-    assert_eq!(reported.borrow().len(), 1);
+    assert_eq!(errors(&reported).len(), 1);
 }
 
 #[gpui::test]
@@ -206,7 +201,7 @@ fn a_native_stop_removes_the_entry(cx: &mut TestAppContext) {
         .eval::<()>("clearTimeout(setTimeout(() => {}, 10));")
         .unwrap();
 
-    assert!(host.js.borrow().timers.next_due().is_none());
+    assert!(host.js.with(|js, ()| js.timers.next_due().is_none(), ()));
 }
 
 #[gpui::test]
@@ -242,7 +237,7 @@ fn a_due_timer_whose_handler_returns_reports_nothing(cx: &mut TestAppContext) {
 
     advance(cx, 10);
 
-    assert!(reported.borrow().is_empty());
+    assert_eq!(errors(&reported).len(), 0);
 }
 
 #[gpui::test]
@@ -289,7 +284,13 @@ fn a_frame_callback_write_is_drawn_in_the_frame_that_ran_it(cx: &mut TestAppCont
     next_frame(cx, &scene);
 
     let node = scene.engine.eval::<u32>("box").unwrap();
-    assert!(scene.host.cells.window.borrow().layout_of(node).is_some());
+    assert!(
+        scene
+            .host
+            .cells
+            .window
+            .with(|window, node| window.layout_of(node).is_some(), node)
+    );
 }
 
 #[gpui::test]

@@ -22,7 +22,7 @@ impl EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let first = self.cells.window.borrow().held_buttons == 0;
+        let first = self.cells.window.with(|window, ()| window.held_buttons, ()) == 0;
         self.update_held_buttons("mousedown", button);
         self.begin_pointer(payload, button, window, cx);
         let target = self.captured_or(target);
@@ -71,8 +71,10 @@ impl EventDispatcher {
         }
         if last {
             self.state.pointerdown_canceled.set(false);
-            if self.cells.window.borrow().capture_active.is_some() {
-                self.cells.document.borrow_mut().cancel_capture_request();
+            if self.captured().is_some() {
+                self.cells
+                    .document
+                    .with_mut(|document, ()| document.cancel_capture_request(), ());
                 self.process_capture(payload, button, window, cx);
                 self.report_hover_with(self.deepest_hovered(), button, window, cx);
             }
@@ -174,8 +176,15 @@ mod tests {
         s.bar_up(s.a, 0);
         let a = s.a;
         assert!(s.take().contains(&format!("lostpointercapture@{a}")));
-        assert!(!s.cells.document.borrow().has_capture_request(a));
-        assert_eq!(s.cells.window.borrow().capture_active, None);
+        assert!(
+            !s.cells
+                .document
+                .with(inca_document::DocumentState::has_capture_request, a)
+        );
+        assert_eq!(
+            s.cells.window.with(|window, ()| window.capture_active, ()),
+            None
+        );
     }
 
     /// The events of a move over `b` with the left button held during a drag of `a`.
@@ -219,7 +228,10 @@ mod tests {
         s.take();
         s.bar_down(s.a, 0);
         s.bar_drag(s.a, true);
-        *s.dispatcher.state.hovered.borrow_mut() = [s.b].into();
+        s.dispatcher
+            .state
+            .hovered
+            .with_mut(|set, node| *set = [node].into(), s.b);
         s.bar_up(s.a, 0);
         s.bar_drag(s.a, false);
         let (a, b) = (s.a, s.b);
@@ -253,7 +265,10 @@ mod tests {
         s.capture_on_pointerdown(s.a);
         s.hover(s.a);
         s.bar_down(s.a, 0);
-        *s.dispatcher.state.hovered.borrow_mut() = [s.b].into();
+        s.dispatcher
+            .state
+            .hovered
+            .with_mut(|set, node| *set = [node].into(), s.b);
         s.take();
         s.bar_up(s.a, 0);
         let b = s.b;

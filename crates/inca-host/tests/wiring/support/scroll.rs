@@ -5,7 +5,6 @@
 
 #![allow(clippy::unwrap_used, dead_code, unused_imports)]
 
-pub use std::cell::RefCell;
 pub use std::rc::Rc;
 
 pub use super::rig::{self as wiring, Rig, Wired};
@@ -13,9 +12,10 @@ pub use gpui::{
     Bounds, Context, Pixels, Point, Render, ScrollDelta, ScrollEvent, TestAppContext,
     VisualTestContext, Window, point, prelude::*, px,
 };
-pub use inca_gpui::{EventSink, NodeLayout, Scrollbars, render_tree};
+pub use inca_gpui::{EventSink, NodeLayout, Scrollbars};
 pub use inca_jsenv::{Engine, EngineError};
 pub use inca_node::NodeId;
+pub use inca_window::test_support::render;
 
 pub use inca_style::set_style;
 
@@ -29,17 +29,11 @@ pub struct Root {
 impl Render for Root {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.dispatcher.begin_frame(window, cx);
-        let host = self.host.document.borrow();
-        let top = host.tree().document_element().unwrap();
-        let element = render_tree(
-            host.tree(),
-            host.style(),
-            top,
-            &self.dispatcher,
-            self.mode,
-            None,
-        )
-        .unwrap();
+        let top = self
+            .host
+            .document
+            .with(|host, ()| host.tree().document_element().unwrap(), ());
+        let element = render(&self.host.document, top, &self.dispatcher, self.mode);
         // The walk records only the children of the top element, which is 100x100.
         let bounds = Bounds::new(Point::default(), gpui::size(px(100.), px(100.)));
         let (border, scroll) = (px(0.), Point::default());
@@ -59,7 +53,7 @@ pub struct Scene {
     pub engine: Rc<Engine>,
     pub dispatcher: Wired,
     pub cx: VisualTestContext,
-    pub reported: Rc<RefCell<Vec<EngineError>>>,
+    pub reported: wiring::Reported,
 }
 
 impl Scene {
@@ -167,41 +161,43 @@ pub fn on_wheel(node: NodeId, f: &str) -> String {
 
 /// The document element of `host`, the top element a [`Scene`] draws.
 pub fn top(host: &Rig) -> NodeId {
-    host.document.borrow().tree().document_element().unwrap()
+    inca_window::test_support::html_of(&host.cells)
 }
 
 /// Adds a div 100 wide and `height` high under `parent`, or under `body` when there is none.
 pub fn add_div(host: &mut Rig, parent: Option<NodeId>, height: f64, scrolls: bool) -> NodeId {
-    let parent = parent.unwrap_or_else(|| wiring::body(&host.document.borrow()));
-    let node = host.document.borrow_mut().create_node("div").unwrap();
-    host.document
-        .borrow_mut()
-        .set_style_prop(node, "width", 100.0)
-        .unwrap();
-    host.document
-        .borrow_mut()
-        .set_style_prop(node, "height", height)
-        .unwrap();
-    if scrolls {
-        host.document
-            .borrow_mut()
-            .set_style_prop(node, "overflow_y", "scroll")
-            .unwrap();
-    }
-    host.document
-        .borrow_mut()
-        .append_child(&*host.window.borrow(), parent, node)
-        .unwrap();
+    let parent = parent.unwrap_or_else(|| wiring::body_of(&host.cells));
+    let node = wiring::create(&host.cells, "div");
+    host.document.with_mut(
+        |document, (node, height, scrolls)| {
+            document.set_style_prop(node, "width", 100.0).unwrap();
+            document.set_style_prop(node, "height", height).unwrap();
+            if scrolls {
+                document
+                    .set_style_prop(node, "overflow_y", "scroll")
+                    .unwrap();
+            }
+        },
+        (node, height, scrolls),
+    );
+    wiring::append(&host.cells, parent, node);
     node
 }
 
 /// Sets the style prop `key` of `html`, the top element.
 pub fn style_html(host: &Rig, key: &str, value: &str) {
     let html = top(host);
-    host.document
-        .borrow_mut()
-        .set_style_prop(html, key, value)
-        .unwrap();
+    set_prop(host, html, key, value);
+}
+
+/// Sets the style prop `key` of `node`.
+pub fn set_prop(host: &Rig, node: NodeId, key: &str, value: &str) {
+    host.document.with_mut(
+        |document, (node, key, value): (NodeId, String, String)| {
+            document.set_style_prop(node, &key, value.as_str()).unwrap();
+        },
+        (node, key.to_owned(), value.to_owned()),
+    );
 }
 
 /// `html` styled with `styles` over a `body` that holds a div of each height of `children`.
@@ -245,15 +241,12 @@ pub fn styled_container(styles: &[(&str, &str)]) -> (Rig, NodeId) {
     let mut host = Rig::default();
     let container = add_div(&mut host, None, 100.0, false);
     for (key, value) in styles {
-        host.document
-            .borrow_mut()
-            .set_style_prop(container, key, *value)
-            .unwrap();
+        set_prop(&host, container, key, value);
     }
     let child = add_div(&mut host, Some(container), 300.0, false);
-    host.document
-        .borrow_mut()
-        .set_style_prop(child, "width", 300.0)
-        .unwrap();
+    host.document.with_mut(
+        |document, child| document.set_style_prop(child, "width", 300.0).unwrap(),
+        child,
+    );
     (host, container)
 }

@@ -6,7 +6,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use crate::test_support::body;
+use crate::test_support::{TestRoot, append, body_of, cells, create};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -14,14 +14,16 @@ use gpui::{App, AppContext as _, Keystroke, TestAppContext, WindowHandle};
 use inca_document::TextControlState;
 use inca_document::{EventPayload, EventTargetId, MousePayload, flags_of};
 use inca_gpui::{EventSink, InputRequest};
+use inca_jsfence::ScopedCell;
 use inca_node::NodeId;
 use serde_json::{Value, json};
 
-use crate::test_support::{TestRoot, cells};
 use crate::tests::{FakeScript, Walked, fake_dispatcher_on};
 use crate::{Cells, EventDispatcher};
 
 type Rule = Box<dyn Fn(&Walked) -> bool>;
+/// The rules a walk runs.
+type Rules = Rc<RefCell<Vec<Rule>>>;
 
 /// A walk the fake script took and the value of the input when it did.
 struct Logged {
@@ -39,26 +41,36 @@ pub(crate) struct InputScene {
     pub(crate) parent: NodeId,
     pub(crate) input: NodeId,
     pub(crate) button: NodeId,
-    logged: Rc<RefCell<Vec<Logged>>>,
-    recorded: RefCell<Option<(NodeId, Vec<String>)>>,
+    logged: Rc<ScopedCell<Vec<Logged>>>,
+    recorded: ScopedCell<Option<(NodeId, Vec<String>)>>,
     window_blur: Cell<bool>,
-    rules: Rc<RefCell<Vec<Rule>>>,
+    rules: Rules,
 }
 
 /// The nodes of a scene, with `value` in the input.
 fn tree(cells: &Cells, tag: &str, value: &str) -> [NodeId; 3] {
-    let mut h = cells.document.borrow_mut();
-    let root = body(&h);
-    let [parent, input, button] = ["div", tag, "button"].map(|tag| h.create_node(tag).unwrap());
-    h.append_child(&*cells.window.borrow(), root, parent)
-        .unwrap();
-    h.append_child(&*cells.window.borrow(), parent, input)
-        .unwrap();
-    h.append_child(&*cells.window.borrow(), parent, button)
-        .unwrap();
-    h.set_style_prop(input, "width", 100.0).unwrap();
-    h.set_style_prop(input, "text_size", 10.0).unwrap();
-    h.seed_text_control_value(input, value);
+    let root = body_of(cells);
+    let [parent, input, button] = ["div", tag, "button"].map(|tag| {
+        cells.document.with_mut(
+            |document, tag: String| document.create_node(&tag).unwrap(),
+            tag.to_owned(),
+        )
+    });
+    append(cells, root, parent);
+    append(cells, parent, input);
+    append(cells, parent, button);
+    cells.document.with_mut(
+        |document, input| document.set_style_prop(input, "width", 100.0).unwrap(),
+        input,
+    );
+    cells.document.with_mut(
+        |document, input| document.set_style_prop(input, "text_size", 10.0).unwrap(),
+        input,
+    );
+    cells.document.with_mut(
+        |document, (input, value): (_, String)| document.seed_text_control_value(input, &value),
+        (input, value.to_owned()),
+    );
     [parent, input, button]
 }
 
@@ -77,23 +89,28 @@ fn scene_of(cx: &mut TestAppContext, tag: &str, value: &str) -> InputScene {
     let (cells, _wake) = cells();
     let [parent, input, button] = tree(&cells, tag, value);
     let (dispatcher, fake) = fake_dispatcher_on(&cells);
-    let logged: Rc<RefCell<Vec<Logged>>> = Rc::default();
-    let rules: Rc<RefCell<Vec<Rule>>> = Rc::default();
+    let logged: Rc<ScopedCell<Vec<Logged>>> = Rc::new(ScopedCell::new(Vec::new()));
+    let rules = Rules::default();
     {
         let (cells, logged, rules) = (Rc::clone(&cells), Rc::clone(&logged), Rc::clone(&rules));
         fake.on_walk(move |walked| {
             let value = {
-                let document = cells.document.borrow();
-                document
-                    .text_control(input)
-                    .map_or_else(String::new, |state| state.value().to_owned())
+                cells.document.with(
+                    |document, input| {
+                        document
+                            .text_control(input)
+                            .map_or_else(String::new, |state| state.value().to_owned())
+                    },
+                    input,
+                )
             };
-            logged.borrow_mut().push(Logged {
+            let entry = Logged {
                 walked: walked.clone(),
                 value,
-            });
-            let rules = rules.borrow();
+            };
+            logged.with_mut(std::vec::Vec::push, entry);
             rules
+                .borrow()
                 .iter()
                 .fold(false, |canceled, rule| rule(walked) | canceled)
         });
@@ -117,7 +134,7 @@ fn scene_of(cx: &mut TestAppContext, tag: &str, value: &str) -> InputScene {
         input,
         button,
         logged,
-        recorded: RefCell::default(),
+        recorded: ScopedCell::new(None),
         window_blur: Cell::new(false),
         rules,
     }
@@ -138,7 +155,9 @@ impl InputScene {
     }
 
     pub(crate) fn focus(&self, cx: &mut TestAppContext, node: NodeId) {
-        self.cells.document.borrow_mut().request_focus(node, false);
+        self.cells
+            .document
+            .with_mut(|document, node| document.request_focus(node, false), node);
         self.draw(cx);
         cx.run_until_parked();
     }
@@ -195,18 +214,20 @@ impl InputScene {
     }
 
     pub(crate) fn state(&self) -> TextControlState {
-        self.cells
-            .document
-            .borrow()
-            .text_control(self.input)
-            .unwrap()
-            .clone()
+        self.cells.document.with(
+            |document, input| document.text_control(input).unwrap().clone(),
+            self.input,
+        )
     }
 
     /// Selects `anchor` to `focus` in the input.
     pub(crate) fn select(&self, anchor: usize, focus: usize) {
-        let mut document = self.cells.document.borrow_mut();
-        document.select_text_control_bytes(self.input, anchor, focus, false);
+        self.cells.document.with_mut(
+            |document, (input, anchor, focus)| {
+                document.select_text_control_bytes(input, anchor, focus, false);
+            },
+            (self.input, anchor, focus),
+        );
     }
 
     /// Writes `value` into the input, which a write of `value` does for a script.
@@ -216,22 +237,23 @@ impl InputScene {
 
     /// Sets the attribute `name` of the text control to `value` and draws a frame.
     pub(crate) fn set_valued(&self, cx: &mut TestAppContext, name: &str, value: &str) {
-        let mut document = self.cells.document.borrow_mut();
-        document.set_attribute(self.input, name, value).unwrap();
-        drop(document);
+        self.cells.document.with_mut(
+            |document, (input, name, value): (_, String, String)| {
+                document
+                    .set_attribute(input, &name, value.as_str())
+                    .unwrap();
+            },
+            (self.input, name.to_owned(), value.to_owned()),
+        );
         self.draw(cx);
     }
 
     /// The vertical scroll offset of the text control, 0 at the top and negative below.
     pub(crate) fn scrolled(&self) -> f32 {
-        f32::from(
-            self.cells
-                .window
-                .borrow()
-                .scroll_handle(self.input)
-                .offset()
-                .y,
-        )
+        f32::from(self.cells.window.with(
+            |window, input| window.scroll_handle(input).offset().y,
+            self.input,
+        ))
     }
 
     /// The node that holds the focus.
@@ -245,28 +267,32 @@ impl InputScene {
     }
 
     pub(crate) fn set_attribute(&self, name: &str) {
-        let mut document = self.cells.document.borrow_mut();
-        document.set_attribute(self.input, name, true).unwrap();
+        self.cells.document.with_mut(
+            |document, (input, name): (_, String)| {
+                document.set_attribute(input, &name, true).unwrap();
+            },
+            (self.input, name.to_owned()),
+        );
     }
 
     /// Moves the input into a `fieldset` with `disabled`.
     pub(crate) fn disable_by_fieldset(&self) {
-        let view = self.cells.window.borrow();
-        let mut document = self.cells.document.borrow_mut();
-        let fieldset = document.create_node("fieldset").unwrap();
-        document.set_attribute(fieldset, "disabled", true).unwrap();
-        document
-            .append_child(&*view, self.parent, fieldset)
-            .unwrap();
-        document.append_child(&*view, fieldset, self.input).unwrap();
+        let fieldset = create(&self.cells, "fieldset");
+        self.cells.document.with_mut(
+            |document, fieldset| document.set_attribute(fieldset, "disabled", true).unwrap(),
+            fieldset,
+        );
+        append(&self.cells, self.parent, fieldset);
+        append(&self.cells, fieldset, self.input);
     }
 }
 
 /// Starts the log and records `events` at `node`.
 pub(crate) fn record(s: &InputScene, node: NodeId, events: &[&str]) {
-    s.logged.borrow_mut().clear();
+    s.logged.with_mut(|logged, ()| logged.clear(), ());
     let events = events.iter().map(|&event| event.to_owned()).collect();
-    *s.recorded.borrow_mut() = Some((node, events));
+    s.recorded
+        .with_mut(|recorded, new| *recorded = new, Some((node, events)));
 }
 
 /// Adds a `["window blur"]` row to the log for each `blur` at the window.
@@ -302,23 +328,28 @@ fn row_of(logged: &Logged) -> Value {
 
 /// Takes the rows logged so far.
 pub(crate) fn log(s: &InputScene) -> Vec<Value> {
-    let logged = std::mem::take(&mut *s.logged.borrow_mut());
-    let recorded = s.recorded.borrow();
-    logged
-        .iter()
-        .filter_map(|entry| {
-            let walked = &entry.walked;
-            if s.window_blur.get()
-                && walked.target == EventTargetId::Window
-                && walked.name == "blur"
-            {
-                return Some(json!(["window blur"]));
-            }
-            let (node, events) = recorded.as_ref()?;
-            let hit = walked.target == EventTargetId::Node(*node) && events.contains(&walked.name);
-            hit.then(|| row_of(entry))
-        })
-        .collect()
+    let logged = s.logged.with_mut(|logged, ()| std::mem::take(logged), ());
+    s.recorded.with(
+        |recorded, (logged, window_blur): (Vec<Logged>, bool)| {
+            logged
+                .iter()
+                .filter_map(|entry| {
+                    let walked = &entry.walked;
+                    if window_blur
+                        && walked.target == EventTargetId::Window
+                        && walked.name == "blur"
+                    {
+                        return Some(json!(["window blur"]));
+                    }
+                    let (node, events) = recorded.as_ref()?;
+                    let hit = walked.target == EventTargetId::Node(*node)
+                        && events.contains(&walked.name);
+                    hit.then(|| row_of(entry))
+                })
+                .collect()
+        },
+        (logged, s.window_blur.get()),
+    )
 }
 
 /// Takes the types of the rows logged so far.
@@ -332,23 +363,26 @@ pub(crate) fn types(s: &InputScene) -> Vec<String> {
 /// The `type@target` of every walk the fake script took since the scene was made or [`record`]
 /// last ran, whatever its target.
 pub(crate) fn walked(s: &InputScene) -> Vec<String> {
-    s.logged
-        .borrow()
-        .iter()
-        .map(|entry| entry.walked.label())
-        .collect()
+    s.logged.with(
+        |logged, ()| logged.iter().map(|entry| entry.walked.label()).collect(),
+        (),
+    )
 }
 
 /// Forgets the walks of the fake script so far.
 pub(crate) fn forget(s: &InputScene) {
-    s.logged.borrow_mut().clear();
+    s.logged.with_mut(|logged, ()| logged.clear(), ());
 }
 
 /// The nodes the first `event` walk skipped.
 pub(crate) fn cut_of(s: &InputScene, event: &str) -> Vec<NodeId> {
-    let logged = s.logged.borrow();
-    let entry = logged.iter().find(|entry| entry.walked.name == event);
-    entry.unwrap().walked.cut.clone()
+    s.logged.with(
+        |logged, event: String| {
+            let entry = logged.iter().find(|entry| entry.walked.name == event);
+            entry.unwrap().walked.cut.clone()
+        },
+        event.to_owned(),
+    )
 }
 
 /// Runs `rule` on each walk of the fake script, which cancels the event when it returns true.
@@ -382,10 +416,12 @@ pub(crate) fn cancel(s: &InputScene, node: NodeId, event: &str) {
 
 /// Writes `value` into the text state of `input`, which a write of `value` does for a script.
 pub(crate) fn write_value(cells: &Cells, input: NodeId, value: &str) {
-    cells
-        .document
-        .borrow_mut()
-        .set_text_control_value(input, value, false);
+    cells.document.with_mut(
+        |document, (input, value): (_, String)| {
+            document.set_text_control_value(input, &value, false);
+        },
+        (input, value.to_owned()),
+    );
 }
 
 /// A mouse payload of `button` at window x `x` and y 5.
@@ -472,6 +508,12 @@ pub(crate) fn edited(s: &InputScene) -> (String, std::ops::Range<usize>, bool) {
 
 /// Limits the input of `s` to `max` UTF-16 units.
 pub(crate) fn set_maxlength(s: &InputScene, max: &str) {
-    let mut document = s.cells.document.borrow_mut();
-    document.set_attribute(s.input, "maxlength", max).unwrap();
+    s.cells.document.with_mut(
+        |document, (input, max): (_, String)| {
+            document
+                .set_attribute(input, "maxlength", max.as_str())
+                .unwrap();
+        },
+        (s.input, max.to_owned()),
+    );
 }

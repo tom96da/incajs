@@ -11,7 +11,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -20,6 +19,7 @@ use serde_json::{Value, json};
 
 use inca_bridge::test_support::LISTEN_JS;
 use inca_jsenv::{EngineError, stderr_reporter};
+use inca_jsfence::ScopedCell;
 
 use inca_node::NodeId;
 
@@ -90,11 +90,22 @@ pub(crate) fn load(source: &str) -> Result<Session, EngineError> {
 
 /// Captures every line written to it, so a test can read back what was sent.
 #[derive(Default)]
-pub(crate) struct CapturingWriter(pub(crate) RefCell<Vec<String>>);
+pub(crate) struct CapturingWriter(ScopedCell<Vec<String>>);
+
+impl CapturingWriter {
+    /// Every line written and not cleared.
+    pub(crate) fn sent(&self) -> Vec<String> {
+        self.0.with(|sent, ()| sent.clone(), ())
+    }
+
+    pub(crate) fn clear(&self) {
+        self.0.with_mut(|sent, ()| sent.clear(), ());
+    }
+}
 
 impl Writer for CapturingWriter {
     fn write_line(&self, line: String) {
-        self.0.borrow_mut().push(line);
+        self.0.with_mut(Vec::push, line);
     }
 }
 
@@ -187,8 +198,7 @@ pub(crate) fn request_with(
 /// Every line written so far, decoded.
 pub(crate) fn written(capturing: &CapturingWriter) -> Vec<Value> {
     capturing
-        .0
-        .borrow()
+        .sent()
         .iter()
         .map(|sent| serde_json::from_str(sent).unwrap())
         .collect()
@@ -291,7 +301,7 @@ pub(crate) fn serve_idle_on_executor_clock(
     let sender = serve_on_executor_clock(cx, source, entry_path, &writer);
     cx.run_until_parked();
     assert_eq!(methods(capturing), ["ready"]);
-    capturing.0.borrow_mut().clear();
+    capturing.clear();
     (the_window(cx).unwrap(), sender)
 }
 
@@ -306,7 +316,7 @@ pub(crate) fn serve_idle(
     let sender = serve(cx, source, entry_path, &writer);
     cx.run_until_parked();
     assert_eq!(methods(capturing), ["ready"]);
-    capturing.0.borrow_mut().clear();
+    capturing.clear();
     (the_window(cx).unwrap(), sender)
 }
 

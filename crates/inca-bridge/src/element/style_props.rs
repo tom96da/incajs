@@ -17,9 +17,13 @@ pub(super) fn set_style<'js>(
 ) -> impl Fn(Ctx<'js>, JsNodeId, String, Value<'js>) -> JsResult<()> {
     move |ctx, JsNodeId(node_id), key, value| {
         let value = attribute_value_from_js(&ctx, &value)?;
-        let mut host = host.document.borrow_mut();
-        let host = &mut *host;
-        host.set_style_prop(node_id, &key, value)
+        host.document
+            .with_mut(
+                |document, (node_id, key, value): (_, String, _)| {
+                    document.set_style_prop(node_id, &key, value)
+                },
+                (node_id, key, value),
+            )
             .map_err(|err| throw_tree_error(&ctx, err))
     }
 }
@@ -28,9 +32,11 @@ pub(super) fn remove_style<'js>(
     host: Rc<Host>,
 ) -> impl Fn(Ctx<'js>, JsNodeId, String) -> JsResult<()> {
     move |ctx, JsNodeId(node_id), key| {
-        let mut host = host.document.borrow_mut();
-        let host = &mut *host;
-        host.remove_style_prop(node_id, &key)
+        host.document
+            .with_mut(
+                |document, (node_id, key): (_, String)| document.remove_style_prop(node_id, &key),
+                (node_id, key),
+            )
             .map_err(|err| throw_tree_error(&ctx, err))
     }
 }
@@ -69,7 +75,9 @@ mod tests {
     /// collected, and returns them with the host.
     fn warnings_from(script: &str) -> (Rc<RefCell<Vec<String>>>, Rc<Host>) {
         let (engine, host) = engine_with_bindings();
-        let warnings = host.document.borrow_mut().record_warnings();
+        let warnings = host
+            .document
+            .with_mut(|document, ()| document.record_warnings(), ());
         engine.eval::<()>(script).unwrap();
         (warnings, host)
     }
@@ -242,10 +250,14 @@ mod tests {
         );
         assert_eq!(warnings.borrow().len(), 1);
 
-        let host = host.document.borrow();
-        for _ in 0..3 {
-            inca_style::build_spec(host.tree(), host.style(), 1).unwrap();
-        }
+        host.document.with(
+            |document, ()| {
+                for _ in 0..3 {
+                    inca_style::build_spec(document.tree(), document.style(), 1).unwrap();
+                }
+            },
+            (),
+        );
         assert_eq!(warnings.borrow().len(), 1);
     }
 

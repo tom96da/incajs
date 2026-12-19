@@ -342,7 +342,7 @@ mod tests {
         request(&sender, 1, "shutdown");
         cx.run_until_parked();
 
-        let sent = capturing.0.borrow();
+        let sent = capturing.sent();
         assert_eq!(sent.len(), 1);
         assert!(sent[0].contains(r#""id":1"#));
         assert!(sent[0].contains(r#""result":null"#));
@@ -357,7 +357,7 @@ mod tests {
         request(&sender, 2, "nope");
         cx.run_until_parked();
 
-        assert_eq!(capturing.0.borrow().len(), 1);
+        assert_eq!(capturing.sent().len(), 1);
         assert_eq!(sender.receiver_count(), 0, "the loop ended");
     }
 
@@ -371,7 +371,7 @@ mod tests {
         cx.run_until_parked();
 
         assert_eq!(sender.receiver_count(), 0, "the loop ended");
-        assert!(capturing.0.borrow().is_empty());
+        assert_eq!(capturing.sent(), Vec::<String>::new());
     }
 
     #[gpui::test]
@@ -380,11 +380,11 @@ mod tests {
         let (_, sender) = serve_idle(cx, "", TEST_ENTRY_PATH, &capturing);
 
         for (line, code) in [("not json", "-32700"), ("[1]", "-32600")] {
-            capturing.0.borrow_mut().clear();
+            capturing.clear();
             sender.send_blocking(line.to_owned()).unwrap();
             cx.run_until_parked();
 
-            let sent = capturing.0.borrow();
+            let sent = capturing.sent();
             assert_eq!(sent.len(), 1, "{line}");
             assert!(sent[0].contains(&format!(r#""code":{code}"#)), "{line}");
             assert!(sent[0].contains(r#""id":null"#), "{line}");
@@ -412,7 +412,7 @@ mod tests {
         sender.send_blocking("  ".to_owned()).unwrap();
         cx.run_until_parked();
 
-        assert!(capturing.0.borrow().is_empty());
+        assert_eq!(capturing.sent(), Vec::<String>::new());
         assert_eq!(sender.receiver_count(), 1);
     }
 
@@ -424,7 +424,7 @@ mod tests {
         request(&sender, 3, "nope");
         cx.run_until_parked();
 
-        let sent = capturing.0.borrow();
+        let sent = capturing.sent();
         assert_eq!(sent.len(), 1);
         assert!(sent[0].contains(r#""code":-32601"#));
         assert!(sent[0].contains(r#""id":3"#));

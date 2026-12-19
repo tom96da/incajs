@@ -30,10 +30,10 @@ pub(crate) fn install(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
             "childElementCount",
             &PARENT_NODE,
             |_, host, id, _| {
-                Ok(
-                    u32::try_from(host.document.borrow().tree().child_count(id, true))
-                        .unwrap_or(u32::MAX),
-                )
+                let count = host
+                    .document
+                    .with(|document, id| document.tree().child_count(id, true), id);
+                Ok(u32::try_from(count).unwrap_or(u32::MAX))
             },
         )?;
     }

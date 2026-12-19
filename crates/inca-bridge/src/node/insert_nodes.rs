@@ -76,22 +76,29 @@ pub(super) fn insert_planned(
     host: &Host,
     node_id: NodeId,
     placement: Placement,
-    nodes: &[InsertArg],
+    nodes: Vec<InsertArg>,
 ) -> JsResult<Option<(Inserted, Placed)>> {
-    let mut document = host.document.borrow_mut();
-    let parent = match placement {
-        Placement::Before | Placement::After | Placement::ReplaceWith => {
-            document.tree().get(node_id).and_then(VirtualNode::parent)
-        }
-        Placement::Append | Placement::Prepend | Placement::ReplaceChildren => Some(node_id),
-    };
-    let inserted = document
-        .insert_nodes(&*host.window.borrow(), node_id, placement, nodes)
-        .map_err(|err| throw_tree_error(ctx, err))?;
-    Ok(inserted.zip(parent).map(|(inserted, parent)| {
-        let placed = document.tree().placed(parent, &inserted.moving);
-        (inserted, placed)
-    }))
+    host.document
+        .with_mut_viewing(
+            &host.window,
+            |document, view, (node_id, placement, nodes): (_, _, Vec<InsertArg>)| {
+                let parent = match placement {
+                    Placement::Before | Placement::After | Placement::ReplaceWith => {
+                        document.tree().get(node_id).and_then(VirtualNode::parent)
+                    }
+                    Placement::Append | Placement::Prepend | Placement::ReplaceChildren => {
+                        Some(node_id)
+                    }
+                };
+                let inserted = document.insert_nodes(view, node_id, placement, &nodes)?;
+                Ok(inserted.zip(parent).map(|(inserted, parent)| {
+                    let placed = document.tree().placed(parent, &inserted.moving);
+                    (inserted, placed)
+                }))
+            },
+            (node_id, placement, nodes),
+        )
+        .map_err(|err| throw_tree_error(ctx, err))
 }
 
 /// Inserts `nodes` at `place` of `node_id` after checking the whole insertion. Returns
@@ -105,11 +112,14 @@ fn insert_nodes<'js>(
 ) -> impl Fn(Ctx<'js>, JsNodeId, JsPlacement, Vec<JsInsertArg>) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id), JsPlacement(placement), nodes| {
         let nodes: Vec<InsertArg> = nodes.into_iter().map(|JsInsertArg(arg)| arg).collect();
-        let Some((inserted, placed)) = insert_planned(&ctx, &host, node_id, placement, &nodes)?
+        let Some((inserted, placed)) = insert_planned(&ctx, &host, node_id, placement, nodes)?
         else {
             return Ok(Value::new_null(ctx.clone()));
         };
-        let removed = removed_lists(host.document.borrow().tree(), &inserted.removed);
+        let removed = host.document.with(
+            |document, removed: Vec<NodeId>| removed_lists(document.tree(), &removed),
+            inserted.removed,
+        );
         let texts = array_of(&ctx, inserted.texts)?.into_value();
         let array = array_of(
             &ctx,
@@ -129,7 +139,7 @@ mod tests {
 
     use rstest::rstest;
 
-    use crate::test_support::{callback_ids, error_name};
+    use crate::test_support::error_name;
     use crate::tests::engine_with_setup;
     use inca_document::EventTargetId;
 
@@ -314,11 +324,7 @@ mod tests {
             )
             .unwrap();
 
-        let host = host.document.borrow();
-        assert_eq!(
-            callback_ids(host.listeners(), EventTargetId::Node(id), "click").len(),
-            1
-        );
+        assert_eq!(host.callback_ids(EventTargetId::Node(id), "click").len(), 1);
     }
 
     #[rstest]

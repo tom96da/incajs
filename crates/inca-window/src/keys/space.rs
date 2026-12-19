@@ -11,15 +11,18 @@ use crate::dispatch::EventDispatcher;
 
 impl EventDispatcher {
     pub(super) fn focused_enabled_button(&self, window: &Window, cx: &App) -> Option<NodeId> {
-        let document = self.cells.document.borrow();
-        let platform = self.cells.window.borrow().focus.focused_node(window, cx);
-        let focused = document.focus().held_node(platform);
-        focused.filter(|id| {
-            document
-                .tree()
-                .get(*id)
-                .is_some_and(|node| node.is_html("button") && !is_disabled(document.tree(), *id))
-        })
+        let platform = self.cells.platform_focus(window, cx);
+        self.cells.document.with(
+            |document, platform| {
+                let focused = document.focus().held_node(platform);
+                focused.filter(|id| {
+                    document.tree().get(*id).is_some_and(|node| {
+                        node.is_html("button") && !is_disabled(document.tree(), *id)
+                    })
+                })
+            },
+            platform,
+        )
     }
 
     /// Records the focused enabled button a mouse press landed on.
@@ -37,6 +40,7 @@ impl EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+    use crate::test_support::{append, create};
     use crate::tests::SVG;
     use crate::tests::keys::{Scene, scene};
     use crate::tests::{at, mouse_at};
@@ -62,19 +66,17 @@ mod tests {
         }
 
         fn disable(&self, node: NodeId) {
-            self.cells
-                .document
-                .borrow_mut()
-                .set_attribute(node, "disabled", true)
-                .unwrap();
+            self.cells.document.with_mut(
+                |document, node| document.set_attribute(node, "disabled", true).unwrap(),
+                node,
+            );
         }
 
         fn enable(&self, node: NodeId) {
-            self.cells
-                .document
-                .borrow_mut()
-                .remove_attribute(node, "disabled")
-                .unwrap();
+            self.cells.document.with_mut(
+                |document, node| document.remove_attribute(node, "disabled").unwrap(),
+                node,
+            );
         }
     }
 
@@ -174,18 +176,20 @@ mod tests {
     #[gpui::test]
     fn space_on_a_focused_svg_button_clicks_nothing(cx: &mut TestAppContext) {
         let s = scene(cx);
-        let button = s
-            .cells
-            .document
-            .borrow_mut()
-            .create_element_ns(Some(SVG), None, "button")
-            .unwrap();
+        let button = s.cells.document.with_mut(
+            |document, ()| {
+                document
+                    .create_element_ns(Some(SVG), None, "button")
+                    .unwrap()
+            },
+            (),
+        );
         {
-            let mut cells = s.cells.document.borrow_mut();
-            cells.set_attribute(button, "tabindex", "0").unwrap();
-            cells
-                .append_child(&*s.cells.window.borrow(), s.parent, button)
-                .unwrap();
+            s.cells.document.with_mut(
+                |document, button| document.set_attribute(button, "tabindex", "0").unwrap(),
+                button,
+            );
+            append(&s.cells, s.parent, button);
         }
         s.watch(button);
         s.focus(cx, button);
@@ -410,10 +414,14 @@ mod tests {
             if walked.name == "keydown" && walked.target == EventTargetId::Node(first) {
                 let (cells, value) = (cells.clone(), value.clone());
                 fake(Box::new(move || {
-                    let mut document = cells.document.borrow_mut();
-                    document
-                        .set_attribute(nodes[changed], attribute, value)
-                        .unwrap();
+                    cells.document.with_mut(
+                        |document, (nodes, changed, attribute, value)| {
+                            document
+                                .set_attribute(nodes[changed], attribute, value)
+                                .unwrap();
+                        },
+                        (nodes, changed, attribute, value),
+                    );
                 }));
             }
             false
@@ -582,9 +590,14 @@ mod tests {
     ) {
         let s = scene(cx);
         {
-            let mut cells = s.cells.document.borrow_mut();
-            cells.set_style_prop(s.first, "width", 100.0).unwrap();
-            cells.set_style_prop(s.first, "height", 50.0).unwrap();
+            s.cells.document.with_mut(
+                |document, first| document.set_style_prop(first, "width", 100.0).unwrap(),
+                s.first,
+            );
+            s.cells.document.with_mut(
+                |document, first| document.set_style_prop(first, "height", 50.0).unwrap(),
+                s.first,
+            );
         }
         s.disable(s.first);
         s.focus(cx, s.second);
@@ -610,12 +623,12 @@ mod tests {
     fn a_focused_descendant_of_a_button_does_not_click_it(cx: &mut TestAppContext, key: &str) {
         let s = scene(cx);
         let inner = {
-            let mut cells = s.cells.document.borrow_mut();
-            let inner = cells.create_node("div").unwrap();
-            cells.set_attribute(inner, "tabindex", "-1").unwrap();
-            cells
-                .append_child(&*s.cells.window.borrow(), s.first, inner)
-                .unwrap();
+            let inner = create(&s.cells, "div");
+            s.cells.document.with_mut(
+                |document, inner| document.set_attribute(inner, "tabindex", "-1").unwrap(),
+                inner,
+            );
+            append(&s.cells, s.first, inner);
             inner
         };
         s.focus(cx, inner);
@@ -629,8 +642,10 @@ mod tests {
     fn a_press_on_a_disabled_button_focuses_its_focusable_ancestor(cx: &mut TestAppContext) {
         let s = scene(cx);
         {
-            let mut cells = s.cells.document.borrow_mut();
-            cells.set_attribute(s.parent, "tabindex", "0").unwrap();
+            s.cells.document.with_mut(
+                |document, parent| document.set_attribute(parent, "tabindex", "0").unwrap(),
+                s.parent,
+            );
         }
         s.disable(s.first);
         s.focus(cx, s.second);

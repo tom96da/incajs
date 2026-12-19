@@ -10,11 +10,13 @@ use gpui::{App, FocusHandle, Window};
 
 use inca_document::{EventPayload, FocusPlan, FocusStep, FocusTransition};
 use inca_gpui::EventSink;
+use inca_jsfence::ScopedCell;
 use inca_node::NodeId;
 
+use crate::view::WindowState;
+
 /// Dispatches `blur`, `focusout`, `focus` and `focusin`, in that order, for whichever of
-/// `blurred`/`focused` `transition` carries. Each carries the other node as `relatedTarget`. Call
-/// after releasing whatever borrow produced the transition. See
+/// `blurred`/`focused` `transition` carries. Each carries the other node as `relatedTarget`. See
 /// [`crate::Cells::apply_focus`].
 pub fn dispatch_transition(
     transition: &FocusTransition,
@@ -40,7 +42,7 @@ pub fn dispatch_transition(
     }
 }
 
-/// The `FocusHandle` of each node that can take focus. Only [`Self::apply`] writes the handles,
+/// The `FocusHandle` of each node that can take focus. Only `apply` writes the handles,
 /// and a freed node drops its handle.
 #[derive(Debug, Default)]
 pub struct FocusRegistry {
@@ -53,16 +55,56 @@ pub struct FocusRegistry {
 }
 
 impl FocusRegistry {
-    /// Applies `plan` to the handles and to the focus of `window`: creates the handle of each
-    /// gained node that has none, runs the steps, drops the handles of the lost nodes and parks.
-    pub fn apply(&mut self, plan: &FocusPlan, window: &mut Window, cx: &mut App) {
-        for &node in &plan.gained {
-            get_or_create(&mut self.handles, node, cx);
-        }
-        for step in &plan.steps {
+    /// Applies `plan` to the handles of `cell` and to the focus of `window`: creates the handle of
+    /// each gained node that has none, drops the handles of the lost nodes, runs the steps and
+    /// parks. `gpui` is called outside the borrows. Returns `plan`.
+    pub(crate) fn apply(
+        cell: &ScopedCell<WindowState>,
+        plan: FocusPlan,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> FocusPlan {
+        let missing = cell.with(
+            |state, mut gained: Vec<NodeId>| {
+                gained.retain(|node| !state.focus.handles.contains_key(node));
+                gained
+            },
+            plan.gained.clone(),
+        );
+        let created: Vec<_> = missing
+            .into_iter()
+            .map(|node| (node, cx.focus_handle()))
+            .collect();
+        let parked = (plan.park && cell.with(|state, ()| state.focus.parked.is_none(), ()))
+            .then(|| cx.focus_handle());
+        let (plan, targets, parked) = cell.with_mut(
+            |state, (plan, created, parked): (FocusPlan, Vec<_>, Option<FocusHandle>)| {
+                let registry = &mut state.focus;
+                for (node, handle) in created {
+                    registry.handles.entry(node).or_insert(handle);
+                }
+                let targets: Vec<_> = plan
+                    .steps
+                    .iter()
+                    .map(|step| match *step {
+                        FocusStep::Focus(node) => registry.handle(node),
+                        FocusStep::Blur => None,
+                    })
+                    .collect();
+                for node in &plan.lost {
+                    registry.handles.remove(node);
+                }
+                if let Some(handle) = parked {
+                    registry.parked.get_or_insert(handle);
+                }
+                let parked = registry.parked_handle().filter(|_| plan.park);
+                (plan, targets, parked)
+            },
+            (plan, created, parked),
+        );
+        for (step, handle) in plan.steps.iter().zip(targets) {
             match *step {
                 FocusStep::Focus(node) => {
-                    let handle = self.handles.get(&node);
                     // A plan focuses only a node it tracks, and each tracked node has a handle.
                     debug_assert!(
                         handle.is_some(),
@@ -75,27 +117,13 @@ impl FocusRegistry {
                 FocusStep::Blur => window.blur(cx),
             }
         }
-        for node in &plan.lost {
-            self.handles.remove(node);
+        if let Some(parked) = parked
+            && window.focused(cx).is_none()
+        {
+            parked.focus(window, cx);
         }
-        if plan.park {
-            let parked = self.parked.get_or_insert_with(|| cx.focus_handle());
-            if window.focused(cx).is_none() {
-                parked.focus(window, cx);
-            }
-        }
+        plan
     }
-}
-
-fn get_or_create(
-    handles: &mut HashMap<NodeId, FocusHandle>,
-    node_id: NodeId,
-    cx: &mut App,
-) -> FocusHandle {
-    handles
-        .entry(node_id)
-        .or_insert_with(|| cx.focus_handle())
-        .clone()
 }
 
 fn node_for(handles: &HashMap<NodeId, FocusHandle>, handle: &FocusHandle) -> Option<NodeId> {
@@ -119,23 +147,22 @@ impl FocusRegistry {
         !self.handles.is_empty()
     }
 
-    /// The node whose handle `window` focuses right now.
+    /// The node of `handle`, the handle the window focuses. The parked handle maps to none.
     #[must_use]
-    pub fn focused_node(&self, window: &Window, cx: &App) -> Option<NodeId> {
-        let handle = window.focused(cx)?;
-        if self.parked.as_ref() == Some(&handle) {
+    pub fn focused_node(&self, handle: &FocusHandle) -> Option<NodeId> {
+        if self.parked.as_ref() == Some(handle) {
             return None;
         }
         let node = self
             .last_focused
             .get()
-            .filter(|last| self.handles.get(last) == Some(&handle))
-            .or_else(|| node_for(&self.handles, &handle));
+            .filter(|last| self.handles.get(last) == Some(handle))
+            .or_else(|| node_for(&self.handles, handle));
         self.last_focused.set(node);
         node
     }
 
-    /// The handle the top element tracks, once a frame [`Self::apply`] has
+    /// The handle the top element tracks, once a frame `apply` has
     /// run. It holds the window's focus while no node is focused.
     #[must_use]
     pub fn parked_handle(&self) -> Option<FocusHandle> {
@@ -155,7 +182,7 @@ mod tests {
 
     use super::*;
     use crate::Cells;
-    use crate::test_support::body;
+    use crate::test_support::{append, body_of, remove};
     use crate::tests::*;
     use gpui::TestAppContext;
     use std::rc::Rc;
@@ -164,11 +191,10 @@ mod tests {
     fn a_frame_gives_a_handle_to_the_nodes_with_a_tab_index_only(cx: &mut TestAppContext) {
         let cx = cx.add_empty_window();
         let (cells, ids) = stops(2);
-        cells
-            .document
-            .borrow_mut()
-            .remove_attribute(ids[1], "tabindex")
-            .unwrap();
+        cells.document.with_mut(
+            |document, id| document.remove_attribute(id, "tabindex").unwrap(),
+            ids[1],
+        );
 
         frame(cx, &cells);
 
@@ -180,12 +206,13 @@ mod tests {
     fn a_focus_request_for_a_node_without_a_handle_is_ignored(cx: &mut TestAppContext) {
         let cx = cx.add_empty_window();
         let (cells, ids) = stops(1);
+        cells.document.with_mut(
+            |document, id| document.remove_attribute(id, "tabindex").unwrap(),
+            ids[0],
+        );
         cells
             .document
-            .borrow_mut()
-            .remove_attribute(ids[0], "tabindex")
-            .unwrap();
-        cells.document.borrow_mut().request_focus(ids[0], true);
+            .with_mut(|document, id| document.request_focus(id, true), ids[0]);
 
         let transitions = frame(cx, &cells);
 
@@ -197,15 +224,16 @@ mod tests {
     fn changing_tabindex_keeps_the_focused_handle(cx: &mut TestAppContext) {
         let cx = cx.add_empty_window();
         let (cells, ids) = stops(1);
-        cells.document.borrow_mut().request_focus(ids[0], true);
+        cells
+            .document
+            .with_mut(|document, id| document.request_focus(id, true), ids[0]);
         frame(cx, &cells);
         let before = cells.focus_handle(ids[0]).unwrap();
 
-        cells
-            .document
-            .borrow_mut()
-            .set_attribute(ids[0], "tabindex", "-1")
-            .unwrap();
+        cells.document.with_mut(
+            |document, id| document.set_attribute(id, "tabindex", "-1").unwrap(),
+            ids[0],
+        );
         let transitions = frame(cx, &cells);
 
         assert_eq!(cells.focus_handle(ids[0]), Some(before));
@@ -217,15 +245,16 @@ mod tests {
     fn removing_tabindex_drops_the_handle_and_releases_the_window(cx: &mut TestAppContext) {
         let cx = cx.add_empty_window();
         let (cells, ids) = stops(1);
-        cells.document.borrow_mut().request_focus(ids[0], true);
+        cells
+            .document
+            .with_mut(|document, id| document.request_focus(id, true), ids[0]);
         frame(cx, &cells);
         let held_handle = cells.focus_handle(ids[0]).unwrap();
 
-        cells
-            .document
-            .borrow_mut()
-            .remove_attribute(ids[0], "tabindex")
-            .unwrap();
+        cells.document.with_mut(
+            |document, id| document.remove_attribute(id, "tabindex").unwrap(),
+            ids[0],
+        );
         let transitions = frame(cx, &cells);
 
         assert!(cells.focus_handle(ids[0]).is_none());
@@ -238,19 +267,15 @@ mod tests {
         cx: &mut gpui::VisualTestContext,
     ) -> (Rc<Cells>, NodeId, FocusHandle, Vec<FocusTransition>) {
         let (cells, ids) = stops(1);
-        cells.document.borrow_mut().request_focus(ids[0], false);
+        cells
+            .document
+            .with_mut(|document, id| document.request_focus(id, false), ids[0]);
         frame(cx, &cells);
         let before = cells.focus_handle(ids[0]).unwrap();
 
-        let parent = body(&cells.document.borrow());
-        let mut document = cells.document.borrow_mut();
-        document
-            .remove_child(&*cells.window.borrow(), parent, ids[0])
-            .unwrap();
-        document
-            .append_child(&*cells.window.borrow(), parent, ids[0])
-            .unwrap();
-        drop(document);
+        let parent = body_of(&cells);
+        remove(&cells, parent, ids[0]);
+        append(&cells, parent, ids[0]);
         let transitions = frame(cx, &cells);
         (cells, ids[0], before, transitions)
     }
@@ -277,14 +302,16 @@ mod tests {
         let cx = cx.add_empty_window();
         let (cells, ids) = stops(1);
         frame(cx, &cells);
-        let parent = body(&cells.document.borrow());
-        let mut document = cells.document.borrow_mut();
-        document
-            .remove_child(&*cells.window.borrow(), parent, ids[0])
-            .unwrap();
-        let _ = document.destroy_node(&mut *cells.window.borrow_mut(), ids[0]);
-        document.request_focus(ids[0], false);
-        drop(document);
+        let parent = body_of(&cells);
+        remove(&cells, parent, ids[0]);
+        let _ = cells.document.with_mut_both(
+            &cells.window,
+            |document, window, id| document.destroy_node(window, id),
+            ids[0],
+        );
+        cells
+            .document
+            .with_mut(|document, id| document.request_focus(id, false), ids[0]);
 
         let transitions = frame(cx, &cells);
 
@@ -311,10 +338,14 @@ mod tests {
     ) {
         let cx = cx.add_empty_window();
         let (cells, ids) = stops(2);
-        cells.document.borrow_mut().request_focus(ids[0], false);
+        cells
+            .document
+            .with_mut(|document, id| document.request_focus(id, false), ids[0]);
         frame(cx, &cells);
         observe(cx, &cells);
-        cells.document.borrow_mut().drop_focus_in(ids[0]);
+        cells
+            .document
+            .with_mut(inca_document::DocumentState::drop_focus_in, ids[0]);
 
         let transitions = frame(cx, &cells);
 
@@ -327,10 +358,14 @@ mod tests {
     fn a_node_focused_elsewhere_after_a_drop_keeps_its_focus(cx: &mut TestAppContext) {
         let cx = cx.add_empty_window();
         let (cells, ids) = stops(2);
-        cells.document.borrow_mut().request_focus(ids[0], false);
+        cells
+            .document
+            .with_mut(|document, id| document.request_focus(id, false), ids[0]);
         frame(cx, &cells);
         observe(cx, &cells);
-        cells.document.borrow_mut().drop_focus_in(ids[0]);
+        cells
+            .document
+            .with_mut(inca_document::DocumentState::drop_focus_in, ids[0]);
         // Focus moves outside the frame.
         let other = cells.focus_handle(ids[1]).unwrap();
         cx.update(|window, cx| other.focus(window, cx));
@@ -344,14 +379,22 @@ mod tests {
     fn a_drop_on_an_inactive_window_leaves_nothing_owed_after_the_frame(cx: &mut TestAppContext) {
         let cx = cx.add_empty_window();
         let (cells, ids) = stops(1);
-        cells.document.borrow_mut().request_focus(ids[0], false);
+        cells
+            .document
+            .with_mut(|document, id| document.request_focus(id, false), ids[0]);
         frame(cx, &cells);
         observe(cx, &cells);
-        cells.document.borrow_mut().set_window_blurred(true);
-        cells.document.borrow_mut().drop_focus_in(ids[0]);
+        cells
+            .document
+            .with_mut(|document, ()| document.set_window_blurred(true), ());
+        cells
+            .document
+            .with_mut(inca_document::DocumentState::drop_focus_in, ids[0]);
 
         let first = frame(cx, &cells);
-        cells.document.borrow_mut().set_window_blurred(false);
+        cells
+            .document
+            .with_mut(|document, ()| document.set_window_blurred(false), ());
         let handle = cells.focus_handle(ids[0]).unwrap();
         cx.update(|window, cx| handle.focus(window, cx));
         let second = frame(cx, &cells);
@@ -361,30 +404,40 @@ mod tests {
         assert!(handle_focused(cx, &cells, ids[0]));
     }
 
-    #[gpui::test]
-    fn get_or_create_reuses_the_same_handle_for_one_node(cx: &mut TestAppContext) {
-        let mut registry = FocusRegistry::default();
-        let cx = cx.add_empty_window();
-
-        let (first, second) = cx.update(|_, cx| {
-            let first = get_or_create(&mut registry.handles, 1, cx);
-            let second = get_or_create(&mut registry.handles, 1, cx);
-            (first, second)
+    /// Applies a plan that gains `node` and returns its handle.
+    fn gain(cx: &mut gpui::VisualTestContext, cells: &Cells, node: NodeId) -> Option<FocusHandle> {
+        cx.update(|window, cx| {
+            let mut plan = FocusPlan::default();
+            plan.gained = vec![node];
+            let _ = FocusRegistry::apply(&cells.window, plan, window, cx);
         });
+        cells.focus_handle(node)
+    }
 
+    #[gpui::test]
+    fn a_node_gained_again_keeps_its_handle(cx: &mut TestAppContext) {
+        let cx = cx.add_empty_window();
+        let (cells, _wake) = crate::test_support::cells();
+
+        let first = gain(cx, &cells, 1);
+        let second = gain(cx, &cells, 1);
+
+        assert!(first.is_some());
         assert_eq!(first, second);
     }
 
     #[gpui::test]
     fn forget_lets_a_later_call_mint_a_new_handle(cx: &mut TestAppContext) {
-        let mut registry = FocusRegistry::default();
         let cx = cx.add_empty_window();
+        let (cells, _wake) = crate::test_support::cells();
 
-        let before = cx.update(|_, cx| get_or_create(&mut registry.handles, 1, cx));
-        registry.forget(1);
-        let after = cx.update(|_, cx| get_or_create(&mut registry.handles, 1, cx));
+        let before = gain(cx, &cells, 1);
+        cells
+            .window
+            .with_mut(|window, node| window.focus.forget(node), 1);
+        let after = gain(cx, &cells, 1);
 
         assert_ne!(before, after);
-        assert!(registry.handle(1).is_some());
+        assert!(after.is_some());
     }
 }

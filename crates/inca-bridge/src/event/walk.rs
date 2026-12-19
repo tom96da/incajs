@@ -11,7 +11,6 @@ use rquickjs::{Ctx, Result as JsResult};
 use super::construct::create;
 use super::walk_listeners::JsInvoke;
 use crate::bindings::Host;
-use inca_document::DocumentState;
 use inca_document::EventTargetId;
 use inca_document::Flags;
 
@@ -20,20 +19,25 @@ pub(crate) use super::walk_script::{Check, dispatch_event, invalid, lose_focus};
 pub(crate) use super::walk_targets::fire_abort;
 pub(super) use super::walk_targets::targets_of;
 
-/// Whether a listener of `name` exists that an event with `flags` fired at
-/// `target` reaches. Nodes in `cut` stay silent.
-pub(crate) fn listened(
-    host: &DocumentState,
-    name: &str,
-    flags: Flags,
-    target: EventTargetId,
-    cut: &[NodeId],
-) -> bool {
-    inca_document::listened(host.tree(), host.listeners(), name, flags, target, cut)
+/// Whether a listener exists that `walk` reaches.
+pub(super) fn listened(host: &Host, walk: &Walk<'_>) -> bool {
+    host.document.with(
+        |document, (name, flags, target, cut): (String, _, _, Vec<NodeId>)| {
+            let (tree, listeners) = (document.tree(), document.listeners());
+            inca_document::listened(tree, listeners, &name, flags, target, &cut)
+        },
+        (
+            walk.name.to_owned(),
+            walk.flags,
+            walk.target,
+            walk.cut.to_vec(),
+        ),
+    )
 }
 
 pub(super) fn next_event_id(host: &Rc<Host>) -> u64 {
-    host.document.borrow_mut().next_event_id()
+    host.document
+        .with_mut(|document, ()| document.next_event_id(), ())
 }
 
 /// Runs the listeners of `walk.name` along the path of `walk.target` with one
@@ -44,13 +48,7 @@ pub(super) fn next_event_id(host: &Rc<Host>) -> u64 {
 /// removed while an earlier listener ran. The engine is entered only when the
 /// event reaches a listener.
 pub(crate) fn walk(engine: &Engine, host: &Rc<Host>, walk: &Walk<'_>) -> Outcome {
-    if !listened(
-        &host.document.borrow(),
-        walk.name,
-        walk.flags,
-        walk.target,
-        walk.cut,
-    ) {
+    if !listened(host, walk) {
         return Outcome::default();
     }
     let id = next_event_id(host);
@@ -78,7 +76,10 @@ pub(super) fn script_walk<'a>(
 }
 
 pub(super) fn run(ctx: &Ctx<'_>, host: &Rc<Host>, walk: &Walk<'_>, id: u64) -> Outcome {
-    let path = path_from(host.document.borrow().tree(), walk.target);
+    let path = host.document.with(
+        |document, target| path_from(document.tree(), target),
+        walk.target,
+    );
     let created = targets_of(ctx, &path)
         .and_then(|targets| create(ctx, walk, id, targets))
         .and_then(|event| Ok((event, callbacks::table(ctx)?)));
@@ -109,10 +110,7 @@ pub(super) fn run(ctx: &Ctx<'_>, host: &Rc<Host>, walk: &Walk<'_>, id: u64) -> O
 /// reports listener errors in the order they happened.
 pub(super) fn note(ctx: &Ctx<'_>, host: &Rc<Host>, result: JsResult<()>) {
     if let Err(err) = result {
-        host.js
-            .borrow_mut()
-            .failures
-            .push(EngineError::capture(ctx, &err));
+        host.file_failure(EngineError::capture(ctx, &err));
     }
 }
 
@@ -271,12 +269,9 @@ mod tests {
     fn a_cut_silences_the_document_and_window() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
         let outer = node_under_body(&host);
-        let child = host.document.borrow_mut().create_node("div").unwrap();
-        host.document
-            .borrow_mut()
-            .append_child(&*host.window.borrow(), outer, child)
-            .unwrap();
-        let document = host.document.borrow().document();
+        let child = host.create("div");
+        host.append(outer, child);
+        let document = host.document_node();
         listen(&dispatcher, child, "click", "() => out.push('child')");
         listen_with(
             &dispatcher,
@@ -315,7 +310,7 @@ mod tests {
     #[case::cancel_bubble("e.cancelBubble = true;")]
     fn a_stop_requested_before_dispatch_runs_no_listener(#[case] stop: &str) {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(&dispatcher, node, "ping", "() => out.push('ran')");
 
         let got = eval_json(
@@ -338,7 +333,7 @@ mod tests {
     #[test]
     fn a_dispatch_no_listener_hears_clears_the_stop_flags() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
 
         let got = eval_json(
             &dispatcher,

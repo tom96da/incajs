@@ -5,7 +5,6 @@
 
 #![allow(clippy::unwrap_used, unused_imports)]
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{AppContext as _, TestAppContext};
@@ -21,7 +20,7 @@ use inca_node::NodeId;
 #[gpui::test]
 fn a_stale_callback_id_is_skipped_rather_than_reported(cx: &mut TestAppContext) {
     let (dispatcher, cells, reported) = dispatcher_with_engine();
-    let node_id = cells.document.borrow_mut().create_node("div").unwrap();
+    let node_id = create(&cells, "div");
     dispatcher
         .engine
         .eval::<()>(&format!(
@@ -40,7 +39,7 @@ fn a_stale_callback_id_is_skipped_rather_than_reported(cx: &mut TestAppContext) 
     });
 
     assert!(
-        reported.borrow().is_empty(),
+        errors(&reported).is_empty(),
         "a registration outliving its function is not a fault to report"
     );
 }
@@ -66,7 +65,7 @@ fn drain_jobs_and_refresh_runs_what_a_microtask_only_scheduled(cx: &mut TestAppC
 #[gpui::test]
 fn a_pending_job_waits_when_no_listener_ran(cx: &mut TestAppContext) {
     let (dispatcher, cells, _reported) = dispatcher_with_engine();
-    let node_id = cells.document.borrow_mut().create_node("div").unwrap();
+    let node_id = create(&cells, "div");
     dispatcher
         .engine
         .eval::<()>("globalThis.ran = false; Promise.resolve().then(() => globalThis.ran = true);")
@@ -86,7 +85,7 @@ fn a_pending_job_waits_when_no_listener_ran(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_throwing_callback_is_reported(cx: &mut TestAppContext) {
     let (dispatcher, cells, reported) = dispatcher_with_engine();
-    let node_id = cells.document.borrow_mut().create_node("div").unwrap();
+    let node_id = create(&cells, "div");
     listen(
         &dispatcher,
         node_id,
@@ -99,7 +98,7 @@ fn a_throwing_callback_is_reported(cx: &mut TestAppContext) {
         dispatcher.fire(node_id, "click", &EventPayload::None, window, cx);
     });
 
-    let reported = reported.borrow();
+    let reported = errors(&reported);
     assert_eq!(reported.len(), 1);
     assert_eq!(reported[0].message(), "Error: boom");
     assert!(reported[0].stack().is_some());
@@ -108,7 +107,7 @@ fn a_throwing_callback_is_reported(cx: &mut TestAppContext) {
 #[gpui::test]
 fn one_throwing_callback_does_not_stop_the_others(cx: &mut TestAppContext) {
     let (dispatcher, cells, reported) = dispatcher_with_engine();
-    let node_id = cells.document.borrow_mut().create_node("div").unwrap();
+    let node_id = create(&cells, "div");
     dispatcher
         .engine
         .eval::<()>("globalThis.ran = false;")
@@ -131,7 +130,7 @@ fn one_throwing_callback_does_not_stop_the_others(cx: &mut TestAppContext) {
         dispatcher.fire(node_id, "click", &EventPayload::None, window, cx);
     });
 
-    assert_eq!(reported.borrow().len(), 1);
+    assert_eq!(errors(&reported).len(), 1);
     assert!(dispatcher.engine.eval::<bool>("globalThis.ran;").unwrap());
 }
 
@@ -140,7 +139,7 @@ fn listener_errors_of_a_dispatch_in_a_job_are_reported_when_the_jobs_drain(
     cx: &mut TestAppContext,
 ) {
     let (dispatcher, cells, reported) = dispatcher_with_engine();
-    let node = cells.document.borrow_mut().create_node("div").unwrap();
+    let node = create(&cells, "div");
     listen(
         &dispatcher,
         node,
@@ -161,25 +160,23 @@ fn listener_errors_of_a_dispatch_in_a_job_are_reported_when_the_jobs_drain(
 
     cx.update(|window, cx| dispatcher.drain_jobs_and_refresh(window, cx));
 
-    assert_eq!(reported.borrow().len(), 1);
-    assert_eq!(reported.borrow()[0].message(), "Error: boom");
+    assert_eq!(errors(&reported).len(), 1);
+    assert_eq!(errors(&reported)[0].message(), "Error: boom");
 }
 
 #[gpui::test]
 fn drain_jobs_and_refresh_shows_js_the_focus_the_window_applied(cx: &mut TestAppContext) {
     let (dispatcher, cells, _reported) = dispatcher_with_engine();
-    let node = cells.document.borrow_mut().create_node("div").unwrap();
-    let root = body(&cells.document.borrow());
-    cells
-        .document
-        .borrow_mut()
-        .append_child(&*cells.window.borrow(), root, node)
-        .unwrap();
-    cells
-        .document
-        .borrow_mut()
-        .set_attribute(node, "tabindex", inca_node::AttributeValue::from("0"))
-        .unwrap();
+    let node = create(&cells, "div");
+    append(&cells, body_of(&cells), node);
+    cells.document.with_mut(
+        |document, node| {
+            document
+                .set_attribute(node, "tabindex", inca_node::AttributeValue::from("0"))
+                .unwrap();
+        },
+        node,
+    );
     let cx = cx.add_empty_window();
     cx.update(|window, cx| {
         let _ = apply_focus(&cells, window, cx);
@@ -392,7 +389,7 @@ fn a_press_with_an_empty_body_reaches_only_html(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_listener_with_a_signal_stops_hearing_events_after_the_abort(cx: &mut TestAppContext) {
     let (dispatcher, cells, _reported) = dispatcher_with_engine();
-    let node = cells.document.borrow_mut().create_node("div").unwrap();
+    let node = create(&cells, "div");
     dispatcher
         .engine
         .eval::<()>(&format!(

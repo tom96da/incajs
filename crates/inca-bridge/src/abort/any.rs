@@ -37,7 +37,10 @@ pub(super) fn any<'js>(
     })?;
     let table = Table::open(ctx)?;
     let ids: Vec<u32> = sources.iter().map(|s| s.borrow().id()).collect();
-    let made = host.document.borrow_mut().create_any_signal(&ids);
+    let made = host.document.with_mut(
+        |document, ids: Vec<u32>| document.create_any_signal(&ids),
+        ids,
+    );
     let result = new_signal(ctx, &table, made.map(|made| made.id))?;
     let aborted_by = made.and_then(|made| made.aborted_by);
     if let Some(reason) = aborted_by.and_then(|index| sources[index].borrow().reason()) {
@@ -432,7 +435,11 @@ mod tests {
         collect(&f);
 
         assert_eq!(f.json("(c.abort(), s.aborted)"), json!(true));
-        assert!(!f.host.document.borrow().signals().contains(2));
+        assert!(
+            !f.host
+                .document
+                .with(|document, ()| document.signals().contains(2), ())
+        );
     }
 
     #[test]

@@ -11,6 +11,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use inca_document::{EventPayload, EventTargetId, MousePayload};
+use inca_jsfence::ScopedCell;
 use inca_node::NodeId;
 
 use async_channel::Sender;
@@ -64,35 +65,38 @@ impl Walked {
 }
 
 type Handler = Rc<dyn Fn(&Walked) -> bool>;
+type Turn = Rc<dyn Fn() -> usize>;
+type TimerWait = Rc<dyn Fn() -> Option<Duration>>;
+type FramesWait = Rc<dyn Fn() -> bool>;
 
 /// A [`Script`] that records every walk and answers each with what its handler returns as
 /// `canceled`. It runs no listener, and every walk counts as one that reached the script until
 /// [`FakeScript::reach_nothing`].
 pub(crate) struct FakeScript {
-    walks: RefCell<Vec<Walked>>,
+    walks: ScopedCell<Vec<Walked>>,
     handler: RefCell<Handler>,
     jobs: RefCell<Vec<Box<dyn FnOnce()>>>,
-    timers: RefCell<Rc<dyn Fn() -> usize>>,
-    frames: RefCell<Rc<dyn Fn() -> usize>>,
+    timers: RefCell<Turn>,
+    frames: RefCell<Turn>,
     turns: Cell<[usize; 2]>,
-    timer_wait: RefCell<Rc<dyn Fn() -> Option<Duration>>>,
-    frames_wait: RefCell<Rc<dyn Fn() -> bool>>,
-    wake: RefCell<Option<Sender<()>>>,
+    timer_wait: RefCell<TimerWait>,
+    frames_wait: RefCell<FramesWait>,
+    wake: ScopedCell<Option<Sender<()>>>,
     reaches: Cell<bool>,
 }
 
 impl Default for FakeScript {
     fn default() -> Self {
         Self {
-            walks: RefCell::default(),
+            walks: ScopedCell::new(Vec::new()),
             handler: RefCell::new(Rc::new(|_| false)),
-            jobs: RefCell::default(),
+            jobs: RefCell::new(Vec::new()),
             timers: RefCell::new(Rc::new(|| 0)),
             frames: RefCell::new(Rc::new(|| 0)),
             turns: Cell::default(),
             timer_wait: RefCell::new(Rc::new(|| None)),
             frames_wait: RefCell::new(Rc::new(|| false)),
-            wake: RefCell::new(None),
+            wake: ScopedCell::new(None),
             reaches: Cell::new(true),
         }
     }
@@ -138,14 +142,20 @@ impl FakeScript {
 
     /// Keeps `sender` to wake the timer pump with.
     pub(crate) fn set_wake(&self, sender: Sender<()>) {
-        *self.wake.borrow_mut() = Some(sender);
+        self.wake
+            .with_mut(|wake, sender| *wake = Some(sender), sender);
     }
 
     /// Wakes the timer pump, as a script that starts a timer does.
     pub(crate) fn wake(&self) {
-        if let Some(sender) = &*self.wake.borrow() {
-            let _ = sender.try_send(());
-        }
+        self.wake.with(
+            |wake, ()| {
+                if let Some(sender) = wake {
+                    let _ = sender.try_send(());
+                }
+            },
+            (),
+        );
     }
 
     /// How many times the dispatch asked for the due timers and for the frame callbacks.
@@ -156,7 +166,7 @@ impl FakeScript {
 
     /// The walks recorded since the last call.
     pub(crate) fn take(&self) -> Vec<Walked> {
-        std::mem::take(&mut *self.walks.borrow_mut())
+        self.walks.with_mut(|walks, ()| std::mem::take(walks), ())
     }
 }
 
@@ -170,7 +180,7 @@ impl Script for FakeScript {
             cut: walk.cut.to_vec(),
         };
         let handler = Rc::clone(&self.handler.borrow());
-        self.walks.borrow_mut().push(walked.clone());
+        self.walks.with_mut(std::vec::Vec::push, walked.clone());
         Outcome {
             canceled: handler(&walked),
             entered: self.reaches.get(),
@@ -219,7 +229,7 @@ impl Script for FakeScript {
 pub(crate) fn fake_dispatcher() -> (EventDispatcher, Rc<Cells>, Rc<FakeScript>) {
     let (cells, wake) = cells();
     let (dispatcher, fake) = fake_dispatcher_on(&cells);
-    *fake.wake.borrow_mut() = Some(wake);
+    fake.wake.with_mut(|slot, wake| *slot = Some(wake), wake);
     (dispatcher, cells, fake)
 }
 
@@ -232,13 +242,16 @@ pub(crate) fn fake_dispatcher_on(cells: &Rc<Cells>) -> (EventDispatcher, Rc<Fake
 
 /// What `setPointerCapture(node, 1)` does to the document while a button is held.
 pub(crate) fn request_capture(cells: &Cells, node: NodeId) {
-    let _ = cells
-        .document
-        .borrow_mut()
-        .request_capture(&*cells.window.borrow(), node);
+    let _ = cells.document.with_mut_viewing(
+        &cells.window,
+        |document, window, node| document.request_capture(window, node),
+        node,
+    );
 }
 
 /// What `releasePointerCapture(node, 1)` does to the document.
 pub(crate) fn release_capture(cells: &Cells, node: NodeId) {
-    cells.document.borrow_mut().release_capture_request(node);
+    cells
+        .document
+        .with_mut(inca_document::DocumentState::release_capture_request, node);
 }

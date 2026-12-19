@@ -38,21 +38,25 @@ impl EventDispatcher {
     /// The deepest container `gpui` reports as hovered. Containers that left
     /// the document, are inert or are invisible drop out of the set.
     pub(super) fn deepest_hovered(&self) -> Option<NodeId> {
-        let mut set = self.state.hovered.borrow_mut();
-        let document = self.cells.document.borrow();
-        let tree = document.tree();
-        // `gpui` sends no `hovered = false` once a container's listener is no longer wired.
-        set.retain(|&id| {
-            tree.is_connected(id)
-                && !is_invisible(tree, document.style(), id)
-                && !tree.ancestors(id).any(|id| {
-                    tree.get(id)
-                        .is_some_and(|node| node.attributes().contains_key("inert"))
-                })
-        });
-        drop(document);
-        set.iter()
-            .copied()
+        let hovered = self.state.hovered.with_mut_viewing(
+            &self.cells.document,
+            |set, document, ()| {
+                let tree = document.tree();
+                // `gpui` sends no `hovered = false` once a container's listener is no longer wired.
+                set.retain(|&id| {
+                    tree.is_connected(id)
+                        && !is_invisible(tree, document.style(), id)
+                        && !tree.ancestors(id).any(|id| {
+                            tree.get(id)
+                                .is_some_and(|node| node.attributes().contains_key("inert"))
+                        })
+                });
+                set.iter().copied().collect::<Vec<_>>()
+            },
+            (),
+        );
+        hovered
+            .into_iter()
             .max_by_key(|id| (self.path_from(*id).len(), *id))
     }
 
@@ -92,14 +96,20 @@ impl EventDispatcher {
     ) {
         let physical = self.state.bar_drag.get().or(physical);
         let path = physical.map_or_default(|id| self.path_from(id));
-        let changed = self.cells.document.borrow_mut().set_hover_path(&path);
+        let changed = self.cells.document.with_mut(
+            |document, path: Vec<NodeId>| document.set_hover_path(&path),
+            path,
+        );
         self.restyle(changed, true, window);
         let mouse = mouse_at(window.mouse_position(), window.modifiers());
         self.process_capture(&EventPayload::Mouse(mouse), button, window, cx);
         let next = self.hover_target(physical);
         let next_path = next.map_or_default(|id| self.path_from(id));
         // A removed container is replaced by its nearest live ancestor.
-        let old_path = self.state.hover_prev.replace(next_path.clone());
+        let old_path = self
+            .state
+            .hover_prev
+            .with_mut(std::mem::replace, next_path.clone());
         // A container is live while it still hangs below the old path's top.
         let top = old_path.last().copied();
         let live = |id: &NodeId| self.path_from(*id).last().copied() == top;
@@ -107,8 +117,16 @@ impl EventDispatcher {
         let old_path: Vec<_> = old_path.into_iter().skip_while(|id| !live(id)).collect();
         // A pointer over a removed document element leaves the document alone in the old path. It
         // sends no event.
-        if next.is_none() && old_path == [self.cells.document.borrow().document()] {
-            self.state.hover_prev.replace(old_path);
+        if next.is_none()
+            && old_path
+                == [self
+                    .cells
+                    .document
+                    .with(|document, ()| document.document(), ())]
+        {
+            self.state
+                .hover_prev
+                .with_mut(|prev, old_path| *prev = old_path, old_path);
             return;
         }
         let prev = old_path.first().copied();
@@ -156,8 +174,12 @@ impl EventDispatcher {
     /// Redraws the window when `changed`, and for the pointer state (`pointer`) only when a
     /// connected rule names it. Returns whether it requested the redraw.
     pub(crate) fn restyle(&self, changed: bool, pointer: bool, window: &mut Window) -> bool {
-        let document = self.cells.document.borrow();
-        let redraw = changed && (!pointer || document.style().uses_pointer_state(document.tree()));
+        let redraw = changed
+            && (!pointer
+                || self.cells.document.with(
+                    |document, ()| document.style().uses_pointer_state(document.tree()),
+                    (),
+                ));
         if redraw {
             window.refresh();
         }
@@ -168,7 +190,7 @@ impl EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
-    use crate::test_support::body;
+    use crate::test_support::{append, body_of, create, document_node, has_state, html_of, remove};
     use std::rc::Rc;
 
     use super::hover_path_difference;
@@ -223,14 +245,10 @@ mod tests {
     fn hover_tree() -> (Rig, [NodeId; 4]) {
         let rig = rig();
         let [a, b, c, d] = {
-            let mut h = rig.dispatcher.cells.document.borrow_mut();
-            let ids = [(); 4].map(|()| h.create_node("div").unwrap());
-            h.append_child(&*rig.dispatcher.cells.window.borrow(), ids[0], ids[1])
-                .unwrap();
-            h.append_child(&*rig.dispatcher.cells.window.borrow(), ids[1], ids[2])
-                .unwrap();
-            h.append_child(&*rig.dispatcher.cells.window.borrow(), ids[1], ids[3])
-                .unwrap();
+            let ids = [(); 4].map(|()| create(&rig.dispatcher.cells, "div"));
+            append(&rig.dispatcher.cells, ids[0], ids[1]);
+            append(&rig.dispatcher.cells, ids[1], ids[2]);
+            append(&rig.dispatcher.cells, ids[1], ids[3]);
             ids
         };
         (rig, [a, b, c, d])
@@ -292,7 +310,7 @@ mod tests {
     ) {
         let rig = rig();
         let node = node_under_body(&rig.dispatcher.cells);
-        let root = body(&rig.dispatcher.cells.document.borrow());
+        let root = body_of(&rig.dispatcher.cells);
         rig.hover(cx, Some(node));
 
         let got = rig.hover(cx, Some(root));
@@ -343,13 +361,8 @@ mod tests {
     fn a_removed_node_is_no_related_target(cx: &mut TestAppContext) {
         let rig = rig();
         let [outer, parent, _] = tree_of_three(&rig.dispatcher.cells);
-        {
-            let mut cells = rig.dispatcher.cells.document.borrow_mut();
-            let root = body(&cells);
-            cells
-                .append_child(&*rig.dispatcher.cells.window.borrow(), root, outer)
-                .unwrap();
-        }
+        let root = body_of(&rig.dispatcher.cells);
+        append(&rig.dispatcher.cells, root, outer);
         let cx = cx.add_empty_window();
         let at = |related_target| {
             EventPayload::Mouse(MousePayload {
@@ -391,13 +404,8 @@ mod tests {
         let rig = rig();
         let cells = Rc::clone(&rig.dispatcher.cells);
         let [outer, parent, child] = tree_of_three(&cells);
-        {
-            let mut document = cells.document.borrow_mut();
-            let root = body(&document);
-            document
-                .append_child(&*cells.window.borrow(), root, outer)
-                .unwrap();
-        }
+        let root = body_of(&cells);
+        append(&cells, root, outer);
         let cx = cx.add_empty_window();
         let boundary = |rig: &Rig| -> Vec<String> {
             let mut walks = rig.fake.take();
@@ -406,12 +414,11 @@ mod tests {
         };
         cx.update(|window, cx| rig.dispatcher.report_hover(Some(child), window, cx));
         boundary(&rig);
-        drop(
-            cells
-                .document
-                .borrow_mut()
-                .destroy_node(&mut *cells.window.borrow_mut(), child),
-        );
+        drop(cells.document.with_mut_both(
+            &cells.window,
+            |document, window, child| document.destroy_node(window, child),
+            child,
+        ));
         cx.update(|window, cx| rig.dispatcher.report_hover(Some(parent), window, cx));
         assert_eq!(boundary(&rig), Vec::<String>::new());
         cx.update(|window, cx| rig.dispatcher.report_hover(Some(outer), window, cx));
@@ -426,11 +433,7 @@ mod tests {
         // A detached deepest container gets no mouseout.
         cx.update(|window, cx| rig.dispatcher.report_hover(Some(parent), window, cx));
         boundary(&rig);
-        cells
-            .document
-            .borrow_mut()
-            .remove_child(&*cells.window.borrow(), outer, parent)
-            .unwrap();
+        remove(&cells, outer, parent);
         cx.update(|window, cx| rig.dispatcher.report_hover(None, window, cx));
         assert_eq!(boundary(&rig), Vec::<String>::new());
     }
@@ -438,19 +441,13 @@ mod tests {
     /// [`hover_tree`] with `a` attached under `body`.
     fn connected_hover_tree() -> (Rig, [NodeId; 4]) {
         let (rig, ids) = hover_tree();
-        {
-            let mut cells = rig.dispatcher.cells.document.borrow_mut();
-            let root = body(&cells);
-            cells
-                .append_child(&*rig.dispatcher.cells.window.borrow(), root, ids[0])
-                .unwrap();
-        }
+        let root = body_of(&rig.dispatcher.cells);
+        append(&rig.dispatcher.cells, root, ids[0]);
         (rig, ids)
     }
 
     fn hovered(rig: &Rig, ids: [NodeId; 4]) -> [bool; 4] {
-        let cells = rig.dispatcher.cells.document.borrow();
-        ids.map(|id| state(&cells, id, ":hover"))
+        ids.map(|id| has_state(&rig.dispatcher.cells, id, ":hover"))
     }
 
     #[gpui::test]
@@ -482,19 +479,13 @@ mod tests {
     fn a_hover_report_that_fires_nothing_still_rewrites_the_path(cx: &mut TestAppContext) {
         let (rig, [a, b, c, d]) = connected_hover_tree();
         rig.hover(cx, Some(c));
-        rig.dispatcher
-            .cells
-            .document
-            .borrow_mut()
-            .remove_child(&*rig.dispatcher.cells.window.borrow(), b, c)
-            .unwrap();
+        remove(&rig.dispatcher.cells, b, c);
         rig.hover(cx, Some(b));
-        rig.dispatcher
-            .cells
-            .document
-            .borrow_mut()
-            .insert_before(&*rig.dispatcher.cells.window.borrow(), b, c, None)
-            .unwrap();
+        rig.dispatcher.cells.document.with_mut_viewing(
+            &rig.dispatcher.cells.window,
+            |document, window, (b, c)| document.insert_before(window, b, c, None).unwrap(),
+            (b, c),
+        );
 
         assert_eq!(hovered(&rig, [a, b, c, d]), [true, true, false, false]);
     }
@@ -502,32 +493,34 @@ mod tests {
     #[gpui::test]
     fn the_mouseover_walk_sees_the_hover_state_as_true(cx: &mut TestAppContext) {
         let (rig, [_, _, c, _]) = connected_hover_tree();
-        let seen = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let seen = Rc::new(inca_jsfence::ScopedCell::new(Vec::new()));
         let (cells, log) = (Rc::clone(&rig.dispatcher.cells), Rc::clone(&seen));
         rig.fake.on_walk(move |walked| {
             if walked.name == "mouseover" {
-                log.borrow_mut()
-                    .push(state(&cells.document.borrow(), c, ":hover"));
+                let now = cells
+                    .document
+                    .with(|document, c| state(document, c, ":hover"), c);
+                log.with_mut(std::vec::Vec::push, now);
             }
             false
         });
 
         rig.hover(cx, Some(c));
 
-        assert_eq!(*seen.borrow(), [true]);
+        assert_eq!(seen.with(|seen, ()| seen.clone(), ()), [true]);
     }
 
     #[gpui::test]
     fn a_hovered_node_moved_inside_its_parent_keeps_the_hover_state(cx: &mut TestAppContext) {
         let (rig, [a, b, c, d]) = connected_hover_tree();
         rig.hover(cx, Some(c));
-        {
-            let cells = &rig.dispatcher.cells;
-            let view = cells.window.borrow();
-            let mut document = cells.document.borrow_mut();
-            document.remove_child(&*view, b, c).unwrap();
-            document.insert_before(&*view, b, c, Some(d)).unwrap();
-        }
+        let cells = &rig.dispatcher.cells;
+        remove(cells, b, c);
+        cells.document.with_mut_viewing(
+            &cells.window,
+            |document, window, (b, c, d)| document.insert_before(window, b, c, Some(d)).unwrap(),
+            (b, c, d),
+        );
 
         assert_eq!(hovered(&rig, [a, b, c, d]), [true, true, true, false]);
     }
@@ -536,13 +529,9 @@ mod tests {
     fn a_hovered_node_moved_under_another_parent_keeps_the_hover_state(cx: &mut TestAppContext) {
         let (rig, [a, b, c, d]) = connected_hover_tree();
         rig.hover(cx, Some(c));
-        {
-            let cells = &rig.dispatcher.cells;
-            let view = cells.window.borrow();
-            let mut document = cells.document.borrow_mut();
-            document.remove_child(&*view, b, c).unwrap();
-            document.append_child(&*view, d, c).unwrap();
-        }
+        let cells = &rig.dispatcher.cells;
+        remove(cells, b, c);
+        append(cells, d, c);
 
         assert_eq!(hovered(&rig, [a, b, c, d]), [true, true, true, false]);
     }
@@ -570,15 +559,23 @@ mod tests {
 
     /// `body`, `html` and the document of the rig.
     fn path_above_body(rig: &Rig) -> (NodeId, NodeId, NodeId) {
-        let cells = rig.dispatcher.cells.document.borrow();
-        let html = cells.tree().document_element().unwrap();
-        (body(&cells), html, cells.document())
+        let html = html_of(&rig.dispatcher.cells);
+        (
+            body_of(&rig.dispatcher.cells),
+            html,
+            document_node(&rig.dispatcher.cells),
+        )
     }
 
     /// The pointer rests over `c` of the connected tree.
     fn resting_pointer() -> (Rig, [NodeId; 4]) {
         let (rig, ids) = connected_hover_tree();
-        rig.dispatcher.state.hovered.borrow_mut().insert(ids[2]);
+        rig.dispatcher.state.hovered.with_mut(
+            |set, node| {
+                set.insert(node);
+            },
+            ids[2],
+        );
         (rig, ids)
     }
 
@@ -594,13 +591,16 @@ mod tests {
         #[case] deepest: usize,
     ) {
         let (rig, ids) = connected_hover_tree();
-        rig.dispatcher.state.hovered.borrow_mut().extend(&ids[..3]);
         rig.dispatcher
-            .cells
-            .document
-            .borrow_mut()
-            .set_attribute(ids[changed], name, value)
-            .unwrap();
+            .state
+            .hovered
+            .with_mut(|set, ids| set.extend(&ids[..3]), ids);
+        rig.dispatcher.cells.document.with_mut(
+            |document, (ids, changed, name, value)| {
+                document.set_attribute(ids[changed], name, value).unwrap();
+            },
+            (ids, changed, name, value),
+        );
 
         assert_eq!(rig.dispatcher.deepest_hovered(), Some(ids[deepest]));
     }
@@ -615,12 +615,9 @@ mod tests {
 
     /// Removes `html` from the document and returns it.
     fn remove_html(dispatcher: &EventDispatcher) -> NodeId {
-        let cells = &mut *dispatcher.cells.document.borrow_mut();
-        let document = cells.document();
-        let html = cells.tree().document_element().unwrap();
-        cells
-            .remove_child(&*dispatcher.cells.window.borrow(), document, html)
-            .unwrap();
+        let document = document_node(&dispatcher.cells);
+        let html = html_of(&dispatcher.cells);
+        remove(&dispatcher.cells, document, html);
         html
     }
 
@@ -643,15 +640,15 @@ mod tests {
         report_deepest(cx, &rig);
         let html = remove_html(&rig.dispatcher);
         report_deepest(cx, &rig);
-        rig.dispatcher.state.hovered.borrow_mut().insert(c);
-        {
-            let cells = &mut *rig.dispatcher.cells.document.borrow_mut();
-            let document = cells.document();
-            cells
-                .append_child(&*rig.dispatcher.cells.window.borrow(), document, html)
-                .unwrap();
-        }
-        let document = rig.dispatcher.cells.document.borrow().document();
+        rig.dispatcher.state.hovered.with_mut(
+            |set, node| {
+                set.insert(node);
+            },
+            c,
+        );
+        let document = document_node(&rig.dispatcher.cells);
+        append(&rig.dispatcher.cells, document, html);
+        let document = document_node(&rig.dispatcher.cells);
 
         let got = report_deepest(cx, &rig);
 
@@ -669,13 +666,11 @@ mod tests {
         let (rig, [a, b, c, _]) = resting_pointer();
         let (body, html, document) = path_above_body(&rig);
         report_deepest(cx, &rig);
+        remove(&rig.dispatcher.cells, b, c);
         rig.dispatcher
-            .cells
-            .document
-            .borrow_mut()
-            .remove_child(&*rig.dispatcher.cells.window.borrow(), b, c)
-            .unwrap();
-        rig.dispatcher.state.hovered.borrow_mut().clear();
+            .state
+            .hovered
+            .with_mut(|set, ()| set.clear(), ());
 
         let got = report_deepest(cx, &rig);
 

@@ -29,11 +29,11 @@ impl EventDispatcher {
             InputRequest::Select(range) => {
                 let range = self.text_control_state(node).range_from_utf16(&range);
                 let macos = cfg!(target_os = "macos");
-                self.cells.document.borrow_mut().select_text_control_bytes(
-                    node,
-                    range.start,
-                    range.end,
-                    macos,
+                self.cells.document.with_mut(
+                    |document, (node, start, end, macos)| {
+                        document.select_text_control_bytes(node, start, end, macos);
+                    },
+                    (node, range.start, range.end, macos),
                 );
                 self.text_changed(node, window, cx);
             }

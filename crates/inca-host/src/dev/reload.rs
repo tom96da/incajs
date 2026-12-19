@@ -121,7 +121,7 @@ mod tests {
 
         request(&sender, 5, "reload");
         cx.run_until_parked();
-        assert!(capturing.0.borrow().is_empty(), "nothing answers yet");
+        assert!(capturing.sent().is_empty(), "nothing answers yet");
         assert_eq!(eval_in_window(cx, window, "globalThis.marker;"), "old");
         assert_eq!(bounds_of(cx, window), (300.0, 150.0));
 
@@ -526,7 +526,7 @@ mod tests {
         request(&sender, 7, "reload");
         cx.run_until_parked();
 
-        let sent = capturing.0.borrow();
+        let sent = capturing.sent();
         assert_eq!(sent.len(), 1);
         assert!(sent[0].contains(r#""id":7"#));
         assert!(sent[0].contains(r#""result":null"#));

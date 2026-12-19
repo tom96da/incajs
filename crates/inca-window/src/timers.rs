@@ -21,7 +21,7 @@ impl EventDispatcher {
         let script = Rc::downgrade(&self.script);
         let cells = Rc::downgrade(&self.cells);
         let state = Rc::downgrade(&self.state);
-        let wake = self.cells.window.borrow().wake.clone();
+        let wake = self.cells.window.with(|window, ()| window.wake.clone(), ());
         // A foreground task on the main thread. It sleeps on the wake channel and one executor
         // timer until the earliest timer is due.
         let task = cx.spawn(async move |cx| {
@@ -79,7 +79,12 @@ impl EventDispatcher {
                 }
             }
         });
-        *self.state.timer_pump.borrow_mut() = Some(task);
+        // The task of an earlier start is dropped, and so canceled, outside the borrow.
+        drop(
+            self.state
+                .timer_pump
+                .with_mut(std::option::Option::replace, task),
+        );
     }
 
     /// Runs the frame callbacks the script requested, as the next frame of
@@ -109,7 +114,7 @@ impl EventDispatcher {
     /// Ends the task [`start_timers`](Self::start_timers) started, so no timer
     /// of this dispatcher's script runs again.
     pub fn stop_timers(&self) {
-        self.state.timer_pump.borrow_mut().take();
+        drop(self.state.timer_pump.with_mut(|pump, ()| pump.take(), ()));
     }
 
     /// Runs the callbacks that are due now, for a session that has no window
@@ -157,14 +162,13 @@ fn request_frame(
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
-    use crate::test_support::TestRoot;
-    use crate::test_support::body;
+    use crate::test_support::{TestRoot, body_of};
     use crate::tests::{FakeScript, fake_dispatcher_on};
     use crate::{Cells, test_support};
     use gpui::AppContext as _;
     use gpui::{TestAppContext, WindowHandle};
 
-    use std::cell::RefCell;
+    use inca_jsfence::ScopedCell;
     use std::rc::Rc;
     use std::time::{Duration, Instant};
 
@@ -179,42 +183,53 @@ mod tests {
         window: WindowHandle<TestRoot>,
         cells: Rc<Cells>,
         fake: Rc<FakeScript>,
-        started: Rc<RefCell<Vec<Instant>>>,
-        requested: Rc<RefCell<Vec<u32>>>,
+        started: Rc<ScopedCell<Vec<Instant>>>,
+        requested: Rc<ScopedCell<Vec<u32>>>,
     }
 
     fn pump_scene(cx: &mut TestAppContext, start: bool) -> PumpScene {
         let (cells, wake) = test_support::cells();
         let (dispatcher, fake) = fake_dispatcher_on(&cells);
         fake.set_wake(wake);
-        let started: Rc<RefCell<Vec<Instant>>> = Rc::default();
-        let requested: Rc<RefCell<Vec<u32>>> = Rc::default();
+        let started: Rc<ScopedCell<Vec<Instant>>> = Rc::new(ScopedCell::new(Vec::new()));
+        let requested: Rc<ScopedCell<Vec<u32>>> = Rc::new(ScopedCell::new(Vec::new()));
         {
             let (started, executor) = (Rc::clone(&started), cx.executor());
             fake.on_timers(move || {
                 let now = executor.now();
-                let before = started.borrow().len();
-                started.borrow_mut().retain(|at| *at > now);
-                before - started.borrow().len()
+                started.with_mut(
+                    |started, now| {
+                        let before = started.len();
+                        started.retain(|at| *at > now);
+                        before - started.len()
+                    },
+                    now,
+                )
             });
         }
         {
             let (started, executor) = (Rc::clone(&started), cx.executor());
             fake.on_timer_wait(move || {
                 let now = executor.now();
-                let next = started.borrow().iter().min().copied()?;
+                let next = started.with(|started, ()| started.iter().min().copied(), ())?;
                 Some(next.saturating_duration_since(now))
             });
         }
         {
             let requested = Rc::clone(&requested);
-            fake.on_frames(move || std::mem::take(&mut *requested.borrow_mut()).len());
+            fake.on_frames(move || {
+                requested
+                    .with_mut(|requested, ()| std::mem::take(requested), ())
+                    .len()
+            });
         }
         {
             let requested = Rc::clone(&requested);
-            fake.on_frames_pending(move || !requested.borrow().is_empty());
+            fake.on_frames_pending(move || {
+                !requested.with(|requested, ()| requested.is_empty(), ())
+            });
         }
-        let node = body(&cells.document.borrow());
+        let node = body_of(&cells);
         let window = cx.add_window(|_, _| TestRoot {
             cells: Rc::clone(&cells),
             node,
@@ -242,13 +257,13 @@ mod tests {
         /// Queues a timer due `ms` from now, as a script's `setTimeout(.., ms)` does.
         fn set_timeout(&self, cx: &TestAppContext, ms: u32) {
             let due = cx.executor().now() + Duration::from_millis(u64::from(ms));
-            self.started.borrow_mut().push(due);
+            self.started.with_mut(std::vec::Vec::push, due);
             self.fake.wake();
         }
 
         /// Queues a frame callback as a script's `requestAnimationFrame` does.
         fn request_frame(&self, id: u32) {
-            self.requested.borrow_mut().push(id);
+            self.requested.with_mut(std::vec::Vec::push, id);
             self.fake.wake();
         }
 
@@ -280,10 +295,10 @@ mod tests {
         scene.set_timeout(cx, 10);
         advance(cx, 10);
         assert_eq!(scene.timer_turns(), 1);
-        assert!(!scene.started.borrow().is_empty());
+        assert!(!scene.started.with(|started, ()| started.is_empty(), ()));
         advance(cx, 9990);
         assert_eq!(scene.timer_turns(), 2);
-        assert!(scene.started.borrow().is_empty());
+        assert!(scene.started.with(|started, ()| started.is_empty(), ()));
     }
 
     #[gpui::test]
@@ -301,7 +316,13 @@ mod tests {
         advance(cx, 10);
 
         assert_eq!(scene.timer_turns(), 0);
-        assert_eq!(scene.cells.window.borrow().wake.receiver_count(), 1);
+        assert_eq!(
+            scene
+                .cells
+                .window
+                .with(|window, ()| window.wake.receiver_count(), ()),
+            1
+        );
         drop(keep);
     }
 
@@ -328,7 +349,7 @@ mod tests {
         advance(cx, 10);
 
         assert_eq!(scene.timer_turns(), 0);
-        assert!(!scene.started.borrow().is_empty());
+        assert!(!scene.started.with(|started, ()| started.is_empty(), ()));
     }
 
     #[gpui::test]

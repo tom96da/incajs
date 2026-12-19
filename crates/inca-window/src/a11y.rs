@@ -20,11 +20,13 @@ impl EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let supported = {
-            let document = self.cells.document.borrow();
-            document.accessibility_tree().node(node).is_some()
-                && document.accessible_actions(node).contains(request.action())
-        };
+        let supported = self.cells.document.with(
+            |document, (node, action)| {
+                document.accessibility_tree().node(node).is_some()
+                    && document.accessible_actions(node).contains(action)
+            },
+            (node, request.action()),
+        );
         if !supported {
             return;
         }
@@ -34,9 +36,17 @@ impl EventDispatcher {
                 self.fire(node, "click", &EventPayload::Mouse(click), window, cx);
             }
             A11yRequest::Focus => {
-                let mut document = self.cells.document.borrow_mut();
-                if let Some(target) = document.focus_target(node) {
-                    document.request_focus_visible(target, true, true);
+                let requested = self.cells.document.with_mut(
+                    |document, node| {
+                        let target = document.focus_target(node);
+                        if let Some(target) = target {
+                            document.request_focus_visible(target, true, true);
+                        }
+                        target.is_some()
+                    },
+                    node,
+                );
+                if requested {
                     window.refresh();
                 }
             }
@@ -77,13 +87,13 @@ impl EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+    use crate::test_support::{append, body_of, create, html_of, mount_root, remove};
     use gpui::{AppContext as _, TestAppContext};
     use inca_document::{Align, EventPayload, EventTargetId, PointerSource};
     use inca_gpui::{A11yRequest, EventSink};
     use inca_node::NodeId;
     use inca_test_macros::gpui_cases;
 
-    use crate::test_support::{body, mount_root};
     use crate::tests::Walked;
     use crate::tests::fake_dispatcher;
     use crate::tests::input::{input_scene as text_scene, record, types};
@@ -97,8 +107,12 @@ mod tests {
     }
 
     fn set(s: &Scene, node: NodeId, name: &str, value: &str) {
-        let mut document = s.cells.document.borrow_mut();
-        document.set_attribute(node, name, value).unwrap();
+        s.cells.document.with_mut(
+            |document, (node, name, value): (_, String, String)| {
+                document.set_attribute(node, &name, value.as_str()).unwrap();
+            },
+            (node, name.to_owned(), value.to_owned()),
+        );
     }
 
     fn names_at(walks: &[Walked], node: NodeId) -> Vec<&str> {
@@ -166,7 +180,10 @@ mod tests {
         act(&s, cx, s.field, A11yRequest::Focus);
 
         assert_eq!(s.focused(cx), Some(s.field));
-        assert!(s.cells.document.borrow().tree().is_focus_indicated(s.field));
+        assert!(s.cells.document.with(
+            |document, field| document.tree().is_focus_indicated(field),
+            s.field
+        ));
         assert_eq!(s.types(s.field, &["focus"]), ["focus"]);
     }
 
@@ -176,13 +193,16 @@ mod tests {
         set(&s, s.field, "role", "listbox");
         set(&s, s.field, "aria-activedescendant", "");
         let option = {
-            let mut document = s.cells.document.borrow_mut();
-            let option = document.create_node("div").unwrap();
-            document.set_attribute(option, "id", "o").unwrap();
-            document.set_attribute(option, "role", "option").unwrap();
-            document
-                .append_child(&*s.cells.window.borrow(), s.field, option)
-                .unwrap();
+            let option = create(&s.cells, "div");
+            s.cells.document.with_mut(
+                |document, option| document.set_attribute(option, "id", "o").unwrap(),
+                option,
+            );
+            s.cells.document.with_mut(
+                |document, option| document.set_attribute(option, "role", "option").unwrap(),
+                option,
+            );
+            append(&s.cells, s.field, option);
             option
         };
         s.in_window(cx, |_, window, cx| window.draw(cx).clear(cx));
@@ -196,22 +216,16 @@ mod tests {
     fn a_focus_request_at_a_removed_node_does_nothing(cx: &mut TestAppContext) {
         let s = scene(cx);
         // A script holds the node, so it outlives its removal.
-        s.cells.document.borrow_mut().hold(s.field).unwrap();
         s.cells
             .document
-            .borrow_mut()
-            .remove_child(&*s.cells.window.borrow(), s.parent, s.field)
-            .unwrap();
+            .with_mut(|document, field| document.hold(field).unwrap(), s.field);
+        remove(&s.cells, s.parent, s.field);
 
         // The node returns before a frame runs, so only the request itself can focus it.
         s.in_window(cx, |s, window, cx| {
             s.dispatcher
                 .a11y_action(s.field, A11yRequest::Focus, window, cx);
-            s.cells
-                .document
-                .borrow_mut()
-                .append_child(&*s.cells.window.borrow(), s.parent, s.field)
-                .unwrap();
+            append(&s.cells, s.parent, s.field);
             window.draw(cx).clear(cx);
         });
 
@@ -272,7 +286,10 @@ mod tests {
     fn a_context_menu_request_targets_the_node_at_its_center(cx: &mut TestAppContext) {
         let s = scene(cx);
         s.focus(cx, s.first);
-        let center = s.cells.window.borrow().layout_of(s.field).unwrap();
+        let center = s
+            .cells
+            .window
+            .with(|window, field| window.layout_of(field).unwrap(), s.field);
         let center = center.bounds.center();
         s.forget();
 
@@ -292,8 +309,15 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         let s = scene(cx);
-        let html = s.cells.document.borrow().tree().document_element().unwrap();
-        s.cells.window.borrow().layout.borrow_mut().remove(&s.field);
+        let html = html_of(&s.cells);
+        s.cells.window.with(
+            |window, field| {
+                window
+                    .layout
+                    .with_mut(|layout, field| layout.remove(&field), field)
+            },
+            s.field,
+        );
         s.forget();
 
         act(&s, cx, s.field, A11yRequest::ShowContextMenu);
@@ -314,25 +338,45 @@ mod tests {
     fn a_request_brings_the_node_into_view(cx: &mut TestAppContext, request: A11yRequest) {
         let (dispatcher, cells, fake) = fake_dispatcher();
         let (root, scroller, last) = {
-            let mut document = cells.document.borrow_mut();
-            let view = cells.window.borrow();
-            let [root, scroller] = ["div", "div"].map(|tag| document.create_node(tag).unwrap());
-            document.set_style_prop(scroller, "width", 100.0).unwrap();
-            document.set_style_prop(scroller, "height", 100.0).unwrap();
-            document
-                .set_style_prop(scroller, "overflow_y", "scroll")
-                .unwrap();
+            let [root, scroller] = ["div", "div"].map(|tag| create(&cells, tag));
+            cells.document.with_mut(
+                |document, scroller| document.set_style_prop(scroller, "width", 100.0).unwrap(),
+                scroller,
+            );
+            cells.document.with_mut(
+                |document, scroller| document.set_style_prop(scroller, "height", 100.0).unwrap(),
+                scroller,
+            );
+            cells.document.with_mut(
+                |document, scroller| {
+                    document
+                        .set_style_prop(scroller, "overflow_y", "scroll")
+                        .unwrap();
+                },
+                scroller,
+            );
             let mut last = scroller;
             for _ in 0..10 {
-                last = document.create_node("div").unwrap();
-                document.set_style_prop(last, "height", 30.0).unwrap();
-                document.append_child(&*view, scroller, last).unwrap();
+                last = create(&cells, "div");
+                cells.document.with_mut(
+                    |document, last| document.set_style_prop(last, "height", 30.0).unwrap(),
+                    last,
+                );
+                append(&cells, scroller, last);
             }
-            document.append_child(&*view, root, scroller).unwrap();
-            let parent = body(&document);
-            document.append_child(&*view, parent, root).unwrap();
-            document.add_plain_listener(EventTargetId::Node(scroller), "scroll", 1);
-            document.set_attribute(last, "tabindex", "0").unwrap();
+            append(&cells, root, scroller);
+            let parent = body_of(&cells);
+            append(&cells, parent, root);
+            cells.document.with_mut(
+                |document, scroller| {
+                    document.add_plain_listener(EventTargetId::Node(scroller), "scroll", 1)
+                },
+                scroller,
+            );
+            cells.document.with_mut(
+                |document, last| document.set_attribute(last, "tabindex", "0").unwrap(),
+                last,
+            );
             (root, scroller, last)
         };
         let window = mount_root(cx, &dispatcher, root);
@@ -344,7 +388,10 @@ mod tests {
         .unwrap();
         cx.run_until_parked();
 
-        let item = cells.window.borrow().scroll_handle(scroller).offset().y;
+        let item = cells.window.with(
+            |window, scroller| window.scroll_handle(scroller).offset().y,
+            scroller,
+        );
         assert!(f32::from(item) < 0.0);
         assert!(fake.take().iter().any(|walked| walked.name == "scroll"));
     }

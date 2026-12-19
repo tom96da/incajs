@@ -115,14 +115,14 @@ fn a_throw_after_stop_propagation_still_stops_ancestors_and_scrolls(cx: &mut Tes
     scene.wheel(-50.);
     assert_eq!(scene.ran(), r#"["child"]"#);
     assert_eq!(scene.offset(container).y, px(-50.));
-    assert_eq!(scene.reported.borrow().len(), 1);
-    assert_eq!(scene.reported.borrow()[0].message(), "Error: boom");
+    assert_eq!(wiring::errors(&scene.reported).len(), 1);
+    assert_eq!(wiring::errors(&scene.reported)[0].message(), "Error: boom");
 
     scene.js("globalThis.stop = false;");
     scene.wheel(-50.);
     assert_eq!(scene.ran(), r#"["child","child","container"]"#);
     assert_eq!(scene.offset(container).y, px(-100.));
-    assert_eq!(scene.reported.borrow().len(), 1);
+    assert_eq!(wiring::errors(&scene.reported).len(), 1);
 }
 
 /// Records only.
@@ -303,10 +303,10 @@ fn an_unprevented_root_write_stays_when_an_inner_container_takes_the_step(cx: &m
 #[gpui::test]
 fn a_script_write_to_an_inert_root_stays(cx: &mut TestAppContext) {
     let (host, root) = scrolling_root();
-    host.document
-        .borrow_mut()
-        .set_attribute(root, "inert", true)
-        .unwrap();
+    host.document.with_mut(
+        |document, root| document.set_attribute(root, "inert", true).unwrap(),
+        root,
+    );
     let js = write_on_wheel(root, "", root, 20);
     let mut scene = Scene::new(cx, host, &js);
 
@@ -494,7 +494,7 @@ fn an_inner_container_a_listener_moves_off_its_end_beats_the_root(cx: &mut TestA
 }
 
 fn body_of(host: &Rig) -> NodeId {
-    wiring::body(&host.document.borrow())
+    wiring::body_of(&host.cells)
 }
 
 #[gpui::test]
@@ -526,10 +526,7 @@ fn an_overflow_that_does_not_scroll_keeps_the_viewport_from_the_wheel(
 ) {
     let (host, html) = page(&[], &[300.0]);
     let node = styled(&host);
-    host.document
-        .borrow_mut()
-        .set_style_prop(node, "overflow", overflow)
-        .unwrap();
+    set_prop(&host, node, "overflow", overflow);
     let mut scene = Scene::new(cx, host, "");
     scene.wheel(-50.);
     assert_eq!(scene.offset(html).y, px(0.));

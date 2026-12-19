@@ -53,19 +53,16 @@ pub(crate) fn dispatch_event<'js>(
             ),
         ));
     }
-    let path = path_from(host.document.borrow().tree(), target);
-    let name = state.name.borrow().clone();
+    let path = host.document.with(
+        |document, target| path_from(document.tree(), target),
+        target,
+    );
+    let name = state.name.with(|name, ()| name.clone(), ());
     let walk = script_walk(&name, state.flags.get(), target, &EventPayload::None);
     let targets = targets_of(ctx, &path)?;
     drop(record.held.target.replace(targets.first().cloned()));
     state.trusted.set(false);
-    if listened(
-        &host.document.borrow(),
-        walk.name,
-        walk.flags,
-        target,
-        walk.cut,
-    ) {
+    if listened(host, &walk) {
         let callbacks = callbacks::table(ctx)?;
         state.event_id.set(Some(next_event_id(host)));
         drop(record.held.path.replace(targets));
@@ -102,13 +99,7 @@ pub(crate) fn lose_focus(ctx: &Ctx<'_>, host: &Rc<Host>, target: NodeId) {
             payload: &payload,
             trusted: true,
         };
-        if listened(
-            &host.document.borrow(),
-            walk.name,
-            walk.flags,
-            walk.target,
-            walk.cut,
-        ) {
+        if listened(host, &walk) {
             run(ctx, host, &walk, next_event_id(host));
         }
     }
@@ -131,7 +122,11 @@ pub(crate) enum Check {
 /// Fires `invalid` at `target` when it is a candidate that suffers from a constraint. The answer is
 /// decided before the event, and a firing past [`MAX_INVALID_DEPTH`] is left out.
 pub(crate) fn invalid(ctx: &Ctx<'_>, host: &Rc<Host>, target: NodeId) -> Check {
-    if validity(host.document.borrow().tree(), target).is_none_or(Validity::is_valid) {
+    let valid = host.document.with(
+        |document, target| validity(document.tree(), target).is_none_or(Validity::is_valid),
+        target,
+    );
+    if valid {
         return Check::Valid;
     }
     let walk = Walk {
@@ -142,22 +137,15 @@ pub(crate) fn invalid(ctx: &Ctx<'_>, host: &Rc<Host>, target: NodeId) -> Check {
         payload: &EventPayload::None,
         trusted: true,
     };
-    let heard = listened(
-        &host.document.borrow(),
-        walk.name,
-        walk.flags,
-        walk.target,
-        walk.cut,
-    );
-    if !heard {
+    if !listened(host, &walk) {
         return Check::Invalid { canceled: false };
     }
-    if host.js.borrow().invalid_depth == MAX_INVALID_DEPTH {
+    if host.js.with(|js, ()| js.invalid_depth, ()) == MAX_INVALID_DEPTH {
         return Check::Skipped;
     }
-    host.js.borrow_mut().invalid_depth += 1;
+    host.js.with_mut(|js, ()| js.invalid_depth += 1, ());
     let outcome = run(ctx, host, &walk, next_event_id(host));
-    host.js.borrow_mut().invalid_depth -= 1;
+    host.js.with_mut(|js, ()| js.invalid_depth -= 1, ());
     Check::Invalid {
         canceled: outcome.canceled,
     }
@@ -240,7 +228,7 @@ mod tests {
     #[test]
     fn a_dispatched_event_calls_the_function_stored_under_the_returned_id() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         let got = eval_json(
             &dispatcher,
             &format!(
@@ -261,7 +249,7 @@ mod tests {
     #[test]
     fn dispatch_event_returns_false_for_a_canceled_cancelable_event_only() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(&dispatcher, node, "ping", "(e) => e.preventDefault()");
         let got = eval_json(
             &dispatcher,
@@ -278,7 +266,7 @@ mod tests {
     #[test]
     fn a_canceled_event_stays_canceled_when_dispatched_again() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -302,7 +290,7 @@ mod tests {
     #[test]
     fn a_redispatched_event_gets_a_new_event_id() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -326,7 +314,7 @@ mod tests {
     #[test]
     fn an_event_nobody_hears_takes_no_event_id_but_gets_its_target() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         let got = eval_json(
             &dispatcher,
             &format!(
@@ -340,13 +328,17 @@ mod tests {
             ),
         );
         assert_eq!(got, serde_json::json!([true, node, true]));
-        assert_eq!(host.document.borrow_mut().next_event_id(), 1);
+        assert_eq!(
+            host.document
+                .with_mut(|document, ()| document.next_event_id(), ()),
+            1
+        );
     }
 
     #[test]
     fn dispatch_event_while_dispatching_throws_invalid_state_and_the_walk_continues() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -375,7 +367,7 @@ mod tests {
     #[test]
     fn a_nested_dispatch_throws_an_error_that_is_a_domexception_instance() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -401,7 +393,7 @@ mod tests {
     #[test]
     fn dispatch_event_throws_for_anything_that_is_not_an_event_of_this_host() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         let got = eval_json(
             &dispatcher,
             &format!(
@@ -441,7 +433,7 @@ mod tests {
     #[test]
     fn a_listener_that_throws_during_dispatch_event_lets_the_others_run() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -459,7 +451,7 @@ mod tests {
     #[test]
     fn a_listener_that_throws_during_dispatch_event_is_reported_once_idle() {
         let (dispatcher, host, reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -472,21 +464,24 @@ mod tests {
             &format!("[__inca_native__.dispatchEvent({node}, new Event('ping')), out]"),
         );
         assert!(
-            reported.borrow().is_empty(),
+            reported.with(|all, ()| all.is_empty(), ()),
             "reported once the engine is idle"
         );
 
         dispatcher.report_pending();
-        assert_eq!(reported.borrow().len(), 1);
-        assert_eq!(reported.borrow()[0].message(), "Error: boom");
+        assert_eq!(reported.with(|all, ()| all.len(), ()), 1);
+        assert_eq!(
+            reported.with(|all, ()| all[0].message().to_owned(), ()),
+            "Error: boom"
+        );
         dispatcher.report_pending();
-        assert_eq!(reported.borrow().len(), 1);
+        assert_eq!(reported.with(|all, ()| all.len(), ()), 1);
     }
 
     #[test]
     fn errors_are_reported_in_the_order_they_happened_across_nested_dispatches() {
         let (dispatcher, host, reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -507,18 +502,17 @@ mod tests {
             "() => { throw new Error('inner'); }",
         );
         fire_and_read(&dispatcher, node, "click", &EventPayload::None);
-        let messages: Vec<_> = reported
-            .borrow()
-            .iter()
-            .map(|e| e.message().to_owned())
-            .collect();
+        let messages: Vec<_> = reported.with(
+            |all, ()| all.iter().map(|e| e.message().to_owned()).collect(),
+            (),
+        );
         assert_eq!(messages, ["Error: inner", "Error: outer"]);
     }
 
     #[test]
     fn a_frozen_event_dispatches_again() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -551,7 +545,7 @@ mod tests {
     #[test]
     fn a_trusted_host_event_kept_by_a_listener_is_untrusted_when_dispatched_again() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -598,7 +592,7 @@ mod tests {
     #[test]
     fn a_custom_event_shows_its_detail_to_the_listener_it_is_dispatched_to() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -618,15 +612,14 @@ mod tests {
     fn dispatch_event_of_a_click_reaches_a_disabled_button_and_its_ancestors() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
         let [_, parent, _] = tree_of_three(&host);
-        let button = host.document.borrow_mut().create_node("button").unwrap();
-        host.document
-            .borrow_mut()
-            .append_child(&*host.window.borrow(), parent, button)
-            .unwrap();
-        host.document
-            .borrow_mut()
-            .set_attribute(button, "disabled", true)
-            .unwrap();
+        let button = host.create("button");
+        host.append(parent, button);
+        host.document.with_mut(
+            |document, button| {
+                document.set_attribute(button, "disabled", true).unwrap();
+            },
+            button,
+        );
         listen(&dispatcher, button, "click", "() => out.push('button')");
         listen_with(
             &dispatcher,
@@ -653,7 +646,7 @@ mod tests {
             format!("(e) => out.push(['{label}', e.target, e.currentTarget, e.eventPhase])")
         };
         listen(dispatcher, node, "ping", &record("node"));
-        let document = dispatcher.host.document.borrow().document();
+        let document = dispatcher.host.document_node();
         listen(dispatcher, document, "ping", &record("document"));
         listen_global(dispatcher, "$window", "ping", false, &record("window"));
         dispatcher
@@ -670,7 +663,7 @@ mod tests {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
         let node = node_under_body(&host);
 
-        let document = host.document.borrow().document();
+        let document = host.document_node();
 
         let out = ping_from(&dispatcher, node, &node.to_string());
 
@@ -689,7 +682,7 @@ mod tests {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
         let node = node_under_body(&host);
 
-        let document = host.document.borrow().document();
+        let document = host.document_node();
 
         let out = ping_from(&dispatcher, node, &document.to_string());
 
@@ -762,7 +755,7 @@ mod tests {
     fn lose_focus_reaches_the_document_with_focusout_only() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
         let node = node_under_body(&host);
-        let document = host.document.borrow().document();
+        let document = host.document_node();
         for event in ["blur", "focusout"] {
             listen(&dispatcher, document, event, "(e) => out.push(e.type)");
         }

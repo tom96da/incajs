@@ -31,18 +31,20 @@ pub(crate) fn install_dataset(n: &Natives<'_, '_>) -> JsResult<()> {
 /// is absent or the key is not supported.
 fn dataset_get<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId, String) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id), key| {
-        let host = host.document.borrow();
         let Ok(name) = data_attribute(&key) else {
             return Ok(Value::new_undefined(ctx));
         };
-        let Some(value) = host
-            .tree()
-            .get(node_id)
-            .and_then(|node| node.attributes().get(&name))
-        else {
-            return Ok(Value::new_undefined(ctx));
-        };
-        value.text().into_js(&ctx)
+        let value = host.document.with(
+            |document, (node_id, name): (_, String)| {
+                let node = document.tree().get(node_id)?;
+                Some(node.attributes().get(&name)?.text())
+            },
+            (node_id, name),
+        );
+        match value {
+            Some(value) => value.into_js(&ctx),
+            None => Ok(Value::new_undefined(ctx)),
+        }
     }
 }
 
@@ -71,11 +73,16 @@ fn dataset_set<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId, String, Strin
                 ),
             ));
         }
-        let mut host = host.document.borrow_mut();
-        if host.tree().get(node_id).is_none() {
-            return Ok(());
-        }
-        host.set_attribute(node_id, &name, AttributeValue::String(value))
+        host.document
+            .with_mut(
+                |document, (node_id, name, value): (_, String, _)| {
+                    if document.tree().get(node_id).is_none() {
+                        return Ok(());
+                    }
+                    document.set_attribute(node_id, &name, AttributeValue::String(value))
+                },
+                (node_id, name, value),
+            )
             .map_err(|err| throw_tree_error(&ctx, err))
     }
 }
@@ -87,11 +94,15 @@ fn dataset_delete<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId, String) ->
         let Ok(name) = data_attribute(&key) else {
             return Ok(true);
         };
-        let mut host = host.document.borrow_mut();
-        if host.tree().get(node_id).is_some() {
-            // The node exists here, so the removal cannot fail and its result is dropped.
-            let _ = host.remove_attribute(node_id, &name);
-        }
+        host.document.with_mut(
+            |document, (node_id, name): (_, String)| {
+                if document.tree().get(node_id).is_some() {
+                    // The node exists here, so the removal cannot fail and its result is dropped.
+                    let _ = document.remove_attribute(node_id, &name);
+                }
+            },
+            (node_id, name),
+        );
         Ok(true)
     }
 }
@@ -99,12 +110,15 @@ fn dataset_delete<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId, String) ->
 /// The dataset keys of the node `node_id` in attribute order, empty for a freed node.
 fn dataset_keys<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Vec<String>> {
     move |_ctx, JsNodeId(node_id)| {
-        Ok(host
-            .document
-            .borrow()
-            .tree()
-            .get(node_id)
-            .map_or_default(VirtualNode::dataset_keys))
+        Ok(host.document.with(
+            |document, node_id| {
+                document
+                    .tree()
+                    .get(node_id)
+                    .map_or_default(VirtualNode::dataset_keys)
+            },
+            node_id,
+        ))
     }
 }
 
