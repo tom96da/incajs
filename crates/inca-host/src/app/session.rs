@@ -293,7 +293,7 @@ mod tests {
         )
         .unwrap();
 
-        let sent = capturing.0.borrow();
+        let sent = capturing.sent();
         assert_eq!(sent.len(), 1);
         assert!(sent[0].contains(r#""method":"testEvent""#));
         assert!(sent[0].contains(r#""a":1"#));
@@ -438,9 +438,13 @@ mod tests {
 
     /// The children of `body` in the tree of `session`.
     fn body_children(session: &Session) -> Vec<NodeId> {
-        let host = session.host.document.borrow();
-        let body = host.tree().body_element(host.document()).unwrap();
-        host.tree().get(body).unwrap().children().to_vec()
+        session.host.document.with(
+            |host, ()| {
+                let body = host.tree().body_element(host.document()).unwrap();
+                host.tree().get(body).unwrap().children().to_vec()
+            },
+            (),
+        )
     }
 
     #[test]
@@ -456,18 +460,21 @@ mod tests {
         drop(first);
 
         let children = body_children(&second);
-        let host = second.host.document.borrow();
         assert_eq!(children.len(), 1, "the reloaded tree must not accumulate");
         assert_eq!(
             children[0], first_child,
             "ids restart, so the reloaded tree replaces the first"
         );
-        let ids: Vec<u32> = host
-            .listeners()
-            .listeners_for(inca_document::EventTargetId::Node(children[0]), "click")
-            .iter()
-            .map(|l| l.callback)
-            .collect();
+        let ids: Vec<u32> = second.host.document.with(
+            |host, child| {
+                host.listeners()
+                    .listeners_for(inca_document::EventTargetId::Node(child), "click")
+                    .iter()
+                    .map(|l| l.callback)
+                    .collect()
+            },
+            children[0],
+        );
         assert_eq!(ids, &[1]);
         let stored = |id| {
             second
@@ -522,7 +529,7 @@ mod tests {
         });
         cx.run_until_parked();
 
-        let sent = capturing.0.borrow();
+        let sent = capturing.sent();
         assert_eq!(
             sent.len(),
             1,
@@ -549,7 +556,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(err.message(), "Error: entry");
-        let sent = capturing.0.borrow();
+        let sent = capturing.sent();
         assert_eq!(
             sent.len(),
             1,
@@ -575,7 +582,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(err.message(), "Error: entry");
-        let sent = capturing.0.borrow();
+        let sent = capturing.sent();
         assert_eq!(
             sent.len(),
             1,
@@ -603,7 +610,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(err.message(), "Error: entry");
-        let sent = capturing.0.borrow();
+        let sent = capturing.sent();
         assert_eq!(sent.len(), 1);
         assert!(sent[0].contains("side"));
     }
@@ -625,7 +632,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(err.message(), "Error: entry");
-        let sent = capturing.0.borrow();
+        let sent = capturing.sent();
         assert_eq!(sent.len(), 1);
         assert!(sent[0].contains("side"));
     }
@@ -642,14 +649,14 @@ mod tests {
         cx.update(|cx| {
             let session = Session::load(TEST_ENTRY_PATH, &source, reporter).unwrap();
             assert!(
-                capturing.0.borrow().is_empty(),
+                capturing.sent().is_empty(),
                 "nothing is reported before open"
             );
             open(cx, session, TEST_ENTRY_PATH).unwrap();
         });
         cx.run_until_parked();
 
-        let sent = capturing.0.borrow();
+        let sent = capturing.sent();
         assert_eq!(sent.len(), 1);
         assert!(sent[0].contains(r#""method":"appError""#));
         assert!(sent[0].contains("boom"));
@@ -709,7 +716,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(err.message(), "Error: entry");
-        let sent = capturing.0.borrow();
+        let sent = capturing.sent();
         assert_eq!(sent.len(), 1);
         assert!(sent[0].contains("lost"));
     }
@@ -734,7 +741,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(err.message(), "Error: entry");
-        let sent = capturing.0.borrow();
+        let sent = capturing.sent();
         assert_eq!(sent.len(), 1);
         assert!(sent[0].contains("behind"));
     }
@@ -758,7 +765,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(err.message(), "Error: entry");
-        let sent = capturing.0.borrow();
+        let sent = capturing.sent();
         assert_eq!(sent.len(), 1);
         assert!(sent[0].contains("behind"));
     }

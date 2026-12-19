@@ -28,11 +28,16 @@ fn target_only(
     node: NodeId,
     target: &ValidationTarget,
 ) -> JsResult<()> {
-    let document = host.document.borrow();
-    let Some(element) = document.tree().get(node) else {
-        return Ok(());
-    };
-    if element.is_html(target.tag) {
+    let matches = host.document.with(
+        |document, (node, tag): (_, &'static str)| {
+            document
+                .tree()
+                .get(node)
+                .is_none_or(|element| element.is_html(tag))
+        },
+        (node, target.tag),
+    );
+    if matches {
         return Ok(());
     }
     let tag = target.tag;
@@ -61,7 +66,9 @@ pub(crate) fn install_validation_members<'js>(
         &HTML_ELEMENT,
         move |ctx, host, node, _| {
             target_only(ctx, host, node, target)?;
-            Ok(will_validate(host.document.borrow().tree(), node))
+            Ok(host
+                .document
+                .with(|document, node| will_validate(document.tree(), node), node))
         },
     )?;
     getter(
@@ -72,7 +79,10 @@ pub(crate) fn install_validation_members<'js>(
         &HTML_ELEMENT,
         move |ctx, host, node, _| {
             target_only(ctx, host, node, target)?;
-            Ok(validation_message(host.document.borrow().tree(), node))
+            Ok(host.document.with(
+                |document, node| validation_message(document.tree(), node),
+                node,
+            ))
         },
     )?;
     method(
@@ -101,9 +111,13 @@ pub(crate) fn install_validation_members<'js>(
                 Check::Skipped => return Ok(false),
                 Check::Invalid { canceled } => canceled,
             };
-            let mut document = host.document.borrow_mut();
-            if !canceled && document.tree().is_connected(node) {
-                document.request_focus_visible(node, true, true);
+            if !canceled && host.is_connected(node) {
+                host.document.with_mut(
+                    |document, node| {
+                        document.request_focus_visible(node, true, true);
+                    },
+                    node,
+                );
             }
             Ok(false)
         },
@@ -119,9 +133,12 @@ pub(crate) fn install_validation_members<'js>(
             target_only(ctx, host, node, target)?;
             require(ctx, "setCustomValidity", args, 1)?;
             let message = text(ctx, &args[0])?;
-            host.document
-                .borrow_mut()
-                .set_custom_validity(node, &message);
+            host.document.with_mut(
+                |document, (node, message): (_, String)| {
+                    document.set_custom_validity(node, &message);
+                },
+                (node, message),
+            );
             Ok(())
         },
     )
@@ -144,7 +161,10 @@ mod tests {
 
     /// The focused node and whether its focus is indicated, with the queued requests applied.
     fn focus_of(host: &Host) -> (Option<NodeId>, bool) {
-        let MatchFocus::Given(node, indicated) = host.document.borrow().query_focus() else {
+        let focus = host
+            .document
+            .with(|document, ()| document.query_focus(), ());
+        let MatchFocus::Given(node, indicated) = focus else {
             unreachable!("the document always gives the focus")
         };
         (node, indicated)
@@ -373,7 +393,7 @@ mod tests {
         );
 
         assert_eq!(got, json!(false));
-        assert_eq!(host.js.borrow().failures.len(), 1);
+        assert_eq!(host.js.with(|js, ()| js.failures.len(), ()), 1);
     }
 
     #[test]
@@ -386,7 +406,10 @@ mod tests {
             ",
         );
 
-        assert_eq!(host.document.borrow_mut().next_event_id(), 1);
+        let next = host
+            .document
+            .with_mut(|document, ()| document.next_event_id(), ());
+        assert_eq!(next, 1);
     }
 
     #[rstest]
@@ -436,12 +459,13 @@ mod tests {
                 ",
             )
             .unwrap();
-        let before = host.document.borrow().revision();
+        let revision = || host.document.with(|document, ()| document.revision(), ());
+        let before = revision();
 
         let got = json_of(&engine, "[input.reportValidity(), out]");
 
         assert_eq!(got, json!([false, ["invalid"]]));
-        assert_eq!(host.document.borrow().revision(), before);
+        assert_eq!(revision(), before);
     }
 
     #[test]
@@ -480,7 +504,10 @@ mod tests {
         );
 
         assert_eq!(got, json!([]));
-        assert_eq!(host.document.borrow_mut().next_event_id(), 1);
+        let next = host
+            .document
+            .with_mut(|document, ()| document.next_event_id(), ());
+        assert_eq!(next, 1);
     }
 
     #[rstest]
@@ -524,7 +551,7 @@ mod tests {
                 return [first, runs];
                 "
             ),
-            |host| host.js.borrow().invalid_depth,
+            |host| host.js.with(|js, ()| js.invalid_depth, ()),
         );
 
         assert_eq!(got[0], json!([false, 43, 43, false]));

@@ -55,13 +55,21 @@ pub(crate) fn install_validity_state(n: &Natives<'_, '_>) -> JsResult<()> {
         let host = Rc::clone(n.host);
         define_this_getter(ctx, &proto, name, move |ctx, this| {
             let node = receiver::<ValidityInstance>(ctx, &this)?.borrow().node;
-            Ok(validity_states(host.document.borrow().tree(), node).has(constraint))
+            let states = host.document.with(
+                |document, node| validity_states(document.tree(), node),
+                node,
+            );
+            Ok(states.has(constraint))
         })?;
     }
     let host = Rc::clone(n.host);
     define_this_getter(ctx, &proto, "valid", move |ctx, this| {
         let node = receiver::<ValidityInstance>(ctx, &this)?.borrow().node;
-        Ok(validity_states(host.document.borrow().tree(), node).is_valid())
+        let states = host.document.with(
+            |document, node| validity_states(document.tree(), node),
+            node,
+        );
+        Ok(states.is_valid())
     })?;
     define_unconstructable(
         ctx,
@@ -200,7 +208,10 @@ mod tests {
             ))
             .unwrap();
         let node: NodeId = engine.eval("el.__node_id").unwrap();
-        type_in(&mut host.document.borrow_mut(), node, typed);
+        host.document.with_mut(
+            |document, (node, typed)| type_in(document, node, typed),
+            (node, typed),
+        );
 
         let got = json_of(
             &engine,

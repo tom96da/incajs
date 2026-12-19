@@ -13,9 +13,9 @@ use gpui::{
     WindowOptions, div, prelude::*, px, size,
 };
 
-use inca_document::AccessibilityTree;
 use inca_gpui::{
     A11yFrame, EventSink, NodeLayout, PlatformIds, Scrollbars, build_element, node_gutter,
+    node_reads,
 };
 use inca_jsenv::{EngineError, ErrorReporter, PendingModule};
 
@@ -83,31 +83,50 @@ impl Render for HostedApp {
         session.dispatcher.begin_frame(window, cx);
         session.dispatcher.clear_layout();
         let mode = Scrollbars::of(cx);
-        let host = session.cells.document.borrow();
-        let top = host.tree().document_element();
-        let spec = top.and_then(|id| host.style().spec(host.tree(), id));
-        let tree = window
-            .is_a11y_active()
-            .then(|| host.frame_accessibility_tree());
-        if tree.as_deref().is_some_and(AccessibilityTree::announces) {
+        // The scale of the window while assistive technology reads it.
+        let a11y_scale = window.is_a11y_active().then(|| window.scale_factor());
+        // The dispatcher is not `Send`, so no scope can build the elements.
+        let (top, spec, a11y) = session.cells.document.with(
+            |host, active: bool| {
+                let top = host.tree().document_element();
+                let spec = top.and_then(|id| host.style().spec(host.tree(), id));
+                let a11y = active.then(|| {
+                    let tree = host.frame_accessibility_tree();
+                    let reads = spec
+                        .as_deref()
+                        .map_or_default(|spec| node_reads(host, &tree, spec));
+                    (tree, reads)
+                });
+                (top, spec, a11y)
+            },
+            a11y_scale.is_some(),
+        );
+        if a11y.as_ref().is_some_and(|(tree, _)| tree.announces()) {
             // The next frame drops the announced value, so nothing reads it again.
             window.on_next_frame(|window, _| window.refresh());
         }
-        let a11y = tree.as_deref().map(|tree| A11yFrame {
-            document: &host,
-            tree,
-            scale: window.scale_factor(),
-            ids: Rc::clone(&self.platform_ids),
-        });
+        let a11y = a11y
+            .as_ref()
+            .zip(a11y_scale)
+            .map(|((tree, reads), scale)| A11yFrame {
+                tree,
+                reads,
+                scale,
+                ids: Rc::clone(&self.platform_ids),
+            });
+        let dispatcher = &session.dispatcher;
         let element = spec.as_deref().map_or_else(
             || div().into_any_element(),
-            |spec| build_element(spec, &session.dispatcher, mode, a11y.as_ref()),
+            |spec| build_element(spec, dispatcher, mode, a11y.as_ref()),
         );
-        // The element of the document fills the window; the walk records only its children.
-        if let Some(id) = top {
+        let html = top.map(|id| {
             let gutter = spec
                 .as_deref()
-                .map_or_default(|spec| node_gutter(spec, &session.dispatcher, mode));
+                .map_or_default(|spec| node_gutter(spec, dispatcher, mode));
+            (id, gutter)
+        });
+        // The element of the document fills the window; the walk records only its children.
+        if let Some((id, gutter)) = html {
             session.dispatcher.record_layout(
                 id,
                 NodeLayout {
@@ -168,7 +187,10 @@ pub(crate) fn open(
     menu::install(cx, app_config.name.as_deref().unwrap_or(DEFAULT_APP_NAME));
 
     let window_config = app_config.window.as_ref();
-    let content = content_window_size(&session.host.document.borrow());
+    let content = session
+        .host
+        .document
+        .with(|document, ()| content_window_size(document), ());
     let (width, height) = window_size(window_config, content);
     let title = window_title(window_config, app_config.name.as_deref());
 

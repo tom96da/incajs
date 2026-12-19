@@ -37,7 +37,10 @@ impl EventDispatcher {
         payload: &EventPayload,
         cut: &[NodeId],
     ) -> (bool, bool) {
-        let document = self.cells.document.borrow().tree().document();
+        let document = self
+            .cells
+            .document
+            .with(|document, ()| document.tree().document(), ());
         let at_document = matches!(target, EventTargetId::Node(id) if Some(id) == document);
         let outcome = self.script.walk(&Walk {
             name: event,
@@ -100,7 +103,7 @@ impl EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) -> bool {
-        if self.cells.document.borrow().tree().get(start).is_none() {
+        if !self.in_tree(start) {
             return false;
         }
         self.fire_inner(start, event, payload, window, cx)
@@ -129,7 +132,10 @@ impl EventDispatcher {
     /// `target` in the last drawn frame, or equal to the client position when
     /// `target` has no recorded box.
     fn with_offset(&self, target: NodeId, mut payload: EventPayload) -> EventPayload {
-        let layout = self.cells.window.borrow().layout_of(target);
+        let layout = self
+            .cells
+            .window
+            .with(super::view::WindowState::layout_of, target);
         if let Some(mouse) = payload.mouse_mut() {
             let (left, top) = layout.map_or((0.0, 0.0), |l| {
                 let border = f32::from(l.border);
@@ -146,7 +152,7 @@ impl EventDispatcher {
 
     /// `payload` with a `related_target` that left the tree set to `None`.
     fn live_related(&self, mut payload: EventPayload) -> EventPayload {
-        let gone = |id: &NodeId| self.cells.document.borrow().tree().get(*id).is_none();
+        let gone = |id: &NodeId| !self.in_tree(*id);
         match &mut payload {
             EventPayload::Focus { related_target } => {
                 if related_target.as_ref().is_some_and(gone) {
@@ -164,14 +170,19 @@ impl EventDispatcher {
         payload
     }
 
-    /// `target` and its ancestors up to the document, nearest first.
-    pub(super) fn path_from(&self, target: NodeId) -> Vec<NodeId> {
+    /// Whether the tree has `node`.
+    fn in_tree(&self, node: NodeId) -> bool {
         self.cells
             .document
-            .borrow()
-            .tree()
-            .ancestors(target)
-            .collect()
+            .with(|document, node| document.tree().get(node).is_some(), node)
+    }
+
+    /// `target` and its ancestors up to the document, nearest first.
+    pub(super) fn path_from(&self, target: NodeId) -> Vec<NodeId> {
+        self.cells.document.with(
+            |document, target| document.tree().ancestors(target).collect(),
+            target,
+        )
     }
 
     /// The nodes that receive no pointer `mousedown`, `mouseup`, `click` or `dblclick`: a
@@ -194,8 +205,11 @@ impl EventDispatcher {
         if keyboard || !matches!(event, "mousedown" | "mouseup" | "click" | "dblclick") {
             return Vec::new();
         }
-        let document = self.cells.document.borrow();
-        let disabled = |id: &NodeId| is_disabled(document.tree(), *id);
+        let disabled = |id: &NodeId| {
+            self.cells
+                .document
+                .with(|document, id| is_disabled(document.tree(), id), *id)
+        };
         let button = match payload {
             EventPayload::Mouse(mouse) => Some(mouse.button),
             _ => None,
@@ -223,30 +237,33 @@ impl EventDispatcher {
         cx: &mut App,
     ) {
         let path = self.path_from(target);
-        let handle = {
-            let mut document = self.cells.document.borrow_mut();
-            let window_state = self.cells.window.borrow();
-            let handles = &window_state.focus;
-            let focusing = if prevented {
-                None
-            } else {
-                document.focus().press_target(&path)
-            };
-            let focused = document.focus().held_node(handles.focused_node(window, cx));
-            let top = document.top();
-            document.press_start(
-                target,
-                top,
-                focusing.filter(|&node| Some(node) != focused),
-                prevented,
-            );
-            // The handles index the nodes that take focus, so the press target has one.
-            debug_assert!(
-                focusing.is_none_or(|node| handles.handle(node).is_some()),
-                "the press target {focusing:?} has no handle"
-            );
-            focusing.and_then(|node| handles.handle(node))
-        };
+        let platform = self.cells.platform_focus(window, cx);
+        let handle = self.cells.document.with_mut_viewing(
+            &self.cells.window,
+            |document, window_state, (target, path, prevented, platform): (_, Vec<_>, _, _)| {
+                let handles = &window_state.focus;
+                let focusing = if prevented {
+                    None
+                } else {
+                    document.focus().press_target(&path)
+                };
+                let focused = document.focus().held_node(platform);
+                let top = document.top();
+                document.press_start(
+                    target,
+                    top,
+                    focusing.filter(|&node| Some(node) != focused),
+                    prevented,
+                );
+                // The handles index the nodes that take focus, so the press target has one.
+                debug_assert!(
+                    focusing.is_none_or(|node| handles.handle(node).is_some()),
+                    "the press target {focusing:?} has no handle"
+                );
+                focusing.and_then(|node| handles.handle(node))
+            },
+            (target, path, prevented, platform),
+        );
         if prevented {
             return;
         }
@@ -259,13 +276,15 @@ impl EventDispatcher {
     /// The target of a key event: the node of the platform focus while it is in the tree, else
     /// the key target fallback of the document. `None` dispatches no key event.
     pub(super) fn key_target(&self, window: &mut Window, cx: &mut App) -> Option<NodeId> {
-        let document = self.cells.document.borrow();
-        let platform = self.cells.window.borrow().focus.focused_node(window, cx);
-        document
-            .focus()
-            .held_node(platform)
-            .filter(|id| document.tree().get(*id).is_some())
-            .or_else(|| document.key_target_fallback())
+        let platform = self.cells.platform_focus(window, cx);
+        self.cells.document.with(
+            |document, platform| {
+                let held = document.focus().held_node(platform);
+                held.filter(|id| document.tree().get(*id).is_some())
+                    .or_else(|| document.key_target_fallback())
+            },
+            platform,
+        )
     }
 }
 
@@ -274,7 +293,7 @@ mod tests {
     #![allow(clippy::float_cmp, clippy::unwrap_used)]
     use super::with_screen;
     use crate::Cells;
-    use crate::test_support::body;
+    use crate::test_support::{append, body_of, create};
     use crate::tests::input::{cut_of, input_scene};
     use crate::tests::{FakeScript, Walked, at, fake_dispatcher, tree_of_three, wheel_at};
     use gpui::{AppContext as _, TestAppContext, point, px};
@@ -288,34 +307,31 @@ mod tests {
     #[gpui::test]
     fn tracks_pointer_only_with_a_listener_or_a_focusable_node(cx: &mut TestAppContext) {
         let (dispatcher, cells, _fake) = fake_dispatcher();
-        let node = cells.document.borrow_mut().create_node("div").unwrap();
-        let root = body(&cells.document.borrow());
-        cells
-            .document
-            .borrow_mut()
-            .append_child(&*cells.window.borrow(), root, node)
-            .unwrap();
+        let node = create(&cells, "div");
+        let root = body_of(&cells);
+        append(&cells, root, node);
         assert!(!dispatcher.tracks_pointer());
 
-        cells.document.borrow_mut().add_plain_listener(
-            inca_document::EventTargetId::Node(node),
-            "keydown",
-            1,
+        cells.document.with_mut(
+            |document, node| {
+                document.add_plain_listener(inca_document::EventTargetId::Node(node), "keydown", 1)
+            },
+            node,
         );
         assert!(dispatcher.tracks_pointer());
-        let removed = cells.document.borrow_mut().remove_listener(
-            inca_document::EventTargetId::Node(node),
-            "keydown",
-            1,
+        let removed = cells.document.with_mut(
+            |document, node| {
+                document.remove_listener(inca_document::EventTargetId::Node(node), "keydown", 1)
+            },
+            node,
         );
         assert!(removed.is_some());
         assert!(!dispatcher.tracks_pointer());
 
-        cells
-            .document
-            .borrow_mut()
-            .set_attribute(node, "tabindex", "0")
-            .unwrap();
+        cells.document.with_mut(
+            |document, node| document.set_attribute(node, "tabindex", "0").unwrap(),
+            node,
+        );
         let cx = cx.add_empty_window();
         cx.update(|window, cx| {
             let _ = crate::tests::apply_focus(&cells, window, cx);
@@ -352,17 +368,27 @@ mod tests {
     }
 
     fn record_box(cells: &Rc<Cells>, node: NodeId, left: f32, top: f32, border: f32) {
-        cells.window.borrow().layout.borrow_mut().insert(
-            node,
-            inca_gpui::NodeLayout {
-                bounds: gpui::Bounds::new(
-                    point(px(left), px(top)),
-                    gpui::size(px(100.0), px(50.0)),
-                ),
-                border: px(border),
-                scroll: gpui::Point::default(),
-                gutter: gpui::Size::default(),
+        cells.window.with(
+            |window, (node, left, top, border)| {
+                window.layout.with_mut(
+                    |layout, (node, left, top, border)| {
+                        layout.insert(
+                            node,
+                            inca_gpui::NodeLayout {
+                                bounds: gpui::Bounds::new(
+                                    point(px(left), px(top)),
+                                    gpui::size(px(100.0), px(50.0)),
+                                ),
+                                border: px(border),
+                                scroll: gpui::Point::default(),
+                                gutter: gpui::Size::default(),
+                            },
+                        )
+                    },
+                    (node, left, top, border),
+                )
             },
+            (node, left, top, border),
         );
     }
 
@@ -518,26 +544,38 @@ mod tests {
     /// both for each of `events`.
     fn disabled_button(
         cx: &mut TestAppContext,
-        events: &[&str],
+        events: &[&'static str],
     ) -> (gpui::VisualTestContext, Rc<FakeScript>, [NodeId; 2]) {
         let (dispatcher, cells, fake) = fake_dispatcher();
         let [root, button] = {
-            let view = cells.window.borrow();
-            let mut document = cells.document.borrow_mut();
-            let [root, button] = ["div", "button"].map(|tag| document.create_node(tag).unwrap());
+            let [root, button] = ["div", "button"].map(|tag| create(&cells, tag));
             for (node, size) in [(root, (200.0, 200.0)), (button, (100.0, 50.0))] {
-                document.set_style_prop(node, "width", size.0).unwrap();
-                document.set_style_prop(node, "height", size.1).unwrap();
+                cells.document.with_mut(
+                    |document, (node, item)| document.set_style_prop(node, "width", item).unwrap(),
+                    (node, size.0),
+                );
+                cells.document.with_mut(
+                    |document, (node, item)| document.set_style_prop(node, "height", item).unwrap(),
+                    (node, size.1),
+                );
             }
-            document.set_attribute(button, "disabled", true).unwrap();
-            document.append_child(&*view, root, button).unwrap();
-            let html = body(&document);
-            document.append_child(&*view, html, root).unwrap();
+            cells.document.with_mut(
+                |document, button| document.set_attribute(button, "disabled", true).unwrap(),
+                button,
+            );
+            append(&cells, root, button);
+            let html = body_of(&cells);
+            append(&cells, html, root);
             let mut id = 0;
             for node in [root, button] {
-                for event in events {
+                for &event in events {
                     id += 1;
-                    document.add_plain_listener(EventTargetId::Node(node), event, id);
+                    cells.document.with_mut(
+                        |document, (node, event, id)| {
+                            document.add_plain_listener(EventTargetId::Node(node), event, id)
+                        },
+                        (node, event, id),
+                    );
                 }
             }
             [root, button]

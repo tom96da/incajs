@@ -9,12 +9,12 @@ use super::layout_boxes::{client_height, client_width, rounded};
 use crate::bindings::Host;
 use crate::bindings::Natives;
 use crate::bindings::convert::{
-    JsAlign, JsNodeId, existing_node, or_null, scroll_into_view_options, scroll_to_options,
+    JsAlign, JsNodeId, or_null, scroll_into_view_options, scroll_to_options,
 };
 use crate::bindings::members::{Shared, accessor, getter, promise_method};
 use crate::node::handle::ELEMENT;
-use inca_document::ScrollRange;
 use inca_document::geometry::Align;
+use inca_document::{ScrollRange, View};
 use inca_node::NodeId;
 use inca_style::is_scroll_container;
 use rquickjs::convert::Coerced;
@@ -29,7 +29,7 @@ pub(crate) fn install_scroll(n: &Natives<'_, '_>) -> JsResult<()> {
 
 fn scroll_of<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id)| {
-        existing_node(&ctx, host.document.borrow().tree(), node_id)?;
+        host.require_node(&ctx, node_id)?;
         let rect = node_scroll(&host, node_id);
         or_null(&ctx, rect.as_ref().map(<[f64; 4]>::as_slice))
     }
@@ -39,7 +39,7 @@ fn scroll_node<'js>(
     host: Rc<Host>,
 ) -> impl Fn(Ctx<'js>, JsNodeId, Option<f64>, Option<f64>) -> JsResult<()> {
     move |ctx, JsNodeId(node_id), left, top| {
-        existing_node(&ctx, host.document.borrow().tree(), node_id)?;
+        host.require_node(&ctx, node_id)?;
         scroll_to(&host, node_id, left, top);
         Ok(())
     }
@@ -49,7 +49,7 @@ fn scroll_into_view_node<'js>(
     host: Rc<Host>,
 ) -> impl Fn(Ctx<'js>, JsNodeId, JsAlign, JsAlign) -> JsResult<()> {
     move |ctx, JsNodeId(node_id), JsAlign(block), JsAlign(inline)| {
-        existing_node(&ctx, host.document.borrow().tree(), node_id)?;
+        host.require_node(&ctx, node_id)?;
         scroll_into_view(&host, node_id, block, inline);
         Ok(())
     }
@@ -58,33 +58,42 @@ fn scroll_into_view_node<'js>(
 /// The scroll offset of the node `id` and its maximum as of the last drawn frame: `left`, `top`,
 /// `max left` and `max top`. A node that scrolls nothing has none.
 fn node_scroll(host: &Host, id: NodeId) -> Option<[f64; 4]> {
-    let document = host.document.borrow();
-    is_scroll_container(document.tree(), document.style(), id).then(|| {
-        let ScrollRange { offset, max } = host.window.borrow().scroll_range(id);
+    let scrolls = host.document.with(
+        |document, id| is_scroll_container(document.tree(), document.style(), id),
+        id,
+    );
+    scrolls.then(|| {
+        let ScrollRange { offset, max } = host.window.with(View::scroll_range, id);
         [offset.0, offset.1, max.0, max.1].map(f64::from)
     })
 }
 
 /// Moves the scroll offset of the node `id` on the given axes. A negative value counts as `0`.
 fn scroll_to(host: &Host, id: NodeId, left: Option<f64>, top: Option<f64>) {
-    let document = host.document.borrow();
-    if is_scroll_container(document.tree(), document.style(), id) {
-        host.window
-            .borrow()
-            .scroll_to(document.tree(), id, left, top);
-    }
+    host.window.with_viewing(
+        &host.document,
+        |view, document, (id, left, top)| {
+            if is_scroll_container(document.tree(), document.style(), id) {
+                view.scroll_to(document.tree(), id, left, top);
+            }
+        },
+        (id, left, top),
+    );
 }
 
 /// Reveals the node `id` now, or at the next frame when it has no box yet.
 fn scroll_into_view(host: &Host, id: NodeId, block: Align, inline: Align) {
     if !host.reveal(id, block, inline) {
-        host.document.borrow_mut().queue_reveal(id, block, inline);
+        host.document.with_mut(
+            |document, (id, block, inline)| document.queue_reveal(id, block, inline),
+            (id, block, inline),
+        );
     }
 }
 
 /// The scroll state of the node `id`, `None` for a node that is not connected or scrolls nothing.
 pub(crate) fn connected_scroll(host: &Shared, id: NodeId) -> Option<[f64; 4]> {
-    let connected = host.document.borrow().tree().is_connected(id);
+    let connected = host.is_connected(id);
     connected.then(|| node_scroll(host, id)).flatten()
 }
 
@@ -96,7 +105,7 @@ pub(crate) fn move_scroll(
     target: (Option<f64>, Option<f64>),
     relative: bool,
 ) {
-    if !host.document.borrow().tree().is_connected(id) {
+    if !host.is_connected(id) {
         return;
     }
     let (left, top) = if relative {
@@ -194,7 +203,7 @@ pub(super) fn install<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>)
         &ELEMENT,
         |ctx, host, id, _, args| {
             let (block, inline) = scroll_into_view_options(ctx, args.first())?;
-            if host.document.borrow().tree().is_connected(id) {
+            if host.is_connected(id) {
                 scroll_into_view(host, id, block, inline);
             }
             Ok(())
@@ -206,13 +215,13 @@ pub(super) fn install<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>)
 mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::bindings::Host;
-    use crate::test_support::TestView;
-    use crate::test_support::{engine_with_bindings, engine_with_view, error_name};
+    use crate::test_support::{
+        engine_with_bindings, engine_with_view, error_name, offset_of as offset, remove_box,
+        set_max, set_offset,
+    };
     use crate::tests::{settled, with_box_view};
     use inca_document::geometry::Align;
     use rstest::rstest;
-    use std::cell::RefCell;
-    use std::rc::Rc;
 
     #[test]
     fn scroll_of_and_scroll_node_raise_type_error_for_an_unknown_node() {
@@ -255,23 +264,17 @@ mod tests {
 
     /// The `scrollIntoView` calls the document queued for the next frame.
     fn queued(host: &Host) -> Vec<(u32, Align, Align)> {
-        host.document
-            .borrow_mut()
-            .take_reveals()
-            .fresh
-            .iter()
-            .map(|reveal| (reveal.node, reveal.block, reveal.inline))
-            .collect()
-    }
-
-    /// The offset the last scroll write left on the node `id`.
-    fn offset(view: &Rc<RefCell<TestView>>, id: u32) -> (f32, f32) {
-        view.borrow()
-            .offsets
-            .borrow()
-            .get(&id)
-            .copied()
-            .unwrap_or_default()
+        host.document.with_mut(
+            |document, ()| {
+                document
+                    .take_reveals()
+                    .fresh
+                    .iter()
+                    .map(|reveal| (reveal.node, reveal.block, reveal.inline))
+                    .collect()
+            },
+            (),
+        )
     }
 
     #[rstest]
@@ -301,7 +304,7 @@ mod tests {
     fn a_scroll_into_view_of_a_node_without_a_box_waits_for_nothing(#[case] remove: &str) {
         let (engine, host, view, id) = with_box_view([0.0; 9]);
         engine.eval::<()>(remove).unwrap();
-        view.borrow_mut().boxes.remove(&id);
+        remove_box(&view, id);
 
         engine.eval::<()>("el.scrollIntoView()").unwrap();
 
@@ -338,8 +341,8 @@ mod tests {
         #[case] want: f64,
     ) {
         let (engine, _host, view, id) = with_box_view([0.0; 9]);
-        view.borrow_mut().max.insert(id, (50.0, 50.0));
-        view.borrow().offsets.borrow_mut().insert(id, (3.0, 4.0));
+        set_max(&view, id, (50.0, 50.0));
+        set_offset(&view, id, (3.0, 4.0));
 
         assert_eq!(engine.eval::<f64>(read).unwrap(), want);
     }
@@ -355,7 +358,7 @@ mod tests {
     ) {
         let (engine, _host, view, id) =
             with_box_view([0.0, 0.0, 100.0, 80.0, 2.0, 0.0, 0.0, 5.0, 3.0]);
-        view.borrow_mut().max.insert(id, (40.4, 20.5));
+        set_max(&view, id, (40.4, 20.5));
 
         assert_eq!(engine.eval::<f64>(read).unwrap(), want);
     }
@@ -400,7 +403,7 @@ mod tests {
         #[case] inline: Align,
     ) {
         let (engine, host, view, id) = with_box_view([0.0; 9]);
-        view.borrow_mut().boxes.remove(&id);
+        remove_box(&view, id);
 
         engine.eval::<()>(call).unwrap();
 
@@ -430,8 +433,8 @@ mod tests {
                 ",
             )
             .unwrap();
-        view.borrow_mut().max.insert(body, (50.0, 50.0));
-        view.borrow().offsets.borrow_mut().insert(body, (5.0, 5.0));
+        set_max(&view, body, (50.0, 50.0));
+        set_offset(&view, body, (5.0, 5.0));
 
         let read: Vec<f64> = engine
             .eval(
@@ -500,8 +503,8 @@ mod tests {
     #[case::from_options("el.scrollBy({ top: -50 })", 0.0)]
     fn scroll_by_clamps_the_sum_and_not_the_amount(#[case] call: &str, #[case] top: f32) {
         let (engine, _host, view, id) = with_box_view([0.0; 9]);
-        view.borrow_mut().max.insert(id, (50.0, 50.0));
-        view.borrow().offsets.borrow_mut().insert(id, (0.0, 10.0));
+        set_max(&view, id, (50.0, 50.0));
+        set_offset(&view, id, (0.0, 10.0));
 
         engine.eval::<()>(call).unwrap();
 
@@ -530,8 +533,8 @@ mod tests {
         #[case] want: (f32, f32),
     ) {
         let (engine, _host, view, id) = with_box_view([0.0; 9]);
-        view.borrow_mut().max.insert(id, (50.0, 50.0));
-        view.borrow().offsets.borrow_mut().insert(id, (3.0, 4.0));
+        set_max(&view, id, (50.0, 50.0));
+        set_offset(&view, id, (3.0, 4.0));
 
         engine.eval::<()>(write).unwrap();
 
@@ -564,7 +567,7 @@ mod tests {
         #[case] message: &str,
     ) {
         let (engine, host, view, id) = with_box_view([0.0; 9]);
-        view.borrow_mut().boxes.remove(&id);
+        remove_box(&view, id);
 
         assert_eq!(settled(&engine, call), "rejected: TypeError");
         assert_eq!(queued(&host), []);

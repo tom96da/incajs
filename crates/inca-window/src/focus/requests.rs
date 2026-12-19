@@ -7,6 +7,7 @@ use gpui::{App, Window};
 use inca_document::FocusTransition;
 
 use crate::Cells;
+use crate::focus::FocusRegistry;
 
 impl Cells {
     /// Applies the queued focus requests of the document as a frame does: records the node the
@@ -19,9 +20,10 @@ impl Cells {
     /// would otherwise panic with "already mutably borrowed".
     pub fn apply_focus(&self, window: &mut Window, cx: &mut App) -> Vec<FocusTransition> {
         self.observe_focus(window, cx);
-        let plan = self.document.borrow_mut().plan_focus_frame();
-        self.window.borrow_mut().focus.apply(&plan, window, cx);
-        plan.transitions
+        let plan = self
+            .document
+            .with_mut(|document, ()| document.plan_focus_frame(), ());
+        FocusRegistry::apply(&self.window, plan, window, cx).transitions
     }
 }
 
@@ -29,7 +31,7 @@ impl Cells {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use crate::test_support::body;
+    use crate::test_support::{body_of, remove};
     use crate::tests::*;
     use gpui::TestAppContext;
 
@@ -38,7 +40,9 @@ mod tests {
         let cx = cx.add_empty_window();
         let (cells, ids) = stops(2);
         frame(cx, &cells);
-        cells.document.borrow_mut().request_focus(ids[1], false);
+        cells
+            .document
+            .with_mut(|document, id| document.request_focus(id, false), ids[1]);
 
         let transitions = frame(cx, &cells);
 
@@ -51,9 +55,13 @@ mod tests {
     fn a_queued_blur_releases_the_window_focus_and_returns_its_transition(cx: &mut TestAppContext) {
         let cx = cx.add_empty_window();
         let (cells, ids) = stops(1);
-        cells.document.borrow_mut().request_focus(ids[0], false);
+        cells
+            .document
+            .with_mut(|document, id| document.request_focus(id, false), ids[0]);
         frame(cx, &cells);
-        cells.document.borrow_mut().request_blur(ids[0]);
+        cells
+            .document
+            .with_mut(inca_document::DocumentState::request_blur, ids[0]);
 
         let transitions = frame(cx, &cells);
 
@@ -72,11 +80,10 @@ mod tests {
         let handle = cells.focus_handle(ids[0]).unwrap();
         // Focus moves outside the frame.
         cx.update(|window, cx| handle.focus(window, cx));
-        cells
-            .document
-            .borrow_mut()
-            .remove_attribute(ids[0], "tabindex")
-            .unwrap();
+        cells.document.with_mut(
+            |document, id| document.remove_attribute(id, "tabindex").unwrap(),
+            ids[0],
+        );
 
         let transitions = frame(cx, &cells);
 
@@ -93,15 +100,13 @@ mod tests {
     ) {
         let cx = cx.add_empty_window();
         let (cells, ids) = stops(1);
-        cells.document.borrow_mut().request_focus(ids[0], false);
-        frame(cx, &cells);
-        let held_handle = cells.focus_handle(ids[0]).unwrap();
-        let parent = body(&cells.document.borrow());
         cells
             .document
-            .borrow_mut()
-            .remove_child(&*cells.window.borrow(), parent, ids[0])
-            .unwrap();
+            .with_mut(|document, id| document.request_focus(id, false), ids[0]);
+        frame(cx, &cells);
+        let held_handle = cells.focus_handle(ids[0]).unwrap();
+        let parent = body_of(&cells);
+        remove(&cells, parent, ids[0]);
 
         let transitions = frame(cx, &cells);
 

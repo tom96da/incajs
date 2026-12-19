@@ -5,6 +5,7 @@
 
 use std::rc::Rc;
 
+use inca_document::DocumentState;
 use inca_jsenv::callbacks;
 use rquickjs::{Class, Ctx, Exception, Result as JsResult, Value};
 
@@ -65,7 +66,7 @@ pub(crate) fn abort_signal<'js>(
     reason: Option<Value<'js>>,
 ) -> JsResult<()> {
     let id = signal.borrow().id();
-    let Some(dependents) = host.document.borrow_mut().abort_signal(id) else {
+    let Some(dependents) = host.document.with_mut(DocumentState::abort_signal, id) else {
         return Ok(());
     };
     let reason = match reason {
@@ -90,7 +91,9 @@ pub(crate) fn abort_signal<'js>(
 /// Runs the abort steps of signal `id`: removes the registrations that name it as their `signal`
 /// option, tells core their ids, fires the event and ends the strong hold.
 fn run_abort_steps(ctx: &Ctx<'_>, host: &Rc<Host>, table: &Table<'_>, id: u32) -> JsResult<()> {
-    let released = host.document.borrow_mut().remove_abort_registrations(id);
+    let released = host
+        .document
+        .with_mut(DocumentState::remove_abort_registrations, id);
     unpin(ctx, &released.unpin)?;
     callbacks::release(ctx, &released.callbacks)?;
     if !released.callbacks.is_empty() {
@@ -125,7 +128,7 @@ pub(crate) fn unpin(ctx: &Ctx<'_>, ids: &[u32]) -> JsResult<()> {
 /// callback table entries, and tells core.
 pub(crate) fn release_signal(ctx: &Ctx<'_>, host: &Rc<Host>, id: u32) -> JsResult<()> {
     let table = Table::open(ctx)?;
-    let released = host.document.borrow_mut().release_signal(id);
+    let released = host.document.with_mut(DocumentState::release_signal, id);
     released
         .unpin
         .iter()
@@ -147,7 +150,7 @@ mod tests {
     use rstest::rstest;
     use serde_json::json;
 
-    use crate::test_support::{Clocked, callback_ids, engine_with_bindings, error_name, json_of};
+    use crate::test_support::{Clocked, engine_with_bindings, error_name, json_of};
     use inca_document::EventTargetId;
 
     /// A node, a controller `c`, its signal `s`, a log, `listen(fn, capture)` on the signal and
@@ -324,7 +327,7 @@ mod tests {
         );
 
         assert_eq!(got, json!(["next"]));
-        assert_eq!(host.js.borrow().failures.len(), 1);
+        assert_eq!(host.js.with(|js, ()| js.failures.len(), ()), 1);
     }
 
     #[test]
@@ -397,7 +400,11 @@ mod tests {
         engine.with(|ctx| ctx.run_gc());
         drop(engine.run_jobs());
 
-        assert!(!host.document.borrow().signals().contains(1));
+        assert!(
+            !host
+                .document
+                .with(|document, ()| document.signals().contains(1), ())
+        );
     }
 
     #[test]
@@ -411,7 +418,10 @@ mod tests {
             .eval::<()>("globalThis.second = new AbortController().signal;")
             .unwrap();
 
-        assert!(host.document.borrow().signals().contains(2));
+        assert!(
+            host.document
+                .with(|document, ()| document.signals().contains(2), ())
+        );
     }
 
     #[test]
@@ -431,7 +441,7 @@ mod tests {
         engine.with(|ctx| ctx.run_gc());
         drop(engine.run_jobs());
 
-        assert!(host.document.borrow().listeners().is_empty());
+        assert!(host.has_no_listeners());
         assert!(!crate::tests::callback_stored(&engine, id));
     }
 
@@ -479,7 +489,8 @@ mod tests {
     #[test]
     fn the_class_throws_a_range_error_after_the_last_signal_id() {
         let (engine, host) = engine_with_bindings();
-        host.document.borrow_mut().start_signal_ids_at(u32::MAX);
+        host.document
+            .with_mut(|document, ()| document.start_signal_ids_at(u32::MAX), ());
         engine.eval::<()>("new AbortController();").unwrap();
 
         assert_eq!(error_name(&engine, "new AbortController()"), "RangeError");
@@ -496,11 +507,7 @@ mod tests {
     }
 
     fn clicks(f: &Clocked) -> Vec<u32> {
-        callback_ids(
-            f.host.document.borrow().listeners(),
-            EventTargetId::Node(node(f)),
-            "click",
-        )
+        f.host.callback_ids(EventTargetId::Node(node(f)), "click")
     }
 
     #[test]
@@ -530,11 +537,7 @@ mod tests {
             .unwrap();
         let other: u32 = f.engine.eval("other").unwrap();
 
-        let left = callback_ids(
-            f.host.document.borrow().listeners(),
-            EventTargetId::Node(other),
-            "click",
-        );
+        let left = f.host.callback_ids(EventTargetId::Node(other), "click");
 
         assert!(clicks(&f).is_empty() && left.is_empty());
     }
@@ -612,7 +615,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(f.json("log"), json!(["event"]));
-        assert_eq!(f.host.js.borrow().failures.len(), 1);
+        assert_eq!(f.host.js.with(|js, ()| js.failures.len(), ()), 1);
     }
 
     #[test]
@@ -742,7 +745,7 @@ mod tests {
         f.engine.with(|ctx| ctx.run_gc());
         drop(f.engine.run_jobs());
 
-        assert_eq!(f.host.document.borrow().listeners().links().len(), 0);
+        assert_eq!(f.host.link_count(), 0);
         assert_eq!(clicks(&f).len(), 1);
     }
 
@@ -760,12 +763,7 @@ mod tests {
                 ",
             )
             .unwrap();
-        let released = f
-            .host
-            .document
-            .borrow_mut()
-            .sweep(&mut *f.host.window.borrow_mut())
-            .unwrap();
+        let released = f.host.sweep_orphans().unwrap();
         let script = crate::JsScript::new(
             Rc::clone(&f.engine),
             Rc::clone(&f.host),

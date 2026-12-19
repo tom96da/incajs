@@ -7,7 +7,7 @@
 
 #![allow(clippy::unwrap_used, unused_imports)]
 
-use std::cell::RefCell;
+use std::cell::Cell;
 use std::rc::Rc;
 
 use crate::support::rig::{self as wiring, Rig};
@@ -281,8 +281,10 @@ fn listen_for_keys(engine: &Engine, nodes: [NodeId; 2], js: &str, passive: bool)
 
 /// `body` and `html` of the document of `host`.
 fn top_of(host: &Rig) -> (NodeId, NodeId) {
-    let document = host.document.borrow();
-    (body(&document), document.tree().document_element().unwrap())
+    (
+        wiring::body_of(&host.cells),
+        inca_window::test_support::html_of(&host.cells),
+    )
 }
 
 /// With nothing focused, a key goes to `body`, which is the event's `target`, and bubbles from
@@ -291,10 +293,7 @@ fn top_of(host: &Rig) -> (NodeId, NodeId) {
 fn a_key_event_with_nothing_focused_targets_body(cx: &mut TestAppContext) {
     let (host, parent, child) = build_key_pair();
     let (root, html) = top_of(&host);
-    host.document
-        .borrow_mut()
-        .append_child(&*host.window.borrow(), root, parent)
-        .unwrap();
+    wiring::append(&host.cells, root, parent);
     let engine = wiring::engine_for(&host);
     engine.eval::<()>("globalThis.seen = [];").unwrap();
     listen_for_keys(
@@ -342,7 +341,7 @@ fn focused_pair(cx: &mut TestAppContext, js: &str) -> Pair {
     listen_for_keys(&engine, [parent, child], js, false);
     let window = wiring::mount_active(cx, &host, &engine, parent);
     cx.update_window(window.into(), |_root, window, cx| {
-        host.document.borrow_mut().request_focus(child, true);
+        wiring::request_focus(&host, child);
         window.draw(cx).clear(cx);
     })
     .unwrap();
@@ -443,7 +442,10 @@ fn a_key_event_nobody_listens_for_is_reported_to_the_platform_as_unhandled(
     cx: &mut TestAppContext,
 ) {
     let (window, engine, host, _) = focused_pair(cx, "seen.push(e.type); e.preventDefault();");
-    drop(host.document.borrow_mut().remove_every_listener());
+    drop(
+        host.document
+            .with_mut(|document, ()| document.remove_every_listener(), ()),
+    );
 
     let result = platform_result(cx, window, false, "a");
 
@@ -462,7 +464,10 @@ fn a_passive_key_listener_leaves_the_platform_result_untouched(
 ) {
     let js = "seen.push(e.type); e.preventDefault();";
     let (window, engine, host, nodes) = focused_pair(cx, js);
-    drop(host.document.borrow_mut().remove_every_listener());
+    drop(
+        host.document
+            .with_mut(|document, ()| document.remove_every_listener(), ()),
+    );
     listen_for_keys(&engine, nodes, js, true);
 
     let result = platform_result(cx, window, up, "a");
@@ -474,16 +479,16 @@ fn a_passive_key_listener_leaves_the_platform_result_untouched(
 #[gpui::test]
 fn a_bound_action_runs_and_no_listener_sees_its_key(cx: &mut TestAppContext) {
     let (window, engine, _host, _) = focused_pair(cx, "seen.push(e.type);");
-    let acted = Rc::new(RefCell::new(0));
+    let acted = Rc::new(Cell::new(0));
     cx.update(|cx| {
         cx.bind_keys([KeyBinding::new("b", Bound, None)]);
         let acted = Rc::clone(&acted);
-        cx.on_action(move |_: &Bound, _| *acted.borrow_mut() += 1);
+        cx.on_action(move |_: &Bound, _| acted.set(acted.get() + 1));
     });
 
     let result = platform_result(cx, window, false, "b");
 
-    assert_eq!(*acted.borrow(), 1);
+    assert_eq!(acted.get(), 1);
     assert_eq!(seen(&engine), "[]");
     assert!(!result.propagate);
 }
@@ -564,10 +569,7 @@ fn a_modifier_alone_fires_its_key_events_in_flag_order(cx: &mut TestAppContext) 
 fn a_modifier_alone_with_nothing_focused_targets_body(cx: &mut TestAppContext) {
     let (host, parent, child) = build_key_pair();
     let (root, html) = top_of(&host);
-    host.document
-        .borrow_mut()
-        .append_child(&*host.window.borrow(), root, parent)
-        .unwrap();
+    wiring::append(&host.cells, root, parent);
     let engine = wiring::engine_for(&host);
     engine.eval::<()>("globalThis.seen = [];").unwrap();
     listen_for_keys(&engine, [parent, child], "seen.push('below');", false);

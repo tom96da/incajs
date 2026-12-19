@@ -7,7 +7,6 @@
 //! bindings, a dispatcher over the cells the host shares with it, and a GPUI root that renders the
 //! tree through that dispatcher.
 
-use std::cell::RefCell;
 use std::ops::Deref;
 use std::rc::Rc;
 
@@ -15,13 +14,14 @@ use gpui::TestAppContext;
 use inca_bridge::{Host, JsScript, install};
 use inca_document::EventPayload;
 use inca_jsenv::{Clock, Engine, EngineError, ErrorReporter};
+use inca_jsfence::ScopedCell;
 use inca_node::NodeId;
 use inca_window::{Cells, EventDispatcher};
 
 use inca_host::script::{BridgeScript, compose};
 pub use inca_window::test_support::{
-    Frame, TestRoot, apply_focus, at, body, draw, mouse_at, node_under_body, tree_of_three,
-    wheel_at,
+    Frame, TestRoot, append, apply_focus, at, body, body_of, create, draw, mouse_at,
+    node_under_body, tree_of_three, wheel_at,
 };
 
 /// A dispatcher whose script is an engine, with the engine and the host its bindings write to.
@@ -146,17 +146,29 @@ pub fn listen_each(
 }
 
 /// Every failure a test reporter received, in order.
-pub type Reported = Rc<RefCell<Vec<EngineError>>>;
+pub type Reported = Rc<ScopedCell<Vec<EngineError>>>;
 
 /// A reporter that appends every failure to the returned list.
 #[must_use]
 pub fn capture_reporter() -> (ErrorReporter, Reported) {
-    let reported: Reported = Rc::new(RefCell::new(Vec::new()));
+    let reported = Reported::default();
     let sink = Rc::clone(&reported);
     (
-        Rc::new(move |err: &EngineError| sink.borrow_mut().push(err.clone())),
+        Rc::new(move |err: &EngineError| sink.with_mut(Vec::push, err.clone())),
         reported,
     )
+}
+
+/// The failures `reported` holds now.
+#[must_use]
+pub fn errors(reported: &Reported) -> Vec<EngineError> {
+    reported.with(|errors, ()| errors.clone(), ())
+}
+
+/// Asks the document of `host` to focus `node`, with the focus indicated.
+pub fn request_focus(host: &Host, node: NodeId) {
+    host.document
+        .with_mut(|document, node| document.request_focus(node, true), node);
 }
 
 /// A window of [`TestRoot`] over `node` that dispatches into `engine`, with the first frame drawn.
@@ -194,13 +206,7 @@ pub fn mount_with_timers(
     engine: &Rc<Engine>,
     reporter: ErrorReporter,
 ) -> gpui::WindowHandle<TestRoot> {
-    let node = rig
-        .cells
-        .document
-        .borrow()
-        .tree()
-        .document_element()
-        .unwrap();
+    let node = inca_window::test_support::html_of(&rig.cells);
     let wired = rig.dispatcher(engine, reporter);
     let window = inca_window::test_support::mount_root(cx, wired.dispatcher(), node);
     window
@@ -220,18 +226,12 @@ pub fn mount_with_timers(
 #[must_use]
 pub fn focusable_tree(children: usize, parent_focusable: bool) -> (Rig, NodeId, Vec<NodeId>) {
     let rig = Rig::default();
-    let mut document = rig.cells.document.borrow_mut();
-    let parent = document.create_node("div").unwrap();
-    let body = document.tree().body_element(document.document()).unwrap();
-    document
-        .append_child(&*rig.cells.window.borrow(), body, parent)
-        .unwrap();
+    let parent = create(&rig.cells, "div");
+    append(&rig.cells, body_of(&rig.cells), parent);
     let nodes: Vec<NodeId> = (0..children)
         .map(|_| {
-            let child = document.create_node("div").unwrap();
-            document
-                .append_child(&*rig.cells.window.borrow(), parent, child)
-                .unwrap();
+            let child = create(&rig.cells, "div");
+            append(&rig.cells, parent, child);
             child
         })
         .collect();
@@ -240,9 +240,11 @@ pub fn focusable_tree(children: usize, parent_focusable: bool) -> (Rig, NodeId, 
         .into_iter()
         .chain(nodes.iter().copied());
     for node in focusable {
-        document.set_attribute(node, "tabindex", "0").unwrap();
+        rig.cells.document.with_mut(
+            |document, node| document.set_attribute(node, "tabindex", "0").unwrap(),
+            node,
+        );
     }
-    drop(document);
     (rig.clone(), parent, nodes)
 }
 

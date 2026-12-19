@@ -55,8 +55,8 @@ pub fn install(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
         crate::interfaces::interface_prototypes()
     })?;
     natives.set("signalId", |_host| crate::abort::signal_id_native)?;
-    inca_jsenv::timers::install(ctx, &host.js.borrow().timers)?;
-    inca_jsenv::frames::install(ctx, &host.js.borrow().frames)?;
+    inca_jsenv::timers::install(ctx, &host.timers())?;
+    inca_jsenv::frames::install(ctx, &host.frames())?;
     crate::event::install(ctx)?;
     crate::interfaces::install(ctx)?;
     install_members(ctx, host)?;

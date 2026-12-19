@@ -7,7 +7,7 @@ use inca_jsenv::callbacks;
 use rquickjs::function::Opt;
 use rquickjs::{Ctx, Exception, Result as JsResult, Value};
 
-use crate::bindings::convert::{Flag, JsEventTargetId, JsNodeId, existing_node, or_null};
+use crate::bindings::convert::{Flag, JsEventTargetId, JsNodeId, or_null};
 use crate::bindings::{Host, Natives};
 use crate::event::HookTarget;
 use inca_document::EventTargetId;
@@ -47,7 +47,7 @@ fn add_event_listener<'js>(
 ) -> JsResult<Value<'js>> {
     move |ctx, JsEventTargetId(target), event, callback, capture, passive, signal| {
         if let EventTargetId::Node(node_id) = target {
-            existing_node(&ctx, host.document.borrow().tree(), node_id)?;
+            host.require_node(&ctx, node_id)?;
         }
         let Some(callback) = callback.into_function() else {
             return Err(Exception::throw_type(
@@ -71,13 +71,18 @@ fn add_event_listener<'js>(
         let id = stored.ok_or_else(|| {
             Exception::throw_range(&ctx, "callback ids are exhausted. restart the app")
         })?;
-        let added = host.document.borrow_mut().add_listener(
-            target,
-            event,
-            capture.0.flatten().unwrap_or(false),
-            passive.0.flatten(),
-            signal,
-            id,
+        let added = host.document.with_mut(
+            |document, (target, event, capture, passive, signal, id)| {
+                document.add_listener(target, event, capture, passive, signal, id)
+            },
+            (
+                target,
+                event,
+                capture.0.flatten().unwrap_or(false),
+                passive.0.flatten(),
+                signal,
+                id,
+            ),
         );
         let Some(added) = added else {
             callbacks::release(&ctx, &[id])?;
@@ -93,7 +98,7 @@ fn dispatch_event<'js>(
 ) -> impl Fn(Ctx<'js>, JsEventTargetId, Value<'js>) -> JsResult<bool> {
     move |ctx, JsEventTargetId(target), event| {
         if let EventTargetId::Node(node_id) = target {
-            existing_node(&ctx, host.document.borrow().tree(), node_id)?;
+            host.require_node(&ctx, node_id)?;
         }
         crate::event::dispatch_event(&ctx, &host, target, &event)
     }
@@ -101,7 +106,7 @@ fn dispatch_event<'js>(
 
 fn click<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<()> {
     move |ctx, JsNodeId(node_id)| {
-        existing_node(&ctx, host.document.borrow().tree(), node_id)?;
+        host.require_node(&ctx, node_id)?;
         crate::event::click(&ctx, &host, node_id);
         Ok(())
     }
@@ -111,7 +116,7 @@ fn click<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<()> {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
-    use crate::test_support::{Clocked, callback_ids, engine_with_bindings, error_name};
+    use crate::test_support::{Clocked, engine_with_bindings, error_name};
     use crate::tests::{callback_stored, clocked_with_signal_option};
     use inca_document::Listener;
     use rstest::rstest;
@@ -132,13 +137,17 @@ mod tests {
                 ",
             )
             .unwrap();
-        let host = host.document.borrow();
-        let flags: Vec<_> = host
-            .listeners()
-            .listeners_for(EventTargetId::Node(4), "a")
-            .iter()
-            .map(|l| (l.callback, l.capture, l.passive))
-            .collect();
+        let flags: Vec<_> = host.document.with(
+            |document, ()| {
+                document
+                    .listeners()
+                    .listeners_for(EventTargetId::Node(4), "a")
+                    .iter()
+                    .map(|l| (l.callback, l.capture, l.passive))
+                    .collect()
+            },
+            (),
+        );
         assert_eq!(
             flags,
             [(1, false, false), (2, true, false), (3, false, true)]
@@ -156,13 +165,17 @@ mod tests {
                 ",
             )
             .unwrap();
-        let host = host.document.borrow();
-        let flags: Vec<_> = host
-            .listeners()
-            .listeners_for(EventTargetId::Node(4), "a")
-            .iter()
-            .map(|l| (l.capture, l.passive))
-            .collect();
+        let flags: Vec<_> = host.document.with(
+            |document, ()| {
+                document
+                    .listeners()
+                    .listeners_for(EventTargetId::Node(4), "a")
+                    .iter()
+                    .map(|l| (l.capture, l.passive))
+                    .collect()
+            },
+            (),
+        );
         assert_eq!(flags, [(false, false)]);
     }
 
@@ -182,11 +195,14 @@ mod tests {
                 ",
             )
             .unwrap();
-        let host = host.document.borrow();
         let passive = |id| {
-            host.listeners()
-                .listeners_for(EventTargetId::Node(id), "wheel")[0]
-                .passive
+            host.document.with(
+                |document, id| {
+                    let listeners = document.listeners();
+                    listeners.listeners_for(EventTargetId::Node(id), "wheel")[0].passive
+                },
+                id,
+            )
         };
 
         assert!(passive(ids[0]));
@@ -207,20 +223,21 @@ mod tests {
                 ",
             )
             .unwrap();
-        let host = host.document.borrow();
 
-        assert_eq!(
-            callback_ids(host.listeners(), EventTargetId::Node(4), "click"),
-            &[1]
+        assert_eq!(host.callback_ids(EventTargetId::Node(4), "click"), &[1]);
+        assert_eq!(host.callback_ids(EventTargetId::Node(5), "click"), &[2]);
+        let focus = host.document.with(
+            |document, ()| {
+                let listeners = document.listeners();
+                listeners
+                    .listeners_for(EventTargetId::Node(4), "focus")
+                    .to_vec()
+            },
+            (),
         );
         assert_eq!(
-            callback_ids(host.listeners(), EventTargetId::Node(5), "click"),
-            &[2]
-        );
-        assert_eq!(
-            host.listeners()
-                .listeners_for(EventTargetId::Node(4), "focus"),
-            &[Listener {
+            focus,
+            [Listener {
                 callback: 3,
                 capture: false,
                 passive: true
@@ -318,7 +335,7 @@ mod tests {
             .unwrap();
 
         assert!(type_error);
-        assert!(host.document.borrow().listeners().is_empty());
+        assert!(host.has_no_listeners());
         assert!(!callback_stored(&engine, 1));
     }
 
@@ -350,7 +367,7 @@ mod tests {
             thrown,
             "RangeError: callback ids are exhausted. restart the app"
         );
-        assert!(host.document.borrow().listeners().is_empty());
+        assert!(host.has_no_listeners());
     }
 
     #[test]
@@ -377,7 +394,7 @@ mod tests {
             .unwrap();
 
         assert!(range_error);
-        assert!(host.document.borrow().listeners().is_empty());
+        assert!(host.has_no_listeners());
     }
 
     #[test]
@@ -445,14 +462,7 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(
-            callback_ids(
-                host.document.borrow().listeners(),
-                EventTargetId::Window,
-                "click"
-            ),
-            [1]
-        );
+        assert_eq!(host.callback_ids(EventTargetId::Window, "click"), [1]);
     }
 
     #[test]
@@ -468,17 +478,13 @@ mod tests {
                 ",
             )
             .unwrap();
-        let host = host.document.borrow();
 
         assert_eq!(
             node_callbacks,
             [2],
             "freeing a node frees only its own callbacks"
         );
-        assert_eq!(
-            callback_ids(host.listeners(), EventTargetId::Window, "click"),
-            [1]
-        );
+        assert_eq!(host.callback_ids(EventTargetId::Window, "click"), [1]);
     }
 
     #[test]
@@ -502,11 +508,7 @@ mod tests {
     }
 
     fn clicks(f: &Clocked) -> Vec<u32> {
-        callback_ids(
-            f.host.document.borrow().listeners(),
-            EventTargetId::Node(node(f)),
-            "click",
-        )
+        f.host.callback_ids(EventTargetId::Node(node(f)), "click")
     }
 
     #[test]
@@ -567,7 +569,7 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(f.host.document.borrow().listeners().links().len(), 0);
+        assert_eq!(f.host.link_count(), 0);
     }
 
     #[test]
@@ -602,7 +604,7 @@ mod tests {
             .unwrap();
 
         assert_eq!(f.json("log"), json!(["ran"]));
-        assert_eq!(f.host.document.borrow().listeners().links().len(), 0);
+        assert_eq!(f.host.link_count(), 0);
     }
 
     /// A dependent signal with two linked listeners, the first removed.

@@ -26,8 +26,10 @@ pub(super) fn set_character_data<'js>(
 ) -> impl Fn(Ctx<'js>, JsNodeId, String) -> JsResult<()> {
     move |ctx, JsNodeId(node_id), data| {
         host.document
-            .borrow_mut()
-            .set_data(node_id, data)
+            .with_mut(
+                |document, (node_id, data)| document.set_data(node_id, data),
+                (node_id, data),
+            )
             .map_err(|err| throw_tree_error(&ctx, err))
     }
 }
@@ -40,24 +42,26 @@ pub(super) fn split_text<'js>(
     move |ctx, JsNodeId(node_id), offset| {
         let parts = HandleParts::created(NodeKind::Text, None, "#text");
         let proto = prototype_of(&ctx, &parts)?;
-        let (tail, top) = {
-            let mut document = host.document.borrow_mut();
-            let tail = document
-                .split_text(node_id, unsigned(offset))
-                .map_err(|err| throw_tree_error(&ctx, err))?;
-            (tail, document.tree().top_of(tail))
-        };
+        let (tail, top) = host
+            .document
+            .with_mut(
+                |document, (node_id, offset)| {
+                    let tail = document.split_text(node_id, offset)?;
+                    Ok((tail, document.tree().top_of(tail)))
+                },
+                (node_id, unsigned(offset)),
+            )
+            .map_err(|err| throw_tree_error(&ctx, err))?;
         handle_result(&ctx, proto, &parts, tail, top)
     }
 }
 
 /// The data of the node `id`, `""` for a freed node.
 pub(super) fn data_of(host: &Shared, id: NodeId) -> String {
-    host.document
-        .borrow()
-        .tree()
-        .text_content(id)
-        .unwrap_or_default()
+    host.document.with(
+        |document, id| document.tree().text_content(id).unwrap_or_default(),
+        id,
+    )
 }
 
 /// The length of the data of the node `id` in UTF-16 code units.
@@ -72,11 +76,16 @@ pub(super) fn has(host: &DocumentState, id: NodeId) -> bool {
 
 /// Writes the data of the node `id`; a freed node ignores it.
 pub(super) fn write_data(ctx: &Ctx<'_>, host: &Shared, id: NodeId, data: String) -> JsResult<()> {
-    let mut host = host.document.borrow_mut();
-    if !has(&host, id) {
-        return Ok(());
-    }
-    host.set_data(id, data)
+    host.document
+        .with_mut(
+            |document, (id, data)| {
+                if !has(document, id) {
+                    return Ok(());
+                }
+                document.set_data(id, data)
+            },
+            (id, data),
+        )
         .map_err(|err| throw_tree_error(ctx, err))
 }
 
@@ -88,11 +97,16 @@ fn replace(
     (offset, count): (u32, u32),
     data: &str,
 ) -> JsResult<()> {
-    let mut host = host.document.borrow_mut();
-    if !has(&host, id) {
-        return Ok(());
-    }
-    host.replace_data(id, offset, count, data)
+    host.document
+        .with_mut(
+            |document, (id, offset, count, data): (_, _, _, String)| {
+                if !has(document, id) {
+                    return Ok(());
+                }
+                document.replace_data(id, offset, count, &data)
+            },
+            (id, offset, count, data.to_owned()),
+        )
         .map_err(|err| throw_tree_error(ctx, err))
 }
 
@@ -143,12 +157,16 @@ pub(super) fn install_character_data(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult
         |ctx, host, id, _, args| {
             require(ctx, "substringData", args, 2)?;
             let (offset, count) = (unsigned_at(ctx, args, 0)?, unsigned_at(ctx, args, 1)?);
-            let host = host.document.borrow();
-            if !has(&host, id) {
-                return Ok(String::new());
-            }
-            host.tree()
-                .substring_data(id, offset, count)
+            host.document
+                .with(
+                    |document, (id, offset, count)| {
+                        if !has(document, id) {
+                            return Ok(String::new());
+                        }
+                        document.tree().substring_data(id, offset, count)
+                    },
+                    (id, offset, count),
+                )
                 .map_err(|err| throw_tree_error(ctx, err))
         },
     )?;
@@ -222,12 +240,10 @@ fn install_edits<'js>(
 pub(super) fn install_text(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
     let proto = required_prototype(ctx, "Text")?;
     getter(ctx, &proto, host, "wholeText", &TEXT, |_, host, id, _| {
-        Ok(host
-            .document
-            .borrow()
-            .tree()
-            .whole_text(id)
-            .unwrap_or_default())
+        Ok(host.document.with(
+            |document, id| document.tree().whole_text(id).unwrap_or_default(),
+            id,
+        ))
     })
 }
 
@@ -541,16 +557,13 @@ mod tests {
     #[test]
     fn split_text_without_a_stored_prototype_throws_and_changes_nothing() {
         let (engine, host) = bare_engine(|ctx, host| Function::new(ctx, split_text(host)));
-        let (parent, text) = {
-            let mut document = host.document.borrow_mut();
-            let parent = document.create_node("div").unwrap();
-            let text = document.create_node("#text").unwrap();
-            document.set_data(text, "abcd").unwrap();
-            document
-                .append_child(&*host.window.borrow(), parent, text)
-                .unwrap();
-            (parent, text)
-        };
+        let parent = host.create("div");
+        let text = host.create("#text");
+        host.document.with_mut(
+            |document, text| document.set_data(text, "abcd").unwrap(),
+            text,
+        );
+        host.append(parent, text);
 
         let (thrown, made) = thrown_and_made(&engine, &host, &format!("native({text}, 2)"));
 
@@ -559,9 +572,13 @@ mod tests {
             "{thrown}"
         );
         assert_eq!(made, 0);
-        let document = host.document.borrow();
-        assert_eq!(document.tree().text_content(text).unwrap(), "abcd");
-        assert_eq!(document.tree().get(parent).unwrap().children(), [text]);
+        host.document.with(
+            |document, (parent, text)| {
+                assert_eq!(document.tree().text_content(text).unwrap(), "abcd");
+                assert_eq!(document.tree().get(parent).unwrap().children(), [text]);
+            },
+            (parent, text),
+        );
     }
 
     #[test]

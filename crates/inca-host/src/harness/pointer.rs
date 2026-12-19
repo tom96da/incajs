@@ -169,12 +169,17 @@ impl Harness {
     }
 
     pub(super) fn center_of(&self, id: NodeId) -> Point<Pixels> {
-        let window = self.cells.window.borrow();
-        nearest_bounds(&self.cells.document.borrow(), id, &mut |id| {
-            drawn_box(&window, id)
-        })
-        .unwrap_or_else(|| panic!("no node {id} in the window"))
-        .center()
+        self.cells
+            .window
+            .with_viewing(
+                &self.cells.document,
+                |window, document, id| {
+                    nearest_bounds(document, id, &mut |id| drawn_box(window, id))
+                },
+                id,
+            )
+            .unwrap_or_else(|| panic!("no node {id} in the window"))
+            .center()
     }
 }
 

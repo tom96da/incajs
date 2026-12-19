@@ -5,7 +5,6 @@
 
 #![allow(clippy::unwrap_used, dead_code, unused_imports)]
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
@@ -44,11 +43,8 @@ pub struct KeyScene {
 }
 
 fn key_tree(cells: &Cells, value: Option<&str>) -> [NodeId; 5] {
-    let mut h = cells.document.borrow_mut();
-    let root = h.tree().body_element(h.document()).unwrap();
-    let parent = h.create_node("div").unwrap();
-    h.append_child(&*cells.window.borrow(), root, parent)
-        .unwrap();
+    let parent = create(cells, "div");
+    append(cells, body_of(cells), parent);
     let tags = [
         "button",
         "button",
@@ -56,19 +52,21 @@ fn key_tree(cells: &Cells, value: Option<&str>) -> [NodeId; 5] {
         "div",
     ];
     let [first, second, field, plain] = tags.map(|tag| {
-        let node = h.create_node(tag).unwrap();
-        h.append_child(&*cells.window.borrow(), parent, node)
-            .unwrap();
+        let node = create(cells, tag);
+        append(cells, parent, node);
         node
     });
-    match value {
-        Some(value) => {
-            h.set_style_prop(field, "width", 100.0).unwrap();
-            h.set_style_prop(field, "text_size", 10.0).unwrap();
-            h.seed_text_control_value(field, value);
-        }
-        None => h.set_attribute(field, "tabindex", "0").unwrap(),
-    }
+    cells.document.with_mut(
+        |h, (field, value): (NodeId, Option<String>)| match value {
+            Some(value) => {
+                h.set_style_prop(field, "width", 100.0).unwrap();
+                h.set_style_prop(field, "text_size", 10.0).unwrap();
+                h.seed_text_control_value(field, &value);
+            }
+            None => h.set_attribute(field, "tabindex", "0").unwrap(),
+        },
+        (field, value.map(str::to_owned)),
+    );
     [parent, first, second, field, plain]
 }
 
@@ -160,7 +158,9 @@ fn js_scene_of(cx: &mut TestAppContext, value: Option<&str>) -> KeyScene {
 
 impl KeyScene {
     pub fn focus(&self, cx: &mut TestAppContext, node: NodeId) {
-        self.cells.document.borrow_mut().request_focus(node, false);
+        self.cells
+            .document
+            .with_mut(|document, node| document.request_focus(node, false), node);
         self.in_window(cx, |_, window, cx| window.draw(cx).clear(cx));
         cx.run_until_parked();
     }
@@ -212,12 +212,10 @@ impl KeyScene {
     }
 
     pub fn state(&self) -> inca_document::TextControlState {
-        self.cells
-            .document
-            .borrow()
-            .text_control(self.field)
-            .unwrap()
-            .clone()
+        self.cells.document.with(
+            |document, field| document.text_control(field).unwrap().clone(),
+            self.field,
+        )
     }
 
     pub fn in_window<R>(
@@ -233,16 +231,15 @@ impl KeyScene {
 impl KeyScene {
     /// Moves `plain` between `first` and `second`.
     pub fn plain_between_the_buttons(&self) {
-        self.cells
-            .document
-            .borrow_mut()
-            .insert_before(
-                &*self.cells.window.borrow(),
-                self.parent,
-                self.plain,
-                Some(self.second),
-            )
-            .unwrap();
+        self.cells.document.with_mut_viewing(
+            &self.cells.window,
+            |document, window, (parent, plain, second)| {
+                document
+                    .insert_before(window, parent, plain, Some(second))
+                    .unwrap();
+            },
+            (self.parent, self.plain, self.second),
+        );
     }
 
     pub fn mouse_down(&self, cx: &mut TestAppContext, node: NodeId) {
@@ -257,21 +254,39 @@ impl KeyScene {
 
     /// A node of `namespace` named `tag` with `attributes`, before the field.
     pub fn add_link(&self, namespace: &str, tag: &str, attributes: &[(&str, &str)]) -> NodeId {
-        let mut document = self.cells.document.borrow_mut();
-        let node = document
-            .create_element_ns(Some(namespace), None, tag)
-            .unwrap();
-        for &(key, value) in attributes {
-            document.set_attribute(node, key, value).unwrap();
-        }
-        document
-            .insert_before(
-                &*self.cells.window.borrow(),
+        let attributes: Vec<(String, String)> = attributes
+            .iter()
+            .map(|&(key, value)| (key.to_owned(), value.to_owned()))
+            .collect();
+        self.cells.document.with_mut_viewing(
+            &self.cells.window,
+            |document,
+             window,
+             (namespace, tag, attributes, parent, field): (
+                String,
+                String,
+                Vec<(String, String)>,
+                _,
+                _,
+            )| {
+                let node = document
+                    .create_element_ns(Some(&namespace), None, &tag)
+                    .unwrap();
+                for (key, value) in attributes {
+                    document.set_attribute(node, &key, value.as_str()).unwrap();
+                }
+                document
+                    .insert_before(window, parent, node, Some(field))
+                    .unwrap();
+                node
+            },
+            (
+                namespace.to_owned(),
+                tag.to_owned(),
+                attributes,
                 self.parent,
-                node,
-                Some(self.field),
-            )
-            .unwrap();
-        node
+                self.field,
+            ),
+        )
     }
 }

@@ -35,7 +35,7 @@ type Search<T> = fn(&VirtualTree, NodeId, &str, MatchFocus) -> Result<T, Selecto
 
 /// `search` from the node `id`, or `freed` for a freed node once `selector` parses. A selector that
 /// does not parse throws a `SyntaxError`.
-fn select<T>(
+fn select<T: Send + 'static>(
     ctx: &Ctx<'_>,
     host: &Host,
     id: NodeId,
@@ -43,12 +43,16 @@ fn select<T>(
     freed: T,
     search: Search<T>,
 ) -> JsResult<T> {
-    let host = host.document.borrow();
-    let found = if host.tree().get(id).is_none() {
-        check_selector(selector).map(|()| freed)
-    } else {
-        search(host.tree(), id, selector, host.query_focus())
-    };
+    let found = host.document.with(
+        |document, (id, selector, freed, search): (_, String, T, Search<T>)| {
+            if document.tree().get(id).is_none() {
+                check_selector(&selector).map(|()| freed)
+            } else {
+                search(document.tree(), id, &selector, document.query_focus())
+            }
+        },
+        (id, selector.to_owned(), freed, search),
+    );
     found.map_err(|err| Exception::throw_dom(ctx, "SyntaxError", &err.to_string()))
 }
 

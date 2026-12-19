@@ -1,8 +1,6 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-use std::cell::RefCell;
-
 use inca_document::{EventPayload, Walk};
 use inca_jsenv::class;
 use inca_jsenv::class::{define_method, define_this_getter};
@@ -19,6 +17,7 @@ use super::{
     WHEEL, child_of, constants, given, initialize, new_event, other_kind, targets_of, with_event,
 };
 use crate::bindings::convert::or_null;
+use crate::bindings::{JsList, JsSlot};
 use inca_document::EventTargetId;
 use inca_document::Flags;
 
@@ -63,10 +62,10 @@ pub(super) fn create<'js>(
     let event = IncaEvent {
         state,
         held: Held {
-            target: RefCell::new(targets.first().cloned()),
-            path: RefCell::new(targets),
+            target: JsSlot::new(targets.first().cloned()),
+            path: JsList::new(targets),
             related,
-            detail: RefCell::new(None),
+            detail: JsSlot::default(),
         },
     };
     new_event(ctx, kind, event)
@@ -207,10 +206,10 @@ impl<'js> IntoJsFunc<'js, ()> for Construct {
         let event = IncaEvent {
             state,
             held: Held {
-                target: RefCell::new(None),
-                path: RefCell::new(Vec::new()),
+                target: JsSlot::default(),
+                path: JsList::default(),
                 related,
-                detail: RefCell::new(detail),
+                detail: JsSlot::new(detail),
             },
         };
         let event = new_event(ctx, self.kind, event)?;
@@ -413,7 +412,7 @@ mod tests {
     #[test]
     fn host_events_of_one_kind_are_trusted_instances_of_event_sharing_a_prototype() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -609,7 +608,7 @@ mod tests {
         #[case] class: &str,
     ) {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -715,7 +714,7 @@ mod tests {
     #[test]
     fn init_custom_event_during_its_dispatch_keeps_the_detail() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,

@@ -14,11 +14,13 @@ use crate::dispatch::EventDispatcher;
 impl EventDispatcher {
     /// Whether `node` is an HTML `input`.
     pub(crate) fn is_input(&self, node: NodeId) -> bool {
-        let document = self.cells.document.borrow();
-        document
-            .tree()
-            .get(node)
-            .is_some_and(|node| node.is_html("input"))
+        self.cells.document.with(
+            |document, node| {
+                let element = document.tree().get(node);
+                element.is_some_and(|node| node.is_html("input"))
+            },
+            node,
+        )
     }
 
     /// Whether `node` is a text control: an HTML `input` or an HTML `textarea`.
@@ -59,15 +61,19 @@ impl EventDispatcher {
     /// Reads `node` once: what it does with line breaks when it is a text control, whether it
     /// takes no edits, and whether it is a disabled control.
     pub(super) fn input_flags(&self, node: NodeId) -> Option<(Option<LineBreaks>, bool, bool)> {
-        let document = self.cells.document.borrow();
-        let tree = document.tree();
-        tree.get(node).map(|element| {
-            (
-                element.text_control(),
-                is_read_only_control(tree, node),
-                is_disabled(tree, node),
-            )
-        })
+        self.cells.document.with(
+            |document, node| {
+                let tree = document.tree();
+                tree.get(node).map(|element| {
+                    (
+                        element.text_control(),
+                        is_read_only_control(tree, node),
+                        is_disabled(tree, node),
+                    )
+                })
+            },
+            node,
+        )
     }
 
     /// Whether `node` is a text control that is not disabled, `readonly` or not.
@@ -88,46 +94,67 @@ impl EventDispatcher {
 
     /// Whether the text state of `node` has a composition.
     pub(super) fn composing(&self, node: NodeId) -> bool {
-        let document = self.cells.document.borrow();
-        document
-            .text_control(node)
-            .is_some_and(|state| state.composition().is_some())
+        self.cells.document.with(
+            |document, node| {
+                let state = document.text_control(node);
+                state.is_some_and(|state| state.composition().is_some())
+            },
+            node,
+        )
     }
 
     /// A copy of the text state of `node`, the default state without one.
     pub(crate) fn text_control_state(&self, node: NodeId) -> TextControlState {
-        let document = self.cells.document.borrow();
-        document.text_control(node).cloned().unwrap_or_default()
+        self.cells.document.with(
+            |document, node| document.text_control(node).cloned().unwrap_or_default(),
+            node,
+        )
     }
 
     /// A copy of where the last frame drew the text of `node`, empty without one.
     pub(crate) fn text_control_layout(&self, node: NodeId) -> TextControlLayout {
-        self.with_text_layout(node, TextControlLayout::clone)
+        self.with_text_layout(node, |layout, ()| layout.clone(), ())
     }
 
     /// Calls `read` with the layout the last frame drew the text of `node` in, or with an empty
     /// layout without one, and returns its result.
-    pub(super) fn with_text_layout<R>(
+    pub(super) fn with_text_layout<A: Send + 'static, R: 'static>(
         &self,
         node: NodeId,
-        read: impl FnOnce(&TextControlLayout) -> R,
+        read: fn(&TextControlLayout, A) -> R,
+        arg: A,
     ) -> R {
-        let window = self.cells.window.borrow();
-        let layouts = window.text_control_layouts.borrow();
-        match layouts.get(&node) {
-            Some(layout) => read(layout),
-            None => read(&TextControlLayout::default()),
-        }
+        self.cells.window.with(
+            |window, (node, read, arg)| {
+                window.text_control_layouts.with(
+                    |layouts, (node, read, arg): (NodeId, fn(&TextControlLayout, A) -> R, A)| {
+                        match layouts.get(&node) {
+                            Some(layout) => read(layout, arg),
+                            None => read(&TextControlLayout::default(), arg),
+                        }
+                    },
+                    (node, read, arg),
+                )
+            },
+            (node, read, arg),
+        )
     }
 
     /// The offset and the soft-row end of the stop of `node` nearest to the window point `(x, y)`,
     /// `(0, false)` without a layout.
     pub(super) fn text_control_offset_at(&self, node: NodeId, x: f32, y: f32) -> (usize, bool) {
-        let window = self.cells.window.borrow();
-        let layouts = window.text_control_layouts.borrow();
-        layouts
-            .get(&node)
-            .map_or((0, false), |layout| layout.offset_at(x, y))
+        self.cells.window.with(
+            |window, (node, x, y)| {
+                window.text_control_layouts.with(
+                    |layouts, (node, x, y)| {
+                        let layout = layouts.get(&node);
+                        layout.map_or((0, false), |layout| layout.offset_at(x, y))
+                    },
+                    (node, x, y),
+                )
+            },
+            (node, x, y),
+        )
     }
 
     /// Redraws after an edit or a selection change of `node`, scrolls it to its caret in the next
@@ -179,11 +206,12 @@ impl EventDispatcher {
                     "home" | "up" => Motion::Start,
                     _ => Motion::End,
                 };
-                self.cells.document.borrow_mut().move_text_control_caret(
-                    node,
-                    motion,
-                    modifiers.shift,
-                    cfg!(target_os = "macos"),
+                self.cells.document.with_mut(
+                    |document, (node, motion, extend)| {
+                        let macos = cfg!(target_os = "macos");
+                        document.move_text_control_caret(node, motion, extend, macos);
+                    },
+                    (node, motion, modifiers.shift),
                 );
                 self.text_changed(node, window, cx);
             }
@@ -196,10 +224,12 @@ impl EventDispatcher {
                 }
             }
             "a" if secondary => {
-                self.cells
-                    .document
-                    .borrow_mut()
-                    .select_all_text_control(node, cfg!(target_os = "macos"));
+                self.cells.document.with_mut(
+                    |document, node| {
+                        document.select_all_text_control(node, cfg!(target_os = "macos"));
+                    },
+                    node,
+                );
                 self.text_changed(node, window, cx);
             }
             "c" if secondary => {
@@ -239,11 +269,14 @@ impl EventDispatcher {
 
     /// Whether `node` is an `input` whose text must not reach the clipboard.
     fn is_password(&self, node: NodeId) -> bool {
-        let document = self.cells.document.borrow();
-        document
-            .tree()
-            .get(node)
-            .is_some_and(|node| node.is_html("input") && input_kind(node) == InputKind::Password)
+        self.cells.document.with(
+            |document, node| {
+                document.tree().get(node).is_some_and(|node| {
+                    node.is_html("input") && input_kind(node) == InputKind::Password
+                })
+            },
+            node,
+        )
     }
 
     /// Writes the selected text of `node` to the clipboard. An empty selection leaves it.
@@ -272,11 +305,12 @@ impl EventDispatcher {
     /// Selects all the text of `node` when it is an `input`.
     pub(crate) fn select_input(&self, node: NodeId) {
         if self.is_input(node) {
-            let macos = cfg!(target_os = "macos");
-            self.cells
-                .document
-                .borrow_mut()
-                .select_all_text_control(node, macos);
+            self.cells.document.with_mut(
+                |document, node| {
+                    document.select_all_text_control(node, cfg!(target_os = "macos"));
+                },
+                node,
+            );
         }
     }
 }
@@ -284,6 +318,7 @@ impl EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+    use crate::test_support::append;
     use crate::tests::SVG;
     use crate::tests::input::input_scene;
     use crate::tests::input::{InputScene, forget, mouse_at, replace, set_attributes, walked};
@@ -370,21 +405,19 @@ mod tests {
     #[gpui::test]
     fn an_svg_input_takes_no_edit_request(cx: &mut TestAppContext) {
         let s = input_scene(cx, "");
-        let svg_input = s
-            .cells
-            .document
-            .borrow_mut()
-            .create_element_ns(Some(SVG), None, "input")
-            .unwrap();
-        s.cells
-            .document
-            .borrow_mut()
-            .append_child(&*s.cells.window.borrow(), s.parent, svg_input)
-            .unwrap();
-        s.cells
-            .document
-            .borrow_mut()
-            .seed_text_control_value(svg_input, "");
+        let svg_input = s.cells.document.with_mut(
+            |document, ()| {
+                document
+                    .create_element_ns(Some(SVG), None, "input")
+                    .unwrap()
+            },
+            (),
+        );
+        append(&s.cells, s.parent, svg_input);
+        s.cells.document.with_mut(
+            |document, svg_input| document.seed_text_control_value(svg_input, ""),
+            svg_input,
+        );
         forget(&s);
         s.in_window(cx, |scene, window, cx| {
             scene
@@ -439,7 +472,10 @@ mod tests {
 
     /// Whether the text control of `s` shows its first row.
     fn at_top(s: &crate::tests::input::InputScene) -> bool {
-        s.cells.window.borrow().scroll_handle(s.input).offset().y == gpui::px(0.0)
+        s.cells.window.with(
+            |window, input| window.scroll_handle(input).offset().y,
+            s.input,
+        ) == gpui::px(0.0)
     }
 
     #[gpui::test]
@@ -495,12 +531,11 @@ mod tests {
     #[case::selection(|s: &InputScene| s.select(14, 14))]
     #[case::value(|s: &InputScene| s.write_value("0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10"))]
     #[case::range_text(|s: &InputScene| {
-        let mut document = s.cells.document.borrow_mut();
-        let all = Some((0, 15));
+                let all = Some((0, 15));
         let mode = SelectionMode::End;
-        document
-            .set_text_control_range_text(s.input, "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10", all, mode, false)
-            .unwrap();
+        s.cells.document.with_mut(|document, (input, all, mode)| document
+            .set_text_control_range_text(input, "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10", all, mode, false)
+            .unwrap(), (s.input, all, mode));
     })]
     fn a_script_write_scrolls_nothing(cx: &mut TestAppContext, write: fn(&InputScene)) {
         let s = crate::tests::input::textarea_scene(cx, LINES);
@@ -521,9 +556,10 @@ mod tests {
     #[gpui::test]
     fn focusing_a_div_sets_no_caret_reveal(cx: &mut TestAppContext) {
         let s = input_scene(cx, "ab");
-        let mut document = s.cells.document.borrow_mut();
-        document.set_attribute(s.parent, "tabindex", "0").unwrap();
-        drop(document);
+        s.cells.document.with_mut(
+            |document, parent| document.set_attribute(parent, "tabindex", "0").unwrap(),
+            s.parent,
+        );
         s.focus(cx, s.parent);
         assert_eq!(s.dispatcher.state.caret_reveal.get(), None);
     }

@@ -46,16 +46,18 @@ fn run_in_child(name: &str) {
 /// `__inca_targets__` gives a new `{ node }` object per id, so only the event keeps it.
 fn three_nodes() -> (JsScript, Rc<Engine>, [NodeId; 3]) {
     let host = Rc::new(Host::default());
-    let nodes = {
-        let mut h = host.document.borrow_mut();
-        let outer = h.create_node("div").unwrap();
-        let parent = h.create_node("div").unwrap();
-        let child = h.create_node("div").unwrap();
-        let view = host.window.borrow();
-        h.append_child(&*view, outer, parent).unwrap();
-        h.append_child(&*view, parent, child).unwrap();
-        [outer, parent, child]
-    };
+    let nodes = host.document.with_mut_viewing(
+        &host.window,
+        |h, view, ()| {
+            let outer = h.create_node("div").unwrap();
+            let parent = h.create_node("div").unwrap();
+            let child = h.create_node("div").unwrap();
+            h.append_child(view, outer, parent).unwrap();
+            h.append_child(view, parent, child).unwrap();
+            [outer, parent, child]
+        },
+        (),
+    );
     let engine = engine_for(&host);
     engine
         .eval::<()>("globalThis.__inca_targets__ = (ids) => ids.map((id) => ({ node: id }));")

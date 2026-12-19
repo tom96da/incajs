@@ -24,14 +24,10 @@ fn the_rect_a_script_reads_is_the_bounds_the_node_was_drawn_at(cx: &mut TestAppC
     ]);
     let scene = Scene::new(cx, host, "");
 
-    let drawn = scene
-        .host
-        .cells
-        .window
-        .borrow()
-        .layout_of(container)
-        .unwrap()
-        .bounds;
+    let drawn = scene.host.cells.window.with(
+        |window, container| window.layout_of(container).unwrap().bounds,
+        container,
+    );
 
     let rect: Vec<f64> = scene
         .engine
@@ -63,10 +59,14 @@ fn a_scroll_box_reports_the_client_width_its_scrollbars_leave(
     #[case] gutter: f64,
 ) {
     let (host, [container, _]) = one_container();
-    host.document
-        .borrow_mut()
-        .set_style_prop(container, "border_width", 4.0)
-        .unwrap();
+    host.document.with_mut(
+        |document, container| {
+            document
+                .set_style_prop(container, "border_width", 4.0)
+                .unwrap();
+        },
+        container,
+    );
     let scene = Scene::in_mode(cx, host, "", mode);
 
     let boxed = layout_read(&scene, container);

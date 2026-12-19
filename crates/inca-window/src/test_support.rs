@@ -6,14 +6,17 @@
 //! Shared setup for tests: cells over a default document, and a GPUI root that renders their
 //! tree through a dispatcher.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use async_channel::Sender;
-use gpui::{Context, Render, TestAppContext, Window, WindowHandle, point, prelude::*, px};
+use gpui::{
+    AnyElement, Context, Render, TestAppContext, Window, WindowHandle, point, prelude::*, px,
+};
 use inca_document::{DocumentState, EventPayload, MousePayload, PointerSource, WheelPayload};
-use inca_gpui::{Scrollbars, render_tree};
+use inca_gpui::{EventSink, Scrollbars, build_element};
+use inca_jsfence::ScopedCell;
 use inca_node::NodeId;
+use inca_style::spec::build_spec;
 
 use crate::{Cells, EventDispatcher, WindowState};
 
@@ -23,10 +26,91 @@ use crate::{Cells, EventDispatcher, WindowState};
 pub fn cells() -> (Rc<Cells>, Sender<()>) {
     let (sender, wake) = async_channel::bounded(1);
     let cells = Cells {
-        document: Rc::new(RefCell::new(DocumentState::default())),
-        window: Rc::new(RefCell::new(WindowState::new(wake))),
+        document: Rc::new(ScopedCell::new(DocumentState::default())),
+        window: Rc::new(ScopedCell::new(WindowState::new(wake))),
     };
     (Rc::new(cells), sender)
+}
+
+/// The `body` of the document of `cells`.
+///
+/// # Panics
+///
+/// Panics when the document has no `body`.
+#[must_use]
+pub fn body_of(cells: &Cells) -> NodeId {
+    cells.document.with(|document, ()| body(document), ())
+}
+
+/// The document node of `cells`.
+#[must_use]
+pub fn document_node(cells: &Cells) -> NodeId {
+    cells.document.with(|document, ()| document.document(), ())
+}
+
+/// The document element of `cells`.
+///
+/// # Panics
+///
+/// Panics when the document has no element.
+#[must_use]
+pub fn html_of(cells: &Cells) -> NodeId {
+    cells.document.with(
+        |document, ()| document.tree().document_element().unwrap(),
+        (),
+    )
+}
+
+/// Whether `node` of `cells` matches the pseudo-class `pseudo`.
+#[must_use]
+pub fn has_state(cells: &Cells, node: NodeId, pseudo: &'static str) -> bool {
+    cells.document.with(
+        |document, (node, pseudo)| state(document, node, pseudo),
+        (node, pseudo),
+    )
+}
+
+/// A new detached element named `tag`, or a text node for `#text`.
+///
+/// # Panics
+///
+/// Panics when the tree rejects the name.
+#[must_use]
+pub fn create(cells: &Cells, tag: &str) -> NodeId {
+    cells.document.with_mut(
+        |document, tag: String| document.create_node(&tag).unwrap(),
+        tag.to_owned(),
+    )
+}
+
+/// Appends `child` to `parent`.
+///
+/// # Panics
+///
+/// Panics when the tree rejects the insertion.
+pub fn append(cells: &Cells, parent: NodeId, child: NodeId) {
+    cells.document.with_mut_viewing(
+        &cells.window,
+        |document, window, (parent, child)| {
+            document.append_child(window, parent, child).unwrap();
+        },
+        (parent, child),
+    );
+}
+
+/// Takes `child` out of `parent`.
+///
+/// # Panics
+///
+/// Panics when the tree rejects the removal.
+pub fn remove(cells: &Cells, parent: NodeId, child: NodeId) {
+    cells.document.with_mut_viewing(
+        &cells.window,
+        |document, window, (parent, child)| {
+            document.remove_child(window, parent, child).unwrap();
+        },
+        (parent, child),
+    );
 }
 
 /// A window root that renders the subtree at `node` of `cells` through `dispatcher`, calling
@@ -43,17 +127,34 @@ pub struct TestRoot {
 impl Render for TestRoot {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.dispatcher.begin_frame(window, cx);
-        let document = self.cells.document.borrow();
-        render_tree(
-            document.tree(),
-            document.style(),
+        render(
+            &self.cells.document,
             self.node,
             &self.dispatcher,
             Scrollbars::Overlay,
-            None,
         )
-        .unwrap()
     }
+}
+
+/// The elements of the subtree at `node`, built outside the borrow of `document`.
+///
+/// # Panics
+///
+/// Panics when `node` draws nothing.
+pub fn render(
+    document: &ScopedCell<DocumentState>,
+    node: NodeId,
+    dispatcher: &EventDispatcher,
+    mode: Scrollbars,
+) -> AnyElement {
+    dispatcher.clear_layout();
+    let spec = document
+        .with(
+            |document, node| build_spec(document.tree(), document.style(), node),
+            node,
+        )
+        .unwrap();
+    build_element(&spec, dispatcher, mode, None)
 }
 
 /// Opens a window of [`TestRoot`] over `node` of the cells of `dispatcher` and draws the first
@@ -143,13 +244,25 @@ pub fn key_payload(modifiers: inca_document::Modifiers) -> EventPayload {
 /// Panics when the tree rejects a node.
 #[must_use]
 pub fn tree_of_three(cells: &Rc<Cells>) -> [NodeId; 3] {
-    let mut h = cells.document.borrow_mut();
-    let outer = h.create_node("div").unwrap();
-    let parent = h.create_node("div").unwrap();
-    let child = h.create_node("div").unwrap();
-    let view = cells.window.borrow();
-    h.append_child(&*view, outer, parent).unwrap();
-    h.append_child(&*view, parent, child).unwrap();
+    let outer = cells
+        .document
+        .with_mut(|document, ()| document.create_node("div").unwrap(), ());
+    let parent = cells
+        .document
+        .with_mut(|document, ()| document.create_node("div").unwrap(), ());
+    let child = cells
+        .document
+        .with_mut(|document, ()| document.create_node("div").unwrap(), ());
+    cells.document.with_mut_viewing(
+        &cells.window,
+        |document, window, (outer, parent)| document.append_child(window, outer, parent).unwrap(),
+        (outer, parent),
+    );
+    cells.document.with_mut_viewing(
+        &cells.window,
+        |document, window, (parent, child)| document.append_child(window, parent, child).unwrap(),
+        (parent, child),
+    );
     [outer, parent, child]
 }
 
@@ -160,10 +273,15 @@ pub fn tree_of_three(cells: &Rc<Cells>) -> [NodeId; 3] {
 /// Panics when the tree rejects a node.
 #[must_use]
 pub fn node_under_body(cells: &Rc<Cells>) -> NodeId {
-    let mut h = cells.document.borrow_mut();
-    let node = h.create_node("div").unwrap();
-    let body = body(&h);
-    h.append_child(&*cells.window.borrow(), body, node).unwrap();
+    let node = cells
+        .document
+        .with_mut(|document, ()| document.create_node("div").unwrap(), ());
+    let body = cells.document.with(|document, ()| body(document), ());
+    cells.document.with_mut_viewing(
+        &cells.window,
+        |document, window, (body, node)| document.append_child(window, body, node).unwrap(),
+        (body, node),
+    );
     node
 }
 
@@ -194,13 +312,26 @@ pub fn state(document: &DocumentState, node: NodeId, class: &str) -> bool {
 ///
 /// Panics when the tree rejects a node.
 pub fn add_sheet(cells: &Cells, css: &str) {
-    let document = &mut *cells.document.borrow_mut();
-    let [style, text] = ["style", "#text"].map(|tag| document.create_node(tag).unwrap());
-    document.set_data(text, css).unwrap();
-    let view = cells.window.borrow();
-    document.append_child(&*view, style, text).unwrap();
-    let body = body(document);
-    document.append_child(&*view, body, style).unwrap();
+    let [style, text] = ["style", "#text"].map(|tag| {
+        cells
+            .document
+            .with_mut(|document, tag| document.create_node(tag).unwrap(), tag)
+    });
+    cells.document.with_mut(
+        |document, (text, css): (_, String)| document.set_data(text, &css).unwrap(),
+        (text, css.to_owned()),
+    );
+    cells.document.with_mut_viewing(
+        &cells.window,
+        |document, window, (style, text)| document.append_child(window, style, text).unwrap(),
+        (style, text),
+    );
+    let body = cells.document.with(|document, ()| body(document), ());
+    cells.document.with_mut_viewing(
+        &cells.window,
+        |document, window, (body, style)| document.append_child(window, body, style).unwrap(),
+        (body, style),
+    );
 }
 
 #[must_use]

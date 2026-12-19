@@ -55,7 +55,9 @@ fn abort<'js>(
     host: &Rc<Host>,
     reason: Option<&Value<'js>>,
 ) -> JsResult<Class<'js, IncaSignal<'js>>> {
-    let id = host.document.borrow_mut().create_aborted_signal();
+    let id = host
+        .document
+        .with_mut(|document, ()| document.create_aborted_signal(), ());
     let signal = new_signal(ctx, &Table::open(ctx)?, id)?;
     let reason = match reason.filter(|v| !v.is_undefined()) {
         Some(reason) => reason.clone(),
@@ -88,7 +90,9 @@ fn timeout<'js>(
     delay: Option<&Value<'js>>,
 ) -> JsResult<Class<'js, IncaSignal<'js>>> {
     let delay = delay_of(ctx, delay)?;
-    let id = host.document.borrow_mut().create_signal();
+    let id = host
+        .document
+        .with_mut(|document, ()| document.create_signal(), ());
     let signal = new_signal(ctx, &Table::open(ctx)?, id)?;
     let state = Rc::clone(host);
     let handler = Function::new(ctx.clone(), move |ctx: Ctx<'js>, signal: Value<'js>| {
@@ -103,7 +107,7 @@ fn timeout<'js>(
         .ok_or_else(|| Exception::throw_range(ctx, "timer ids are exhausted. restart the app"))?;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let wait = delay.min(MAX_DELAY) as u32;
-    host.js.borrow().timers.start_without_handle(id, wait);
+    host.timers().start_without_handle(id, wait);
     Ok(signal)
 }
 
@@ -264,7 +268,7 @@ mod tests {
             error_name(&f.engine, "AbortSignal.timeout(5)"),
             "RangeError"
         );
-        assert!(f.host.js.borrow().timers.next_due().is_none());
+        assert!(f.host.timers().next_due().is_none());
     }
 
     #[test]

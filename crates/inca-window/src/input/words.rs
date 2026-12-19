@@ -27,7 +27,10 @@ impl EventDispatcher {
         if !word {
             return false;
         }
-        let words = self.cells.document.borrow().text_control_words(node);
+        let words = self
+            .cells
+            .document
+            .with(inca_document::DocumentState::text_control_words, node);
         match keystroke.key.as_str() {
             key @ ("left" | "right") => {
                 let motion = if key == "left" {
@@ -35,11 +38,12 @@ impl EventDispatcher {
                 } else {
                     Motion::WordForward(words)
                 };
-                self.cells.document.borrow_mut().move_text_control_caret(
-                    node,
-                    motion,
-                    modifiers.shift,
-                    cfg!(target_os = "macos"),
+                self.cells.document.with_mut(
+                    |document, (node, motion, extend)| {
+                        let macos = cfg!(target_os = "macos");
+                        document.move_text_control_caret(node, motion, extend, macos);
+                    },
+                    (node, motion, modifiers.shift),
                 );
                 self.text_changed(node, window, cx);
             }
@@ -93,8 +97,14 @@ mod tests {
     }
 
     fn typed_as(s: &InputScene, kind: &str) {
-        let mut document = s.cells.document.borrow_mut();
-        document.set_attribute(s.input, "type", kind).unwrap();
+        s.cells.document.with_mut(
+            |document, (input, kind): (_, String)| {
+                document
+                    .set_attribute(input, "type", kind.as_str())
+                    .unwrap();
+            },
+            (s.input, kind.to_owned()),
+        );
     }
 
     #[gpui_cases]

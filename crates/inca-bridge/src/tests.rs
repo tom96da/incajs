@@ -5,7 +5,6 @@
 
 #![allow(clippy::unwrap_used)]
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use inca_document::NodeBox;
@@ -14,6 +13,7 @@ use inca_document::{
     EventPayload, EventTargetId, MousePayload, PointerSource, Walk, WheelPayload, flags_of,
 };
 use inca_jsenv::{Clock, Engine};
+use inca_jsfence::ScopedCell;
 use inca_node::NodeId;
 use rquickjs::{Ctx, Function};
 
@@ -59,7 +59,7 @@ impl EventDispatcher {
     /// Returns whether a listener prevented the default action. A `start` that left the tree
     /// fires nothing.
     pub(crate) fn fire(&self, start: NodeId, event: &str, payload: &EventPayload) -> bool {
-        if self.host.document.borrow().tree().get(start).is_none() {
+        if !self.host.exists(start) {
             return false;
         }
         let outcome = self.script.walk(&Walk {
@@ -259,22 +259,19 @@ pub(crate) mod native {
     }
 
     pub(crate) fn tree_of_three(host: &Rc<Host>) -> [NodeId; 3] {
-        let mut h = host.document.borrow_mut();
-        let outer = h.create_node("div").unwrap();
-        let parent = h.create_node("div").unwrap();
-        let child = h.create_node("div").unwrap();
-        let view = host.window.borrow();
-        h.append_child(&*view, outer, parent).unwrap();
-        h.append_child(&*view, parent, child).unwrap();
+        let [outer, parent, child] = ["div"; 3].map(|tag| host.create(tag));
+        host.append(outer, parent);
+        host.append(parent, child);
         [outer, parent, child]
     }
 
     /// A new node under `body`, so an event at it also reaches document and window.
     pub(crate) fn node_under_body(host: &Rc<Host>) -> NodeId {
-        let mut h = host.document.borrow_mut();
-        let node = h.create_node("div").unwrap();
-        let body = h.tree().body_element(h.document()).unwrap();
-        h.append_child(&*host.window.borrow(), body, node).unwrap();
+        let node = host.create("div");
+        let body = host
+            .document
+            .with(|h, ()| h.tree().body_element(h.document()).unwrap(), ());
+        host.append(body, node);
         node
     }
 }
@@ -311,7 +308,7 @@ pub(crate) fn engine_with_family() -> (Engine, Rc<Host>) {
     (engine, host)
 }
 
-pub(crate) fn engine_with_family_view() -> (Engine, Rc<Host>, Rc<RefCell<TestView>>) {
+pub(crate) fn engine_with_family_view() -> (Engine, Rc<Host>, Rc<ScopedCell<TestView>>) {
     let (engine, host, view) = engine_with_view();
     engine.eval::<()>(FAMILY_SETUP).unwrap();
     (engine, host, view)
@@ -336,7 +333,7 @@ pub(crate) fn bare_engine(
 /// `name: message` of what `call` throws, and the number of nodes it made: `call` runs between two
 /// nodes made in Rust, whose ids go up by one per node.
 pub(crate) fn thrown_and_made(engine: &Engine, host: &Rc<Host>, call: &str) -> (String, u32) {
-    let before = host.document.borrow_mut().create_node("div").unwrap();
+    let before = host.create("div");
     let message: String = engine
         .eval(&format!(
             r"
@@ -351,7 +348,7 @@ pub(crate) fn thrown_and_made(engine: &Engine, host: &Rc<Host>, call: &str) -> (
             "
         ))
         .unwrap();
-    let after = host.document.borrow_mut().create_node("div").unwrap();
+    let after = host.create("div");
     (message, after - before - 1)
 }
 
@@ -413,7 +410,7 @@ pub(crate) fn with_box(b: [f32; 9]) -> (Engine, Rc<Host>, u32) {
 }
 
 /// [`with_box`] with the view that holds the box.
-pub(crate) fn with_box_view(b: [f32; 9]) -> (Engine, Rc<Host>, Rc<RefCell<TestView>>, u32) {
+pub(crate) fn with_box_view(b: [f32; 9]) -> (Engine, Rc<Host>, Rc<ScopedCell<TestView>>, u32) {
     let (engine, host, view) = engine_with_view();
     let id: u32 = engine
         .eval(
@@ -431,7 +428,7 @@ pub(crate) fn with_box_view(b: [f32; 9]) -> (Engine, Rc<Host>, Rc<RefCell<TestVi
     (engine, host, view, id)
 }
 
-pub(crate) fn record(view: &Rc<RefCell<TestView>>, id: u32, b: [f32; 9]) {
+pub(crate) fn record(view: &ScopedCell<TestView>, id: u32, b: [f32; 9]) {
     let node_box = NodeBox {
         rect: Rect {
             x: b[0],
@@ -443,7 +440,12 @@ pub(crate) fn record(view: &Rc<RefCell<TestView>>, id: u32, b: [f32; 9]) {
         scroll: (b[5], b[6]),
         gutter: (b[7], b[8]),
     };
-    view.borrow_mut().boxes.insert(id, node_box);
+    view.with_mut(
+        |view, (id, node_box)| {
+            view.boxes.insert(id, node_box);
+        },
+        (id, node_box),
+    );
 }
 
 pub(crate) fn read(engine: &Engine, expr: &str) -> serde_json::Value {

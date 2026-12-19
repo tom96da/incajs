@@ -29,6 +29,7 @@ async-channel.workspace = true
 gpui.workspace = true
 inca-document = { path = "../inca-document" }
 inca-gpui = { path = "../inca-gpui" }
+inca-jsfence = { path = "../inca-jsfence" }
 inca-node = { path = "../inca-node" }
 inca-style = { path = "../inca-style" }
 

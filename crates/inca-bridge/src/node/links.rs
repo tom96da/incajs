@@ -16,7 +16,7 @@ use inca_node::{Link, NodeId, NodeKind};
 use super::character_data::{
     data_of, has, install_character_data, install_text, set_character_data, split_text, write_data,
 };
-use crate::bindings::convert::{Flag, JsNodeId, existing_node, or_null, throw_tree_error};
+use crate::bindings::convert::{Flag, JsNodeId, or_null, throw_tree_error};
 use crate::bindings::members::{accessor, getter, method};
 use crate::bindings::{Host, Natives};
 use crate::node::handle::NODE;
@@ -40,8 +40,7 @@ fn linked_node<'js>(
     host: Rc<Host>,
 ) -> impl Fn(Ctx<'js>, JsNodeId, String, Flag) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id), link, element_only| {
-        let host = host.document.borrow();
-        existing_node(&ctx, host.tree(), node_id)?;
+        host.require_node(&ctx, node_id)?;
         let link = match link.as_str() {
             "parent" => Link::Parent,
             "first" => Link::First,
@@ -62,7 +61,13 @@ fn linked_node<'js>(
             }
         };
         let element_only = element_only.0.flatten() == Some(true);
-        or_null(&ctx, host.tree().linked(node_id, link, element_only))
+        let linked = host.document.with(
+            |document, (node_id, link, element_only)| {
+                document.tree().linked(node_id, link, element_only)
+            },
+            (node_id, link, element_only),
+        );
+        or_null(&ctx, linked)
     }
 }
 
@@ -71,20 +76,21 @@ fn child_node_ids<'js>(
     host: Rc<Host>,
 ) -> impl Fn(Ctx<'js>, JsNodeId, Flag) -> JsResult<Vec<NodeId>> {
     move |ctx, JsNodeId(node_id), element_only| {
-        let host = host.document.borrow();
-        existing_node(&ctx, host.tree(), node_id)?;
-        Ok(host
-            .tree()
-            .child_ids(node_id, element_only.0.flatten() == Some(true)))
+        host.require_node(&ctx, node_id)?;
+        Ok(host.document.with(
+            |document, (node_id, element_only)| document.tree().child_ids(node_id, element_only),
+            (node_id, element_only.0.flatten() == Some(true)),
+        ))
     }
 }
 
 fn root_of<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<NodeId> {
     move |ctx, JsNodeId(node_id)| {
         host.document
-            .borrow()
-            .tree()
-            .root_of(node_id)
+            .with(
+                |document, node_id| document.tree().root_of(node_id),
+                node_id,
+            )
             .map_err(|err| throw_tree_error(&ctx, err))
     }
 }
@@ -94,9 +100,10 @@ fn compare_node_position<'js>(
 ) -> impl Fn(Ctx<'js>, JsNodeId, JsNodeId) -> JsResult<u32> {
     move |ctx, JsNodeId(node_id), JsNodeId(other_id)| {
         host.document
-            .borrow()
-            .tree()
-            .compare_position(node_id, other_id)
+            .with(
+                |document, (node_id, other_id)| document.tree().compare_position(node_id, other_id),
+                (node_id, other_id),
+            )
             .map_err(|err| throw_tree_error(&ctx, err))
     }
 }
@@ -104,18 +111,21 @@ fn compare_node_position<'js>(
 fn is_equal_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId, JsNodeId) -> JsResult<bool> {
     move |ctx, JsNodeId(node_id), JsNodeId(other_id)| {
         host.document
-            .borrow()
-            .tree()
-            .is_equal(node_id, other_id)
+            .with(
+                |document, (node_id, other_id)| document.tree().is_equal(node_id, other_id),
+                (node_id, other_id),
+            )
             .map_err(|err| throw_tree_error(&ctx, err))
     }
 }
 
 fn text_content<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<String> {
     move |ctx, JsNodeId(node_id)| {
-        let host = host.document.borrow();
-        host.tree()
-            .text_content(node_id)
+        host.document
+            .with(
+                |document, node_id| document.tree().text_content(node_id),
+                node_id,
+            )
             .map_err(|err| throw_tree_error(&ctx, err))
     }
 }
@@ -147,12 +157,15 @@ fn install_node_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
     })?;
     getter(ctx, &proto, host, "nodeName", &NODE, |_, host, id, kind| {
         Ok(match kind {
-            NodeKind::Element => host
-                .document
-                .borrow()
-                .tree()
-                .get(id)
-                .map_or_else(String::new, |node| node.tag_name().into_owned()),
+            NodeKind::Element => host.document.with(
+                |document, id| {
+                    document
+                        .tree()
+                        .get(id)
+                        .map_or_else(String::new, |node| node.tag_name().into_owned())
+                },
+                id,
+            ),
             NodeKind::Text => "#text".to_owned(),
             NodeKind::Comment => "#comment".to_owned(),
             NodeKind::Document => "#document".to_owned(),
@@ -187,8 +200,10 @@ fn install_node_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
         |ctx, host, id, kind| or_null(ctx, (kind != NodeKind::Document).then(|| data_of(host, id))),
     )?;
     getter(ctx, &proto, host, "isConnected", &NODE, |_, host, id, _| {
-        let host = host.document.borrow();
-        Ok(has(&host, id) && host.tree().in_document(id))
+        Ok(host.document.with(
+            |document, id| has(document, id) && document.tree().in_document(id),
+            id,
+        ))
     })?;
     method(
         ctx,
@@ -198,12 +213,15 @@ fn install_node_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
         0,
         &NODE,
         |_, host, id, _, _| {
-            Ok(host
-                .document
-                .borrow()
-                .tree()
-                .get(id)
-                .is_some_and(|node| !node.children().is_empty()))
+            Ok(host.document.with(
+                |document, id| {
+                    document
+                        .tree()
+                        .get(id)
+                        .is_some_and(|node| !node.children().is_empty())
+                },
+                id,
+            ))
         },
     )
 }

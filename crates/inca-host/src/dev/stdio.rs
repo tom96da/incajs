@@ -4,7 +4,6 @@
 //! The standard streams of the protocol: the writer that owns stdout, the report of a panic and
 //! the reader of stdin.
 
-use std::cell::RefCell;
 use std::io::{self, BufRead, Write};
 use std::rc::Rc;
 use std::sync::mpsc;
@@ -12,6 +11,7 @@ use std::thread;
 use std::time::Duration;
 
 use inca_jsenv::{EngineError, ErrorReporter};
+use inca_jsfence::ScopedCell;
 
 use super::wire::{self, ErrorCode, Outgoing};
 
@@ -43,7 +43,7 @@ const PANIC_REPORT_WAIT: Duration = Duration::from_secs(1);
 /// holds the stdout lock.
 pub(crate) struct StdoutWriter(
     async_channel::Sender<Queued>,
-    RefCell<Option<thread::JoinHandle<()>>>,
+    ScopedCell<Option<thread::JoinHandle<()>>>,
     Option<thread::ThreadId>,
 );
 
@@ -67,7 +67,7 @@ impl StdoutWriter {
         let (sender, receiver) = async_channel::unbounded();
         let handle = thread::spawn(move || write_lines(&receiver, || io::stdout().lock()));
         let id = handle.thread().id();
-        Self(sender, RefCell::new(Some(handle)), Some(id))
+        Self(sender, ScopedCell::new(Some(handle)), Some(id))
     }
 
     /// Returns a clone of the sender to enqueue lines from other threads.
@@ -90,7 +90,7 @@ impl Writer for StdoutWriter {
 
     fn close(&self) {
         self.0.close();
-        if let Some(handle) = self.1.borrow_mut().take() {
+        if let Some(handle) = self.1.with_mut(|handle, ()| handle.take(), ()) {
             let _ = handle.join();
         }
     }
@@ -347,7 +347,7 @@ mod tests {
     #[test]
     fn a_regular_protocol_line_carries_no_acknowledgement() {
         let (sender, receiver) = async_channel::unbounded();
-        let writer = StdoutWriter(sender, RefCell::new(None), None);
+        let writer = StdoutWriter(sender, ScopedCell::new(None), None);
 
         writer.write_line("line".to_owned());
 

@@ -90,7 +90,10 @@ impl Scene {
         let sink = self.dispatcher.clone();
         self.cx
             .update(|window, cx| sink.report_hover(Some(node), window, cx));
-        *self.dispatcher.state.hovered.borrow_mut() = [node].into();
+        self.dispatcher
+            .state
+            .hovered
+            .with_mut(|set, node| *set = [node].into(), node);
     }
 
     /// A raw move over `node` by `(x, y)` from the previous position.
@@ -101,7 +104,10 @@ impl Scene {
             sink.pointer_over(node, window, cx);
             sink.pointer_input("mousemove", node, &mouse_at(x, y), window, cx);
         });
-        *self.dispatcher.state.hovered.borrow_mut() = [node].into();
+        self.dispatcher
+            .state
+            .hovered
+            .with_mut(|set, node| *set = [node].into(), node);
     }
 
     /// A raw move over `node` to `(x, y)` with the left button held.

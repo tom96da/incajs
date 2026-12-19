@@ -59,14 +59,17 @@ impl EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let first = self.cells.window.borrow().held_buttons == 0;
+        let first = self.cells.window.with(|window, ()| window.held_buttons, ()) == 0;
         self.update_held_buttons("mousedown", button);
         self.begin_pointer(payload, button, window, cx);
         let target = self.captured_or(target);
         self.state.press_target.set(Some(target));
         if button <= 1 {
             let path = self.path_from(target);
-            let changed = self.cells.document.borrow_mut().set_active_path(&path);
+            let changed = self.cells.document.with_mut(
+                |document, path: Vec<NodeId>| document.set_active_path(&path),
+                path,
+            );
             self.restyle(changed, true, window);
         }
         let pointer = pointer_payload(payload, button);
@@ -113,7 +116,10 @@ impl EventDispatcher {
         if button == 0
             && let Some(node) = self.state.input_drag.take()
         {
-            let selected = self.cells.document.borrow_mut().end_text_control_drag(node);
+            let selected = self
+                .cells
+                .document
+                .with_mut(inca_document::DocumentState::end_text_control_drag, node);
             if selected {
                 window.refresh();
                 self.schedule_selection_events(window, cx);
@@ -121,8 +127,10 @@ impl EventDispatcher {
         }
         if last {
             self.state.pointerdown_canceled.set(false);
-            if self.cells.window.borrow().capture_active.is_some() {
-                self.cells.document.borrow_mut().cancel_capture_request();
+            if self.captured().is_some() {
+                self.cells
+                    .document
+                    .with_mut(|document, ()| document.cancel_capture_request(), ());
                 self.process_capture(payload, button, window, cx);
                 self.state.captured_release.set(Some((target, button)));
             }
@@ -131,7 +139,10 @@ impl EventDispatcher {
 
     /// Clears the pressed path and redraws when a rule reads it.
     pub(crate) fn clear_press(&self, window: &mut Window) {
-        let changed = self.cells.document.borrow_mut().set_active_path(&[]);
+        let changed = self
+            .cells
+            .document
+            .with_mut(|document, ()| document.set_active_path(&[]), ());
         self.restyle(changed, true, window);
     }
 
@@ -139,7 +150,7 @@ impl EventDispatcher {
     /// [`WindowState::held_buttons`](crate::WindowState::held_buttons) unless the event carries
     /// the buttons of its own press or release.
     pub(crate) fn with_held_buttons(&self, event: &str, mut payload: EventPayload) -> EventPayload {
-        let held = self.cells.window.borrow().held_buttons;
+        let held = self.cells.window.with(|window, ()| window.held_buttons, ());
         if let Some(mouse) = payload.mouse_mut().filter(|_| !spec_of(event).own_buttons) {
             mouse.buttons = held;
         }
@@ -153,13 +164,19 @@ impl EventDispatcher {
     /// [`buttons_mask`] maps it to 0.
     pub(crate) fn update_held_buttons(&self, event: &str, button: u8) -> u8 {
         let bit = buttons_mask(button);
-        let mut window = self.cells.window.borrow_mut();
-        match event {
-            "mousedown" => window.held_buttons |= bit,
-            "mouseup" => window.held_buttons &= !bit,
-            _ => {}
-        }
-        window.held_buttons
+        let (down, up) = (event == "mousedown", event == "mouseup");
+        self.cells.window.with_mut(
+            |window, (bit, down, up)| {
+                if down {
+                    window.held_buttons |= bit;
+                }
+                if up {
+                    window.held_buttons &= !bit;
+                }
+                window.held_buttons
+            },
+            (bit, down, up),
+        )
     }
 
     /// Returns `payload` with `movementX`/`movementY` set to the delta of the
@@ -180,8 +197,9 @@ impl EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
-    use crate::test_support::body;
-    use std::cell::{Cell, RefCell};
+    use crate::test_support::{append, body_of, create, has_state, remove};
+    use inca_jsfence::ScopedCell;
+    use std::cell::Cell;
     use std::rc::Rc;
 
     use crate::tests::pointer::{Scene, scene};
@@ -351,7 +369,7 @@ mod tests {
         let mut s = scene(cx);
         let cancel = Rc::new(Cell::new(true));
         s.cancel("pointerdown", Rc::clone(&cancel));
-        let root = body(&s.cells.document.borrow());
+        let root = body_of(&s.cells);
         s.watch(root);
         s.hover(s.a);
         s.take();
@@ -418,9 +436,18 @@ mod tests {
             [&format!("pointermove@{b}"), &format!("mousemove@{b}")]
         );
         assert!(!got.iter().any(|e| e.starts_with("lostpointercapture")));
-        assert!(!s.cells.document.borrow().has_capture_request(a));
-        let window = s.cells.window.borrow();
-        assert_eq!((window.held_buttons, window.capture_active), (0, None));
+        assert!(
+            !s.cells
+                .document
+                .with(inca_document::DocumentState::has_capture_request, a)
+        );
+        assert_eq!(
+            (
+                s.cells.window.with(|window, ()| window.held_buttons, ()),
+                s.cells.window.with(|window, ()| window.capture_active, ())
+            ),
+            (0, None)
+        );
     }
 
     #[gpui::test]
@@ -545,17 +572,21 @@ mod tests {
     }
 
     fn pressed(s: &Scene, node: NodeId) -> bool {
-        state(&s.cells.document.borrow(), node, ":active")
+        s.cells
+            .document
+            .with(|document, node| state(document, node, ":active"), node)
     }
 
     /// Records into the returned cell whether `node` is `:active` at each walk of `name`.
-    fn active_at(s: &Scene, name: &'static str, node: NodeId) -> Rc<RefCell<Vec<bool>>> {
-        let seen = Rc::new(RefCell::new(Vec::new()));
+    fn active_at(s: &Scene, name: &'static str, node: NodeId) -> Rc<ScopedCell<Vec<bool>>> {
+        let seen = Rc::new(ScopedCell::new(Vec::new()));
         let (cells, log) = (Rc::clone(&s.cells), Rc::clone(&seen));
         s.on_walk(move |walked| {
             if walked.name == name {
-                log.borrow_mut()
-                    .push(state(&cells.document.borrow(), node, ":active"));
+                let now = cells
+                    .document
+                    .with(|document, node| state(document, node, ":active"), node);
+                log.with_mut(std::vec::Vec::push, now);
             }
             false
         });
@@ -574,7 +605,7 @@ mod tests {
         let seen = active_at(&s, "pointerdown", s.a);
         s.down(s.a, button);
 
-        assert_eq!(*seen.borrow(), [true]);
+        assert_eq!(seen.with(|seen, ()| seen.clone(), ()), [true]);
     }
 
     #[gpui::test]
@@ -584,7 +615,7 @@ mod tests {
         s.down(s.a, 0);
         s.up(s.a, s.a, 0);
 
-        assert_eq!(*seen.borrow(), [false]);
+        assert_eq!(seen.with(|seen, ()| seen.clone(), ()), [false]);
     }
 
     #[gpui::test]
@@ -605,20 +636,21 @@ mod tests {
     ) {
         let mut s = scene(cx);
         let (button, child) = {
-            let view = s.cells.window.borrow();
-            let mut document = s.cells.document.borrow_mut();
-            let button = document.create_node("button").unwrap();
-            let child = document.create_node("span").unwrap();
-            document.set_attribute(button, "disabled", true).unwrap();
-            document.append_child(&*view, button, child).unwrap();
-            let root = body(&document);
-            document.append_child(&*view, root, button).unwrap();
+            let button = create(&s.cells, "button");
+            let child = create(&s.cells, "span");
+            s.cells.document.with_mut(
+                |document, button| document.set_attribute(button, "disabled", true).unwrap(),
+                button,
+            );
+            append(&s.cells, button, child);
+            let root = body_of(&s.cells);
+            append(&s.cells, root, button);
             (button, child)
         };
         s.down(if on_child { child } else { button }, 0);
 
         assert!(pressed(&s, button));
-        assert!(pressed(&s, body(&s.cells.document.borrow())));
+        assert!(pressed(&s, body_of(&s.cells)));
     }
 
     #[gpui::test]
@@ -660,10 +692,9 @@ mod tests {
     fn a_move_out_of_the_pressed_node_moves_the_hover(cx: &mut TestAppContext) {
         let mut s = scene(cx);
         drag_out(&mut s);
-        let cells = s.cells.document.borrow();
 
-        assert!(state(&cells, s.b, ":hover"));
-        assert!(!state(&cells, s.a, ":hover"));
+        assert!(has_state(&s.cells, s.b, ":hover"));
+        assert!(!has_state(&s.cells, s.a, ":hover"));
     }
 
     #[gpui::test]
@@ -692,15 +723,15 @@ mod tests {
     fn a_pressed_node_moved_inside_its_parent_keeps_the_press_state(cx: &mut TestAppContext) {
         let mut s = scene(cx);
         s.down(s.a, 0);
-        {
-            let view = s.cells.window.borrow();
-            let mut document = s.cells.document.borrow_mut();
-            let root = body(&document);
-            document.remove_child(&*view, root, s.a).unwrap();
-            document
-                .insert_before(&*view, root, s.a, Some(s.b))
-                .unwrap();
-        }
+        let root = body_of(&s.cells);
+        remove(&s.cells, root, s.a);
+        s.cells.document.with_mut_viewing(
+            &s.cells.window,
+            |document, window, (root, a, b)| {
+                document.insert_before(window, root, a, Some(b)).unwrap()
+            },
+            (root, s.a, s.b),
+        );
 
         assert!(pressed(&s, s.a));
     }
@@ -709,12 +740,8 @@ mod tests {
     /// Returns the mouse boundary events of the move to `b` as `type@target<related`.
     fn shift_under_pointer(s: &mut Scene) -> Vec<String> {
         s.hover(s.a);
-        {
-            let view = s.cells.window.borrow();
-            let mut document = s.cells.document.borrow_mut();
-            let root = body(&document);
-            document.remove_child(&*view, root, s.a).unwrap();
-        }
+        let root = body_of(&s.cells);
+        remove(&s.cells, root, s.a);
         s.take_walks();
         s.hover(s.b);
         mouse_boundary_events(s)
@@ -731,7 +758,7 @@ mod tests {
     #[gpui::test]
     fn a_node_shifted_under_a_still_pointer_gets_over_and_enter(cx: &mut TestAppContext) {
         let mut s = scene(cx);
-        let root = body(&s.cells.document.borrow());
+        let root = body_of(&s.cells);
 
         let got = shift_under_pointer(&mut s);
 

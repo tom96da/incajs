@@ -7,11 +7,10 @@ use rquickjs::convert::Coerced;
 use rquickjs::function::Opt;
 use rquickjs::{Ctx, Exception, Result as JsResult, Value};
 
+use inca_document::DocumentState;
 use inca_node::{NodeId, NodeKind, TreeError};
 
-use crate::bindings::convert::{
-    Flag, JsNodeId, existing_node, or_null, saturated, throw_tree_error, unsigned,
-};
+use crate::bindings::convert::{Flag, JsNodeId, or_null, saturated, throw_tree_error, unsigned};
 use crate::bindings::{Host, Natives};
 use crate::node::handle::{HTML, HandleParts, handle_result, prototype_of};
 
@@ -38,16 +37,19 @@ pub(crate) fn install_tree(n: &Natives<'_, '_>) -> JsResult<()> {
 }
 
 fn document_node_id(host: Rc<Host>) -> impl Fn() -> NodeId {
-    move || host.document.borrow().document()
+    move || host.document.with(|document, ()| document.document(), ())
 }
 
 /// The id of the head element of the document `id`; `null` for a node that is no document or a
 /// document without one.
 fn head_element<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id)| {
-        let document = host.document.borrow();
-        existing_node(&ctx, document.tree(), node_id)?;
-        or_null(&ctx, document.tree().head_element(node_id))
+        host.require_node(&ctx, node_id)?;
+        let head = host.document.with(
+            |document, node_id| document.tree().head_element(node_id),
+            node_id,
+        );
+        or_null(&ctx, head)
     }
 }
 
@@ -55,9 +57,12 @@ fn head_element<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<
 /// document without one.
 fn body_element<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id)| {
-        let document = host.document.borrow();
-        existing_node(&ctx, document.tree(), node_id)?;
-        or_null(&ctx, document.tree().body_element(node_id))
+        host.require_node(&ctx, node_id)?;
+        let body = host.document.with(
+            |document, node_id| document.tree().body_element(node_id),
+            node_id,
+        );
+        or_null(&ctx, body)
     }
 }
 
@@ -78,15 +83,19 @@ fn create_node<'js>(
         }
         let parts = HandleParts::created(kind, Some(HTML), &tag);
         let proto = prototype_of(&ctx, &parts)?;
-        let id = {
-            let mut document = host.document.borrow_mut();
-            let id = document.create_node(tag);
-            match (id, data) {
-                (Ok(id), Some(data)) => document.set_data(id, data).map(|()| id),
-                (id, _) => id,
-            }
-        }
-        .map_err(|err| throw_tree_error(&ctx, err))?;
+        let id = host
+            .document
+            .with_mut(
+                |document, (tag, data): (String, Option<String>)| {
+                    let id = document.create_node(tag);
+                    match (id, data) {
+                        (Ok(id), Some(data)) => document.set_data(id, data).map(|()| id),
+                        (id, _) => id,
+                    }
+                },
+                (tag, data),
+            )
+            .map_err(|err| throw_tree_error(&ctx, err))?;
         handle_result(&ctx, proto, &parts, id, Some(id))
     }
 }
@@ -94,12 +103,10 @@ fn create_node<'js>(
 /// The number of children of the node `id`, only the elements with `elementOnly`.
 fn child_count(host: Rc<Host>) -> impl Fn(JsNodeId, Flag) -> u32 {
     move |JsNodeId(node_id), element_only| {
-        saturated(
-            host.document
-                .borrow()
-                .tree()
-                .child_count(node_id, element_only.0.flatten() == Some(true)),
-        )
+        saturated(host.document.with(
+            |document, (node_id, element_only)| document.tree().child_count(node_id, element_only),
+            (node_id, element_only.0.flatten() == Some(true)),
+        ))
     }
 }
 
@@ -109,10 +116,15 @@ fn child_at<'js>(
     host: Rc<Host>,
 ) -> impl Fn(Ctx<'js>, JsNodeId, Coerced<i32>, Flag) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id), index, element_only| {
-        let found = host.document.borrow().tree().child_at(
-            node_id,
-            unsigned(index) as usize,
-            element_only.0.flatten() == Some(true),
+        let found = host.document.with(
+            |document, (node_id, index, element_only)| {
+                document.tree().child_at(node_id, index, element_only)
+            },
+            (
+                node_id,
+                unsigned(index) as usize,
+                element_only.0.flatten() == Some(true),
+            ),
         );
         or_null(&ctx, found)
     }
@@ -122,40 +134,52 @@ fn child_at<'js>(
 /// `name`, or `null`.
 fn named_child<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId, String) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id), name| {
-        or_null(
-            &ctx,
-            host.document.borrow().tree().named_child(node_id, &name),
-        )
+        let found = host.document.with(
+            |document, (node_id, name): (_, String)| document.tree().named_child(node_id, &name),
+            (node_id, name),
+        );
+        or_null(&ctx, found)
     }
 }
 
 /// The supported property names of the element children of the node `id`.
 fn child_names(host: Rc<Host>) -> impl Fn(JsNodeId) -> Vec<String> {
-    move |JsNodeId(node_id)| host.document.borrow().tree().child_names(node_id)
+    move |JsNodeId(node_id)| {
+        host.document.with(
+            |document, node_id| document.tree().child_names(node_id),
+            node_id,
+        )
+    }
 }
 
 /// The id of the content fragment of the template `node_id`, `null` for a node that is no template.
 fn template_content<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id)| {
-        let host = host.document.borrow();
-        existing_node(&ctx, host.tree(), node_id)?;
-        or_null(&ctx, host.tree().template_content(node_id))
+        host.require_node(&ctx, node_id)?;
+        let content = host.document.with(
+            |document, node_id| document.tree().template_content(node_id),
+            node_id,
+        );
+        or_null(&ctx, content)
     }
 }
 
 #[cfg(any(test, feature = "test-support"))]
 fn destroy_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Vec<u32>> {
     move |ctx, JsNodeId(node_id)| {
-        let released = {
-            let mut document = host.document.borrow_mut();
-            if node_id == document.document() {
-                return Err(Exception::throw_type(
-                    &ctx,
-                    "the document belongs to the host. it cannot be destroyed",
-                ));
-            }
-            document.destroy_node(&mut *host.window.borrow_mut(), node_id)
-        };
+        if node_id == host.document.with(|document, ()| document.document(), ()) {
+            return Err(Exception::throw_type(
+                &ctx,
+                "the document belongs to the host. it cannot be destroyed",
+            ));
+        }
+        // The method path does not coerce, since its view takes the lifetime of the borrow.
+        #[allow(clippy::redundant_closure_for_method_calls)]
+        let released = host.document.with_mut_both(
+            &host.window,
+            |document, view, node_id| document.destroy_node(view, node_id),
+            node_id,
+        );
         crate::abort::unpin(&ctx, &released.unpin)?;
         inca_jsenv::callbacks::release(&ctx, &released.callbacks)?;
         Ok(released.callbacks)
@@ -165,14 +189,15 @@ fn destroy_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<
 fn hold_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<()> {
     move |ctx, JsNodeId(node_id)| {
         host.document
-            .borrow_mut()
-            .hold(node_id)
+            .with_mut(DocumentState::hold, node_id)
             .map_err(|err| throw_tree_error(&ctx, err))
     }
 }
 
 fn release_node(host: Rc<Host>) -> impl Fn(JsNodeId) {
-    move |JsNodeId(node_id)| host.document.borrow_mut().release(node_id)
+    move |JsNodeId(node_id)| {
+        host.document.with_mut(DocumentState::release, node_id);
+    }
 }
 
 #[cfg(test)]
@@ -183,7 +208,7 @@ mod tests {
     use rquickjs::Function;
 
     use super::create_node;
-    use crate::test_support::{callback_ids, engine_with_bindings, engine_with_view, error_name};
+    use crate::test_support::{engine_with_bindings, engine_with_view, error_name, set_offset};
     use crate::tests::{
         NO_PROTOTYPE, bare_engine, callback_stored, clocked_with_signal_option,
         result_past_index_setters, thrown_and_made,
@@ -320,15 +345,16 @@ mod tests {
             )
             .unwrap();
 
-        let host = host.document.borrow();
-        let body = host.tree().body_element(host.document()).unwrap();
-        assert_eq!(host.tree().get(body).unwrap().children(), Vec::<u32>::new());
+        let children = host.document.with(
+            |document, ()| {
+                let body = document.tree().body_element(document.document()).unwrap();
+                document.tree().get(body).unwrap().children().to_vec()
+            },
+            (),
+        );
+        assert_eq!(children, Vec::<u32>::new());
         assert_eq!(
-            callback_ids(
-                host.listeners(),
-                inca_document::EventTargetId::Node(branch),
-                "click"
-            ),
+            host.callback_ids(inca_document::EventTargetId::Node(branch), "click"),
             Vec::<u32>::new()
         );
     }
@@ -352,24 +378,28 @@ mod tests {
             .unwrap();
         let (branch, leaf, kept) = (ids[0], ids[1], ids[2]);
         for id in [branch, leaf, kept] {
-            view.borrow().offsets.borrow_mut().insert(id, (1.0, 1.0));
+            set_offset(&view, id, (1.0, 1.0));
         }
 
         engine
             .eval::<()>(&format!("__inca_native__.destroyNode({branch})"))
             .unwrap();
 
-        let view = view.borrow();
-        let handles = view.offsets.borrow();
-        assert!(!handles.contains_key(&branch));
+        let handle = |id| {
+            view.with(
+                |view, id| {
+                    view.offsets
+                        .with(|offsets, id| offsets.contains_key(&id), id)
+                },
+                id,
+            )
+        };
+        assert!(!handle(branch));
         assert!(
-            !handles.contains_key(&leaf),
+            !handle(leaf),
             "a descendant's handle goes with its ancestor"
         );
-        assert!(
-            handles.contains_key(&kept),
-            "a surviving node keeps its handle"
-        );
+        assert!(handle(kept), "a surviving node keeps its handle");
     }
 
     #[test]
@@ -404,7 +434,7 @@ mod tests {
             )
             .unwrap();
 
-        assert!(host.document.borrow().tree().get(freed[0]).is_none());
+        assert!(!host.exists(freed[0]));
     }
 
     #[test]
@@ -417,8 +447,7 @@ mod tests {
         );
 
         assert_eq!(name, "TypeError");
-        let host = host.document.borrow();
-        assert!(host.tree().get(host.document()).is_some());
+        assert!(host.exists(host.document_node()));
     }
 
     #[rstest]
@@ -433,12 +462,16 @@ mod tests {
             ))
             .unwrap();
 
-        let document = host.document.borrow();
-        let node = document.tree().get(id).unwrap();
-        assert_eq!(node.local_name(), tag);
-        assert_eq!(
-            node.parent(),
-            document.tree().html_element(document.document())
+        host.document.with(
+            |document, (id, tag): (_, String)| {
+                let node = document.tree().get(id).unwrap();
+                assert_eq!(node.local_name(), tag);
+                assert_eq!(
+                    node.parent(),
+                    document.tree().html_element(document.document())
+                );
+            },
+            (id, tag.to_owned()),
         );
     }
 
@@ -494,8 +527,11 @@ mod tests {
             ))
             .unwrap();
 
-        let document = host.document.borrow();
-        assert_eq!(ids[1], document.tree().subtree_with_content(ids[0])[at]);
+        let subtree = host.document.with(
+            |document, root| document.tree().subtree_with_content(root),
+            ids[0],
+        );
+        assert_eq!(ids[1], subtree[at]);
     }
 
     #[test]
@@ -598,7 +634,7 @@ mod tests {
             .unwrap();
 
         assert!(host.sweep_orphans().is_none());
-        assert!(host.document.borrow().tree().get(node).is_some());
+        assert!(host.exists(node));
 
         engine
             .eval::<()>(&format!("__inca_native__.releaseNode({node})"))
@@ -614,7 +650,7 @@ mod tests {
             .eval::<()>("add(node, () => {}, s); n.destroyNode(node);")
             .unwrap();
 
-        assert_eq!(f.host.document.borrow().listeners().links().len(), 0);
+        assert_eq!(f.host.link_count(), 0);
     }
 
     #[test]

@@ -8,8 +8,10 @@ use std::rc::Rc;
 use rquickjs::convert::Coerced;
 use rquickjs::{Ctx, Result as JsResult, Value};
 
+use inca_node::TreeError;
+
 use crate::bindings::Host;
-use crate::bindings::convert::{JsNodeId, existing_node, throw_tree_error};
+use crate::bindings::convert::{JsNodeId, throw_tree_error};
 use crate::node::handle::{HandleParts, handle_result, prototype_of};
 
 /// Copies the node `node_id`, with its descendants when `deep` is true, and returns the handle of
@@ -19,15 +21,20 @@ pub(super) fn clone_node<'js>(
     host: Rc<Host>,
 ) -> impl Fn(Ctx<'js>, JsNodeId, Coerced<bool>) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id), Coerced(deep)| {
-        let parts = {
-            let document = host.document.borrow();
-            HandleParts::of(existing_node(&ctx, document.tree(), node_id)?)
-        };
+        let parts = host
+            .document
+            .with(
+                |document, node_id| document.tree().get(node_id).map(HandleParts::of),
+                node_id,
+            )
+            .ok_or_else(|| throw_tree_error(&ctx, TreeError::NodeNotFound(node_id)))?;
         let proto = prototype_of(&ctx, &parts)?;
         let copy = host
             .document
-            .borrow_mut()
-            .clone_node(node_id, deep)
+            .with_mut(
+                |document, (node_id, deep)| document.clone_node(node_id, deep),
+                (node_id, deep),
+            )
             .map_err(|err| throw_tree_error(&ctx, err))?;
         handle_result(&ctx, proto, &parts, copy, Some(copy))
     }
@@ -221,7 +228,7 @@ mod tests {
     #[test]
     fn clone_node_without_a_stored_prototype_throws_and_makes_no_node() {
         let (engine, host) = bare_engine(|ctx, host| Function::new(ctx, clone_node(host)));
-        let source = host.document.borrow_mut().create_node("div").unwrap();
+        let source = host.create("div");
 
         let (thrown, made) = thrown_and_made(&engine, &host, &format!("native({source}, true)"));
 

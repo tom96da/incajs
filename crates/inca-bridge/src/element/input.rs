@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use rquickjs::{Ctx, Exception, Result as JsResult};
 
+use inca_document::DocumentState;
 use inca_jsenv::class::text_or_empty;
 use inca_jsenv::required_prototype;
 use inca_node::NodeId;
@@ -38,26 +39,37 @@ pub(crate) fn install_input_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<
         "value",
         &HTML_ELEMENT,
         |ctx, host, node, _| {
-            let document = host.document.borrow();
-            let Some(element) = document.tree().get(node) else {
+            let Some(input) = is_input(host, node) else {
                 return Ok(String::new());
             };
-            input_only(ctx, element.is_html("input"), node)?;
-            Ok(document.text_control_value(node))
+            input_only(ctx, input, node)?;
+            Ok(host.document.with(DocumentState::text_control_value, node))
         },
         |ctx, host, node, _, value| {
             let text = text_or_empty(ctx, &value)?;
-            let mut document = host.document.borrow_mut();
-            let Some(element) = document.tree().get(node) else {
+            let Some(input) = is_input(host, node) else {
                 return Ok(());
             };
-            input_only(ctx, element.is_html("input"), node)?;
-            document.set_text_control_value(node, &text, cfg!(target_os = "macos"));
+            input_only(ctx, input, node)?;
+            host.document.with_mut(
+                |document, (node, text): (_, String)| {
+                    document.set_text_control_value(node, &text, cfg!(target_os = "macos"));
+                },
+                (node, text),
+            );
             Ok(())
         },
     )?;
     install_selection_members(ctx, host, &proto, &INPUT_SELECTION)?;
     install_validation_members(ctx, host, &proto, &INPUT_VALIDATION)
+}
+
+/// Whether the node `node` is an `input`, `None` for a freed node.
+fn is_input(host: &Host, node: NodeId) -> Option<bool> {
+    host.document.with(
+        |document, node| Some(document.tree().get(node)?.is_html("input")),
+        node,
+    )
 }
 
 /// Throws a `TypeError` unless the receiver `node` is an `input`.

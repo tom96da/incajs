@@ -124,19 +124,14 @@ fn removing_the_listener_between_frames_fires_nothing(cx: &mut TestAppContext) {
     let mut scene = Scene::new(cx, host, &record_scroll(container));
     scene.wheel(-50.);
     let target = inca_document::EventTargetId::Node(container);
-    let id = scene
-        .host
-        .document
-        .borrow()
-        .listeners()
-        .listeners_for(target, "scroll")[0]
-        .callback;
-    let removed = scene
-        .host
-        .document
-        .borrow_mut()
-        .remove_listener(target, "scroll", id);
-    assert!(removed.is_some());
+    let removed = scene.host.document.with_mut(
+        |document, target| {
+            let id = document.listeners().listeners_for(target, "scroll")[0].callback;
+            document.remove_listener(target, "scroll", id).is_some()
+        },
+        target,
+    );
+    assert!(removed);
     scene.wheel(-20.);
     assert_eq!(scene.ran(), fired_once(container));
 }
@@ -373,7 +368,10 @@ fn scroller() -> (Rc<inca_jsenv::Engine>, Rig, u32) {
 }
 
 fn offset(host: &Rig, node: u32) -> (f32, f32) {
-    let offset = host.cells.window.borrow().scroll_handle(node).offset();
+    let offset = host
+        .cells
+        .window
+        .with(|window, node| window.scroll_handle(node).offset(), node);
     (f32::from(offset.x), f32::from(offset.y))
 }
 
@@ -448,7 +446,7 @@ fn listen_window(event: &str, f: &str, capture: bool) -> String {
 
 /// The id of the document of `host`.
 fn document_of(host: &Rig) -> NodeId {
-    host.document.borrow().document()
+    inca_window::test_support::document_node(&host.cells)
 }
 
 #[gpui::test]
@@ -543,7 +541,11 @@ fn content_that_shrinks_under_a_scrolled_viewport_fires_one_scroll(cx: &mut Test
 
 /// The div [`page`] puts first under `body`.
 fn top_child(host: &Rig) -> NodeId {
-    let document = host.document.borrow();
-    let body = wiring::body(&document);
-    document.tree().get(body).unwrap().children()[0]
+    host.document.with(
+        |document, ()| {
+            let body = wiring::body(document);
+            document.tree().get(body).unwrap().children()[0]
+        },
+        (),
+    )
 }

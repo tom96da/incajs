@@ -5,7 +5,6 @@
 
 #![allow(clippy::unwrap_used, dead_code, unused_imports)]
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
@@ -59,22 +58,18 @@ fn scene_over(
     engine: &Rc<inca_jsenv::Engine>,
     value: &str,
 ) -> InputScene {
-    let [parent, input, button] = {
-        let mut h = rig.cells.document.borrow_mut();
-        let root = h.tree().body_element(h.document()).unwrap();
-        let [parent, input, button] =
-            ["div", "input", "button"].map(|tag| h.create_node(tag).unwrap());
-        h.append_child(&*rig.cells.window.borrow(), root, parent)
-            .unwrap();
-        h.append_child(&*rig.cells.window.borrow(), parent, input)
-            .unwrap();
-        h.append_child(&*rig.cells.window.borrow(), parent, button)
-            .unwrap();
-        h.set_style_prop(input, "width", 100.0).unwrap();
-        h.set_style_prop(input, "text_size", 10.0).unwrap();
-        h.seed_text_control_value(input, value);
-        [parent, input, button]
-    };
+    let [parent, input, button] = ["div", "input", "button"].map(|tag| create(&rig.cells, tag));
+    append(&rig.cells, body_of(&rig.cells), parent);
+    append(&rig.cells, parent, input);
+    append(&rig.cells, parent, button);
+    rig.cells.document.with_mut(
+        |h, (input, value): (NodeId, String)| {
+            h.set_style_prop(input, "width", 100.0).unwrap();
+            h.set_style_prop(input, "text_size", 10.0).unwrap();
+            h.seed_text_control_value(input, &value);
+        },
+        (input, value.to_owned()),
+    );
     engine.eval::<()>("globalThis.out = [];").unwrap();
     let (report, _reported) = capture_reporter();
     let dispatcher = rig.dispatcher(engine, report);
@@ -104,7 +99,9 @@ impl InputScene {
     }
 
     pub fn focus(&self, cx: &mut TestAppContext, node: NodeId) {
-        self.cells.document.borrow_mut().request_focus(node, false);
+        self.cells
+            .document
+            .with_mut(|document, node| document.request_focus(node, false), node);
         self.draw(cx);
         cx.run_until_parked();
     }
@@ -132,17 +129,19 @@ impl InputScene {
     }
 
     pub fn state(&self) -> inca_document::TextControlState {
-        self.cells
-            .document
-            .borrow()
-            .text_control(self.input)
-            .unwrap()
-            .clone()
+        self.cells.document.with(
+            |document, input| document.text_control(input).unwrap().clone(),
+            self.input,
+        )
     }
 
     pub fn set_attribute(&self, name: &str) {
-        let mut document = self.cells.document.borrow_mut();
-        document.set_attribute(self.input, name, true).unwrap();
+        self.cells.document.with_mut(
+            |document, (input, name): (NodeId, String)| {
+                document.set_attribute(input, &name, true).unwrap();
+            },
+            (self.input, name.to_owned()),
+        );
     }
 }
 

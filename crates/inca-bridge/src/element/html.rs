@@ -18,7 +18,7 @@ use crate::bindings::convert::{JsNodeId, throw_tree_error};
 use crate::bindings::members::{Shared, getter};
 use crate::bindings::{Host, Natives};
 use crate::node::handle::ELEMENT;
-use crate::node::removed_subtrees;
+use crate::node::{removed_array, removed_lists};
 
 pub(crate) fn install_html(n: &Natives<'_, '_>) -> JsResult<()> {
     n.set("setInnerHtml", set_inner_html)?;
@@ -47,16 +47,28 @@ fn set_inner_html<'js>(
     move |ctx, JsNodeId(node_id), markup| {
         let (container, parsed) = host
             .document
-            .borrow_mut()
-            .parse_inner(node_id, &markup)
+            .with_mut(
+                |document, (node_id, markup): (_, String)| document.parse_inner(node_id, &markup),
+                (node_id, markup),
+            )
             .map_err(|err| throw_tree_error(&ctx, err))?;
-        let old = children_of(host.document.borrow().tree(), container);
+        let old = host.document.with(
+            |document, container| children_of(document.tree(), container),
+            container,
+        );
         lose_focus_in(&ctx, &host, &old);
-        let mut document = host.document.borrow_mut();
-        let old = document
-            .replace_children(&*host.window.borrow(), container, &parsed)
+        let removed = host
+            .document
+            .with_mut_viewing(
+                &host.window,
+                |document, view, (container, parsed)| {
+                    let old = document.replace_children(view, container, &parsed)?;
+                    Ok(removed_lists(document.tree(), &old))
+                },
+                (container, parsed),
+            )
             .map_err(|err| throw_tree_error(&ctx, err))?;
-        removed_subtrees(&ctx, document.tree(), &old)
+        removed_array(&ctx, &removed)
     }
 }
 
@@ -69,21 +81,28 @@ fn set_outer_html<'js>(
     move |ctx, JsNodeId(node_id), markup| {
         let Some(parsed) = host
             .document
-            .borrow_mut()
-            .parse_outer(node_id, &markup)
+            .with_mut(
+                |document, (node_id, markup): (_, String)| document.parse_outer(node_id, &markup),
+                (node_id, markup),
+            )
             .map_err(|err| throw_tree_error(&ctx, err))?
         else {
             return Array::new(ctx.clone());
         };
         lose_focus_in(&ctx, &host, &[node_id]);
-        let mut document = host.document.borrow_mut();
-        let replaced = document
-            .replace_with(&*host.window.borrow(), node_id, &parsed)
+        let removed = host
+            .document
+            .with_mut_viewing(
+                &host.window,
+                |document, view, (node_id, parsed)| {
+                    let replaced = document.replace_with(view, node_id, &parsed)?;
+                    let gone: &[NodeId] = if replaced { &[node_id] } else { &[] };
+                    Ok(removed_lists(document.tree(), gone))
+                },
+                (node_id, parsed),
+            )
             .map_err(|err| throw_tree_error(&ctx, err))?;
-        if !replaced {
-            return Array::new(ctx.clone());
-        }
-        removed_subtrees(&ctx, document.tree(), &[node_id])
+        removed_array(&ctx, &removed)
     }
 }
 
@@ -94,30 +113,39 @@ fn insert_adjacent_html<'js>(
 ) -> impl Fn(Ctx<'js>, JsNodeId, String, String) -> JsResult<()> {
     move |ctx, JsNodeId(node_id), position, markup| {
         let position = parse_position(&ctx, &position)?;
-        let mut document = host.document.borrow_mut();
-        let (container, reference, parsed) = document
-            .parse_adjacent(node_id, position, &markup)
-            .map_err(|err| throw_tree_error(&ctx, err))?;
-        document
-            .insert_parsed(&*host.window.borrow(), &parsed, container, reference)
-            .map_err(|err| throw_tree_error(&ctx, err))?;
-        Ok(())
+        host.document
+            .with_mut_viewing(
+                &host.window,
+                |document, view, (node_id, position, markup): (_, _, String)| {
+                    let (container, reference, parsed) =
+                        document.parse_adjacent(node_id, position, &markup)?;
+                    document
+                        .insert_parsed(view, &parsed, container, reference)
+                        .map(drop)
+                },
+                (node_id, position, markup),
+            )
+            .map_err(|err| throw_tree_error(&ctx, err))
     }
 }
 
 /// Fires `blur` and `focusout` at the focused node when it sits in a subtree of `roots`. A
 /// listener may change the tree, so the caller resolves its nodes again afterwards.
 fn lose_focus_in(ctx: &Ctx<'_>, host: &Rc<Host>, roots: &[NodeId]) {
-    let focused = {
-        let host = host.document.borrow();
-        host.focus()
-            .visual_focus(host.tree(), host.style())
-            .filter(|&focused| {
-                host.tree()
-                    .ancestors(focused)
-                    .any(|ancestor| roots.contains(&ancestor))
-            })
-    };
+    let focused = host.document.with(
+        |document, roots: Vec<NodeId>| {
+            document
+                .focus()
+                .visual_focus(document.tree(), document.style())
+                .filter(|&focused| {
+                    document
+                        .tree()
+                        .ancestors(focused)
+                        .any(|ancestor| roots.contains(&ancestor))
+                })
+        },
+        roots.to_vec(),
+    );
     if let Some(focused) = focused {
         crate::event::lose_focus(ctx, host, focused);
     }
@@ -125,12 +153,16 @@ fn lose_focus_in(ctx: &Ctx<'_>, host: &Rc<Host>, roots: &[NodeId]) {
 
 /// The markup of the node `id`, `""` for a freed node.
 fn markup(ctx: &Ctx<'_>, host: &Shared, id: NodeId, scope: HtmlScope) -> JsResult<String> {
-    let host = host.document.borrow();
-    if host.tree().get(id).is_none() {
-        return Ok(String::new());
-    }
-    host.tree()
-        .serialize_html(id, scope)
+    host.document
+        .with(
+            |document, (id, scope)| {
+                if document.tree().get(id).is_none() {
+                    return Ok(String::new());
+                }
+                document.tree().serialize_html(id, scope)
+            },
+            (id, scope),
+        )
         .map_err(|err| throw_tree_error(ctx, err))
 }
 
@@ -161,6 +193,7 @@ mod tests {
 
     use std::rc::Rc;
 
+    use inca_document::DocumentState;
     use inca_jsenv::Engine;
     use rstest::rstest;
     use serde_json::json;
@@ -584,14 +617,19 @@ mod tests {
 
         let _ = error_name(&engine, "n.insertAdjacentHtml(host, 'inside', '<i></i>')");
 
-        assert!(!host.document.borrow().tree().has_orphans());
+        assert!(
+            !host
+                .document
+                .with(|document, ()| document.tree().has_orphans(), ())
+        );
     }
 
     #[test]
     fn nothing_fires_in_an_inactive_window() {
         let (engine, host) = engine();
         engine.eval::<()>(FOCUSED).unwrap();
-        host.document.borrow_mut().set_window_blurred(true);
+        host.document
+            .with_mut(|document, ()| document.set_window_blurred(true), ());
 
         let got = eval(&engine, "n.setInnerHtml(host, ''); return out;");
 
@@ -693,7 +731,8 @@ mod tests {
             ))
             .unwrap();
 
-        assert_eq!(host.document.borrow().text_control(id).is_some(), typed);
+        let found = |d: &DocumentState, id| d.text_control(id).is_some();
+        assert_eq!(host.document.with(found, id), typed);
     }
 
     #[rstest]
@@ -705,15 +744,10 @@ mod tests {
 
         let id = parse_first(&engine, markup);
 
-        assert!(
-            host.document
-                .borrow()
-                .tree()
-                .get(id)
-                .unwrap()
-                .style_props()
-                .is_empty()
-        );
+        assert!(host.document.with(
+            |document, id| document.tree().get(id).unwrap().style_props().is_empty(),
+            id,
+        ));
     }
 
     #[rstest]
@@ -722,7 +756,9 @@ mod tests {
     #[case::valueless("<div style>")]
     fn an_empty_parsed_style_attribute_warns_nothing(#[case] markup: &str) {
         let (engine, host) = engine();
-        let lines = host.document.borrow_mut().record_warnings();
+        let lines = host
+            .document
+            .with_mut(|document, ()| document.record_warnings(), ());
 
         parse_first(&engine, markup);
 

@@ -85,13 +85,7 @@ pub(crate) fn fire_abort(ctx: &Ctx<'_>, host: &Rc<Host>, id: u32) {
         payload: &EventPayload::None,
         trusted: true,
     };
-    if listened(
-        &host.document.borrow(),
-        walk.name,
-        walk.flags,
-        walk.target,
-        walk.cut,
-    ) {
+    if listened(host, &walk) {
         run(ctx, host, &walk, next_event_id(host));
     }
 }
@@ -197,7 +191,7 @@ mod tests {
     #[test]
     fn dispatch_event_gives_an_unheard_event_its_target_object() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         dispatcher.engine.eval::<()>(HOOK).unwrap();
         let got = eval_json(
             &dispatcher,
@@ -215,7 +209,7 @@ mod tests {
     #[test]
     fn a_throwing_hook_runs_no_listener() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         dispatcher.engine.eval::<()>(THROWS).unwrap();
         listen(&dispatcher, node, "click", "() => out.push('ran')");
 
@@ -227,20 +221,23 @@ mod tests {
     #[test]
     fn a_throwing_hook_is_reported() {
         let (dispatcher, host, reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         dispatcher.engine.eval::<()>(THROWS).unwrap();
         listen(&dispatcher, node, "click", "() => out.push('ran')");
 
         let _ = fire_and_read(&dispatcher, node, "click", &EventPayload::None);
 
-        assert_eq!(reported.borrow().len(), 1);
-        assert_eq!(reported.borrow()[0].message(), "Error: no targets");
+        assert_eq!(reported.with(|all, ()| all.len(), ()), 1);
+        assert_eq!(
+            reported.with(|all, ()| all[0].message().to_owned(), ()),
+            "Error: no targets"
+        );
     }
 
     #[test]
     fn a_hook_that_returns_no_array_runs_no_listener() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         dispatcher
             .engine
             .eval::<()>("globalThis.__inca_targets__ = () => 5;")
@@ -255,7 +252,7 @@ mod tests {
     #[test]
     fn a_hook_that_returns_no_array_is_reported() {
         let (dispatcher, host, reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         dispatcher
             .engine
             .eval::<()>("globalThis.__inca_targets__ = () => 5;")
@@ -264,13 +261,13 @@ mod tests {
 
         let _ = fire_and_read(&dispatcher, node, "click", &EventPayload::None);
 
-        assert_eq!(reported.borrow().len(), 1);
+        assert_eq!(reported.with(|all, ()| all.len(), ()), 1);
     }
 
     #[test]
     fn dispatch_event_throws_what_the_hook_throws() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         dispatcher.engine.eval::<()>(THROWS).unwrap();
         let got = eval_json(
             &dispatcher,
@@ -287,7 +284,7 @@ mod tests {
     #[test]
     fn dispatch_event_throws_when_the_hook_returns_no_array() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         dispatcher
             .engine
             .eval::<()>("globalThis.__inca_targets__ = () => 5;")
@@ -425,16 +422,18 @@ mod tests {
     fn native_event_path_runs_through_body_then_html_then_document_then_window() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
         let node = node_under_body(&host);
-        let (body, html, document) = {
-            let host = host.document.borrow();
-            let document = host.document();
-            let tree = host.tree();
-            (
-                tree.body_element(document).unwrap(),
-                tree.html_element(document).unwrap(),
-                document,
-            )
-        };
+        let (body, html, document) = host.document.with(
+            |host, ()| {
+                let document = host.document();
+                let tree = host.tree();
+                (
+                    tree.body_element(document).unwrap(),
+                    tree.html_element(document).unwrap(),
+                    document,
+                )
+            },
+            (),
+        );
         dispatcher.engine.eval::<()>(HOOK).unwrap();
         listen(&dispatcher, node, "click", &note_walk("node"));
         listen(&dispatcher, body, "click", &note_walk("body"));
@@ -461,7 +460,7 @@ mod tests {
     fn the_window_captures_first_and_bubbles_last() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
         let node = node_under_body(&host);
-        let document = host.document.borrow().document();
+        let document = host.document_node();
         dispatcher.engine.eval::<()>(HOOK).unwrap();
         listen_global(
             &dispatcher,
@@ -544,8 +543,8 @@ mod tests {
     #[test]
     fn an_event_at_a_node_outside_the_document_never_reaches_document_or_window() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
-        let document = host.document.borrow().document();
+        let node = host.create("div");
+        let document = host.document_node();
         dispatcher.engine.eval::<()>(HOOK).unwrap();
         listen(&dispatcher, node, "click", &note_walk("node"));
         listen(&dispatcher, document, "click", &note_walk("document"));

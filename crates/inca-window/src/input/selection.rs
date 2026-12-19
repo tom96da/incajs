@@ -14,7 +14,10 @@ impl EventDispatcher {
     /// Queues one task that fires the `select` and `selectionchange` events that selection
     /// changes queued. It does nothing without an event or while a task waits.
     pub(crate) fn schedule_selection_events(&self, window: &Window, cx: &mut App) {
-        if !self.cells.document.borrow().has_selection_events()
+        if !self
+            .cells
+            .document
+            .with(|document, ()| document.has_selection_events(), ())
             || self.state.selection_scheduled.replace(true)
         {
             return;
@@ -51,7 +54,10 @@ impl EventDispatcher {
     /// waits for the next task.
     fn fire_selection_events(&self, window: &mut Window, cx: &mut App) {
         self.state.selection_scheduled.set(false);
-        let events = self.cells.document.borrow_mut().take_selection_events();
+        let events = self
+            .cells
+            .document
+            .with_mut(|document, ()| document.take_selection_events(), ());
         for (node, event) in events {
             self.fire(node, event, &EventPayload::None, window, cx);
         }
@@ -190,9 +196,16 @@ mod tests {
         let s = input_scene(cx, "abc");
         let input = s.input;
         act_at(&s, input, "selectionchange", move |cells| {
-            let mut document = cells.document.borrow_mut();
-            let end = document.text_control(input).unwrap().selection().end;
-            document.select_text_control_bytes(input, 0, (end + 1).min(2), false);
+            let end = cells.document.with_mut(
+                |document, input| document.text_control(input).unwrap().selection().end,
+                input,
+            );
+            cells.document.with_mut(
+                |document, (input, end)| {
+                    document.select_text_control_bytes(input, 0, (end + 1).min(2), false);
+                },
+                (input, end),
+            );
         });
         settle_selection(&s, cx, 0);
         record(&s, s.input, &["selectionchange"]);

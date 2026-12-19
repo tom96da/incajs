@@ -32,21 +32,24 @@ impl Invoke for JsInvoke<'_, '_> {
     }
 
     fn listeners(&self, target: EventTargetId, name: &str) -> Vec<Listener> {
-        self.host
-            .document
-            .borrow()
-            .listeners()
-            .listeners_for(target, name)
-            .to_vec()
+        self.host.document.with(
+            |document, (target, name): (_, String)| {
+                document.listeners().listeners_for(target, &name).to_vec()
+            },
+            (target, name.to_owned()),
+        )
     }
 
     fn is_registered(&self, target: EventTargetId, name: &str, listener: &Listener) -> bool {
-        self.host
-            .document
-            .borrow()
-            .listeners()
-            .listeners_for(target, name)
-            .contains(listener)
+        self.host.document.with(
+            |document, (target, name, listener): (_, String, Listener)| {
+                document
+                    .listeners()
+                    .listeners_for(target, &name)
+                    .contains(&listener)
+            },
+            (target, name.to_owned(), *listener),
+        )
     }
 
     fn at(&self, index: usize, phase: u8) {
@@ -173,17 +176,15 @@ mod tests {
             let dropped: Object = ctx.eval("() => { out.push('dropped'); }").unwrap();
             callbacks::store_weak(&ctx, dropped).unwrap().unwrap()
         });
-        host.document
-            .borrow_mut()
-            .add_listener(
-                EventTargetId::Node(child),
-                "click".into(),
-                false,
-                None,
-                None,
-                weak,
-            )
-            .unwrap();
+        host.document.with_mut(
+            |document, (child, weak)| {
+                let target = EventTargetId::Node(child);
+                document
+                    .add_listener(target, "click".into(), false, None, None, weak)
+                    .unwrap();
+            },
+            (child, weak),
+        );
         listen(&dispatcher, child, "click", "() => { out.push('same'); }");
         listen(&dispatcher, parent, "click", "() => { out.push('path'); }");
         dispatcher.engine.with(|ctx| ctx.run_gc());

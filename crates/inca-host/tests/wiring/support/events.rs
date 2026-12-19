@@ -5,7 +5,6 @@
 
 #![allow(clippy::unwrap_used, dead_code, unused_imports)]
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui::{
@@ -88,16 +87,16 @@ const SEEN: &str = r"
 
 /// A focusable node under `body` whose `focus` and `blur` are recorded into `seen`.
 pub fn focusable_node(dispatcher: &Wired, cells: &Rc<Cells>) -> NodeId {
-    let mut document = cells.document.borrow_mut();
-    let node = document.create_node("div").unwrap();
-    let root = document.tree().body_element(document.document()).unwrap();
-    document
-        .append_child(&*cells.window.borrow(), root, node)
-        .unwrap();
-    document
-        .set_attribute(node, "tabindex", inca_node::AttributeValue::from("0"))
-        .unwrap();
-    drop(document);
+    let node = create(cells, "div");
+    append(cells, body_of(cells), node);
+    cells.document.with_mut(
+        |document, node| {
+            document
+                .set_attribute(node, "tabindex", inca_node::AttributeValue::from("0"))
+                .unwrap();
+        },
+        node,
+    );
     dispatcher.engine.eval::<()>(SEEN).unwrap();
     for event in ["focus", "blur"] {
         listen(dispatcher, node, event, "mark");

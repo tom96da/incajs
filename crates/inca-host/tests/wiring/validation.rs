@@ -21,15 +21,12 @@ struct Scene {
 impl Scene {
     fn new(cx: &mut TestAppContext) -> Self {
         let (rig, parent, others) = wiring::focusable_tree(1, false);
-        let input = {
-            let mut document = rig.cells.document.borrow_mut();
-            let input = document.create_node("input").unwrap();
-            document
-                .append_child(&*rig.cells.window.borrow(), parent, input)
-                .unwrap();
-            document.set_attribute(input, "required", true).unwrap();
-            input
-        };
+        let input = wiring::create(&rig.cells, "input");
+        wiring::append(&rig.cells, parent, input);
+        rig.cells.document.with_mut(
+            |document, input| document.set_attribute(input, "required", true).unwrap(),
+            input,
+        );
         let engine = wiring::engine_for(&rig);
         engine
             .eval::<()>(&format!(

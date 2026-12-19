@@ -104,7 +104,11 @@ fn define_methods<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResult<()> {
 fn define_fields<'js>(ctx: &Ctx<'js>, proto: &Object<'js>) -> JsResult<()> {
     define_this_getter(ctx, proto, "type", |ctx, this| {
         with_event(ctx, &this, |event| {
-            event.state.name.borrow().as_str().into_js(ctx)
+            event
+                .state
+                .name
+                .with(|name, ()| name.clone(), ())
+                .into_js(ctx)
         })
     })?;
     define_this_getter(ctx, proto, "target", |ctx, this| {
@@ -200,7 +204,7 @@ mod tests {
     #[test]
     fn an_event_method_throws_a_type_error_for_any_receiver_that_is_not_an_event() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -254,7 +258,7 @@ mod tests {
         #[case] want: &str,
     ) {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -275,7 +279,7 @@ mod tests {
         #[case] key: &str,
     ) {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -316,7 +320,7 @@ mod tests {
         #[case] want: &str,
     ) {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         listen(
             &dispatcher,
             node,
@@ -337,7 +341,7 @@ mod tests {
     #[test]
     fn a_get_modifier_state_throws_type_error_for_an_event_of_another_kind() {
         let (dispatcher, host, _reported) = dispatcher_with_engine();
-        let node = host.document.borrow_mut().create_node("div").unwrap();
+        let node = host.create("div");
         for event in ["click", "keydown"] {
             listen(
                 &dispatcher,

@@ -10,7 +10,7 @@ use crate::support::rig::{self as wiring, Rig};
 #[test]
 fn a_visibility_written_from_js_reads_back_as_the_written_text() {
     let rig = Rig::default();
-    let node = rig.cells.document.borrow_mut().create_node("div").unwrap();
+    let node = wiring::create(&rig.cells, "div");
     let engine = wiring::engine_for(&rig);
 
     let read = engine

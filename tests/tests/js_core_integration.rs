@@ -57,13 +57,18 @@ fn compiled_inca_bundle_drives_the_real_virtual_tree() {
         })
         .unwrap();
 
-    let host = host.document.borrow();
-    let node = host.tree().get(node_id).unwrap();
-    assert_eq!(node.local_name(), "div");
-    assert_eq!(
-        node.attributes().get("value"),
-        Some(&AttributeValue::from("hi"))
+    let (name, value) = host.document.with(
+        |document, node_id| {
+            let node = document.tree().get(node_id).unwrap();
+            (
+                node.local_name().to_owned(),
+                node.attributes().get("value").cloned(),
+            )
+        },
+        node_id,
     );
+    assert_eq!(name, "div");
+    assert_eq!(value, Some(AttributeValue::from("hi")));
 }
 
 /// Loads the bundle into a real host and gives the script its exports as `core`.
@@ -101,11 +106,18 @@ fn append_gives_the_host_the_text_node_of_a_string() {
         .unwrap();
 
     let (data, last_is_x, p, x): (String, bool, u32, u32) = serde_json::from_str(&outcome).unwrap();
-    let host = host.document.borrow();
-    let children = host.tree().get(p).unwrap().children();
+    let (first_name, second) = host.document.with(
+        |document, p| {
+            let tree = document.tree();
+            let children = tree.get(p).unwrap().children();
+            let first = tree.get(children[0]).unwrap().local_name().to_owned();
+            (first, children[1])
+        },
+        p,
+    );
     assert_eq!((data.as_str(), last_is_x), ("a", true));
-    assert_eq!(host.tree().get(children[0]).unwrap().local_name(), "#text");
-    assert_eq!(children[1], x);
+    assert_eq!(first_name, "#text");
+    assert_eq!(second, x);
 }
 
 #[test]
@@ -125,16 +137,11 @@ fn replace_children_leaves_no_child() {
         .unwrap();
 
     let (p, detached): (u32, bool) = serde_json::from_str(&outcome).unwrap();
-    assert_eq!(
-        host.document
-            .borrow()
-            .tree()
-            .get(p)
-            .unwrap()
-            .children()
-            .len(),
-        0
+    let children = host.document.with(
+        |document, p| document.tree().get(p).unwrap().children().len(),
+        p,
     );
+    assert_eq!(children, 0);
     assert!(detached);
 }
 
@@ -184,8 +191,7 @@ fn collect_and_sweep(engine: &Engine, host: &Host) -> (Vec<u32>, Vec<u32>) {
     }
     let released = host
         .document
-        .borrow_mut()
-        .sweep(&mut *host.window.borrow_mut())
+        .with_mut_both(&host.window, |document, view, ()| document.sweep(view), ())
         .unwrap();
     (released.nodes, released.callbacks)
 }

@@ -6,7 +6,6 @@
 
 #![allow(clippy::unwrap_used, unused_imports)]
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use crate::support::Reported;
@@ -113,7 +112,12 @@ fn the_hook_receives_the_freed_ids_once(cx: &mut TestAppContext) {
         scene.json("[globalThis.released, [top, leaf, cb]]"),
         serde_json::json!([[[[4, 5], [1]]], [4, 5, 1]])
     );
-    assert!(scene.cells.document.borrow().tree().get(4).is_none());
+    assert!(
+        scene
+            .cells
+            .document
+            .with(|d, ()| d.tree().get(4).is_none(), ())
+    );
 }
 
 #[gpui::test]
@@ -193,11 +197,14 @@ fn a_hook_that_throws_is_reported(cx: &mut TestAppContext) {
     );
     scene.js("__inca_native__.createNode('div')[0].__node_id;");
     let node = focusable_node(&scene.dispatcher, &scene.cells);
-    scene.cells.document.borrow_mut().request_focus(node, true);
+    scene
+        .cells
+        .document
+        .with_mut(|document, node| document.request_focus(node, true), node);
 
     draw(cx, scene.window);
 
-    let reported = scene.reported.borrow();
+    let reported = errors(&scene.reported);
     assert_eq!(reported.len(), 1);
     assert!(reported[0].message().contains("boom"));
 }
@@ -208,7 +215,7 @@ fn a_failed_release_of_callback_entries_is_reported(cx: &mut TestAppContext) {
 
     draw(cx, scene.window);
 
-    assert_eq!(scene.reported.borrow().len(), 1);
+    assert_eq!(errors(&scene.reported).len(), 1);
 }
 
 #[gpui::test]
@@ -229,7 +236,7 @@ fn a_failed_settle_of_the_signal_links_is_reported(cx: &mut TestAppContext) {
 
     draw(cx, scene.window);
 
-    let reported = scene.reported.borrow();
+    let reported = errors(&scene.reported);
     assert_eq!(reported.len(), 1);
     assert!(reported[0].message().contains("Error converting"));
 }
@@ -254,7 +261,10 @@ fn a_hook_that_throws_lets_the_frame_finish(cx: &mut TestAppContext) {
     );
     scene.js("__inca_native__.createNode('div')[0].__node_id;");
     let node = focusable_node(&scene.dispatcher, &scene.cells);
-    scene.cells.document.borrow_mut().request_focus(node, true);
+    scene
+        .cells
+        .document
+        .with_mut(|document, node| document.request_focus(node, true), node);
 
     draw(cx, scene.window);
 
@@ -262,7 +272,12 @@ fn a_hook_that_throws_lets_the_frame_finish(cx: &mut TestAppContext) {
         scene.json("globalThis.seen"),
         serde_json::json!([format!("focus:{node}")])
     );
-    assert!(!scene.cells.document.borrow().tree().has_orphans());
+    assert!(
+        !scene
+            .cells
+            .document
+            .with(|d, ()| d.tree().has_orphans(), ())
+    );
 }
 
 #[gpui::test]
@@ -286,7 +301,7 @@ fn a_hook_that_creates_nodes_and_fires_events_leaves_the_next_frame_to_free_them
     draw(cx, scene.window);
     assert_eq!(scene.json("globalThis.released"), serde_json::json!([[4]]));
     assert!(scene.requested_frames(cx) > 0);
-    assert!(scene.reported.borrow().is_empty());
+    assert_eq!(errors(&scene.reported).len(), 0);
 
     draw(cx, scene.window);
     assert_eq!(
@@ -306,8 +321,18 @@ fn without_a_hook_a_frame_still_frees_the_orphans(cx: &mut TestAppContext) {
 
     draw(cx, scene.window);
 
-    assert!(scene.cells.document.borrow().tree().get(4).is_none());
-    assert!(scene.cells.document.borrow().listeners().is_empty());
+    assert!(
+        scene
+            .cells
+            .document
+            .with(|d, ()| d.tree().get(4).is_none(), ())
+    );
+    assert!(
+        scene
+            .cells
+            .document
+            .with(|d, ()| d.listeners().is_empty(), ())
+    );
 }
 
 #[gpui::test]
@@ -333,14 +358,17 @@ fn without_a_hook_a_frame_reports_nothing(cx: &mut TestAppContext) {
 
     draw(cx, scene.window);
 
-    assert!(scene.reported.borrow().is_empty());
+    assert_eq!(errors(&scene.reported).len(), 0);
 }
 
 #[gpui::test]
 fn a_removed_focused_node_is_swept_without_a_blur(cx: &mut TestAppContext) {
     let scene = scene(cx, RELEASED);
     let node = focusable_node(&scene.dispatcher, &scene.cells);
-    scene.cells.document.borrow_mut().request_focus(node, true);
+    scene
+        .cells
+        .document
+        .with_mut(|document, node| document.request_focus(node, true), node);
     draw(cx, scene.window);
     scene.js("globalThis.seen = [];");
 
@@ -354,7 +382,12 @@ fn a_removed_focused_node_is_swept_without_a_blur(cx: &mut TestAppContext) {
         scene.json("globalThis.released.map(([n]) => n)"),
         serde_json::json!([[node]])
     );
-    assert!(scene.cells.document.borrow().tree().get(node).is_none());
+    assert!(
+        scene
+            .cells
+            .document
+            .with(|d, node| d.tree().get(node).is_none(), node)
+    );
 }
 
 #[gpui::test]
@@ -393,11 +426,10 @@ fn focus_and_query_in_a_focus_listener(cx: &mut TestAppContext) -> (Scene, NodeI
             }}"
         ),
     );
-    scene
-        .cells
-        .document
-        .borrow_mut()
-        .request_focus(first, false);
+    scene.cells.document.with_mut(
+        |document, first| document.request_focus(first, false),
+        first,
+    );
     draw(cx, scene.window);
     (scene, first, second)
 }
@@ -406,9 +438,14 @@ fn focus_and_query_in_a_focus_listener(cx: &mut TestAppContext) -> (Scene, NodeI
 fn a_focus_query_in_a_focus_listener_keeps_the_drawn_focus_of_the_frame(cx: &mut TestAppContext) {
     let (scene, first, second) = focus_and_query_in_a_focus_listener(cx);
 
-    let document = scene.cells.document.borrow();
-    assert!(document.tree().is_focused(first));
-    assert!(!document.tree().is_focused(second));
+    let focused = scene.cells.document.with(
+        |document, (first, second)| {
+            let tree = document.tree();
+            (tree.is_focused(first), tree.is_focused(second))
+        },
+        (first, second),
+    );
+    assert_eq!(focused, (true, false));
 }
 
 #[gpui::test]

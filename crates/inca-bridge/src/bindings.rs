@@ -13,5 +13,6 @@ mod install;
 pub(crate) mod members;
 
 pub use host::{Host, JsState};
+pub(crate) use host::{JsList, JsSlot};
 pub(crate) use install::Natives;
 pub use install::install;

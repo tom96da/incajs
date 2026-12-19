@@ -11,13 +11,12 @@ use rquickjs::{Ctx, Exception, IntoJs, Result as JsResult, Value};
 
 use inca_jsenv::class::{require, text};
 use inca_jsenv::required_prototype;
-use inca_node::{AttributeValue, NodeId, valid_attribute_name};
+use inca_node::{AttributeValue, NodeId, TreeError, valid_attribute_name};
 
 use crate::bindings::Host;
-use crate::bindings::convert::{JsNodeId, existing_node, or_null, throw_tree_error};
+use crate::bindings::convert::{JsNodeId, or_null, throw_tree_error};
 use crate::bindings::members::{Shared, accessor, method};
 use crate::node::handle::ELEMENT;
-use inca_document::DocumentState;
 
 pub(super) fn set_attribute<'js>(
     host: Rc<Host>,
@@ -25,7 +24,7 @@ pub(super) fn set_attribute<'js>(
     move |ctx, JsNodeId(node_id), key, raw| {
         let value = attribute_value_from_js(&ctx, &raw)?;
         check_attribute_name(&ctx, &key)?;
-        store_attribute(&ctx, &mut host.document.borrow_mut(), node_id, &key, value)
+        store_attribute(&ctx, &host, node_id, key, value)
     }
 }
 
@@ -45,66 +44,91 @@ pub(super) fn check_attribute_name(ctx: &Ctx<'_>, name: &str) -> JsResult<()> {
 /// `style` and prints its warnings, and queues the focus re-check the key needs.
 pub(super) fn store_attribute(
     ctx: &Ctx<'_>,
-    host: &mut DocumentState,
+    host: &Host,
     node_id: NodeId,
-    name: &str,
+    name: String,
     value: AttributeValue,
 ) -> JsResult<()> {
-    host.set_attribute(node_id, name, value)
-        .map_err(|err| throw_tree_error(ctx, err))?;
-    Ok(())
+    host.document
+        .with_mut(
+            |document, (node_id, name, value): (_, String, _)| {
+                document.set_attribute(node_id, &name, value).map(drop)
+            },
+            (node_id, name, value),
+        )
+        .map_err(|err| throw_tree_error(ctx, err))
 }
 
 /// Removes the attribute `name` of the node `node_id` and queues the focus re-check the key needs.
 pub(super) fn drop_attribute(
     ctx: &Ctx<'_>,
-    host: &mut DocumentState,
+    host: &Host,
     node_id: NodeId,
-    name: &str,
+    name: String,
 ) -> JsResult<()> {
-    host.remove_attribute(node_id, name)
-        .map_err(|err| throw_tree_error(ctx, err))?;
-    Ok(())
+    host.document
+        .with_mut(
+            |document, (node_id, name): (_, String)| {
+                document.remove_attribute(node_id, &name).map(drop)
+            },
+            (node_id, name),
+        )
+        .map_err(|err| throw_tree_error(ctx, err))
 }
 
 pub(super) fn get_attribute<'js>(
     host: Rc<Host>,
 ) -> impl Fn(Ctx<'js>, JsNodeId, String) -> JsResult<Value<'js>> {
     move |ctx, JsNodeId(node_id), key| {
-        let host = host.document.borrow();
         let key = folded_key(&ctx, &host, node_id, &key)?;
-        let node = existing_node(&ctx, host.tree(), node_id)?;
-        attribute_value_to_js(&ctx, node.attributes().get(&key))
+        let value = host.document.with(
+            |document, (node_id, key): (_, String)| {
+                let node = document.tree().get(node_id)?;
+                node.attributes().get(&key).cloned()
+            },
+            (node_id, key),
+        );
+        attribute_value_to_js(&ctx, value.as_ref())
     }
 }
 
 pub(super) fn remove_attribute<'js>(
     host: Rc<Host>,
 ) -> impl Fn(Ctx<'js>, JsNodeId, String) -> JsResult<()> {
-    move |ctx, JsNodeId(node_id), key| {
-        drop_attribute(&ctx, &mut host.document.borrow_mut(), node_id, &key)
-    }
+    move |ctx, JsNodeId(node_id), key| drop_attribute(&ctx, &host, node_id, key)
 }
 
 /// The key `name` has on the node `node_id`.
 pub(super) fn folded_key(
     ctx: &Ctx<'_>,
-    host: &DocumentState,
+    host: &Host,
     node_id: NodeId,
     name: &str,
 ) -> JsResult<String> {
-    Ok(existing_node(ctx, host.tree(), node_id)?
-        .attribute_key(name)
-        .into_owned())
+    host.document
+        .with(
+            |document, (node_id, name): (_, String)| {
+                let node = document.tree().get(node_id)?;
+                Some(node.attribute_key(&name).into_owned())
+            },
+            (node_id, name.to_owned()),
+        )
+        .ok_or_else(|| throw_tree_error(ctx, TreeError::NodeNotFound(node_id)))
 }
 
 pub(super) fn attribute_names<'js>(
     host: Rc<Host>,
 ) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Vec<String>> {
     move |ctx, JsNodeId(node_id)| {
-        let host = host.document.borrow();
-        let node = existing_node(&ctx, host.tree(), node_id)?;
-        Ok(node.attributes().keys().cloned().collect())
+        host.document
+            .with(
+                |document, node_id| {
+                    let node = document.tree().get(node_id)?;
+                    Some(node.attributes().keys().cloned().collect())
+                },
+                node_id,
+            )
+            .ok_or_else(|| throw_tree_error(&ctx, TreeError::NodeNotFound(node_id)))
     }
 }
 
@@ -145,12 +169,16 @@ pub(super) fn attribute_value_to_js<'js>(
 /// The attribute `name` of the node `id` as text, `None` when the node or the attribute is
 /// missing. The name is folded to the key the node gives it.
 fn read_attribute(host: &Shared, id: NodeId, name: &str) -> Option<String> {
-    let host = host.document.borrow();
-    let node = host.tree().get(id)?;
-    let key = node.attribute_key(name);
-    node.attributes()
-        .get(key.as_ref())
-        .map(AttributeValue::text)
+    host.document.with(
+        |document, (id, name): (_, String)| {
+            let node = document.tree().get(id)?;
+            let key = node.attribute_key(&name);
+            node.attributes()
+                .get(key.as_ref())
+                .map(AttributeValue::text)
+        },
+        (id, name.to_owned()),
+    )
 }
 
 /// Stores the text `value` under `name`; a freed node ignores it. The name is checked first.
@@ -162,11 +190,16 @@ fn write_attribute(
     value: String,
 ) -> JsResult<()> {
     check_attribute_name(ctx, name)?;
-    let mut host = host.document.borrow_mut();
-    if host.tree().get(id).is_none() {
+    if !host.exists(id) {
         return Ok(());
     }
-    store_attribute(ctx, &mut host, id, name, AttributeValue::String(value))
+    store_attribute(
+        ctx,
+        host,
+        id,
+        name.to_owned(),
+        AttributeValue::String(value),
+    )
 }
 
 /// Defines `id` or `className`, which read and write the attribute `attribute`.
@@ -245,11 +278,10 @@ pub(super) fn install_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
         |ctx, host, id, _, args| {
             require(ctx, "removeAttribute", args, 1)?;
             let name = text(ctx, &args[0])?;
-            let mut host = host.document.borrow_mut();
-            if host.tree().get(id).is_none() {
+            if !host.exists(id) {
                 return Ok(());
             }
-            drop_attribute(ctx, &mut host, id, &name)
+            drop_attribute(ctx, host, id, name)
         },
     )?;
     method(
@@ -260,14 +292,14 @@ pub(super) fn install_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
         0,
         &ELEMENT,
         |_, host, id, _, _| {
-            Ok(host
-                .document
-                .borrow()
-                .tree()
-                .get(id)
-                .map_or_else(Vec::new, |node| {
-                    node.attributes().keys().cloned().collect::<Vec<_>>()
-                }))
+            Ok(host.document.with(
+                |document, id| {
+                    document.tree().get(id).map_or_else(Vec::new, |node| {
+                        node.attributes().keys().cloned().collect::<Vec<_>>()
+                    })
+                },
+                id,
+            ))
         },
     )
 }
@@ -657,7 +689,7 @@ mod tests {
         );
 
         let id = u32::try_from(got.as_u64().unwrap()).unwrap();
-        let tab_dirty = host.document.borrow_mut().take_tab_dirty();
+        let tab_dirty = host.take_tab_dirty();
         assert!(tab_dirty.contains(&id));
     }
 
@@ -673,6 +705,6 @@ mod tests {
         );
 
         let id = u32::try_from(got.as_u64().unwrap()).unwrap();
-        assert!(host.document.borrow_mut().take_tab_dirty().contains(&id));
+        assert!(host.take_tab_dirty().contains(&id));
     }
 }

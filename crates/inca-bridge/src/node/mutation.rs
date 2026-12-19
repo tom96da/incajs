@@ -50,15 +50,6 @@ pub(crate) fn removed_array<'js>(ctx: &Ctx<'js>, lists: &[Vec<NodeId>]) -> JsRes
     array_of(ctx, arrays)
 }
 
-/// [`removed_lists`] as an array.
-pub(crate) fn removed_subtrees<'js>(
-    ctx: &Ctx<'js>,
-    tree: &VirtualTree,
-    candidates: &[NodeId],
-) -> JsResult<Array<'js>> {
-    removed_array(ctx, &removed_lists(tree, candidates))
-}
-
 /// The array `[top, ids]` of an insertion's [`Placed`].
 pub(crate) fn placed_array<'js>(ctx: &Ctx<'js>, placed: &Placed) -> JsResult<Array<'js>> {
     let ids = array_of(ctx, placed.ids.iter().copied())?.into_value();
@@ -88,17 +79,21 @@ fn replace_child<'js>(
     host: Rc<Host>,
 ) -> impl Fn(Ctx<'js>, JsNodeId, JsNodeId, JsNodeId) -> JsResult<Array<'js>> {
     move |ctx, JsNodeId(parent_id), JsNodeId(node_id), JsNodeId(child_id)| {
-        let (placed, removed) = {
-            let mut document = host.document.borrow_mut();
-            let moving = document.tree().moving(&[node_id]);
-            document
-                .replace_child(&*host.window.borrow(), parent_id, node_id, child_id)
-                .map_err(|err| throw_tree_error(&ctx, err))?;
-            (
-                document.tree().placed(parent_id, &moving),
-                removed_lists(document.tree(), &[child_id]),
+        let (placed, removed) = host
+            .document
+            .with_mut_viewing(
+                &host.window,
+                |document, view, (parent_id, node_id, child_id)| {
+                    let moving = document.tree().moving(&[node_id]);
+                    document.replace_child(view, parent_id, node_id, child_id)?;
+                    Ok((
+                        document.tree().placed(parent_id, &moving),
+                        removed_lists(document.tree(), &[child_id]),
+                    ))
+                },
+                (parent_id, node_id, child_id),
             )
-        };
+            .map_err(|err| throw_tree_error(&ctx, err))?;
         array_of(
             &ctx,
             [
@@ -114,11 +109,18 @@ fn remove_child<'js>(
     host: Rc<Host>,
 ) -> impl Fn(Ctx<'js>, JsNodeId, JsNodeId) -> JsResult<Array<'js>> {
     move |ctx, JsNodeId(parent_id), JsNodeId(child_id)| {
-        let mut document = host.document.borrow_mut();
-        document
-            .remove_child(&*host.window.borrow(), parent_id, child_id)
+        let removed = host
+            .document
+            .with_mut_viewing(
+                &host.window,
+                |document, view, (parent_id, child_id)| {
+                    document.remove_child(view, parent_id, child_id)?;
+                    Ok(removed_lists(document.tree(), &[child_id]))
+                },
+                (parent_id, child_id),
+            )
             .map_err(|err| throw_tree_error(&ctx, err))?;
-        removed_subtrees(&ctx, document.tree(), &[child_id])
+        removed_array(&ctx, &removed)
     }
 }
 
@@ -133,7 +135,7 @@ fn replace_with_text<'js>(
         } else {
             vec![InsertArg::Text(text)]
         };
-        let inserted = insert_planned(&ctx, &host, node_id, Placement::ReplaceChildren, &nodes)?
+        let inserted = insert_planned(&ctx, &host, node_id, Placement::ReplaceChildren, nodes)?
             .map(|(inserted, _)| inserted);
         let array = Array::new(ctx.clone())?;
         let (text_id, removed) = inserted.map_or((None, Vec::new()), |made| {
@@ -143,10 +145,11 @@ fn replace_with_text<'js>(
             Some(id) => array.set(0, id)?,
             None => array.set(0, Value::new_null(ctx.clone()))?,
         }
-        array.set(
-            1,
-            removed_subtrees(&ctx, host.document.borrow().tree(), &removed)?,
-        )?;
+        let removed = host.document.with(
+            |document, removed: Vec<NodeId>| removed_lists(document.tree(), &removed),
+            removed,
+        );
+        array.set(1, removed_array(&ctx, &removed)?)?;
         Ok(array)
     }
 }
@@ -155,23 +158,26 @@ fn replace_with_text<'js>(
 /// in pre-order. Its listeners stay. An unknown id returns an empty list.
 fn remove_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<Vec<u32>> {
     move |ctx, JsNodeId(node_id)| {
-        let mut document = host.document.borrow_mut();
-        let Some(parent_id) = document
-            .tree()
-            .get(node_id)
-            .map(inca_node::VirtualNode::parent)
-        else {
-            return Ok(Vec::new());
-        };
-        if let Some(parent_id) = parent_id {
-            document
-                .remove_child(&*host.window.borrow(), parent_id, node_id)
-                .map_err(|err| throw_tree_error(&ctx, err))?;
-        }
-        document
-            .hold(node_id)
-            .map_err(|err| throw_tree_error(&ctx, err))?;
-        Ok(document.tree().subtree(node_id))
+        host.document
+            .with_mut_viewing(
+                &host.window,
+                |document, view, node_id| {
+                    let Some(parent_id) = document
+                        .tree()
+                        .get(node_id)
+                        .map(inca_node::VirtualNode::parent)
+                    else {
+                        return Ok(Vec::new());
+                    };
+                    if let Some(parent_id) = parent_id {
+                        document.remove_child(view, parent_id, node_id)?;
+                    }
+                    document.hold(node_id)?;
+                    Ok(document.tree().subtree(node_id))
+                },
+                node_id,
+            )
+            .map_err(|err| throw_tree_error(&ctx, err))
     }
 }
 
@@ -184,14 +190,18 @@ fn insert_child<'js>(
     node_id: NodeId,
     reference_id: Option<NodeId>,
 ) -> JsResult<Array<'js>> {
-    let placed = {
-        let mut document = host.document.borrow_mut();
-        let moving = document.tree().moving(&[node_id]);
-        document
-            .insert_before(&*host.window.borrow(), parent_id, node_id, reference_id)
-            .map_err(|err| throw_tree_error(ctx, err))?;
-        document.tree().placed(parent_id, &moving)
-    };
+    let placed = host
+        .document
+        .with_mut_viewing(
+            &host.window,
+            |document, view, (parent_id, node_id, reference_id)| {
+                let moving = document.tree().moving(&[node_id]);
+                document.insert_before(view, parent_id, node_id, reference_id)?;
+                Ok(document.tree().placed(parent_id, &moving))
+            },
+            (parent_id, node_id, reference_id),
+        )
+        .map_err(|err| throw_tree_error(ctx, err))?;
     placed_array(ctx, &placed)
 }
 
@@ -199,12 +209,11 @@ fn insert_child<'js>(
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use std::cell::RefCell;
-    use std::rc::Rc;
-
+    use inca_jsfence::ScopedCell;
     use rstest::rstest;
 
-    use crate::test_support::{TestView, callback_ids, error_name};
+    use crate::Host;
+    use crate::test_support::{TestView, error_name, offset_of, set_offset};
     use crate::tests::{callback_stored, engine_with_family, engine_with_family_view};
     use inca_document::EventTargetId;
 
@@ -225,11 +234,11 @@ mod tests {
     #[test]
     fn remove_child_ignores_an_unknown_child() {
         let (engine, host) = engine_with_family();
-        host.document.borrow_mut().take_tab_dirty();
+        host.take_tab_dirty();
 
         assert_eq!(error_name(&engine, "n.removeChild(p, 999)"), "none");
 
-        assert!(host.document.borrow_mut().take_tab_dirty().is_empty());
+        assert!(host.take_tab_dirty().is_empty());
     }
 
     #[rstest]
@@ -284,11 +293,11 @@ mod tests {
                 ",
             )
             .unwrap();
-        host.document.borrow_mut().take_tab_dirty();
+        host.take_tab_dirty();
         engine.eval::<()>("n.appendChild(p, g);").unwrap();
         let ids: Vec<u32> = engine.eval("[g1, g2]").unwrap();
 
-        let queued = host.document.borrow_mut().take_tab_dirty();
+        let queued = host.take_tab_dirty();
 
         assert!(ids.iter().all(|id| queued.contains(id)));
     }
@@ -306,7 +315,7 @@ mod tests {
             .unwrap();
         let a: u32 = engine.eval("a").unwrap();
 
-        assert!(host.document.borrow_mut().take_tab_dirty().contains(&a));
+        assert!(host.take_tab_dirty().contains(&a));
     }
 
     #[test]
@@ -319,14 +328,16 @@ mod tests {
                 ",
             )
             .unwrap();
-        host.document.borrow_mut().take_tab_dirty();
+        host.take_tab_dirty();
 
         assert_eq!(error_name(&engine, "n.removeChild(p, x)"), "NotFoundError");
 
-        assert!(host.document.borrow_mut().take_tab_dirty().is_empty());
+        assert!(host.take_tab_dirty().is_empty());
         let x: u32 = engine.eval("x").unwrap();
-        let host = host.document.borrow();
-        assert!(host.tree().get(x).unwrap().parent().is_some());
+        assert!(host.document.with(
+            |document, x| document.tree().get(x).unwrap().parent().is_some(),
+            x,
+        ));
     }
 
     #[rstest]
@@ -378,20 +389,10 @@ mod tests {
         (0., 0.)
     }
 
-    /// The offset the view holds for the node `id`.
-    fn offset_of(view: &Rc<RefCell<TestView>>, id: u32) -> (f32, f32) {
-        view.borrow()
-            .offsets
-            .borrow()
-            .get(&id)
-            .copied()
-            .unwrap_or_default()
-    }
-
     /// Scrolls `div` and `inner` (a child of `div`) to a non-zero offset.
-    fn scrolled(view: &Rc<RefCell<TestView>>, ids: &[u32]) {
+    fn scrolled(view: &ScopedCell<TestView>, ids: &[u32]) {
         for &id in ids {
-            view.borrow().offsets.borrow_mut().insert(id, (3., 40.));
+            set_offset(view, id, (3., 40.));
         }
     }
 
@@ -493,11 +494,9 @@ mod tests {
             ))
             .unwrap();
 
-        host.document
-            .borrow_mut()
-            .sweep(&mut *host.window.borrow_mut());
+        host.sweep_orphans();
 
-        assert!(host.document.borrow().tree().get(top).is_some());
+        assert!(host.exists(top));
     }
 
     #[test]
@@ -514,10 +513,9 @@ mod tests {
             ))
             .unwrap();
 
-        let document = host.document.borrow();
         for (&id, &callback) in lists[0].iter().zip(&lists[1]) {
             assert_eq!(
-                callback_ids(document.listeners(), EventTargetId::Node(id), "click"),
+                host.callback_ids(EventTargetId::Node(id), "click"),
                 [callback]
             );
             assert!(callback_stored(&engine, callback));
@@ -563,13 +561,7 @@ mod tests {
                 ",
             )
             .unwrap();
-        assert_eq!(
-            host.document.borrow().focus().active_node(
-                host.document.borrow().tree(),
-                host.document.borrow().style()
-            ),
-            Some(kid)
-        );
+        assert_eq!(active_node(&host), Some(kid));
 
         engine
             .eval::<()>(
@@ -580,13 +572,18 @@ mod tests {
             )
             .unwrap();
 
-        assert_eq!(
-            host.document.borrow().focus().active_node(
-                host.document.borrow().tree(),
-                host.document.borrow().style()
-            ),
-            None
-        );
+        assert_eq!(active_node(&host), None);
+    }
+
+    fn active_node(host: &Host) -> Option<u32> {
+        host.document.with(
+            |document, ()| {
+                document
+                    .focus()
+                    .active_node(document.tree(), document.style())
+            },
+            (),
+        )
     }
 
     /// `a` gets the child `k` and `listed` evaluates `call` and names each returned id.

@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use rquickjs::{Ctx, Object, Result as JsResult, Value};
 
-use inca_document::{NodeBox, geometry};
+use inca_document::{NodeBox, View, geometry};
 use inca_jsenv::geometry::dom_rect;
 use inca_jsenv::required_prototype;
 use inca_node::{Link, NodeId};
@@ -21,10 +21,10 @@ use crate::node::handle::{ELEMENT, HTML_ELEMENT};
 /// The box of the node `id` in the last drawn frame. A node that is not connected has none,
 /// whatever the frame record still holds, and an id the tree does not have is not connected.
 fn recorded_box(host: &Host, id: NodeId) -> Option<NodeBox> {
-    if !host.document.borrow().tree().is_connected(id) {
+    if !host.is_connected(id) {
         return None;
     }
-    host.window.borrow().node_box(id)
+    host.window.with(View::node_box, id)
 }
 
 /// The box of the node `id` as numbers: `x`, `y`, `width`, `height`, the border, the scroll
@@ -79,7 +79,10 @@ fn offset_of(host: &Shared, id: NodeId) -> (f64, f64) {
     let Some(b) = recorded_box(host, id) else {
         return (0.0, 0.0);
     };
-    let parent = host.document.borrow().tree().linked(id, Link::Parent, true);
+    let parent = host.document.with(
+        |document, id| document.tree().linked(id, Link::Parent, true),
+        id,
+    );
     let origin = parent.and_then(|parent| recorded_box(host, parent));
     let (x, y) = geometry::offset_of(&b, origin.as_ref());
     (rounded(x), rounded(y))
@@ -359,7 +362,12 @@ mod tests {
                 ",
             )
             .unwrap();
-        view.borrow_mut().boxes.insert(node, layout(1.5));
+        view.with_mut(
+            |view, node| {
+                view.boxes.insert(node, layout(1.5));
+            },
+            node,
+        );
 
         let read: Vec<f64> = engine
             .eval(&format!("__inca_native__.layoutOf({node})"))
@@ -396,7 +404,12 @@ mod tests {
                 ",
             )
             .unwrap();
-        view.borrow_mut().boxes.insert(node, layout(1.5));
+        view.with_mut(
+            |view, node| {
+                view.boxes.insert(node, layout(1.5));
+            },
+            node,
+        );
 
         let got: Vec<bool> = engine
             .eval("[__inca_native__.layoutOf(id) === null, __inca_native__.layoutOf(999) === null]")

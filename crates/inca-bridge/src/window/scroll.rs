@@ -23,7 +23,8 @@ use crate::element::{connected_scroll, move_scroll};
 
 /// The document element, read in a borrow that ends before the caller borrows the document again.
 fn document_element(host: &Host) -> Option<NodeId> {
-    host.document.borrow().tree().document_element()
+    host.document
+        .with(|document, ()| document.tree().document_element(), ())
 }
 
 /// Defines the scroll offset accessor `key`, which reads the axis `axis` of the viewport. A write
@@ -98,23 +99,25 @@ pub(crate) fn install(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use std::cell::RefCell;
     use std::rc::Rc;
 
     use rstest::rstest;
     use serde_json::json;
 
     use inca_jsenv::Engine;
+    use inca_jsfence::ScopedCell;
     use inca_node::NodeId;
 
-    use crate::test_support::{TestView, engine_with_view};
+    use crate::test_support::{
+        TestView, engine_with_view, offset_of as offset, set_max, set_offset,
+    };
     use crate::tests::{read, settled};
 
     /// An engine with the globals `w`, the window handle, and `html`, the document element, whose
     /// viewport is at `at` with a largest offset of `100` on each axis.
-    fn viewport_at(at: (f32, f32)) -> (Engine, Rc<RefCell<TestView>>, NodeId) {
+    fn viewport_at(at: (f32, f32)) -> (Engine, Rc<ScopedCell<TestView>>, NodeId) {
         let (engine, host, view) = engine_with_view();
-        let html = host.document.borrow().tree().document_element().unwrap();
+        let html = super::document_element(&host).unwrap();
         engine
             .eval::<()>(&format!(
                 r"
@@ -124,32 +127,22 @@ mod tests {
                 "
             ))
             .unwrap();
-        view.borrow_mut().max.insert(html, (100.0, 100.0));
-        view.borrow().offsets.borrow_mut().insert(html, at);
+        set_max(&view, html, (100.0, 100.0));
+        set_offset(&view, html, at);
         (engine, view, html)
     }
 
     /// [`viewport_at`] after the document element was removed from the document, with its offset
     /// still at `at`.
-    fn without_document_element(at: (f32, f32)) -> (Engine, Rc<RefCell<TestView>>, NodeId) {
+    fn without_document_element(at: (f32, f32)) -> (Engine, Rc<ScopedCell<TestView>>, NodeId) {
         let (engine, view, html) = viewport_at(at);
         engine
             .eval::<()>(&format!(
                 "__inca_native__.removeChild(__inca_native__.documentNodeId(), {html})"
             ))
             .unwrap();
-        view.borrow().offsets.borrow_mut().insert(html, at);
+        set_offset(&view, html, at);
         (engine, view, html)
-    }
-
-    /// The offset the last scroll write left on the node `id`.
-    fn offset(view: &Rc<RefCell<TestView>>, id: NodeId) -> (f32, f32) {
-        view.borrow()
-            .offsets
-            .borrow()
-            .get(&id)
-            .copied()
-            .unwrap_or_default()
     }
 
     #[rstest]

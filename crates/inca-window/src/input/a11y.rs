@@ -20,10 +20,12 @@ impl EventDispatcher {
         cx: &mut App,
     ) {
         let macos = cfg!(target_os = "macos");
-        self.cells
-            .document
-            .borrow_mut()
-            .select_text_control_bytes(node, anchor, focus, macos);
+        self.cells.document.with_mut(
+            |document, (node, anchor, focus, macos)| {
+                document.select_text_control_bytes(node, anchor, focus, macos);
+            },
+            (node, anchor, focus, macos),
+        );
         self.text_changed(node, window, cx);
     }
 
@@ -44,8 +46,7 @@ impl EventDispatcher {
             // `commit_text_control` reports no `change` without the baseline of a focus.
             self.cells
                 .document
-                .borrow_mut()
-                .begin_text_control_focus(node);
+                .with_mut(inca_document::DocumentState::begin_text_control_focus, node);
         }
         let state = self.text_control_state(node);
         let range = if whole {
@@ -69,8 +70,7 @@ impl EventDispatcher {
         let change = self
             .cells
             .document
-            .borrow_mut()
-            .end_text_control_focus(node);
+            .with_mut(inca_document::DocumentState::end_text_control_focus, node);
         if change {
             self.fire_change(node, window, cx);
         }
@@ -80,6 +80,7 @@ impl EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
+    use crate::test_support::remove;
     use std::cell::Cell;
     use std::rc::Rc;
 
@@ -106,9 +107,13 @@ mod tests {
     }
 
     fn user_valid(s: &InputScene) -> bool {
-        let document = s.cells.document.borrow();
-        let control = document.tree().control_state(s.input);
-        control.is_some_and(inca_node::ControlState::has_user_validity)
+        s.cells.document.with(
+            |document, input| {
+                let control = document.tree().control_state(input);
+                control.is_some_and(inca_node::ControlState::has_user_validity)
+            },
+            s.input,
+        )
     }
 
     #[gpui::test]
@@ -245,13 +250,15 @@ mod tests {
         let seen = Rc::new(Cell::new(false));
         let (input, seen_in) = (s.input, Rc::clone(&seen));
         act_at(&s, input, "change", move |cells| {
-            let document = cells.document.borrow();
-            seen_in.set(
-                document
-                    .tree()
-                    .control_state(input)
-                    .is_some_and(inca_node::ControlState::has_user_validity),
-            );
+            seen_in.set(cells.document.with(
+                |document, input| {
+                    document
+                        .tree()
+                        .control_state(input)
+                        .is_some_and(inca_node::ControlState::has_user_validity)
+                },
+                input,
+            ));
         });
 
         set_value(&s, cx, "");
@@ -290,10 +297,7 @@ mod tests {
         record(&s, s.input, EVENTS);
         let (parent, input) = (s.parent, s.input);
         act_at(&s, input, "beforeinput", move |cells| {
-            let mut document = cells.document.borrow_mut();
-            document
-                .remove_child(&*cells.window.borrow(), parent, input)
-                .unwrap();
+            remove(cells, parent, input);
         });
 
         set_value(&s, cx, "xy");
@@ -309,14 +313,20 @@ mod tests {
         record(&s, s.input, EVENTS);
         let input = s.input;
         act_at(&s, input, "beforeinput", move |cells| {
-            let mut document = cells.document.borrow_mut();
-            let _ = document.destroy_node(&mut *cells.window.borrow_mut(), input);
+            let _ = cells.document.with_mut_both(
+                &cells.window,
+                |document, window, input| document.destroy_node(window, input),
+                input,
+            );
         });
 
         set_value(&s, cx, "xy");
 
         assert_eq!(types(&s), ["beforeinput"]);
-        assert!(s.cells.document.borrow().text_control(input).is_none());
+        assert!(s.cells.document.with(
+            |document, input| document.text_control(input).is_none(),
+            input
+        ));
     }
 
     #[gpui::test]

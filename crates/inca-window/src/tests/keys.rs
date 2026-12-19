@@ -3,20 +3,22 @@
 
 //! The scene the key tests run on.
 
-use crate::test_support::body;
+use crate::test_support::{TestRoot, append, body_of, cells, create};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui::{App, AppContext as _, Keystroke, TestAppContext, Window, WindowHandle, WindowId};
 use inca_document::{EventPayload, EventTargetId, KeyPayload};
 use inca_gpui::{EventSink, InputRequest};
+use inca_jsfence::ScopedCell;
 use inca_node::NodeId;
 
 use super::{FakeScript, Walked, fake_dispatcher_on, mouse_at};
-use crate::test_support::{TestRoot, cells};
 use crate::{Cells, EventDispatcher};
 
 type Rule = Box<dyn Fn(&Walked) -> bool>;
+/// The rules a walk runs.
+type Rules = Rc<RefCell<Vec<Rule>>>;
 
 /// Two buttons, a focusable div (`field`) and a div without a tab index (`plain`) under one
 /// parent. [`scene`] and [`input_scene`] run the dispatch on a [`FakeScript`]. A listener
@@ -34,18 +36,16 @@ pub(crate) struct Scene {
     fake: Rc<FakeScript>,
     cancel: Rc<Cell<bool>>,
     cancel_parent: Rc<Cell<bool>>,
-    rules: Rc<RefCell<Vec<Rule>>>,
-    watched: RefCell<Vec<NodeId>>,
-    seen: RefCell<Vec<Walked>>,
+    rules: Rules,
+    watched: ScopedCell<Vec<NodeId>>,
+    seen: ScopedCell<Vec<Walked>>,
 }
 
 /// The nodes of a [`Scene`]. The field is an `input` holding `value` for `Some(value)`.
 fn tree(cells: &Cells, value: Option<&str>) -> [NodeId; 5] {
-    let mut h = cells.document.borrow_mut();
-    let root = body(&h);
-    let parent = h.create_node("div").unwrap();
-    h.append_child(&*cells.window.borrow(), root, parent)
-        .unwrap();
+    let root = body_of(cells);
+    let parent = create(cells, "div");
+    append(cells, root, parent);
     let tags = [
         "button",
         "button",
@@ -53,18 +53,31 @@ fn tree(cells: &Cells, value: Option<&str>) -> [NodeId; 5] {
         "div",
     ];
     let [first, second, field, plain] = tags.map(|tag| {
-        let node = h.create_node(tag).unwrap();
-        h.append_child(&*cells.window.borrow(), parent, node)
-            .unwrap();
+        let node = create(cells, tag);
+        append(cells, parent, node);
         node
     });
     match value {
         Some(value) => {
-            h.set_style_prop(field, "width", 100.0).unwrap();
-            h.set_style_prop(field, "text_size", 10.0).unwrap();
-            h.seed_text_control_value(field, value);
+            cells.document.with_mut(
+                |document, field| document.set_style_prop(field, "width", 100.0).unwrap(),
+                field,
+            );
+            cells.document.with_mut(
+                |document, field| document.set_style_prop(field, "text_size", 10.0).unwrap(),
+                field,
+            );
+            cells.document.with_mut(
+                |document, (field, value): (_, String)| {
+                    document.seed_text_control_value(field, &value);
+                },
+                (field, value.to_owned()),
+            );
         }
-        None => h.set_attribute(field, "tabindex", "0").unwrap(),
+        None => cells.document.with_mut(
+            |document, field| document.set_attribute(field, "tabindex", "0").unwrap(),
+            field,
+        ),
     }
     [parent, first, second, field, plain]
 }
@@ -103,7 +116,7 @@ fn fake_scene(cx: &mut TestAppContext, value: Option<&str>) -> Scene {
     let [parent, first, second, field, plain] = tree(&cells, value);
     let (dispatcher, fake) = fake_dispatcher_on(&cells);
     let (cancel, cancel_parent) = (Rc::new(Cell::new(false)), Rc::new(Cell::new(false)));
-    let rules: Rc<RefCell<Vec<Rule>>> = Rc::default();
+    let rules = Rules::default();
     {
         let (cancel, cancel_parent, rules) = (
             Rc::clone(&cancel),
@@ -113,9 +126,10 @@ fn fake_scene(cx: &mut TestAppContext, value: Option<&str>) -> Scene {
         fake.on_walk(move |walked| {
             let key = matches!(walked.name.as_str(), "keydown" | "keyup");
             let mut canceled = key && (cancel.get() || cancel_parent.get());
-            for rule in rules.borrow().iter() {
-                canceled |= rule(walked);
-            }
+            canceled |= rules
+                .borrow()
+                .iter()
+                .fold(false, |any, rule| rule(walked) | any);
             canceled
         });
     }
@@ -142,20 +156,24 @@ fn fake_scene(cx: &mut TestAppContext, value: Option<&str>) -> Scene {
         cancel,
         cancel_parent,
         rules,
-        watched: RefCell::new(vec![first, second, field]),
-        seen: RefCell::default(),
+        watched: ScopedCell::new(vec![first, second, field]),
+        seen: ScopedCell::new(Vec::new()),
     }
 }
 
 impl Scene {
     pub(crate) fn focus(&self, cx: &mut TestAppContext, node: NodeId) {
-        self.cells.document.borrow_mut().request_focus(node, false);
+        self.cells
+            .document
+            .with_mut(|document, node| document.request_focus(node, false), node);
         self.in_window(cx, |_, window, cx| window.draw(cx).clear(cx));
         cx.run_until_parked();
     }
 
     pub(crate) fn blur(&self, cx: &mut TestAppContext, node: NodeId) {
-        self.cells.document.borrow_mut().request_blur(node);
+        self.cells
+            .document
+            .with_mut(inca_document::DocumentState::request_blur, node);
         self.in_window(cx, |_, window, cx| window.draw(cx).clear(cx));
         cx.run_until_parked();
     }
@@ -213,12 +231,10 @@ impl Scene {
 
     /// The text state of the input field.
     pub(crate) fn state(&self) -> inca_document::TextControlState {
-        self.cells
-            .document
-            .borrow()
-            .text_control(self.field)
-            .unwrap()
-            .clone()
+        self.cells.document.with(
+            |document, field| document.text_control(field).unwrap().clone(),
+            self.field,
+        )
     }
 
     pub(crate) fn mouse_down(&self, cx: &mut TestAppContext, node: NodeId) {
@@ -255,15 +271,19 @@ impl Scene {
 
     /// Every walk since the scene was made or [`Self::forget`] was last called.
     pub(crate) fn walks(&self) -> Vec<Walked> {
-        let mut seen = self.seen.borrow_mut();
-        seen.extend(self.fake.take());
-        seen.clone()
+        self.seen.with_mut(
+            |seen, taken: Vec<Walked>| {
+                seen.extend(taken);
+                seen.clone()
+            },
+            self.fake.take(),
+        )
     }
 
     /// Drops the walks so far.
     pub(crate) fn forget(&self) {
         self.walks();
-        self.seen.borrow_mut().clear();
+        self.seen.with_mut(|seen, ()| seen.clear(), ());
     }
 
     /// The types of the walks at `node` that are one of `events`.
@@ -280,7 +300,7 @@ impl Scene {
     /// The nodes of the `click` walks at the first, the second, the field and the nodes of
     /// [`Self::watch`].
     pub(crate) fn clicks(&self) -> Vec<NodeId> {
-        let watched = self.watched.borrow();
+        let watched = self.watched.with(|watched, ()| watched.clone(), ());
         self.walks()
             .iter()
             .filter(|walked| walked.name == "click")
@@ -293,7 +313,7 @@ impl Scene {
 
     /// Makes [`Self::clicks`] report the clicks at `node` too.
     pub(crate) fn watch(&self, node: NodeId) {
-        self.watched.borrow_mut().push(node);
+        self.watched.with_mut(std::vec::Vec::push, node);
     }
 
     /// Cancels each `name` walk at `node`.

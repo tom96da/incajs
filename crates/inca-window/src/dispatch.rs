@@ -10,12 +10,13 @@
 //! callback each drain the job queue. A turn that changed what a frame reads requests a redraw.
 //! Rendering runs no script of its own.
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use gpui::{App, Window};
 use inca_gpui::Reveal;
+use inca_jsfence::ScopedCell;
 use inca_node::NodeId;
 
 use crate::script::Script;
@@ -54,10 +55,10 @@ pub(crate) struct State {
     /// [`EventDispatcher::sync_modifiers`] first reads them.
     pub(crate) held_modifiers: Cell<Option<gpui::Modifiers>>,
     /// The containers `gpui` reports as hovered.
-    pub(crate) hovered: RefCell<BTreeSet<NodeId>>,
+    pub(crate) hovered: ScopedCell<BTreeSet<NodeId>>,
     /// The deepest hovered container the hover events last reported and its
     /// ancestors, nearest first.
-    pub(crate) hover_prev: RefCell<Vec<NodeId>>,
+    pub(crate) hover_prev: ScopedCell<Vec<NodeId>>,
     /// Whether a hover report is waiting for the end of the update.
     pub(crate) hover_scheduled: Cell<bool>,
     /// Whether the update being handled already reported its deepest
@@ -79,7 +80,7 @@ pub(crate) struct State {
     pub(crate) vertical_goal: Cell<Option<(NodeId, usize, f32)>>,
     /// The task that sleeps until the next timer is due, or `None` before
     /// [`EventDispatcher::start_timers`] and after [`EventDispatcher::stop_timers`].
-    pub(crate) timer_pump: RefCell<Option<gpui::Task<()>>>,
+    pub(crate) timer_pump: ScopedCell<Option<gpui::Task<()>>>,
     /// Whether the window holds a next-frame callback that runs the frame callbacks.
     pub(crate) frame_requested: Cell<bool>,
     /// Whether a task that fires the selection events is waiting to run.
@@ -101,10 +102,17 @@ impl EventDispatcher {
     /// focus or a style rule names `:hover` or `:active`. The render path asks once per frame.
     #[must_use]
     pub fn tracks_pointer(&self) -> bool {
-        let document = self.cells.document.borrow();
-        !document.listeners().is_empty()
-            || self.cells.window.borrow().focus.has_handles()
-            || document.style().uses_pointer_state(document.tree())
+        let cells = &self.cells;
+        cells
+            .document
+            .with(|document, ()| !document.listeners().is_empty(), ())
+            || cells
+                .window
+                .with(|window, ()| window.focus.has_handles(), ())
+            || cells.document.with(
+                |document, ()| document.style().uses_pointer_state(document.tree()),
+                (),
+            )
     }
 
     /// Takes the window's current modifier keys as the baseline for the next
@@ -172,7 +180,9 @@ mod tests {
         run: impl FnOnce(&EventDispatcher, &Cells, NodeId, &mut Window, &mut App),
     ) -> bool {
         let (dispatcher, cells, fake, window, node) = fake_focus_scene(cx);
-        cells.document.borrow_mut().request_focus(node, false);
+        cells
+            .document
+            .with_mut(|document, node| document.request_focus(node, false), node);
         cx.update_window(window.into(), |_, window, cx| {
             run(&dispatcher, &cells, node, window, cx);
         })
@@ -191,8 +201,10 @@ mod tests {
     #[gpui::test]
     fn a_turn_that_changed_the_tree_requests_a_redraw(cx: &mut TestAppContext) {
         assert!(frame_after_a_turn(cx, |cells, node| {
-            let mut document = cells.document.borrow_mut();
-            document.set_attribute(node, "class", "c").unwrap();
+            cells.document.with_mut(
+                |document, node| document.set_attribute(node, "class", "c").unwrap(),
+                node,
+            );
         }));
     }
 
@@ -201,17 +213,21 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         assert!(frame_after_a_turn(cx, |cells, node| {
-            let mut document = cells.document.borrow_mut();
-            document.queue_reveal(node, Align::Nearest, Align::Nearest);
+            cells.document.with_mut(
+                |document, node| document.queue_reveal(node, Align::Nearest, Align::Nearest),
+                node,
+            );
         }));
     }
 
     #[gpui::test]
     fn a_turn_that_wrote_a_scroll_offset_requests_a_redraw(cx: &mut TestAppContext) {
         assert!(frame_after_a_turn(cx, |cells, node| {
-            let document = cells.document.borrow();
-            let window = cells.window.borrow();
-            window.scroll_to(document.tree(), node, Some(1.0), None);
+            cells.window.with_mut_viewing(
+                &cells.document,
+                |window, document, node| window.scroll_to(document.tree(), node, Some(1.0), None),
+                node,
+            );
         }));
     }
 

@@ -19,7 +19,9 @@ impl EventDispatcher {
     /// `selectionchange` events, and requests another frame while a focus request waits. Call it
     /// first in the window's render.
     pub fn begin_frame(&self, window: &mut Window, cx: &mut App) {
-        self.cells.document.borrow_mut().report_sheet_warnings();
+        self.cells
+            .document
+            .with_mut(|document, ()| document.report_sheet_warnings(), ());
         self.sync_modifiers(window, false);
         let transitions = self.cells.apply_focus(window, cx);
         for transition in &transitions {
@@ -34,7 +36,11 @@ impl EventDispatcher {
         self.schedule_selection_events(window, cx);
         // A refresh requested while drawing has no effect, so a listener's own focus changes need
         // the next frame.
-        if self.cells.document.borrow().focus().has_queued_work() {
+        if self
+            .cells
+            .document
+            .with(|document, ()| document.focus().has_queued_work(), ())
+        {
             window.request_animation_frame();
         }
     }
@@ -53,7 +59,11 @@ impl EventDispatcher {
             self.drain_observed();
         }
         // The requests end when a frame leaves no orphan.
-        if self.cells.document.borrow().tree().has_orphans() {
+        if self
+            .cells
+            .document
+            .with(|document, ()| document.tree().has_orphans(), ())
+        {
             window.request_animation_frame();
         }
     }
@@ -97,29 +107,30 @@ impl EventDispatcher {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::Cells;
-    use crate::test_support::body;
+    use crate::test_support::{append, body_of, create};
     use crate::tests::{
         FakeScript, Frame, draw, fake_dispatcher, fake_focus_scene, fake_focusable_node, is_focused,
     };
     use gpui::{AppContext as _, TestAppContext};
     use std::rc::Rc;
+    use std::sync::Arc;
 
     #[gpui::test]
     fn a_frame_prints_the_warnings_of_a_style_sheet_once(cx: &mut TestAppContext) {
         let (dispatcher, cells, _fake) = fake_dispatcher();
-        let printed = cells.document.borrow_mut().record_warnings();
+        let printed = cells
+            .document
+            .with_mut(|document, ()| document.record_warnings(), ());
         {
-            let mut document = cells.document.borrow_mut();
-            let root = body(&document);
-            let style = document.create_node("style").unwrap();
-            let text = document.create_node("#text").unwrap();
-            document.set_data(text, ".a { bogus: 1 }").unwrap();
-            document
-                .append_child(&*cells.window.borrow(), style, text)
-                .unwrap();
-            document
-                .append_child(&*cells.window.borrow(), root, style)
-                .unwrap();
+            let root = body_of(&cells);
+            let style = create(&cells, "style");
+            let text = create(&cells, "#text");
+            cells.document.with_mut(
+                |document, text| document.set_data(text, ".a { bogus: 1 }").unwrap(),
+                text,
+            );
+            append(&cells, style, text);
+            append(&cells, root, style);
         }
         let window = cx.add_window(|_, _| Frame(Rc::new(dispatcher)));
 
@@ -135,26 +146,32 @@ mod tests {
     #[gpui::test]
     fn a_frame_writes_the_focus_a_request_asked_for(cx: &mut TestAppContext) {
         let (_dispatcher, cells, _fake, window, node) = fake_focus_scene(cx);
-        cells.document.borrow_mut().request_focus(node, true);
+        cells
+            .document
+            .with_mut(|document, node| document.request_focus(node, true), node);
 
         draw(cx, window);
 
-        assert!(is_focused(&cells.document.borrow(), node));
+        assert!(cells.document.with(is_focused, node));
     }
 
     #[gpui::test]
     fn a_frame_clears_the_focus_of_a_node_that_stops_being_focusable(cx: &mut TestAppContext) {
         let (_dispatcher, cells, _fake, window, node) = fake_focus_scene(cx);
-        cells.document.borrow_mut().request_focus(node, true);
+        cells
+            .document
+            .with_mut(|document, node| document.request_focus(node, true), node);
         draw(cx, window);
         {
-            let document = &mut *cells.document.borrow_mut();
-            document.remove_attribute(node, "tabindex").unwrap();
+            cells.document.with_mut(
+                |document, node| document.remove_attribute(node, "tabindex").unwrap(),
+                node,
+            );
         }
 
         draw(cx, window);
 
-        assert!(!is_focused(&cells.document.borrow(), node));
+        assert!(!cells.document.with(is_focused, node));
     }
 
     #[gpui::test]
@@ -162,12 +179,16 @@ mod tests {
         cx: &mut TestAppContext,
     ) {
         let (_dispatcher, cells, fake, window, node) = fake_focus_scene(cx);
-        cells.document.borrow_mut().request_focus(node, false);
+        cells
+            .document
+            .with_mut(|document, node| document.request_focus(node, false), node);
         draw(cx, window);
         fake.take();
         {
-            let document = &mut *cells.document.borrow_mut();
-            document.remove_attribute(node, "tabindex").unwrap();
+            cells.document.with_mut(
+                |document, node| document.remove_attribute(node, "tabindex").unwrap(),
+                node,
+            );
         }
 
         draw(cx, window);
@@ -185,7 +206,9 @@ mod tests {
             .update_window(window.into(), |_, window, cx| {
                 (
                     window.focused(cx),
-                    cells.window.borrow().focus.parked_handle(),
+                    cells
+                        .window
+                        .with(|window, ()| window.focus.parked_handle(), ()),
                 )
             })
             .unwrap();
@@ -226,19 +249,31 @@ mod tests {
 
     impl Settled {
         fn request_focus(&self, node: u32) {
-            self.cells.document.borrow_mut().request_focus(node, false);
+            self.cells
+                .document
+                .with_mut(|document, node| document.request_focus(node, false), node);
         }
 
         fn focused(&self, node: u32) -> bool {
-            is_focused(&self.cells.document.borrow(), node)
+            self.cells.document.with(is_focused, node)
         }
 
         /// Makes the `focus` walk at `node` run `act` on the document.
-        fn on_focus(&self, node: u32, act: impl Fn(&mut inca_document::DocumentState) + 'static) {
+        fn on_focus(
+            &self,
+            node: u32,
+            act: impl Fn(&mut inca_document::DocumentState) + Send + Sync + 'static,
+        ) {
             let cells = Rc::clone(&self.cells);
+            let act: Arc<dyn Fn(&mut inca_document::DocumentState) + Send + Sync> = Arc::new(act);
             self.fake.on_walk(move |walked| {
                 if walked.name == "focus" && walked.target_text() == node.to_string() {
-                    act(&mut cells.document.borrow_mut());
+                    cells.document.with_mut(
+                        |document, act: Arc<dyn Fn(&mut inca_document::DocumentState) + Send + Sync>| {
+                            act(document);
+                        },
+                        Arc::clone(&act),
+                    );
                 }
                 false
             });
@@ -269,9 +304,15 @@ mod tests {
             move |walked| {
                 let target = walked.target_text();
                 if walked.name == "focus" && target == first.to_string() {
-                    cells.document.borrow_mut().request_focus(second, false);
+                    cells.document.with_mut(
+                        |document, second| document.request_focus(second, false),
+                        second,
+                    );
                 } else if walked.name == "focus" && target == second.to_string() {
-                    cells.document.borrow_mut().request_focus(first, false);
+                    cells.document.with_mut(
+                        |document, first| document.request_focus(first, false),
+                        first,
+                    );
                 }
                 false
             }
@@ -326,13 +367,11 @@ mod tests {
         let s = textarea_scene(cx, "0\n1\n2\n3\n4\n5\n6\n7\n8\n9");
         s.set_valued(cx, "rows", "6");
         let target = inca_document::EventTargetId::Node(s.input);
-        s.cells.document.borrow_mut().add_listener(
+        s.cells.document.with_mut(
+            |document, target| {
+                document.add_listener(target, "scroll".to_owned(), false, None, None, 1)
+            },
             target,
-            "scroll".to_owned(),
-            false,
-            None,
-            None,
-            1,
         );
         s.select(0, 0);
         s.focus(cx, s.input);

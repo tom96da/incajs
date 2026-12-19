@@ -59,14 +59,12 @@ impl JsScript {
 
     /// Runs the timers that are due now and returns how many ran.
     pub fn run_timers(&self) -> usize {
-        let timers = Rc::clone(&self.host.js.borrow().timers);
-        run_timers(&self.engine, &timers, &self.reporter())
+        run_timers(&self.engine, &self.host.timers(), &self.reporter())
     }
 
     /// Runs the frame callbacks pending now and returns how many ran.
     pub fn run_frames(&self) -> usize {
-        let frames = Rc::clone(&self.host.js.borrow().frames);
-        run_frames(&self.engine, &frames, &self.reporter())
+        run_frames(&self.engine, &self.host.frames(), &self.reporter())
     }
 
     /// Tells the script that the nodes `released` names were freed with the listeners it names,
@@ -76,16 +74,10 @@ impl JsScript {
         let callback_ids = &released.callbacks;
         self.engine.with(|ctx| {
             if let Err(err) = crate::abort::unpin(&ctx, &released.unpin) {
-                host.js
-                    .borrow_mut()
-                    .failures
-                    .push(EngineError::capture(&ctx, &err));
+                host.file_failure(EngineError::capture(&ctx, &err));
             }
             if let Err(err) = callbacks::release(&ctx, callback_ids) {
-                host.js
-                    .borrow_mut()
-                    .failures
-                    .push(EngineError::capture(&ctx, &err));
+                host.file_failure(EngineError::capture(&ctx, &err));
             }
             notify_released(&ctx, host, &released.nodes, callback_ids)
         })
@@ -98,7 +90,10 @@ impl JsScript {
 
     /// Sends the listener errors collected so far to the reporter, in order.
     pub fn report_pending(&self) {
-        let pending = std::mem::take(&mut self.host.js.borrow_mut().failures);
+        let pending = self
+            .host
+            .js
+            .with_mut(|js, ()| std::mem::take(&mut js.failures), ());
         let reporter = self.reporter();
         for failure in &pending {
             reporter(failure);
@@ -107,19 +102,20 @@ impl JsScript {
 
     /// Sends errors to `reporter` from now on.
     pub fn set_reporter(&self, reporter: ErrorReporter) {
+        // An `Rc` is not `Send`, so it cannot be the argument of a scope.
         *self.reporter.borrow_mut() = reporter;
     }
 
     /// The time left until the earliest timer is due, or `None` with no timer.
     #[must_use]
     pub fn next_timer_wait(&self) -> Option<Duration> {
-        self.host.js.borrow().timers.wait()
+        self.host.timers().wait()
     }
 
     /// Whether a frame callback waits for the next frame.
     #[must_use]
     pub fn frames_pending(&self) -> bool {
-        self.host.js.borrow().frames.is_pending()
+        self.host.frames().is_pending()
     }
 }
 
@@ -143,10 +139,7 @@ pub(crate) fn notify_released(
         hook.call::<_, ()>((nodes, callback_ids))
     });
     if let Err(err) = called {
-        host.js
-            .borrow_mut()
-            .failures
-            .push(EngineError::capture(ctx, &err));
+        host.file_failure(EngineError::capture(ctx, &err));
     }
     true
 }
@@ -166,11 +159,11 @@ mod tests {
         let script = JsScript::new(engine, Rc::clone(&host), stderr_reporter());
         let (report, reported) = capture_reporter();
         script.set_reporter(report);
-        host.js.borrow_mut().failures.push(failure.clone());
+        host.file_failure(failure.clone());
 
         script.report_pending();
 
-        assert_eq!(*reported.borrow(), vec![failure]);
-        assert_eq!(host.js.borrow().failures, []);
+        assert_eq!(reported.with(|all, ()| all.clone(), ()), vec![failure]);
+        assert_eq!(host.js.with(|js, ()| js.failures.len(), ()), 0);
     }
 }

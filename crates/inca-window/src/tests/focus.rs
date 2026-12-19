@@ -6,6 +6,7 @@
 
 #![allow(clippy::unwrap_used)]
 
+use crate::test_support::{append, body_of, cells, create};
 use std::rc::Rc;
 
 use gpui::VisualTestContext;
@@ -13,20 +14,19 @@ use inca_document::FocusTransition;
 use inca_node::NodeId;
 
 use crate::Cells;
-use crate::test_support::{body, cells};
 
 /// Cells over a default document with `count` nodes under `body`, each `tabindex="0"`.
 pub(crate) fn stops(count: usize) -> (Rc<Cells>, Vec<NodeId>) {
     let (cells, _) = cells();
     let ids = (0..count)
         .map(|_| {
-            let mut document = cells.document.borrow_mut();
-            let id = document.create_node("div").unwrap();
-            document.set_attribute(id, "tabindex", "0").unwrap();
-            let parent = body(&document);
-            document
-                .append_child(&*cells.window.borrow(), parent, id)
-                .unwrap();
+            let id = create(&cells, "div");
+            cells.document.with_mut(
+                |document, id| document.set_attribute(id, "tabindex", "0").unwrap(),
+                id,
+            );
+            let parent = body_of(&cells);
+            append(&cells, parent, id);
             id
         })
         .collect();

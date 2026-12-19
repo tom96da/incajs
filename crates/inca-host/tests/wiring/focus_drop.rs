@@ -39,20 +39,13 @@ fn focus_then_run(
 ) -> Outcome {
     let (host, parent, children) = wiring::focusable_tree(2, false);
     let (leaf, sibling) = (children[0], children[1]);
-    let root = crate::support::body(&host.document.borrow());
+    let root = wiring::body_of(&host.cells);
     let mut top = leaf;
     if nested {
-        let mut host_mut = host.document.borrow_mut();
-        let mid = host_mut.create_node("div").unwrap();
-        host_mut
-            .remove_child(&*host.window.borrow(), parent, leaf)
-            .unwrap();
-        host_mut
-            .append_child(&*host.window.borrow(), mid, leaf)
-            .unwrap();
-        host_mut
-            .append_child(&*host.window.borrow(), parent, mid)
-            .unwrap();
+        let mid = wiring::create(&host.cells, "div");
+        inca_window::test_support::remove(&host.cells, parent, leaf);
+        wiring::append(&host.cells, mid, leaf);
+        wiring::append(&host.cells, parent, mid);
         top = mid;
     }
     let engine = wiring::engine_for(&host);
@@ -66,7 +59,7 @@ fn focus_then_run(
     );
     let window = wiring::mount_active(cx, &host, &engine, parent);
     cx.update_window(window.into(), |_root, window, cx| {
-        host.document.borrow_mut().request_focus(leaf, true);
+        wiring::request_focus(&host, leaf);
         window.draw(cx).clear(cx);
     })
     .unwrap();

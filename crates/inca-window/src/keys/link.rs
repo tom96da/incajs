@@ -11,12 +11,14 @@ use crate::dispatch::EventDispatcher;
 impl EventDispatcher {
     /// The focused node when it is a link. A link has no disabled state.
     pub(crate) fn focused_link(&self, window: &Window, cx: &App) -> Option<NodeId> {
-        let document = self.cells.document.borrow();
-        let platform = self.cells.window.borrow().focus.focused_node(window, cx);
-        document
-            .focus()
-            .held_node(platform)
-            .filter(|id| document.tree().get(*id).is_some_and(VirtualNode::is_link))
+        let platform = self.cells.platform_focus(window, cx);
+        self.cells.document.with(
+            |document, platform| {
+                let held = document.focus().held_node(platform);
+                held.filter(|id| document.tree().get(*id).is_some_and(VirtualNode::is_link))
+            },
+            platform,
+        )
     }
 }
 
@@ -38,21 +40,31 @@ mod tests {
             tag: &str,
             attributes: &[(&str, &str)],
         ) -> NodeId {
-            let mut document = self.cells.document.borrow_mut();
-            let node = document
-                .create_element_ns(Some(namespace), None, tag)
-                .unwrap();
+            let node = self.cells.document.with_mut(
+                |document, (namespace, tag): (String, String)| {
+                    document
+                        .create_element_ns(Some(&namespace), None, &tag)
+                        .unwrap()
+                },
+                (namespace.to_owned(), tag.to_owned()),
+            );
             for &(key, value) in attributes {
-                document.set_attribute(node, key, value).unwrap();
+                self.cells.document.with_mut(
+                    |document, (node, key, value): (_, String, String)| {
+                        document.set_attribute(node, &key, value.as_str()).unwrap();
+                    },
+                    (node, key.to_owned(), value.to_owned()),
+                );
             }
-            document
-                .insert_before(
-                    &*self.cells.window.borrow(),
-                    self.parent,
-                    node,
-                    Some(self.field),
-                )
-                .unwrap();
+            self.cells.document.with_mut_viewing(
+                &self.cells.window,
+                |document, window, (parent, node, field)| {
+                    document
+                        .insert_before(window, parent, node, Some(field))
+                        .unwrap()
+                },
+                (self.parent, node, self.field),
+            );
             node
         }
 
