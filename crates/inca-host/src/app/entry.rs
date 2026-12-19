@@ -73,6 +73,8 @@ pub fn run_bundle(entry_path: &str, dev: bool) -> ExitCode {
     application().run(move |cx: &mut App| {
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         crate::display::launched();
+        #[cfg(target_os = "macos")]
+        forward_window_focus();
         // macOS keeps an app alive with no windows left; this framework's
         // apps are single-window, so closing the window is quitting.
         cx.on_window_closed(|cx, _window_id| {
@@ -172,6 +174,17 @@ pub fn print_config(entry_path: &str) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Has a `gpui` window answer for the focused element with that of its view, which `gpui` leaves
+/// out and `VoiceOver` needs to follow a focus move.
+#[cfg(target_os = "macos")]
+// `accesskit_macos` adds a method to the window class, which only an unsafe call does.
+#[allow(unsafe_code)]
+fn forward_window_focus() {
+    // SAFETY: `gpui` links into the executable, so the added method is never unloaded, its
+    // window class is a subclass of `NSWindow`, and this runs once for the process.
+    unsafe { accesskit_macos::add_focus_forwarder_to_window_class("GPUIWindow") }
 }
 
 #[cfg(test)]

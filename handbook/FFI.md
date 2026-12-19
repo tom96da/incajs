@@ -32,9 +32,10 @@ does the `searchParams` object of a `URL` object. The garbage collector traces t
 the event goes or, for `searchParams`, with its `URL` object. Each class keeps them in one struct
 whose trace names every field. A value left untraced makes the engine's drop abort the process.
 
-All `unsafe` code of the Rust crates lives in the quickjs module of `inca-jsenv`. The one exception
-is the `unsafe impl` that the `JsLifetime` derive expands to. It gives a Rust value on a JS object
-its lifetime marker. These types derive it:
+All `unsafe` code of the Rust crates lives in the quickjs module of `inca-jsenv`, with two
+exceptions. On macOS, `inca-host` makes one call that adds a focus method to the window class. The
+other is the `unsafe impl` that the `JsLifetime` derive expands to. It gives a Rust value on a JS
+object its lifetime marker. These types derive it:
 
 | Type | Crate | What it holds | JS values it holds |
 | --- | --- | --- | --- |

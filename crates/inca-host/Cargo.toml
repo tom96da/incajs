@@ -56,6 +56,7 @@ inca-test-macros = { path = "../inca-test-macros" }
 # font-kit is required on macOS (gpui_macos) for any text to render at all.
 # Without it, gpui_macos silently draws every other primitive but skips text.
 gpui_platform = { workspace = true, features = ["font-kit"] }
+accesskit_macos.workspace = true
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 gpui_platform = { workspace = true, features = ["wayland", "x11"] }

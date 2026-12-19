@@ -12,7 +12,7 @@
 //! A panic that a Rust callback stored during a call stays with the runtime
 //! until `rquickjs` next resumes it.
 
-// The workspace denies `unsafe_code`, and this module is its one exception.
+// The calls into QuickJS are unsafe, so this module lifts the denied `unsafe_code` lint as a whole.
 #![allow(unsafe_code)]
 
 mod buffer;

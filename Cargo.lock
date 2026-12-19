@@ -2854,6 +2854,7 @@ dependencies = [
 name = "inca-host"
 version = "0.0.38"
 dependencies = [
+ "accesskit_macos",
  "async-channel",
  "env_logger",
  "gpui",
