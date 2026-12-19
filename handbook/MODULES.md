@@ -40,6 +40,8 @@ The duty of each crate and package, the layers they form and the edges allowed b
 - `inca-node`, `inca-style` and `inca-document` form the document model. Inside layer 0 they stack
   in that order: `inca-style` depends on `inca-node`, and `inca-document` on both. `inca-jsenv`
   depends on none of them.
+- `inca-jsfence` is a primitive outside the layers. The table below names the modules that may
+  depend on it.
 - `inca-window` adapts the document model to `gpui`. `inca-bridge` adapts it to the JS engine. The
   two adapters sit side by side and know nothing of each other.
 - `inca-host` joins the adapters and is the only module that knows both.
@@ -53,10 +55,11 @@ The duty of each crate and package, the layers they form and the edges allowed b
 | `inca-node` | none | `html5ever` (markup parsing), `regress` (the `pattern` attribute), `url` (absolute URLs) |
 | `inca-style` | `inca-node` | `cssparser`, `selectors` |
 | `inca-document` | `inca-node`, `inca-style` | `icu_segmenter`, `unicode-segmentation` |
-| `inca-jsenv` | none | `rquickjs` |
+| `inca-jsenv` | `inca-jsfence` | `rquickjs` |
+| `inca-jsfence` | none | none |
 | `inca-gpui` | the document model | `gpui` |
-| `inca-window` | the document model, `inca-gpui` | none |
-| `inca-bridge` | the document model, `inca-jsenv` | none |
+| `inca-window` | the document model, `inca-gpui`, `inca-jsfence` | none |
+| `inca-bridge` | the document model, `inca-jsenv`, `inca-jsfence` | none |
 | `inca-host` | every crate | `gpui_platform` |
 
 - `rquickjs` sits only in `inca-jsenv`, `inca-bridge` and `inca-host`.
@@ -164,6 +167,15 @@ other crates.
   default writes one line on stderr.
 
 **Knows nothing of**: the document model, gpui and every crate above it.
+
+### `inca-jsfence`
+
+**Duty**: a cell borrowed only inside a scope that no JS handle can enter.
+
+**Owns**:
+- `ScopedCell` and its `with` methods.
+
+**Knows nothing of**: the JS engine, the document model, gpui and every crate above it.
 
 ### `inca-gpui`
 

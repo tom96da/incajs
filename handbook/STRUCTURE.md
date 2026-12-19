@@ -60,6 +60,7 @@ incajs/
 │   ├── inca-window/         # the behaviour of a window: input turned into events and default actions, the focus handles and the per-window state
 │   ├── inca-bridge/         # binds a QuickJS realm to the retained tree: the `__inca_native__` bridge
 │   ├── inca-jsenv/          # the QuickJS Engine, module loader, value inspection and host objects such as `console`
+│   ├── inca-jsfence/        # a cell borrowed only inside a scope that no JS handle can enter
 │   ├── inca-host/           # the runtime binary: loads a bundle, opens the window and serves the dev protocol
 │   └── inca-test-macros/    # test attribute macros, a dev-dependency of the other crates and never part of the `inca-host` build
 ├── scripts/                 # repository tooling that writes and checks NOTICE

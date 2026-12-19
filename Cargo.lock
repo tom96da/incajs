@@ -2895,6 +2895,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "inca-jsfence"
+version = "0.0.39"
+
+[[package]]
 name = "inca-node"
 version = "0.0.39"
 dependencies = [
