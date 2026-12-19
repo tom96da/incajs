@@ -22,3 +22,6 @@ temp/
 /npm/*/LICENSE-MIT
 /npm/*/LICENSE-APACHE
 /npm/*/NOTICE
+
+# The bundle inca-tests loads, built beside the published one
+/packages/core/dist-test/

@@ -28,7 +28,7 @@ use rstest::rstest;
 
 const BUNDLE_PATH: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../packages/core/dist/rendererCore.js"
+    "/../packages/core/dist-test/rendererCore.js"
 );
 
 #[test]
