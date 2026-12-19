@@ -10,7 +10,7 @@ use inca_node::tree::{NodeId, VirtualNode};
 
 use super::accessibility_tree::{AccessibilityTree, Content, ElementData};
 use super::name::{Context, Source, Walk, flatten};
-use super::roles::Role;
+use super::roles::{NameFrom, Role};
 use super::states::token;
 use crate::DocumentState;
 
@@ -48,11 +48,12 @@ pub(super) fn atomic_of(element: &VirtualNode, role: Option<Role>) -> Option<boo
     }
 }
 
-/// What a frame keeps of a busy member for the frame that ends its busy state.
+/// What a frame keeps of a member of a live region for the frames after it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Announced {
-    /// The content of the member when its busy state began.
-    text: String,
+    /// The content of the member, as it was when its busy state began while it is busy. `None`
+    /// differs from every content.
+    text: Option<String>,
     /// Whether the end of the busy state announces this member.
     awaits_end: bool,
 }
@@ -77,40 +78,6 @@ fn element(tree: &AccessibilityTree, id: NodeId) -> Option<&ElementData> {
 /// change of the members above it.
 fn has_own_rule(data: &ElementData) -> bool {
     data.live.is_some() || data.atomic.is_some()
-}
-
-/// Appends to `text` what `tree` holds below `id`, without the members that have their own rule.
-/// Two frames are compared by it.
-fn content_of(tree: &AccessibilityTree, id: NodeId, text: &mut String) {
-    let Some(node) = tree.node(id) else { return };
-    for &child in &node.children {
-        match tree.node(child).map(|node| &node.content) {
-            Some(Content::Text(part)) => text.push_str(part),
-            Some(Content::Element(data)) if !has_own_rule(data) => {
-                let range = data.range.as_ref();
-                text.push_str(&data.name);
-                if let Some(value) = range.and_then(|range| range.text.as_deref()) {
-                    text.push_str(value);
-                } else if let Some(now) = range.and_then(|range| range.now) {
-                    text.push_str(&now.to_string());
-                }
-                if let Some(field) = &data.text_field {
-                    text.push_str(&field.value);
-                }
-                content_of(tree, child, text);
-            }
-            _ => {}
-        }
-    }
-}
-
-/// The content of `id` in `tree`, `""` for a node that `tree` does not hold.
-fn content(tree: Option<&AccessibilityTree>, id: NodeId) -> String {
-    let mut text = String::new();
-    if let Some(tree) = tree {
-        content_of(tree, id, &mut text);
-    }
-    text
 }
 
 /// Walks `tree` from `root`, overrides the politeness that an atomic or a busy element changes
@@ -186,12 +153,37 @@ fn with_busy_inside(tree: &AccessibilityTree, members: &[Member]) -> HashSet<Nod
     found
 }
 
+/// Whether `before` and `after` hold the same content below `id`.
+fn same_content(before: &AccessibilityTree, after: &AccessibilityTree, id: NodeId) -> bool {
+    let (Some(old), Some(new)) = (before.node(id), after.node(id)) else {
+        return false;
+    };
+    old.children == new.children
+        && new.children.iter().all(|&child| {
+            let data = [before, after].map(|tree| element(tree, child));
+            match data {
+                [Some(old), Some(new)] => {
+                    old.name == new.name
+                        && old.range == new.range
+                        && old.text_field == new.text_field
+                        && old.states.checked == new.states.checked
+                        && old.states.selected == new.states.selected
+                        && same_content(before, after, child)
+                }
+                _ => {
+                    before.node(child).map(|node| &node.content)
+                        == after.node(child).map(|node| &node.content)
+                }
+            }
+        })
+}
+
 impl DocumentState {
     /// Marks in `tree` what to announce whole and what to keep quiet. macOS announces the value of
     /// the node that changed and reads neither `aria-atomic` nor `aria-busy`. So an atomic element,
     /// and an element that stops being busy, gets its text as its value when its content differs
-    /// from that in `previous`, the tree of the frame before. Without one nothing differs, so a new
-    /// document announces nothing.
+    /// from that of the frame before, which `previous` is the tree of. Without one nothing differs,
+    /// so a new document announces nothing.
     pub(super) fn adapt_live_regions(
         &self,
         tree: &mut AccessibilityTree,
@@ -200,6 +192,19 @@ impl DocumentState {
         let Some(root) = tree.root else { return };
         let members = members_of(tree, root);
         let busy_inside = with_busy_inside(tree, &members);
+        let busy: HashSet<NodeId> = tree
+            .nodes
+            .keys()
+            .copied()
+            .filter(|&id| element(tree, id).is_some_and(|data| data.states.busy))
+            .collect();
+        // A change of a member with its own rule is not a change of the members above it.
+        let not_compared: HashSet<NodeId> = tree
+            .nodes
+            .keys()
+            .copied()
+            .filter(|&id| busy.contains(&id) || element(tree, id).is_some_and(has_own_rule))
+            .collect();
         for member in members {
             let id = member.id;
             let Some(data) = element(tree, id) else {
@@ -207,46 +212,67 @@ impl DocumentState {
             };
             let before = previous.and_then(|tree| tree.announced.get(&id));
             let awaited = before.is_some_and(|before| before.awaits_end);
+            let held = member.busy || busy_inside.contains(&id);
+            let awaits_end = member.awaits_end || (held && awaited);
             let atomic = data.atomic == Some(true);
-            let baseline = || {
-                before.map_or_else(
-                    || content(previous.or(Some(&*tree)), id),
-                    |before| before.text.clone(),
-                )
-            };
-            if member.busy || busy_inside.contains(&id) {
-                let awaits_end = member.awaits_end || awaited;
-                if atomic || awaits_end {
-                    let text = baseline();
-                    tree.announced.insert(id, Announced { text, awaits_end });
+            // Only a member that can announce is walked.
+            if !(atomic || awaited || awaits_end) {
+                continue;
+            }
+            // `None` for a member that has nothing to be compared with.
+            let old = match (before, previous) {
+                (Some(before), _) => Some(before.text.clone()),
+                (None, Some(tree)) if tree.node(id).is_none() => Some(Some(String::new())),
+                // Its content changed in the frame that made it busy.
+                (None, Some(previous)) if awaits_end && !same_content(previous, tree, id) => {
+                    Some(None)
                 }
-                continue;
-            }
-            if member.silenced_by_atomic
-                || !(atomic || awaited)
-                || baseline() == content(Some(tree), id)
+                _ => None,
+            };
+            let text = match &old {
+                Some(old) if held => old.clone(),
+                _ => Some(
+                    flatten(&self.walk_content(id, &not_compared))
+                        .trim_matches(' ')
+                        .to_owned(),
+                ),
+            };
+            let changed = old.is_some_and(|old| old != text);
+            let announce = !held && !member.silenced_by_atomic && (atomic || awaited) && changed;
+            let whole = announce.then(|| self.region_text(id, data, &busy));
+            tree.announced.insert(id, Announced { text, awaits_end });
+            if let Some(whole) = whole.filter(|whole| !whole.is_empty())
+                && let Some(Content::Element(data)) =
+                    tree.nodes.get_mut(&id).map(|node| &mut node.content)
             {
-                continue;
-            }
-            let whole = self.region_text(id, data);
-            if let Some(Content::Element(data)) =
-                tree.nodes.get_mut(&id).map(|node| &mut node.content)
-            {
-                data.live_text = Some(whole).filter(|whole| !whole.is_empty());
-                tree.announces |= data.live_text.is_some();
+                data.live_text = Some(whole);
+                tree.announces = true;
             }
         }
     }
 
-    /// The name of the member `id` of a live region, when its content does not give it, and its
-    /// content.
-    fn region_text(&self, id: NodeId, data: &ElementData) -> String {
-        let content = Walk::new(self, id)
-            .content(id, Context::default(), false)
-            .text;
-        let named =
-            !data.name.is_empty() && self.name_and_source(id, data.role).1 != Source::Content;
-        let name = if named { data.name.as_str() } else { "" };
+    /// The content of `id` as a name from content reads it, without the nodes of `omitted`.
+    fn walk_content(&self, id: NodeId, omitted: &HashSet<NodeId>) -> String {
+        let mut walk = Walk::new(self, id);
+        walk.omitted = Some(omitted);
+        walk.content(id, Context::default(), false).text
+    }
+
+    /// The text to announce for the member `id`, its name first when its content does not give it,
+    /// without the nodes of `busy`.
+    fn region_text(&self, id: NodeId, data: &ElementData, busy: &HashSet<NodeId>) -> String {
+        let mut walk = Walk::new(self, id);
+        walk.omitted = Some(busy);
+        // The walk reads no node twice, so the content leaves out what the name took.
+        let name = data
+            .role
+            .is_none_or(|role| role.name_from() != NameFrom::Prohibited)
+            .then(|| walk.compute(id, Context::default(), data.role))
+            .filter(|part| !matches!(part.source, Source::Content | Source::Alternative));
+        let (name, content) = match name {
+            Some(name) => (name.text, walk.content(id, Context::default(), false).text),
+            None => (String::new(), self.walk_content(id, busy)),
+        };
         flatten(&format!("{name} {content}"))
             .trim_matches(' ')
             .to_owned()
@@ -455,6 +481,74 @@ mod tests {
         (document.frame_accessibility_tree(), ids)
     }
 
+    #[test]
+    fn text_that_moves_between_blocks_is_a_change() {
+        let markup = concat!(
+            r#"<div id="t" role="status"><div id="s" style="display: block">ab</div>"#,
+            r#"<div id="u" style="display: block">c</div></div>"#
+        );
+        let (mut document, ids) = page_on(markup, true);
+        let _ = document.frame_accessibility_tree();
+
+        write(&mut document, &ids, "a");
+        let second = document.tree().first_child(ids["u"]).unwrap();
+        document.set_data(second, "bc").unwrap();
+
+        assert_eq!(announced(&document, &ids), [Some("a bc".to_owned())]);
+    }
+
+    #[test]
+    fn a_busy_part_is_not_in_the_whole_text() {
+        let markup = concat!(
+            r#"<div id="t" role="status" aria-labelledby="b"><i id="s">a</i>"#,
+            r#"<div aria-live="polite" aria-busy="true"><b id="b"> x</b></div></div>"#
+        );
+        let (mut document, ids) = page_on(markup, true);
+        let _ = document.frame_accessibility_tree();
+
+        write(&mut document, &ids, "c");
+
+        assert_eq!(announced(&document, &ids), [Some("c".to_owned())]);
+    }
+
+    #[test]
+    fn a_label_in_a_region_is_read_once() {
+        let markup = r#"<div id="t" role="status" aria-labelledby="h"><h2 id="h" style="display: block">a</h2>b</div>"#;
+
+        let (tree, ids) = inserted(markup);
+
+        assert_eq!(whole_text(&tree, ids["t"]).as_deref(), Some("a b"));
+    }
+
+    #[test]
+    fn a_label_from_another_region_is_part_of_the_text_compared() {
+        let markup = concat!(
+            r#"<div id="o" role="status">a <div role="group" aria-labelledby="l"></div></div>"#,
+            r#"<div id="l" role="alert"><i id="s">b</i></div>"#
+        );
+        let (mut document, ids) = page_on(markup, true);
+        let _ = document.frame_accessibility_tree();
+
+        write(&mut document, &ids, "c");
+        let tree = document.frame_accessibility_tree();
+
+        assert_eq!(whole_text(&tree, ids["o"]).as_deref(), Some("a c"));
+    }
+
+    #[test]
+    fn choosing_another_option_in_a_region_is_a_change() {
+        let markup = concat!(
+            r#"<div id="t" role="status"><select><option>a</option>"#,
+            r#"<option id="u">b</option></select></div>"#
+        );
+        let (mut document, ids) = page_on(markup, true);
+        let _ = document.frame_accessibility_tree();
+
+        document.set_attribute(ids["u"], "selected", "").unwrap();
+
+        assert_eq!(announced(&document, &ids), [Some("b".to_owned())]);
+    }
+
     #[rstest]
     #[case::macos(true)]
     #[case::elsewhere(false)]
@@ -520,16 +614,25 @@ mod tests {
     #[case::inside_an_atomic_region(
         r#"<div id="o" role="status">a <span id="t" aria-busy="true"><i id="s">b</i></span></div>"#,
         "t",
+        false,
         vec![Some("a c".to_owned()), None]
     )]
     #[case::a_plain_region(
         r#"<div id="t" aria-live="polite" aria-busy="true">a <i id="s">b</i></div>"#,
         "t",
+        false,
         vec![Some("a c".to_owned())]
+    )]
+    #[case::busy_and_changed_at_once(
+        r#"<div id="o" role="log">a <span id="t"><i id="s">b</i></span></div>"#,
+        "t",
+        true,
+        vec![None, Some("c".to_owned())]
     )]
     fn a_change_while_busy_is_announced_once_when_busy_ends(
         #[case] markup: &str,
         #[case] busy: &str,
+        #[case] at_once: bool,
         #[case] want: Vec<Option<String>>,
     ) {
         let (mut document, ids) = page_on(markup, true);
@@ -538,7 +641,9 @@ mod tests {
         document
             .set_attribute(ids[busy], "aria-busy", "true")
             .unwrap();
-        let _ = document.frame_accessibility_tree();
+        if !at_once {
+            let _ = document.frame_accessibility_tree();
+        }
 
         write(&mut document, &ids, "c");
         let held = announced(&document, &ids);

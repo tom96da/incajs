@@ -32,7 +32,8 @@ pub(super) fn platform_role(data: &ElementData, focused: bool) -> Option<accessk
             || data.aria_marked
             || !data.name.is_empty()
             || !data.description.is_empty()
-            || data.live.is_some();
+            || data.live.is_some()
+            || data.live_text.is_some();
         marked.then_some(Kit::Section)
     };
     let multiline = data
@@ -235,6 +236,7 @@ mod tests {
     #[case::named(|d: &mut ElementData| d.name = "n".to_owned())]
     #[case::described(|d: &mut ElementData| d.description = "d".to_owned())]
     #[case::live(|d: &mut ElementData| d.live = Some(Politeness::Polite))]
+    #[case::announcing(|d: &mut ElementData| d.live_text = Some("a".to_owned()))]
     fn a_generic_element_that_something_singles_out_is_a_section(
         #[case] mark: fn(&mut ElementData),
     ) {

@@ -5,6 +5,7 @@
 //! element rules of HTML-AAM in `host_label`.
 
 use std::collections::HashSet;
+use std::iter::successors;
 
 use inca_node::tree::{DisplaySpec, NodeId, NodeKind, VirtualNode};
 use inca_style::computed_display;
@@ -68,6 +69,9 @@ pub(super) struct Walk<'a> {
     pub(super) root: NodeId,
     pub(super) focused: Option<NodeId>,
     consulted: HashSet<NodeId>,
+    /// The nodes below the root that give nothing, with all below them, however the walk reaches
+    /// them.
+    pub(super) omitted: Option<&'a HashSet<NodeId>>,
 }
 
 /// Where the current node was reached from.
@@ -138,6 +142,7 @@ impl<'a> Walk<'a> {
             root,
             focused: state.focus.active_node(&state.tree, &state.style),
             consulted: HashSet::new(),
+            omitted: None,
         }
     }
 
@@ -147,6 +152,9 @@ impl<'a> Walk<'a> {
     pub(super) fn reach(&mut self, id: NodeId, cx: Context) -> Part {
         if cx.control == Some(id) {
             return Part::new("", Source::LeftOut);
+        }
+        if self.omits(id) {
+            return Part::empty();
         }
         // A skipped node stays unconsulted, and so does an invisible one that only its children
         // are read for, so a later reference can still read the node itself.
@@ -164,6 +172,22 @@ impl<'a> Walk<'a> {
             return Part::empty();
         }
         self.compute(id, cx, None)
+    }
+
+    /// Whether `id` is omitted, or an element between it and the root is. A node outside the root
+    /// is not.
+    pub(super) fn omits(&self, id: NodeId) -> bool {
+        let Some(omitted) = self.omitted else {
+            return false;
+        };
+        let mut found = false;
+        for id in successors(Some(id), |&id| self.state.accessibility_parent(id)) {
+            if id == self.root {
+                return found;
+            }
+            found |= omitted.contains(&id);
+        }
+        false
     }
 
     /// How the walk treats `id`. A hidden node is kept inside the traversal of a hidden
@@ -187,7 +211,7 @@ impl<'a> Walk<'a> {
     }
 
     /// The text alternative of `id` that the walk does not skip, with `role` given for the root.
-    fn compute(&mut self, id: NodeId, cx: Context, role: Option<Role>) -> Part {
+    pub(super) fn compute(&mut self, id: NodeId, cx: Context, role: Option<Role>) -> Part {
         let state = self.state;
         let node = match state.tree.get(id) {
             Some(node) if node.kind() == NodeKind::Text => {
