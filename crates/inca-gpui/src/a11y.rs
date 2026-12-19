@@ -9,7 +9,6 @@ mod properties;
 mod role;
 mod runs;
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -60,6 +59,8 @@ pub fn node_reads(
 }
 
 /// What the builder needs while assistive technology is active.
+// Shared between `gpui` closures. No borrow spans a call into the event sink.
+#[allow(clippy::disallowed_types)]
 pub struct A11yFrame<'a> {
     /// The accessibility tree of the document that is drawn.
     pub tree: &'a AccessibilityTree,
@@ -68,19 +69,23 @@ pub struct A11yFrame<'a> {
     /// The scale factor of the window.
     pub scale: f32,
     /// The ids that the window keeps between frames.
-    pub ids: Rc<RefCell<PlatformIds>>,
+    pub ids: Rc<std::cell::RefCell<PlatformIds>>,
 }
 
 /// The runs that the frame drew of a text control, and their ids.
-type DrawnRuns = Rc<RefCell<(RunMap, Vec<accesskit::NodeId>)>>;
+// Shared between `gpui` closures. No borrow spans a call into the event sink.
+#[allow(clippy::disallowed_types)]
+type DrawnRuns = Rc<std::cell::RefCell<(RunMap, Vec<accesskit::NodeId>)>>;
 
 /// Gives `element` its platform node: its role, the listeners of the actions, and once its subtree
 /// is prepainted, its properties, its children and the runs of its text.
+// Shared between `gpui` closures. No borrow spans a call into the event sink.
+#[allow(clippy::disallowed_types)]
 pub(crate) fn expose<E: EventSink + Clone + 'static>(
     mut element: Stateful<Div>,
     spec: &ElementSpec,
     frame: &A11yFrame,
-    links: &Rc<RefCell<Links>>,
+    links: &Rc<std::cell::RefCell<Links>>,
     dispatch: &E,
 ) -> Stateful<Div> {
     let id = spec.id;
@@ -160,10 +165,12 @@ pub(crate) fn expose<E: EventSink + Clone + 'static>(
 
 /// The root while assistive technology is active. It draws the root and, once every closure of the
 /// frame has run, keeps the ids of the moved nodes.
+// Shared between `gpui` closures. No borrow spans a call into the event sink.
+#[allow(clippy::disallowed_types)]
 pub(crate) struct FrameEnd {
     pub(crate) child: AnyElement,
-    pub(crate) links: Rc<RefCell<Links>>,
-    pub(crate) ids: Rc<RefCell<PlatformIds>>,
+    pub(crate) links: Rc<std::cell::RefCell<Links>>,
+    pub(crate) ids: Rc<std::cell::RefCell<PlatformIds>>,
 }
 
 impl Element for FrameEnd {
@@ -292,7 +299,6 @@ impl Element for SilentText {
 pub(crate) mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use std::cell::RefCell;
     use std::collections::HashMap;
     use std::rc::Rc;
 
@@ -458,6 +464,8 @@ pub(crate) mod tests {
         );
     }
 
+    // State of one test.
+    #[allow(clippy::disallowed_types)]
     #[gpui_cases]
     #[gpui::test]
     #[case::a_node_waits(&["option"], 1)]
@@ -499,7 +507,7 @@ pub(crate) mod tests {
             gpui::Size::<gpui::Pixels>::default(),
             |_, _| FrameEnd {
                 child: gpui::div().into_any_element(),
-                links: Rc::new(RefCell::new(links)),
+                links: Rc::new(std::cell::RefCell::new(links)),
                 ids: Rc::default(),
             },
         );

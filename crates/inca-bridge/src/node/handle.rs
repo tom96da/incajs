@@ -11,8 +11,6 @@
 
 use std::rc::Rc;
 
-// The derive of `JsLifetime` on `NodeHandle`.
-#[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
 use rquickjs::object::Property;
 use rquickjs::{Class, Ctx, IntoJs, Object, Result as JsResult, Value};

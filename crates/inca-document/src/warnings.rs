@@ -80,6 +80,8 @@ impl DocumentState {
     }
 
     /// Sets a sink that keeps each style warning line in the returned list.
+    // State of one test.
+    #[allow(clippy::disallowed_types)]
     #[cfg(any(test, feature = "test-support"))]
     pub fn record_warnings(&mut self) -> Rc<std::cell::RefCell<Vec<String>>> {
         let lines = Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -98,14 +100,14 @@ impl DocumentState {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use std::cell::RefCell;
-
     use super::*;
     use crate::tests::{BODY, mounted};
 
     /// A `StyleWarnings` that sends each line to a list the caller reads.
-    fn collecting() -> (StyleWarnings, Rc<RefCell<Vec<String>>>) {
-        let lines = Rc::new(RefCell::new(Vec::new()));
+    // State of one test.
+    #[allow(clippy::disallowed_types)]
+    fn collecting() -> (StyleWarnings, Rc<std::cell::RefCell<Vec<String>>>) {
+        let lines = Rc::new(std::cell::RefCell::new(Vec::new()));
         let sink = Rc::clone(&lines);
         let mut warnings = StyleWarnings::default();
         warnings.set_sink(Rc::new(move |line| sink.borrow_mut().push(line.to_owned())));

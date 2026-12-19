@@ -6,8 +6,6 @@
 //!
 //! An instance has the stored prototype of `Window` and no own property.
 
-// The derive of `JsLifetime` on `WindowInstance`.
-#[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
 use rquickjs::{Class, Ctx, Object, Result as JsResult};
 

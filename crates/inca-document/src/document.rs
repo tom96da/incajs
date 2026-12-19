@@ -4,7 +4,6 @@
 //! The tree a document starts from, and the state that joins it to its style, its listeners and
 //! its focus.
 
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -50,6 +49,8 @@ pub fn focus_fallback(tree: &VirtualTree, document: NodeId) -> Option<NodeId> {
 
 /// The retained tree a document mutates, the cascade over it, the listeners registered on it and
 /// the state its focus and text controls keep.
+// Caches of plain data, borrowed only inside the document's own reads.
+#[allow(clippy::disallowed_types)]
 pub struct DocumentState {
     /// Read through [`Self::tree`] and changed only through the operations of the document, each of
     /// which runs the steps that follow its change.
@@ -93,17 +94,17 @@ pub struct DocumentState {
     pub(crate) changes: u64,
     /// The accessibility tree last built, with the revision and the interaction generation it was
     /// built at.
-    pub(crate) accessibility: RefCell<Option<(u64, u64, Rc<AccessibilityTree>)>>,
+    pub(crate) accessibility: std::cell::RefCell<Option<(u64, u64, Rc<AccessibilityTree>)>>,
     /// The tree of the last frame, kept by the same key, on a platform that announces the value of
     /// the node that changed.
-    pub(crate) frame_accessibility: RefCell<Option<(u64, u64, Rc<AccessibilityTree>)>>,
+    pub(crate) frame_accessibility: std::cell::RefCell<Option<(u64, u64, Rc<AccessibilityTree>)>>,
     /// The ownership of `aria-owns` last resolved, kept by the same key.
-    pub(crate) owns: RefCell<Option<(u64, u64, Rc<Owns>)>>,
+    pub(crate) owns: std::cell::RefCell<Option<(u64, u64, Rc<Owns>)>>,
     /// The controllers of an active descendant last looked up, kept by the same key.
-    pub(crate) controllers: RefCell<Option<(u64, u64, Rc<Controllers>)>>,
+    pub(crate) controllers: std::cell::RefCell<Option<(u64, u64, Rc<Controllers>)>>,
     /// The `label` elements of the tree last asked about, with the revision they were read at and
     /// the root of that tree.
-    pub(crate) labels: RefCell<Option<(u64, NodeId, Rc<Labels>)>>,
+    pub(crate) labels: std::cell::RefCell<Option<(u64, NodeId, Rc<Labels>)>>,
 }
 
 impl Default for DocumentState {
@@ -118,6 +119,8 @@ impl DocumentState {
     /// in tree order for the attached ones and then in creation order for the detached ones. `tree`
     /// declares its document, as [`new_document_tree`] builds it. The hover path, the pressed path
     /// and the drawn focus that `tree` holds are taken as they are.
+    // Caches of plain data, borrowed only inside the document's own reads.
+    #[allow(clippy::disallowed_types)]
     #[must_use]
     pub fn from_tree(tree: VirtualTree) -> Self {
         let mut ids = tree
@@ -145,11 +148,11 @@ impl DocumentState {
             selection_events: SelectionEvents::default(),
             macos: cfg!(target_os = "macos"),
             changes: 0,
-            accessibility: RefCell::default(),
-            frame_accessibility: RefCell::default(),
-            owns: RefCell::default(),
-            controllers: RefCell::default(),
-            labels: RefCell::default(),
+            accessibility: std::cell::RefCell::default(),
+            frame_accessibility: std::cell::RefCell::default(),
+            owns: std::cell::RefCell::default(),
+            controllers: std::cell::RefCell::default(),
+            labels: std::cell::RefCell::default(),
         };
         state.sync_text_areas(&ids);
         state

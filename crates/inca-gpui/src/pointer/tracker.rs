@@ -211,7 +211,6 @@ mod tests {
     use inca_style::StyleCache;
     use inca_style::set_style;
     use inca_test_macros::gpui_cases;
-    use std::cell::RefCell;
     use std::rc::Rc;
 
     /// Runs one of each mouse event at `pos`.
@@ -495,7 +494,9 @@ mod tests {
     }
 
     /// What `WheelScrolled` held at each render.
-    type Seen = Rc<RefCell<Vec<Vec<NodeId>>>>;
+    // State of one test.
+    #[allow(clippy::disallowed_types)]
+    type Seen = Rc<std::cell::RefCell<Vec<Vec<NodeId>>>>;
 
     struct SeenView(Probe, Seen);
 

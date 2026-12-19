@@ -4,7 +4,6 @@
 //! The turns of the engine a window asks for: a walk, the due timers, the frame callbacks, the
 //! released-node hook and the job queue. [`JsScript`] runs them in a `QuickJS` [`Engine`].
 
-use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -33,16 +32,20 @@ use crate::event;
 pub struct JsScript {
     engine: Rc<Engine>,
     host: Rc<Host>,
-    reporter: RefCell<ErrorReporter>,
+    // A scope takes no callback, and the reporter is cloned out before it is called.
+    #[allow(clippy::disallowed_types)]
+    reporter: std::cell::RefCell<ErrorReporter>,
 }
 
 impl JsScript {
     #[must_use]
+    // A scope takes no callback, and the reporter is cloned out before it is called.
+    #[allow(clippy::disallowed_types)]
     pub fn new(engine: Rc<Engine>, host: Rc<Host>, reporter: ErrorReporter) -> Self {
         Self {
             engine,
             host,
-            reporter: RefCell::new(reporter),
+            reporter: std::cell::RefCell::new(reporter),
         }
     }
 

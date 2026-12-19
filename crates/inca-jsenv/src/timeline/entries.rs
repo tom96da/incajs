@@ -13,8 +13,6 @@
 
 use std::cmp::Ordering;
 
-// `EntryInstance` derives `JsLifetime`, and the class holds plain entry data and no JS value.
-#[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
 use rquickjs::function::{Constructor, This};
 use rquickjs::object::Property;

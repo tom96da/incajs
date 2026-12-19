@@ -5,8 +5,6 @@
 
 use encoding_rs::{DecoderResult, Encoding, UTF_8, UTF_16BE, UTF_16LE};
 use inca_jsfence::ScopedCell;
-// `Decoder` derives `JsLifetime`, and the class holds a codec and no JS value.
-#[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
 use rquickjs::function::{Opt, This};
 use rquickjs::{Class, Ctx, Exception, Function, Object, Result as JsResult, Value};

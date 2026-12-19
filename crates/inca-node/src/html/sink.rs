@@ -112,6 +112,8 @@ impl ElemName for ElementName {
     }
 }
 
+// The tree builder of `html5ever` writes through `&self`.
+#[allow(clippy::disallowed_types)]
 pub(super) struct HtmlSink<'a> {
     pub(super) tree: RefCell<&'a mut VirtualTree>,
     /// The qualified name of every element the tree builder created, the context included.
@@ -144,6 +146,8 @@ pub(super) fn node_of(handle: Handle) -> Option<NodeId> {
 
 impl<'a> HtmlSink<'a> {
     /// A sink whose document is a new fragment of `tree`. `style` handles each `style` attribute.
+    // The tree builder of `html5ever` writes through `&self`.
+    #[allow(clippy::disallowed_types)]
     pub(super) fn new(
         tree: &'a mut VirtualTree,
         style: &'a mut StyleHook<'a>,

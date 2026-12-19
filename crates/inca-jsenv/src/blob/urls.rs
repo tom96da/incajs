@@ -7,8 +7,6 @@ use std::collections::HashMap;
 
 use inca_jsfence::ScopedCell;
 
-// `BlobUrls` derives `JsLifetime`, and the map holds plain bytes and no JS value.
-#[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
 use rquickjs::{Class, Ctx, Exception, Object, Result as JsResult, Value};
 use url::Url;

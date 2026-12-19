@@ -8,8 +8,6 @@
 
 use std::rc::Rc;
 
-// `ValidityInstance` derives `JsLifetime`, and the class holds a node id and no JS value.
-#[allow(clippy::disallowed_types)]
 use rquickjs::JsLifetime;
 use rquickjs::{Class, Ctx, Object, Result as JsResult};
 

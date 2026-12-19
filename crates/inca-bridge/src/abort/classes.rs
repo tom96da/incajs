@@ -12,37 +12,30 @@ use inca_jsenv::class::{
 use inca_jsenv::{required_prototype, store_prototype, stored_prototype};
 use rquickjs::class::{JsClass, Readable, Trace, Tracer};
 use rquickjs::function::{Constructor, IntoJsFunc, ParamRequirement, Params};
-use rquickjs::{Class, Ctx, Exception, Function, Object, Result as JsResult, Value};
+use rquickjs::{Class, Ctx, Exception, Function, JsLifetime, Object, Result as JsResult, Value};
 
 use super::table::Table;
 use super::{abort_signal, new_signal, statics};
 use crate::bindings::{Host, JsSlot};
 use crate::interfaces::define_unconstructable;
 
-pub(crate) use instance::{IncaController, IncaSignal};
+/// An `AbortSignal` object. The reason is traced, so a reason that refers to its signal is a
+/// cycle the engine collects.
+// The trace of `IncaSignal` names its one JS value, the reason.
+#[allow(clippy::disallowed_macros)]
+#[derive(JsLifetime)]
+pub(crate) struct IncaSignal<'js> {
+    pub(super) id: u32,
+    pub(super) reason: JsSlot<'js>,
+}
 
-// A derive on a struct with a lifetime generates items that an `allow` on the struct does not
-// cover, so the structs sit in a module of their own.
-#[allow(clippy::disallowed_macros, clippy::disallowed_types)]
-mod instance {
-    use rquickjs::{Class, JsLifetime};
-
-    use crate::bindings::JsSlot;
-
-    /// An `AbortSignal` object. The reason is traced, so a reason that refers to its signal is a
-    /// cycle the engine collects.
-    #[derive(JsLifetime)]
-    pub(crate) struct IncaSignal<'js> {
-        pub(super) id: u32,
-        pub(super) reason: JsSlot<'js>,
-    }
-
-    /// An `AbortController` object. The signal is traced, so a script that holds the controller
-    /// keeps the signal in the weak table.
-    #[derive(JsLifetime)]
-    pub(crate) struct IncaController<'js> {
-        pub(super) signal: Class<'js, IncaSignal<'js>>,
-    }
+/// An `AbortController` object. The signal is traced, so a script that holds the controller
+/// keeps the signal in the weak table.
+// The trace of `IncaController` names its one JS value, the signal.
+#[allow(clippy::disallowed_macros)]
+#[derive(JsLifetime)]
+pub(crate) struct IncaController<'js> {
+    pub(super) signal: Class<'js, IncaSignal<'js>>,
 }
 
 impl<'js> IncaSignal<'js> {

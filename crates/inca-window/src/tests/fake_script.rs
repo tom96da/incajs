@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::Rc;
 
 use std::time::Duration;
@@ -72,30 +72,34 @@ type FramesWait = Rc<dyn Fn() -> bool>;
 /// A [`Script`] that records every walk and answers each with what its handler returns as
 /// `canceled`. It runs no listener, and every walk counts as one that reached the script until
 /// [`FakeScript::reach_nothing`].
+// A scope takes no closure that is not `Send`.
+#[allow(clippy::disallowed_types)]
 pub(crate) struct FakeScript {
     walks: ScopedCell<Vec<Walked>>,
-    handler: RefCell<Handler>,
-    jobs: RefCell<Vec<Box<dyn FnOnce()>>>,
-    timers: RefCell<Turn>,
-    frames: RefCell<Turn>,
+    handler: std::cell::RefCell<Handler>,
+    jobs: std::cell::RefCell<Vec<Box<dyn FnOnce()>>>,
+    timers: std::cell::RefCell<Turn>,
+    frames: std::cell::RefCell<Turn>,
     turns: Cell<[usize; 2]>,
-    timer_wait: RefCell<TimerWait>,
-    frames_wait: RefCell<FramesWait>,
+    timer_wait: std::cell::RefCell<TimerWait>,
+    frames_wait: std::cell::RefCell<FramesWait>,
     wake: ScopedCell<Option<Sender<()>>>,
     reaches: Cell<bool>,
 }
 
 impl Default for FakeScript {
+    // A scope takes no closure that is not `Send`.
+    #[allow(clippy::disallowed_types)]
     fn default() -> Self {
         Self {
             walks: ScopedCell::new(Vec::new()),
-            handler: RefCell::new(Rc::new(|_| false)),
-            jobs: RefCell::new(Vec::new()),
-            timers: RefCell::new(Rc::new(|| 0)),
-            frames: RefCell::new(Rc::new(|| 0)),
+            handler: std::cell::RefCell::new(Rc::new(|_| false)),
+            jobs: std::cell::RefCell::new(Vec::new()),
+            timers: std::cell::RefCell::new(Rc::new(|| 0)),
+            frames: std::cell::RefCell::new(Rc::new(|| 0)),
             turns: Cell::default(),
-            timer_wait: RefCell::new(Rc::new(|| None)),
-            frames_wait: RefCell::new(Rc::new(|| false)),
+            timer_wait: std::cell::RefCell::new(Rc::new(|| None)),
+            frames_wait: std::cell::RefCell::new(Rc::new(|| false)),
             wake: ScopedCell::new(None),
             reaches: Cell::new(true),
         }
