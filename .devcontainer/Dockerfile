@@ -31,4 +31,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
       libvulkan1 \
       mesa-vulkan-drivers \
       # headless display
-      xvfb
+      xvfb \
+      # accessibility bus
+      at-spi2-core \
+      dbus
