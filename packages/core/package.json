@@ -98,7 +98,7 @@
     "format": "oxfmt --check .",
     "typecheck": "tsc -b --noEmit",
     "test:quickjs": "vitest run -c vitest.quickjs.config.mts",
-    "prepack": "clear-package-json package.json -o package.json"
+    "prepack": "node trim-side-effects.mts && clear-package-json package.json -o package.json"
   },
   "devDependencies": {
     "@vue/runtime-core": "catalog:",
