@@ -18,6 +18,7 @@ export default defineConfig([
     tsconfig: "tsconfig.runtime.json",
     deps: { neverBundle: ["@vue/runtime-core", "@vue/runtime-dom"] },
     dts: { generator: "tsgo", tsgo },
+    failOnWarn: "ci-only",
     clean: true,
     copy: [{ from: "src/globals.d.mts", to: "dist" }],
     publint: true,
@@ -44,5 +45,6 @@ export default defineConfig([
     outDir: "dist-test",
     dts: false,
     clean: true,
+    failOnWarn: "ci-only",
   },
 ]);

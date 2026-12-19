@@ -19,6 +19,7 @@ export default defineConfig({
     alwaysBundle: ["vite/module-runner"],
   },
   dts: { generator: "tsgo", tsgo: { moduleUrl: import.meta.resolve("@typescript/native") } },
+  failOnWarn: "ci-only",
   clean: true,
   publint: true,
   attw: { level: "error" },
