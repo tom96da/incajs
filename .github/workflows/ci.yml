@@ -425,14 +425,15 @@ jobs:
             libvulkan1 \
             mesa-vulkan-drivers
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
-
+      # The container has no `npm`, which `pnpm/action-setup` runs.
       - name: Set up Node.js 26
         uses: actions/setup-node@v7
         with:
           node-version: 26
-          cache: pnpm
+          package-manager-cache: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
 
       - name: Install deps
         run: pnpm ci
