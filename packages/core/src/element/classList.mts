@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { classList as listOf } from "../ffi/index.mts";
+import { native } from "../ffi/native.mts";
 import { receiverOf, ELEMENT_RULE } from "./lifecycle.mts";
 import type { DOMTokenList, Element } from "./types.mts";
 
@@ -17,11 +17,12 @@ export function classMembers(): ClassMembers {
   const members = {
     get classList(): DOMTokenList {
       const state = receiverOf(this, ELEMENT_RULE);
-      return (state.classList ??= listOf((this as unknown as Element).__node_id));
+      return (state.classList ??= native().classList((this as unknown as Element).__node_id));
     },
     set classList(value: string) {
       const state = receiverOf(this, ELEMENT_RULE);
-      (state.classList ??= listOf((this as unknown as Element).__node_id)).value = value;
+      (state.classList ??= native().classList((this as unknown as Element).__node_id)).value =
+        value;
     },
   };
   // The setter takes text and the getter returns the list, which a single property type cannot say.

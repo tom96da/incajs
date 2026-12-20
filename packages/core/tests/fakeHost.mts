@@ -4,7 +4,7 @@
 import { vi } from "vitest";
 
 import { KINDS, declareNode, nativeStub, standInNodeHandle } from "./setup.mts";
-import type { HostCallback, Placed } from "../src/ffi/index.mts";
+import type { HostCallback, Placed } from "../src/ffi/types.mts";
 import type { StubNatives } from "./setup.mts";
 
 /** The host object core calls. */

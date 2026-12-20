@@ -34,7 +34,7 @@ export function createNodeOps(core: RendererCore): NodeOps {
      * @param el - the element of a component with scoped styles
      * @param id - the attribute name Vue generated for the component
      */
-    setScopeId: (el: Element, id: string): void => core.setAttribute(el.__node_id, id, ""),
+    setScopeId: (el: Element, id: string): void => core.native().setAttribute(el.__node_id, id, ""),
 
     /**
      * Finds the target of a `Teleport` whose `to` is a selector.
@@ -57,7 +57,7 @@ type Creators = Pick<NodeOps, "createElement" | "createText">;
  */
 export function createHeldNodeOps(core: RendererCore, ops: Creators): Creators {
   const hold = <N extends Node>(node: N): N => {
-    core.holdNode(node.__node_id);
+    core.native().holdNode(node.__node_id);
     core.releaseWhenCollected(node);
     return node;
   };

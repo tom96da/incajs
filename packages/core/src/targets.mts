@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { handleOf, windowHandle } from "./element/handle.mts";
-import { windowTargetId } from "./ffi/index.mts";
+import { native, windowTargetId } from "./ffi/native.mts";
 
 /**
  * Gives the objects that events carry for target ids: `window` for its target, the handle of a
@@ -20,6 +20,6 @@ const targets: typeof globalThis.__inca_targets__ = (ids) =>
         : null,
   );
 
-if (globalThis.__inca_native__ !== undefined) {
+if (native() !== undefined) {
   Object.defineProperty(globalThis, "__inca_targets__", { value: targets, configurable: true });
 }

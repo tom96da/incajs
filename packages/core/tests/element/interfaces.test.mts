@@ -12,7 +12,7 @@ import { window } from "../../src/window.mts";
 import { adoptComment, adoptElement, adoptFragment, adoptText } from "../adopt.mts";
 import { installFakeHost } from "../fakeHost.mts";
 import { collectGarbage } from "../gc.mts";
-import type { ElementName } from "../../src/ffi/index.mts";
+import type { ElementName } from "../../src/ffi/types.mts";
 
 const otherName: ElementName = ["a", "urn:x", null, "a"];
 

@@ -11,21 +11,19 @@ import type { RendererCore, Element } from "../rendererCore.mts";
 const listenerOf = (call: readonly unknown[]): ((...args: unknown[]) => void) =>
   call[2] as (...args: unknown[]) => void;
 
+const fakes = {
+  setAttribute: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
+  removeAttribute: vi.fn<(nodeId: number, key: string) => void>(),
+};
 const core: Pick<
   RendererCore,
-  | "addEventListener"
-  | "removeEventListener"
-  | "latestEventId"
-  | "isDestroyed"
-  | "setAttribute"
-  | "removeAttribute"
+  "addEventListener" | "removeEventListener" | "latestEventId" | "isDestroyed" | "native"
 > = {
   addEventListener: vi.fn<RendererCore["addEventListener"]>(),
   removeEventListener: vi.fn<RendererCore["removeEventListener"]>(),
   latestEventId: vi.fn<() => number>(() => 0),
   isDestroyed: () => false,
-  setAttribute: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
-  removeAttribute: vi.fn<(nodeId: number, key: string) => void>(),
+  native: () => fakes as unknown as ReturnType<RendererCore["native"]>,
 };
 
 const patchProp = createPatchProp(core as unknown as RendererCore);

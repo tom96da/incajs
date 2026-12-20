@@ -3,9 +3,9 @@
 
 import { addCallback, callbackIdFor, releaseCallback } from "./callbacks.mts";
 import { nodeOf } from "./element/lifecycle.mts";
-import { addListener, removeListener } from "./ffi/index.mts";
+import { native } from "./ffi/native.mts";
 import { signalTargetOf } from "./signalTarget.mts";
-import type { EventTargetId, HostCallback, SignalTarget } from "./ffi/index.mts";
+import type { EventTargetId, HostCallback, SignalTarget } from "./ffi/types.mts";
 import type { EventListenerOrEventListenerObject, AddEventListenerOptions } from "./types.mts";
 
 let latestId = 0;
@@ -68,7 +68,7 @@ export function addEventListener(
       : (listener.handleEvent as HostCallback).apply(listener, args);
   };
   const run = options.once ? onceOf(target, event, listener, options.capture, call) : call;
-  const callbackId = addListener(
+  const callbackId = native().addEventListener(
     target,
     event,
     run,
@@ -118,6 +118,6 @@ export function removeEventListener(
   const callbackId = callbackIdFor(target, event, options.capture, listener);
   if (callbackId === undefined) return;
 
-  removeListener(target, event, callbackId);
+  native().removeEventListener(target, event, callbackId);
   releaseCallback(callbackId);
 }

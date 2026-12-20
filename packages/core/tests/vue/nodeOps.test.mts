@@ -8,7 +8,7 @@ import * as core from "../../src/rendererCore.mts";
 import { createNodeOps } from "../../src/vue/nodeOps.mts";
 import { installFakeHost } from "../fakeHost.mts";
 import { nativeStub } from "../setup.mts";
-import type { Placed } from "../../src/ffi/index.mts";
+import type { Placed } from "../../src/ffi/types.mts";
 
 let nextId = 1;
 

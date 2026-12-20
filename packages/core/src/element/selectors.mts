@@ -3,7 +3,7 @@
 
 // The selector members: `matches()`, `closest()` and the queries of an element and the document.
 
-import { closestNode, queryNode, queryNodes } from "../ffi/index.mts";
+import { native } from "../ffi/native.mts";
 import { attributeText, requireArguments } from "./arguments.mts";
 import { nodeListOf } from "./collections.mts";
 import { ELEMENT_RULE, PARENT_NODE_RULE, receiverNode } from "./lifecycle.mts";
@@ -38,13 +38,15 @@ export function queryMembers(builders: HandleBuilders): QueryMembers {
     querySelector(selectors: string) {
       const node = receiverNode(this, PARENT_NODE_RULE);
       const text = selectorText(arguments, "querySelector", selectors);
-      const found = queryNode(node.__node_id, text);
+      const found = native().querySelector(node.__node_id, text);
       return found === null ? null : (builders.node(found) as Element);
     },
     querySelectorAll(selectors: string) {
       const node = receiverNode(this, PARENT_NODE_RULE);
       const text = selectorText(arguments, "querySelectorAll", selectors);
-      const found = queryNodes(node.__node_id, text).map((id) => builders.node(id) as Element);
+      const found = native()
+        .querySelectorAll(node.__node_id, text)
+        .map((id) => builders.node(id) as Element);
       return nodeListOf(() => found);
     },
   };
@@ -61,7 +63,7 @@ export function selectorMembers(builders: HandleBuilders): SelectorMembers {
     closest(selectors: string) {
       const element = receiverNode(this, ELEMENT_RULE);
       const text = selectorText(arguments, "closest", selectors);
-      const found = closestNode(element.__node_id, text);
+      const found = native().closest(element.__node_id, text);
       return found === null ? null : (builders.node(found) as Element);
     },
   };

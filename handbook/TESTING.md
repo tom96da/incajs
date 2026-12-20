@@ -24,7 +24,7 @@ change is done, for Rust and TypeScript.
   such as what JS observes or how layers connect. The crate that owns a branch pins it. The wiring
   tests of `inca-host` keep what only JS observes: payload fields, ids, the order along a path, the
   state a listener reads. `tests/tests/ui` keeps what needs Vue: components, reactivity, lists,
-  listener modifiers, templates, static content, refs and the members of the core wrapper. Core
+  listener modifiers, templates, static content, refs and the members that `incajs` defines. Core
   tests pin the arguments sent to the host and the handle table.
 
 ### Test names

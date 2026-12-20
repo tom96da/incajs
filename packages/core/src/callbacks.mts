@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 import { markFreed, nodeOf } from "./element/lifecycle.mts";
-import { signalId } from "./ffi/index.mts";
+import { native } from "./ffi/native.mts";
 import { createIdTable } from "./idTable.mts";
 import type { Node } from "./element/nodeTypes.mts";
-import type { EventTargetId, HostCallback } from "./ffi/index.mts";
+import type { EventTargetId, HostCallback } from "./ffi/types.mts";
 import type { CallbackId, EventListenerOrEventListenerObject, NodeId } from "./types.mts";
 
 type Listener = EventListenerOrEventListenerObject<never, never>;
@@ -150,7 +150,7 @@ export const groupOf = (
 
 /** A node id or the window target as it is, and a signal as `signal:` and its id. */
 const targetKey = (target: EventTargetId): string | number =>
-  typeof target === "object" ? `signal:${signalId(target)}` : target;
+  typeof target === "object" ? `signal:${native().signalId(target)}` : target;
 
 /**
  * @param handles - handles whose groups count as well
@@ -174,6 +174,6 @@ const released: typeof globalThis.__inca_released__ = (nodeIds, callbackIds) => 
   markFreed(nodeIds);
 };
 
-if (globalThis.__inca_native__ !== undefined) {
+if (native() !== undefined) {
   Object.defineProperty(globalThis, "__inca_released__", { value: released, configurable: true });
 }

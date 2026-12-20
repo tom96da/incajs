@@ -283,7 +283,7 @@ build.
 ### `incajs`
 
 **Duty**: the core JS package. It holds:
-- the host-call wrapper, the only code that calls the natives;
+- `native()`, the only code that reads the natives global;
 - the element handles, the document and window objects, and the event targets;
 - the Vue renderer under the `incajs/vue` subpath;
 - the frontend description `vue()`, which a config passes to the CLI.

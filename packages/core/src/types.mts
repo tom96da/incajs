@@ -15,7 +15,7 @@ import type {
   ScrollToOptions,
   Text,
 } from "./element/types.mts";
-import type { AttributeValue, CallbackId, NodeId, ScrollLogicalPosition } from "./ffi/index.mts";
+import type { AttributeValue, CallbackId, NodeId, ScrollLogicalPosition } from "./ffi/types.mts";
 
 export type { AttributeValue, CallbackId, NodeId, ScrollLogicalPosition };
 
@@ -46,7 +46,7 @@ export type Overflow = "visible" | "hidden" | "clip" | "scroll" | "auto";
 export type Px = number | "0" | `${number}px`;
 
 /**
- * Style properties that `setStyle`'s typed overload checks. A deliberately
+ * Style properties the host understands. A deliberately
  * incomplete, v1 layout/paint vocabulary, written with the CSS property names.
  * An unrecognized key or a value shape that doesn't parse (e.g. a malformed
  * enum string) is ignored by the renderer, and the host prints a warning line

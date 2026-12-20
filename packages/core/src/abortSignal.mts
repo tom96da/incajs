@@ -4,8 +4,8 @@
 import { isHandlerValue } from "./element/eventHandlers.mts";
 import { receiverError } from "./element/lifecycle.mts";
 import { addEventListener, removeEventListener } from "./events.mts";
-import { signalId } from "./ffi/index.mts";
-import type { SignalTarget } from "./ffi/index.mts";
+import { native } from "./ffi/native.mts";
+import type { SignalTarget } from "./ffi/types.mts";
 
 /** Marks the getter of `onabort` that core defined, so a second copy of core leaves it alone. */
 const OWNER = Symbol.for("incajs.onabort");
@@ -28,7 +28,7 @@ function defineOnabort(proto: object): void {
   if (getter !== undefined && OWNER in getter) return;
   const slots = new WeakMap<object, Slot>();
   const slotOf = (self: unknown): Slot => {
-    if (signalId(self) === null) throw receiverError("an AbortSignal");
+    if (native().signalId(self) === null) throw receiverError("an AbortSignal");
     let slot = slots.get(self as object);
     if (slot === undefined) slots.set(self as object, (slot = { held: null }));
     return slot;
@@ -60,6 +60,6 @@ function defineOnabort(proto: object): void {
   Object.defineProperty(proto, "onabort", accessor);
 }
 
-if (globalThis.__inca_native__ !== undefined) {
+if (native() !== undefined) {
   defineOnabort(AbortSignal.prototype);
 }

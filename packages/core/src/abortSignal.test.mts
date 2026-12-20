@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import "./document.mts";
 import "./abortSignal.mts";
 import { signalTargetOf } from "./signalTarget.mts";
-import type { HostCallback } from "./ffi/index.mts";
+import type { HostCallback } from "./ffi/types.mts";
 
 interface Registration {
   target: unknown;
@@ -182,7 +182,6 @@ describe("onabort", () => {
     vi.stubGlobal("AbortSignal", Real);
     vi.stubGlobal("__inca_native__", undefined);
     vi.doMock("./element/eventHandlers.mts", () => ({ isHandlerValue: () => true }));
-    vi.doMock("./ffi/index.mts", () => ({ signalId: () => null }));
     vi.doMock("./events.mts", () => ({
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
@@ -192,7 +191,6 @@ describe("onabort", () => {
       await import("./abortSignal.mts");
     } finally {
       vi.doUnmock("./element/eventHandlers.mts");
-      vi.doUnmock("./ffi/index.mts");
       vi.doUnmock("./events.mts");
       vi.resetModules();
     }

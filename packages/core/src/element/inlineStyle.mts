@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { styleOf } from "../ffi/index.mts";
+import { native } from "../ffi/native.mts";
 import { attributeText } from "./arguments.mts";
 import { HTML_OR_SVG_RULE, receiverOf } from "./lifecycle.mts";
 import type { CSSStyleDeclaration, HTMLElement } from "./types.mts";
@@ -18,7 +18,7 @@ export type StyleMembers = Pick<HTMLElement, "style">;
 export function styleMembers(): StyleMembers {
   const read = (self: unknown): CSSStyleDeclaration => {
     const state = receiverOf(self, HTML_OR_SVG_RULE);
-    return (state.style ??= styleOf((self as HTMLElement).__node_id));
+    return (state.style ??= native().styleOf((self as HTMLElement).__node_id));
   };
   const members = {
     get style(): CSSStyleDeclaration {

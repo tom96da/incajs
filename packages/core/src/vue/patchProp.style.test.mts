@@ -6,11 +6,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPatchProp } from "./patchProp.mts";
 import type { RendererCore, Element } from "../rendererCore.mts";
 
-const core = {
+const fakes = {
   setAttribute: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
   setStyle: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
   removeStyle: vi.fn<(nodeId: number, key: string) => void>(),
 };
+const core = { native: () => fakes };
 
 const patchProp = createPatchProp(core as unknown as RendererCore);
 
@@ -34,25 +35,25 @@ describe("style", () => {
   it("calls setStyle once per primitive-valued entry", () => {
     patchProp(el, "style", null, { background: "#000", gap: 8 }, undefined, null);
 
-    expect(core.setStyle).toHaveBeenCalledWith(1, "background", "#000");
-    expect(core.setStyle).toHaveBeenCalledWith(1, "gap", 8);
-    expect(core.setStyle).toHaveBeenCalledTimes(2);
+    expect(fakes.setStyle).toHaveBeenCalledWith(1, "background", "#000");
+    expect(fakes.setStyle).toHaveBeenCalledWith(1, "gap", 8);
+    expect(fakes.setStyle).toHaveBeenCalledTimes(2);
   });
 
   it("skips entries whose value isn't a primitive setStyle can take", () => {
     patchProp(el, "style", null, { border_width: [1, 2] }, undefined, null);
 
-    expect(core.setStyle).not.toHaveBeenCalled();
+    expect(fakes.setStyle).not.toHaveBeenCalled();
   });
 
   it("removes every key when the whole style goes away", () => {
     mountStyle({ background: "#000", gap: 8 });
     patchProp(el, "style", { background: "#000", gap: 8 }, null, undefined, null);
 
-    expect(core.setStyle).not.toHaveBeenCalled();
-    expect(core.removeStyle).toHaveBeenCalledWith(1, "background");
-    expect(core.removeStyle).toHaveBeenCalledWith(1, "gap");
-    expect(core.removeStyle).toHaveBeenCalledTimes(2);
+    expect(fakes.setStyle).not.toHaveBeenCalled();
+    expect(fakes.removeStyle).toHaveBeenCalledWith(1, "background");
+    expect(fakes.removeStyle).toHaveBeenCalledWith(1, "gap");
+    expect(fakes.removeStyle).toHaveBeenCalledTimes(2);
   });
 
   it("removes a key that disappears or turns null or undefined", () => {
@@ -66,10 +67,10 @@ describe("style", () => {
       null,
     );
 
-    expect(core.removeStyle).toHaveBeenCalledWith(1, "background");
-    expect(core.removeStyle).toHaveBeenCalledWith(1, "gap");
-    expect(core.removeStyle).toHaveBeenCalledWith(1, "width");
-    expect(core.setStyle).not.toHaveBeenCalled();
+    expect(fakes.removeStyle).toHaveBeenCalledWith(1, "background");
+    expect(fakes.removeStyle).toHaveBeenCalledWith(1, "gap");
+    expect(fakes.removeStyle).toHaveBeenCalledWith(1, "width");
+    expect(fakes.setStyle).not.toHaveBeenCalled();
   });
 
   it("re-sends only changed keys", () => {
@@ -83,8 +84,8 @@ describe("style", () => {
       null,
     );
 
-    expect(core.setStyle).toHaveBeenCalledExactlyOnceWith(1, "gap", 9);
-    expect(core.removeStyle).not.toHaveBeenCalled();
+    expect(fakes.setStyle).toHaveBeenCalledExactlyOnceWith(1, "gap", 9);
+    expect(fakes.removeStyle).not.toHaveBeenCalled();
   });
 
   it("re-sends every remaining key after a removal, in object order", () => {
@@ -99,10 +100,10 @@ describe("style", () => {
       null,
     );
 
-    expect(core.removeStyle).toHaveBeenCalledExactlyOnceWith(1, "width");
-    expect(core.setStyle).toHaveBeenCalledWith(1, "flexDirection", "row");
-    expect(core.setStyle).toHaveBeenLastCalledWith(1, "flex-direction", "column");
-    expect(core.setStyle).toHaveBeenCalledTimes(2);
+    expect(fakes.removeStyle).toHaveBeenCalledExactlyOnceWith(1, "width");
+    expect(fakes.setStyle).toHaveBeenCalledWith(1, "flexDirection", "row");
+    expect(fakes.setStyle).toHaveBeenLastCalledWith(1, "flex-direction", "column");
+    expect(fakes.setStyle).toHaveBeenCalledTimes(2);
   });
 
   it("applies an in-place change when prev and next are the same object", () => {
@@ -114,8 +115,8 @@ describe("style", () => {
     style.gap = 9;
     patchProp(other, "style", style, style, undefined, null);
 
-    expect(core.setStyle).toHaveBeenCalledExactlyOnceWith(3, "gap", 9);
-    expect(core.removeStyle).not.toHaveBeenCalled();
+    expect(fakes.setStyle).toHaveBeenCalledExactlyOnceWith(3, "gap", 9);
+    expect(fakes.removeStyle).not.toHaveBeenCalled();
   });
 
   it("removes a key deleted in place", () => {
@@ -127,7 +128,7 @@ describe("style", () => {
     delete style.gap;
     patchProp(other, "style", style, style, undefined, null);
 
-    expect(core.removeStyle).toHaveBeenCalledExactlyOnceWith(4, "gap");
-    expect(core.setStyle).toHaveBeenCalledExactlyOnceWith(4, "width", 1);
+    expect(fakes.removeStyle).toHaveBeenCalledExactlyOnceWith(4, "gap");
+    expect(fakes.setStyle).toHaveBeenCalledExactlyOnceWith(4, "width", 1);
   });
 });

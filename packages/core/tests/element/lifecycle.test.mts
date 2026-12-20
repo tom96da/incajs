@@ -32,7 +32,7 @@ import { declareNode, nativeStub, standInNodeHandle } from "../setup.mts";
 import type { Receiver } from "../../src/element/lifecycle.mts";
 import type { Node } from "../../src/element/nodeTypes.mts";
 import type { Element, HTMLTemplateElement } from "../../src/element/types.mts";
-import type { InterfacePrototypes } from "../../src/ffi/index.mts";
+import type { InterfacePrototypes } from "../../src/ffi/types.mts";
 import type { FakeHost } from "../fakeHost.mts";
 import type { Declared } from "../setup.mts";
 

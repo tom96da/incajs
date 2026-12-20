@@ -9,7 +9,7 @@ import { markFreed } from "../../src/element/lifecycle.mts";
 import { adoptElement } from "../adopt.mts";
 import { keep } from "../keep.mts";
 import { nativeStub } from "../setup.mts";
-import type { NodeLink } from "../../src/ffi/index.mts";
+import type { NodeLink } from "../../src/ffi/types.mts";
 
 /** The id `nativeStub` gives the document. */
 const DOCUMENT = 1;

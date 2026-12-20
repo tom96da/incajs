@@ -3,7 +3,7 @@
 
 // `validity` of a form control, the one member JS keeps because it is the same object on every read.
 
-import { validityState } from "../ffi/index.mts";
+import { native } from "../ffi/native.mts";
 import { HTML_ELEMENT_RULE, prototypes, receiverOf } from "./lifecycle.mts";
 import type { HandleNode } from "./handleNode.mts";
 import type { ValidityState } from "./types.mts";
@@ -33,7 +33,7 @@ export function validityMembers(interfaceName: keyof typeof ELEMENT_NAMES): {
           `node ${node.__node_id} is not ${name}. call the member on ${name} element`,
         );
       }
-      return (state.validity ??= validityState(node.__node_id));
+      return (state.validity ??= native().validityState(node.__node_id));
     },
   };
 }

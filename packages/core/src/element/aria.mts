@@ -4,7 +4,7 @@
 // The members of an element that name other elements by ID or hold elements assigned from script.
 // The host keeps the ids, and a list member keeps its last array here.
 
-import { ariaElements, setAriaElements } from "../ffi/index.mts";
+import { native } from "../ffi/native.mts";
 import { ELEMENT_RULE, receiverNode, stateOf } from "./lifecycle.mts";
 import type { HandleBuilders } from "./lifecycle.mts";
 import type { Element } from "./types.mts";
@@ -47,19 +47,19 @@ export function ariaElementMembers(builders: HandleBuilders): object {
   Object.defineProperty(members, single, {
     get(this: unknown): Element | null {
       const node = receiverNode(this, ELEMENT_RULE);
-      const [first] = ariaElements(node.__node_id, singleAttribute) ?? [];
+      const [first] = native().ariaElements(node.__node_id, singleAttribute) ?? [];
       return first === undefined ? null : (handles([first])[0] ?? null);
     },
     set(this: unknown, value: unknown): void {
       const node = receiverNode(this, ELEMENT_RULE);
       if (value === null || value === undefined) {
-        setAriaElements(node.__node_id, singleAttribute, null);
+        native().setAriaElements(node.__node_id, singleAttribute, null);
         return;
       }
       if (!isElement(value)) {
         throw new TypeError("the value is not an Element. pass an element or null");
       }
-      setAriaElements(node.__node_id, singleAttribute, [value.__node_id]);
+      native().setAriaElements(node.__node_id, singleAttribute, [value.__node_id]);
     },
     enumerable: true,
     configurable: true,
@@ -69,7 +69,7 @@ export function ariaElementMembers(builders: HandleBuilders): object {
       get(this: unknown): readonly Element[] | null {
         const node = receiverNode(this, ELEMENT_RULE);
         const state = stateOf(node);
-        const ids = ariaElements(node.__node_id, attribute);
+        const ids = native().ariaElements(node.__node_id, attribute);
         if (ids === null) {
           state?.aria?.delete(attribute);
           return null;
@@ -85,7 +85,7 @@ export function ariaElementMembers(builders: HandleBuilders): object {
       set(this: unknown, value: unknown): void {
         const node = receiverNode(this, ELEMENT_RULE);
         if (value === null || value === undefined) {
-          setAriaElements(node.__node_id, attribute, null);
+          native().setAriaElements(node.__node_id, attribute, null);
           return;
         }
         if (
@@ -100,7 +100,7 @@ export function ariaElementMembers(builders: HandleBuilders): object {
         if (!items.every(isElement)) {
           throw new TypeError("the value is not an Element. pass an element or null");
         }
-        setAriaElements(
+        native().setAriaElements(
           node.__node_id,
           attribute,
           items.map((item) => item.__node_id),

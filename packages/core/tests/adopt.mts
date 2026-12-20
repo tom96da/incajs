@@ -10,7 +10,7 @@ import type {
   HTMLElement,
   Text,
 } from "../src/element/types.mts";
-import type { ElementName } from "../src/ffi/index.mts";
+import type { ElementName } from "../src/ffi/types.mts";
 
 /**
  * Builds the handle of an element node through the stand-in `nodeHandle`, which names it as given.

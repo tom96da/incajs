@@ -11,10 +11,13 @@ import { adoptElement } from "../adopt.mts";
 import { inputValues, nativeStub } from "../setup.mts";
 import type { RendererCore, Element } from "../../src/rendererCore.mts";
 
-const core: RendererCore = {
-  ...rendererCore,
+const fakes = {
   setAttribute: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
   removeAttribute: vi.fn<(nodeId: number, key: string) => void>(),
+};
+const core: RendererCore = {
+  ...rendererCore,
+  native: () => fakes as unknown as ReturnType<RendererCore["native"]>,
 };
 
 const patchProp = createPatchProp(core);
@@ -45,12 +48,12 @@ describe("everything else", () => {
     renderer
       .createApp({ render: () => h("view", shown.value ? { label: "hello" } : {}) })
       .mount(el);
-    expect(core.setAttribute).toHaveBeenCalledExactlyOnceWith(2, "label", "hello");
+    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(2, "label", "hello");
 
     shown.value = false;
     await nextTick();
 
-    expect(core.removeAttribute).toHaveBeenCalledExactlyOnceWith(2, "label");
+    expect(fakes.removeAttribute).toHaveBeenCalledExactlyOnceWith(2, "label");
   });
 });
 

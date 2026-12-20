@@ -3,7 +3,7 @@
 
 // The members of text nodes that take or return a handle, and the renderer's text update.
 
-import { setCharacterData, splitText } from "../ffi/index.mts";
+import { native } from "../ffi/native.mts";
 import { requireArguments } from "./arguments.mts";
 import { isDestroyed, TEXT_RULE, receiverNode } from "./lifecycle.mts";
 import type { HandleBuilders } from "./lifecycle.mts";
@@ -22,7 +22,7 @@ export function textMembers(builders: HandleBuilders): Pick<TextMembers, "splitT
       const node = receiverNode<Text>(this, TEXT_RULE);
       requireArguments(arguments, 1, "splitText");
       if (isDestroyed(node)) throw new TypeError("the text node was freed. create a new one");
-      return builders.place(splitText(node.__node_id, offset)) as Text;
+      return builders.place(native().splitText(node.__node_id, offset)) as Text;
     },
   };
 }
@@ -33,5 +33,5 @@ export function textMembers(builders: HandleBuilders): Pick<TextMembers, "splitT
  * @param text - the new text content
  */
 export function setText(node: Text, text: string): void {
-  setCharacterData(node.__node_id, text);
+  native().setCharacterData(node.__node_id, text);
 }

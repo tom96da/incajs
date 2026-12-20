@@ -5,7 +5,7 @@ import "./abortSignal.mts";
 import "./targets.mts";
 
 export { addEventListener, removeEventListener, latestEventId } from "./events.mts";
-export { holdNode, setAttribute, removeAttribute, setStyle, removeStyle } from "./ffi/index.mts";
+export { native } from "./ffi/native.mts";
 export {
   createCommentNode,
   createElementNode,

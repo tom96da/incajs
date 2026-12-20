@@ -7,7 +7,7 @@ import type { Ref } from "@vue/runtime-core";
 
 import { document } from "../src/document.mts";
 import { htmlCollectionOver, namedNodeMapOf, nodeListOf } from "../src/element/collections.mts";
-import { createNode } from "../src/ffi/index.mts";
+import { native } from "../src/ffi/native.mts";
 import { createIncaApp } from "../src/vue/index.mts";
 import { vModelText, withDirectives } from "../src/vue/runtime.mts";
 import { adoptElement } from "./adopt.mts";
@@ -81,7 +81,7 @@ describe("incajs/vue renderer, driven end to end through real core internals", (
   beforeEach(() => {
     host = installFakeHost();
     nodes = host.nodes;
-    const rootId = (createNode("root")[0] as { __node_id: NodeId }).__node_id;
+    const rootId = (native().createNode("root")[0] as { __node_id: NodeId }).__node_id;
     const target = adoptElement(rootId);
     root = {
       ...noHandlers,
@@ -330,7 +330,7 @@ describe("v-model on an input", () => {
   beforeEach(() => {
     host = installFakeHost();
     nodes = host.nodes;
-    mountRoot = adoptElement((createNode("div")[0] as { __node_id: NodeId }).__node_id);
+    mountRoot = adoptElement((native().createNode("div")[0] as { __node_id: NodeId }).__node_id);
     document.body!.appendChild(mountRoot);
   });
 

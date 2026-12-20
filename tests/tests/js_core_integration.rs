@@ -48,7 +48,8 @@ fn compiled_inca_bundle_drives_the_real_virtual_tree() {
             promise.finish::<()>()?;
 
             let create_element_node: Function = module.get("createElementNode")?;
-            let set_attribute: Function = module.get("setAttribute")?;
+            let native: Function = module.get("native")?;
+            let set_attribute: Function = native.call::<_, Object>(())?.get("setAttribute")?;
 
             let handle: Object = create_element_node.call(("div",))?;
             let node_id: u32 = handle.get("__node_id")?;
@@ -265,7 +266,7 @@ fn a_tree_that_was_never_inserted_is_freed_once_the_script_drops_its_top() {
         const top = core.createElementNode("div");
         const inner = core.createElementNode("span");
         top.append(inner);
-        core.holdNode(top.__node_id);
+        core.native().holdNode(top.__node_id);
         core.releaseWhenCollected(top);
         inner.addEventListener("click", () => top);
         globalThis.ids = [top.__node_id, inner.__node_id];
@@ -284,7 +285,7 @@ fn a_clone_of_a_removed_subtree_is_freed_with_the_listener_of_its_first_child() 
         core.insert(top, core.documentHandle().body);
         core.remove(top);
         const copy = top.cloneNode(true);
-        core.holdNode(copy.__node_id);
+        core.native().holdNode(copy.__node_id);
         core.releaseWhenCollected(copy);
         copy.firstChild.addEventListener("click", () => copy);
         globalThis.ids = [top.__node_id, top.firstChild.__node_id, copy.__node_id, copy.firstChild.__node_id];

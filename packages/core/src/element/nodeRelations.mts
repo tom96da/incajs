@@ -4,7 +4,7 @@
 // The relation members of every handle. The host compares the nodes of a live tree.
 // A freed node is in a tree of its own, so its answers come from the handle.
 
-import { compareNodePosition, isEqualNode, rootOf } from "../ffi/index.mts";
+import { native } from "../ffi/native.mts";
 import { nodeArgument, requireArguments } from "./arguments.mts";
 import { isDestroyed, NODE_RULE, receiverNode } from "./lifecycle.mts";
 import type { HandleBuilders } from "./lifecycle.mts";
@@ -39,11 +39,11 @@ export function nodeRelationMembers(builders: HandleBuilders): NodeRelationMembe
       if (found === null) return false;
       if (found === node) return true;
       if (isDestroyed(node) || isDestroyed(found)) return false;
-      return (compareNodePosition(node.__node_id, found.__node_id) & CONTAINED_BY) !== 0;
+      return (native().compareNodePosition(node.__node_id, found.__node_id) & CONTAINED_BY) !== 0;
     },
     getRootNode() {
       const node = receiverNode(this, NODE_RULE);
-      return isDestroyed(node) ? node : (builders.node(rootOf(node.__node_id)) ?? node);
+      return isDestroyed(node) ? node : (builders.node(native().rootOf(node.__node_id)) ?? node);
     },
     compareDocumentPosition(other: Node) {
       const node = receiverNode(this, NODE_RULE);
@@ -53,7 +53,7 @@ export function nodeRelationMembers(builders: HandleBuilders): NodeRelationMembe
       if (isDestroyed(node) || isDestroyed(found)) {
         return DISCONNECTED | (found.__node_id < node.__node_id ? PRECEDING : FOLLOWING);
       }
-      return compareNodePosition(node.__node_id, found.__node_id);
+      return native().compareNodePosition(node.__node_id, found.__node_id);
     },
     isSameNode(other: unknown) {
       return nullable(other) === receiverNode(this, NODE_RULE);
@@ -63,7 +63,7 @@ export function nodeRelationMembers(builders: HandleBuilders): NodeRelationMembe
       const found = nullable(other);
       if (found === null) return false;
       if (isDestroyed(node) || isDestroyed(found)) return found === node;
-      return isEqualNode(node.__node_id, found.__node_id);
+      return native().isEqualNode(node.__node_id, found.__node_id);
     },
   } as NodeRelationMembers;
 }
