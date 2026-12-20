@@ -12,6 +12,7 @@ mod outline;
 mod style;
 mod textarea;
 mod textarea_size;
+mod toggle;
 mod unpainted;
 pub(crate) mod wheel;
 

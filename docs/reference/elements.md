@@ -17,9 +17,10 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 Every tag other than `"input"` and `"textarea"` (`<div>`, `<span>`, `<button>`, anything)
 renders as a generic styled container. The only default styles are a 1px `auto` outline on an
-element whose focus is indicated and the overflow of a `textarea`, so a `<button>` starts as the
-same plain box as a `<div>` and `:style` sets everything. `"input"` is a text field and
-`"textarea"` a multi-line one, described below.
+element whose focus is indicated, the overflow of a `textarea` and the look of a checkbox and a
+radio button with its margins, so a `<button>` starts as the same plain box as a `<div>` and
+`:style` sets everything. `"input"` is a text field, a checkbox or a radio button, and
+`"textarea"` a multi-line text field, described below.
 
 ### `button`
 
@@ -43,16 +44,20 @@ A `button` is a box that also takes keyboard focus.
 
 ### `input`
 
-An `input` is a one-line text field.
+An `input` is a one-line text field, or for `type` `checkbox` and `radio` a drawn control.
 
-- Every `type` renders and is edited as a text field. `type="password"` is drawn as one bullet
-  for each UTF-16 code unit, and a copy or a cut does nothing. A binding of
-  `checked` sets the attribute for a truthy value or `""` and removes it for any other falsy value,
+- Every `type` but `checkbox` and `radio` renders and is edited as a text field.
+  `type="password"` is drawn as one bullet for each UTF-16 code unit, and a copy or a cut does
+  nothing. A binding of `checked` sets the attribute for a truthy value or `""` and removes it for any other falsy value,
   so a Checkbox matches `:default` while it has the attribute. The same holds for `selected` on an
   `option`.
-- It has no default size. Without a height in `:style` it is one line of its
-  `fontSize` tall, and its width comes from `:style`. The text line sits at
-  the top of the box.
+- A text field and a checkbox or radio button with `appearance: "none"` have no default size.
+  Without a height in `:style` a text field is one line of its `fontSize` tall, and its width comes
+  from `:style`. The text line sits at the top of the box.
+- A checkbox and a radio button draw their control. `accentColor: "auto"` is a fixed blue.
+- With `appearance: "none"` the box draws only its own style, with no check mark and no dot.
+  `background-image` and `url()` are not supported, so a `:checked` rule styles the box with
+  colors and borders.
 - The caret is a 1px bar in the text color and does not blink. The selection
   is a fixed light blue, and the `placeholder` shows in the text color at half
   opacity.

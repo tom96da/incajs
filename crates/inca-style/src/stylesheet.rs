@@ -183,12 +183,18 @@ fn at_rule_name(source: &str) -> &str {
 }
 
 impl StyleSheet {
-    /// The user agent sheet. Both rules need `:focus-visible`, so it applies to the indicated
-    /// focused node only.
+    /// The user agent sheet: the focus ring, and the appearance, margins and ring offset of a
+    /// checkbox and a radio button. Measured in Chromium 153.
     pub(crate) fn user_agent() -> Self {
         Self::parse(concat!(
             ":focus-visible { outline: 1px auto #101010 }\n",
-            "a[href]:focus-visible { outline-offset: 1px }",
+            "a[href]:focus-visible { outline-offset: 1px }\n",
+            "input:is([type=checkbox i], [type=radio i]) { appearance: auto }\n",
+            "input[type=checkbox i] { margin-top: 3px; margin-right: 3px; ",
+            "margin-bottom: 3px; margin-left: 4px }\n",
+            "input[type=radio i] { margin-top: 3px; margin-right: 3px; ",
+            "margin-bottom: 0px; margin-left: 5px }\n",
+            "input:is([type=checkbox i], [type=radio i]):focus-visible { outline-offset: 2px }",
         ))
         .0
     }
@@ -230,8 +236,12 @@ mod tests {
 
     use rstest::rstest;
 
-    use crate::build_spec;
+    use std::borrow::Cow;
+
+    use crate::spec::{ColorSpec, OutlineSpec, OutlineStyleSpec};
     use crate::tests::{Fixture, text};
+    use crate::{build_spec, set_style};
+    use inca_node::tree::{AttributeValue, NodeId};
 
     #[test]
     fn an_invalid_declaration_keeps_the_earlier_value_of_its_key() {
@@ -390,5 +400,180 @@ mod tests {
         let a = f.boxed("a");
 
         assert_eq!(f.computed(a, "width"), Some(text("5px")));
+    }
+
+    /// Focuses `node` with its focus indicated.
+    fn focus_visibly(f: &mut Fixture, node: NodeId) {
+        f.tree.set_focus(Some(node));
+        f.tree.set_focus_indicated(true);
+    }
+
+    fn outline_of(f: &Fixture, node: NodeId) -> Option<OutlineSpec> {
+        build_spec(&f.tree, &f.cache, node).unwrap().style.outline
+    }
+
+    fn ring(style: OutlineStyleSpec, width: f64, offset: f64) -> OutlineSpec {
+        OutlineSpec {
+            style,
+            width,
+            offset,
+            color: Some(ColorSpec::opaque(0x10_10_10)),
+        }
+    }
+
+    #[test]
+    fn an_indicated_focused_node_gets_the_user_agent_ring_without_a_style_element() {
+        let mut f = Fixture::new();
+        let a = f.boxed("a");
+        focus_visibly(&mut f, a);
+
+        assert_eq!(
+            outline_of(&f, a),
+            Some(ring(OutlineStyleSpec::Auto, 1.0, 0.0))
+        );
+    }
+
+    #[test]
+    fn a_focused_node_without_indication_gets_no_ring() {
+        let mut f = Fixture::new();
+        let a = f.boxed("a");
+        f.tree.set_focus(Some(a));
+
+        assert_eq!(outline_of(&f, a), None);
+    }
+
+    #[test]
+    fn a_node_that_is_not_the_indicated_focus_borrows_its_inline_map() {
+        let mut f = Fixture::new();
+        let a = f.boxed("a");
+        let b = f.boxed("b");
+        focus_visibly(&mut f, a);
+
+        assert!(matches!(
+            f.cache.computed_style(&f.tree, b),
+            Cow::Borrowed(_)
+        ));
+    }
+
+    #[test]
+    fn an_author_focus_visible_rule_restyles_the_ring_on_the_user_agent_width_and_color() {
+        let mut f = Fixture::new();
+        f.sheet(":focus-visible { outline-style: solid }");
+        let a = f.boxed("a");
+        focus_visibly(&mut f, a);
+
+        assert_eq!(
+            outline_of(&f, a),
+            Some(ring(OutlineStyleSpec::Solid, 1.0, 0.0))
+        );
+    }
+
+    #[rstest]
+    #[case::link("a", true, 1.0)]
+    #[case::link_without_href("a", false, 0.0)]
+    #[case::button("button", false, 0.0)]
+    #[case::div("div", false, 0.0)]
+    #[case::div_with_href("div", true, 0.0)]
+    fn the_ring_of_a_link_with_an_href_sits_one_pixel_out(
+        #[case] tag: &str,
+        #[case] href: bool,
+        #[case] offset: f64,
+    ) {
+        let mut f = Fixture::new();
+        let a = f.add(f.root, tag, "a");
+        if href {
+            f.attr(a, "href", "#");
+        }
+        focus_visibly(&mut f, a);
+
+        assert_eq!(
+            outline_of(&f, a),
+            Some(ring(OutlineStyleSpec::Auto, 1.0, offset))
+        );
+    }
+
+    #[rstest]
+    #[case::focus(":focus")]
+    #[case::lower_specificity("*")]
+    fn an_author_rule_removes_the_ring_whatever_its_specificity(#[case] selector: &str) {
+        let mut f = Fixture::new();
+        f.sheet(&format!("{selector} {{ outline: none }}"));
+        let a = f.boxed("a");
+        focus_visibly(&mut f, a);
+
+        assert_eq!(outline_of(&f, a), None);
+    }
+
+    #[test]
+    fn an_inline_outline_removes_the_ring() {
+        let mut f = Fixture::new();
+        let a = f.boxed("a");
+        set_style(&mut f.tree, a, "outline", "none").unwrap();
+        focus_visibly(&mut f, a);
+
+        assert_eq!(outline_of(&f, a), None);
+    }
+
+    fn toggle(f: &mut Fixture, input_type: &str) -> NodeId {
+        let id = f.add(f.root, "input", "t");
+        f.attr(id, "type", input_type);
+        id
+    }
+
+    fn margins(f: &Fixture, id: NodeId) -> [Option<AttributeValue>; 4] {
+        ["margin_top", "margin_right", "margin_bottom", "margin_left"]
+            .map(|key| f.computed(id, key))
+    }
+
+    #[rstest]
+    #[case::checkbox("checkbox", ["3px", "3px", "3px", "4px"])]
+    #[case::radio("radio", ["3px", "3px", "0px", "5px"])]
+    #[case::type_in_capitals("CHECKBOX", ["3px", "3px", "3px", "4px"])]
+    fn a_toggle_gets_the_user_agent_margins(#[case] input_type: &str, #[case] want: [&str; 4]) {
+        let mut f = Fixture::new();
+        let id = toggle(&mut f, input_type);
+
+        assert_eq!(margins(&f, id), want.map(|value| Some(text(value))));
+    }
+
+    #[rstest]
+    #[case::sheet("input { margin: 0 }", "")]
+    #[case::inline("", "0")]
+    fn an_author_margin_replaces_the_user_agent_margins(#[case] css: &str, #[case] inline: &str) {
+        let mut f = Fixture::new();
+        f.sheet(css);
+        let id = toggle(&mut f, "checkbox");
+        set_style(&mut f.tree, id, "margin", inline).unwrap();
+
+        let spec = build_spec(&f.tree, &f.cache, id).unwrap();
+
+        assert_eq!(
+            crate::tests::sides(spec.style.margin),
+            [Some(crate::LengthSpec::Px(0.0)); 4]
+        );
+    }
+
+    #[rstest]
+    #[case::checkbox("input", "checkbox", "auto", 2.0)]
+    #[case::radio("input", "radio", "auto", 2.0)]
+    #[case::plain_checkbox("input", "checkbox", "none", 2.0)]
+    #[case::plain_radio("input", "radio", "none", 2.0)]
+    #[case::div("div", "checkbox", "auto", 0.0)]
+    fn the_ring_of_a_toggle_sits_two_pixels_out(
+        #[case] tag: &str,
+        #[case] input_type: &str,
+        #[case] appearance: &str,
+        #[case] offset: f64,
+    ) {
+        let mut f = Fixture::new();
+        let id = f.add(f.root, tag, "t");
+        f.attr(id, "type", input_type);
+        set_style(&mut f.tree, id, "appearance", appearance).unwrap();
+        focus_visibly(&mut f, id);
+
+        assert_eq!(
+            outline_of(&f, id),
+            Some(ring(OutlineStyleSpec::Auto, 1.0, offset))
+        );
     }
 }

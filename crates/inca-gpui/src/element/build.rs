@@ -10,6 +10,7 @@ use super::outline::outlined;
 use super::style::{apply_style, clip_scroll_axes, content_max_of, padding_of, reserve_gutter};
 use super::textarea::TextAreaElement;
 use super::textarea_size::TextAreaSizer;
+use super::toggle::{ToggleElement, sizer};
 use super::unpainted::painted_if_visible;
 use super::wheel::{scroll_anchor, wire_scroll};
 use crate::a11y::{A11yFrame, FrameEnd, Links, SilentText, expose};
@@ -84,7 +85,7 @@ fn build_element_inner<E: EventSink + Clone + 'static>(
                 None => painted_if_visible(spec, content),
             }
         }
-        ElementTag::Container | ElementTag::TextControl { .. } => {
+        ElementTag::Container | ElementTag::TextControl { .. } | ElementTag::Toggle(_) => {
             let id = spec.id;
             let handle = spec
                 .style
@@ -215,6 +216,11 @@ where
                     ))
             }
         };
+    }
+    if let ElementTag::Toggle(toggle) = spec.tag {
+        element = element
+            .child(sizer())
+            .child(painted_if_visible(spec, ToggleElement::new(toggle)));
     }
     for child in rendered_children(spec) {
         element = element.child(build_element_inner(child, dispatch, false, walk));

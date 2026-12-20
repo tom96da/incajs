@@ -6,8 +6,10 @@
 
 use std::sync::Arc;
 
-use super::parse::style_spec_from_props;
+use super::inherited::Inherited;
+use super::parse::{AutoColorSpec, style_spec_from_props};
 use super::scroll::apply_used_overflow;
+use super::toggle::{self, ToggleSpec};
 use super::{DisplaySpec, StyleSpec, VisibilitySpec};
 use crate::StyleCache;
 use inca_node::form::{InputKind, input_kind, is_read_only_control};
@@ -15,17 +17,20 @@ use inca_node::tree::{AttributeValue, NodeId, NodeKind, StyleMap, VirtualNode, V
 
 /// What kind of element a [`VirtualNode`] maps to.
 ///
-/// Three kinds exist, chosen by the node kind and the `"input"` and `"textarea"` tag names.
+/// Four kinds exist, chosen by the node kind, the `"input"` and `"textarea"` tag names and, for a
+/// checkbox or radio button `input`, its `appearance`.
 ///
 /// Text is always its own node with a stable id, never a bare string child
 /// of a container. Every rendered text run is addressable by [`NodeId`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum ElementTag {
-    /// Any element tag name other than `"input"` and `"textarea"`: a generic styled box.
+    /// Any element tag name other than `"input"` and `"textarea"`, and a checkbox or radio
+    /// button `input` with `appearance: none`: a generic styled box.
     Container,
     /// A `"#text"` tag: its data. Its children are not rendered.
     Text(Arc<str>),
-    /// An `"input"` or `"textarea"` tag: the text held per node, drawn over the box.
+    /// A `"textarea"` tag, or an `"input"` of a `type` other than `checkbox` and `radio`: the text
+    /// held per node, drawn over the box.
     /// `placeholder` is its `placeholder` attribute under the line-break rule of the control
     /// (missing or non-string → empty). `editable` is false with a `readonly` or `disabled`
     /// attribute. `size` is `None` for an `input` and the `(cols, rows)` of a `textarea`. Its
@@ -37,6 +42,8 @@ pub enum ElementTag {
         password: bool,
         size: Option<(u32, u32)>,
     },
+    /// A checkbox or radio button `input` that draws its control. Its children are not rendered.
+    Toggle(ToggleSpec),
 }
 
 /// A recursive description of one [`VirtualNode`] and its subtree.
@@ -59,17 +66,7 @@ pub struct ElementSpec {
 /// It skips a child id that doesn't resolve.
 #[must_use]
 pub fn build_spec(tree: &VirtualTree, cache: &StyleCache, root: NodeId) -> Option<ElementSpec> {
-    let mut inert = false;
-    let mut cursor = tree.get(root)?.parent();
-    while let Some(ancestor) = cursor.and_then(|id| tree.get(id)) {
-        inert |= ancestor.attributes().contains_key("inert");
-        cursor = ancestor.parent();
-    }
-    let visible = tree
-        .get(root)?
-        .parent()
-        .is_none_or(|parent| !is_invisible(tree, cache, parent));
-    build_spec_inner(tree, cache, root, inert, visible)
+    build_spec_inner(tree, cache, root, Inherited::above(tree, cache, root)?)
 }
 
 /// Whether the `hidden` attribute hides `node`: it is present in the Hidden
@@ -113,55 +110,16 @@ pub fn is_display_none(tree: &VirtualTree, cache: &StyleCache, id: NodeId) -> bo
     })
 }
 
-/// Whether the used `visibility` of `id` is `hidden` or `collapse`: the first valid value on the
-/// node or its ancestors, nearest first, and `visible` when none is set. `false` for an unknown
-/// id.
-#[must_use]
-pub fn is_invisible(tree: &VirtualTree, cache: &StyleCache, id: NodeId) -> bool {
-    tree.get(id).is_some()
-        && tree
-            .ancestors(id)
-            .find_map(|id| {
-                cache
-                    .computed_style(tree, id)
-                    .get("visibility")
-                    .and_then(AttributeValue::as_str)
-                    .and_then(VisibilitySpec::from_name)
-            })
-            .is_some_and(|value| value != VisibilitySpec::Visible)
-}
-
 fn build_spec_inner(
     tree: &VirtualTree,
     cache: &StyleCache,
     root: NodeId,
-    inert_above: bool,
-    visible_above: bool,
+    above: Inherited,
 ) -> Option<ElementSpec> {
     let node = tree.get(root)?;
     if !is_drawn_kind(node) {
         return None;
     }
-    let inert = inert_above || node.attributes().contains_key("inert");
-
-    let tag = match node.kind() {
-        NodeKind::Text => ElementTag::Text(node.data().into()),
-        _ => match node.text_control() {
-            Some(line_breaks) => {
-                let attributes = node.attributes();
-                ElementTag::TextControl {
-                    placeholder: attributes
-                        .get("placeholder")
-                        .and_then(AttributeValue::as_str)
-                        .map_or_default(|text| line_breaks.value(text)),
-                    editable: !is_read_only_control(tree, root),
-                    password: node.is_html("input") && input_kind(node) == InputKind::Password,
-                    size: node.character_size(),
-                }
-            }
-            None => ElementTag::Container,
-        },
-    };
 
     let computed = cache.computed_style(tree, root);
     let mut style = style_spec_from_props(&computed);
@@ -169,17 +127,53 @@ fn build_spec_inner(
     if hidden_with(node, &computed) {
         style.display = Some(DisplaySpec::None);
     }
-    let visible = match style.visibility {
-        Some(VisibilitySpec::Visible) => true,
-        Some(VisibilitySpec::Hidden | VisibilitySpec::Collapse) => false,
-        None => visible_above,
+    let passed_down = Inherited {
+        inert: above.inert || node.attributes().contains_key("inert"),
+        visible: match style.visibility {
+            Some(VisibilitySpec::Visible) => true,
+            Some(VisibilitySpec::Hidden | VisibilitySpec::Collapse) => false,
+            None => above.visible,
+        },
+        accent: match style.accent_color {
+            Some(AutoColorSpec::Color(color)) => Some(color),
+            Some(AutoColorSpec::Auto) => None,
+            None => above.accent,
+        },
     };
-    let children = if matches!(tag, ElementTag::Text(_) | ElementTag::TextControl { .. }) {
+
+    let tag = match node.kind() {
+        NodeKind::Text => ElementTag::Text(node.data().into()),
+        _ => toggle::tag(tree, root, style.appearance, passed_down.accent).unwrap_or_else(|| {
+            match node.text_control() {
+                Some(line_breaks) => {
+                    let attributes = node.attributes();
+                    ElementTag::TextControl {
+                        placeholder: attributes
+                            .get("placeholder")
+                            .and_then(AttributeValue::as_str)
+                            .map_or_default(|text| line_breaks.value(text)),
+                        editable: !is_read_only_control(tree, root),
+                        password: node.is_html("input") && input_kind(node) == InputKind::Password,
+                        size: node.character_size(),
+                    }
+                }
+                None => ElementTag::Container,
+            }
+        }),
+    };
+    if matches!(tag, ElementTag::Toggle(_)) {
+        let parent_display = node
+            .parent()
+            .and_then(|parent| computed_display(tree, cache, parent));
+        toggle::native_style(&mut style, parent_display);
+    }
+    // A checkbox or radio button with `appearance: none` is a box that is still a text control.
+    let children = if matches!(tag, ElementTag::Text(_)) || node.text_control().is_some() {
         Vec::new()
     } else {
         node.children()
             .iter()
-            .filter_map(|&child_id| build_spec_inner(tree, cache, child_id, inert, visible))
+            .filter_map(|&child_id| build_spec_inner(tree, cache, child_id, passed_down))
             .collect()
     };
 
@@ -187,8 +181,8 @@ fn build_spec_inner(
         id: root,
         tag,
         style,
-        inert,
-        visible,
+        inert: passed_down.inert,
+        visible: passed_down.visible,
         children,
     })
 }
@@ -262,114 +256,6 @@ mod tests {
         set_style_text(&mut f.tree, node, style_text).unwrap();
 
         assert_eq!(computed_display(&f.tree, &f.cache, node), want);
-    }
-
-    /// `document > a > b > c`, each node with the `visibility` of `values` when it is not empty.
-    fn visibility_chain(values: [&str; 3]) -> (VirtualTree, [NodeId; 3]) {
-        let mut tree = VirtualTree::new();
-        let document = tree.create_node("#document").unwrap();
-        tree.set_document(document);
-        let ids = ["div"; 3].map(|tag| tree.create_node(tag).unwrap());
-        tree.append_child(document, ids[0]).unwrap();
-        tree.append_child(ids[0], ids[1]).unwrap();
-        tree.append_child(ids[1], ids[2]).unwrap();
-        for (id, value) in ids.into_iter().zip(values) {
-            if !value.is_empty() {
-                set_style(&mut tree, id, "visibility", value).unwrap();
-            }
-        }
-        (tree, ids)
-    }
-
-    #[rstest]
-    #[case::unset(["", "", ""], [true, true, true])]
-    #[case::own_hidden(["", "hidden", ""], [true, false, false])]
-    #[case::collapse_hides_like_hidden(["collapse", "", ""], [false, false, false])]
-    #[case::visible_below_hidden(["hidden", "visible", ""], [false, true, true])]
-    #[case::hidden_below_visible(["hidden", "visible", "hidden"], [false, true, false])]
-    #[case::an_invalid_value_inherits(["hidden", "nope", ""], [false, false, false])]
-    fn the_used_visibility_is_the_nearest_valid_value(
-        #[case] values: [&str; 3],
-        #[case] want: [bool; 3],
-    ) {
-        let (tree, ids) = visibility_chain(values);
-        let spec = build_spec(&tree, &StyleCache::new(), ids[0]).unwrap();
-
-        let walked = [&spec, &spec.children[0], &spec.children[0].children[0]];
-        assert_eq!(walked.map(|spec| spec.visible), want);
-    }
-
-    #[rstest]
-    #[case::own_hidden(["", "hidden", ""], [true, false, false])]
-    #[case::collapse_hides_like_hidden(["collapse", "", ""], [false, false, false])]
-    #[case::visible_below_hidden(["hidden", "visible", ""], [false, true, true])]
-    #[case::hidden_below_visible(["hidden", "visible", "hidden"], [false, true, false])]
-    #[case::an_invalid_value_inherits(["hidden", "nope", ""], [false, false, false])]
-    fn a_node_built_alone_takes_the_used_visibility_of_its_chain(
-        #[case] values: [&str; 3],
-        #[case] want: [bool; 3],
-    ) {
-        let (tree, ids) = visibility_chain(values);
-        let cache = StyleCache::new();
-
-        assert_eq!(ids.map(|id| !is_invisible(&tree, &cache, id)), want);
-        assert_eq!(
-            ids.map(|id| build_spec(&tree, &cache, id).unwrap().visible),
-            want
-        );
-    }
-
-    #[test]
-    fn an_unknown_id_is_not_invisible() {
-        assert!(!is_invisible(&VirtualTree::new(), &StyleCache::new(), 42));
-    }
-
-    #[rstest]
-    #[case::from_a_sheet(".a { visibility: hidden }", "", false)]
-    #[case::from_style_text("", "visibility: hidden", false)]
-    #[case::style_text_beats_a_sheet(".a { visibility: hidden }", "visibility: visible", true)]
-    fn visibility_is_read_from_a_sheet_and_from_style_text(
-        #[case] css: &str,
-        #[case] style_text: &str,
-        #[case] visible: bool,
-    ) {
-        let mut f = Fixture::new();
-        f.sheet(css);
-        let node = classed(&mut f, "a");
-        set_style_text(&mut f.tree, node, style_text).unwrap();
-
-        assert_eq!(is_invisible(&f.tree, &f.cache, node), !visible);
-        assert_eq!(
-            build_spec(&f.tree, &f.cache, node).unwrap().visible,
-            visible
-        );
-    }
-
-    #[rstest]
-    #[case::text_node("#text")]
-    #[case::text_control("input")]
-    fn a_child_takes_the_visibility_of_its_hidden_parent(#[case] tag: &str) {
-        let mut tree = VirtualTree::new();
-        let [parent, child] = ["div", tag].map(|tag| tree.create_node(tag).unwrap());
-        tree.append_child(parent, child).unwrap();
-        set_style(&mut tree, parent, "visibility", "hidden").unwrap();
-
-        let spec = build_spec(&tree, &StyleCache::new(), parent).unwrap();
-
-        assert!(!spec.children[0].visible);
-    }
-
-    #[test]
-    fn visibility_leaves_the_display_of_a_child_alone() {
-        let (mut tree, ids) = visibility_chain(["hidden", "", ""]);
-        set_style(&mut tree, ids[2], "display", "none").unwrap();
-
-        let spec = build_spec(&tree, &StyleCache::new(), ids[2]).unwrap();
-
-        assert_eq!(
-            (spec.style.display, spec.visible),
-            (Some(DisplaySpec::None), false)
-        );
     }
 
     #[test]
