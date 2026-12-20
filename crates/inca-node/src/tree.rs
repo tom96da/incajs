@@ -25,6 +25,7 @@
 //! subtree. A node that is created, detached or released is an orphan until
 //! it is inserted, held or destroyed.
 
+mod apply_insertion;
 mod class_list;
 mod clone;
 mod collection;
@@ -45,9 +46,10 @@ mod style_key;
 mod template;
 mod text;
 
+pub use apply_insertion::Inserted;
 pub use class_list::ClassListError;
 pub use float::parse_float_value;
-pub use insert_nodes::{InsertArg, Inserted, Insertion, Placement};
+pub use insert_nodes::{InsertArg, Insertion, Placement};
 pub use integer::{
     parse_integer, parse_integer_saturating, parse_non_negative_saturating, parse_wide_integer,
 };

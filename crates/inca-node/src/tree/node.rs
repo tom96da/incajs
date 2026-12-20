@@ -124,11 +124,20 @@ pub fn shortest_number_text(value: f64) -> String {
     format!("{sign}{body}")
 }
 
+/// The checkedness, the dirty checkedness flag and the indeterminateness of an `input`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct CheckState {
+    pub(super) checked: bool,
+    pub(super) dirty: bool,
+    pub(super) indeterminate: bool,
+}
+
 /// The state a text control keeps for the rules of form controls: its value, whether the last
 /// change of the value was a user edit, whether the user has validity (the user interacted
-/// with the control) and its custom validity message.
+/// with the control), its custom validity message and the checkedness of an `input`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ControlState {
+    pub(super) check: CheckState,
     pub(super) value: String,
     pub(super) user_edit: bool,
     pub(super) user_validity: bool,

@@ -133,6 +133,63 @@ impl VirtualTree {
         })
     }
 
+    /// The checkedness of `id`, false before it was set.
+    #[must_use]
+    pub fn checkedness(&self, id: NodeId) -> bool {
+        self.control_state(id)
+            .is_some_and(|state| state.check.checked)
+    }
+
+    /// The indeterminateness of `id`, false before it was set.
+    #[must_use]
+    pub fn indeterminate(&self, id: NodeId) -> bool {
+        self.control_state(id)
+            .is_some_and(|state| state.check.indeterminate)
+    }
+
+    /// Whether the dirty checkedness flag of `id` is true.
+    #[must_use]
+    pub fn has_dirty_checkedness(&self, id: NodeId) -> bool {
+        self.control_state(id)
+            .is_some_and(|state| state.check.dirty)
+    }
+
+    /// Sets the checkedness of `id`, and its dirty checkedness flag when `dirty`. A true value
+    /// unchecks the other members of the radio button group of a Radio. Returns whether the
+    /// checkedness changed. A change counts as a change of the tree.
+    pub fn set_checkedness(&mut self, id: NodeId, checked: bool, dirty: bool) -> bool {
+        let changed = self.change_control(id, |state| {
+            state.check.dirty |= dirty;
+            std::mem::replace(&mut state.check.checked, checked) != checked
+        });
+        if checked {
+            self.settle_group_of(id);
+        } else {
+            self.checked_radios.remove(&id);
+        }
+        changed
+    }
+
+    /// Clears the dirty checkedness flag of `id` and sets its checkedness to the presence of
+    /// `checked`.
+    pub fn reset_checkedness(&mut self, id: NodeId) {
+        let checked = self
+            .get(id)
+            .is_some_and(|node| node.attributes.contains_key("checked"));
+        if let Some(state) = self.nodes.get_mut(&id).and_then(|n| n.control.as_mut()) {
+            state.check.dirty = false;
+        }
+        self.set_checkedness(id, checked, false);
+    }
+
+    /// Sets the indeterminateness of `id`. Returns whether it changed. A change counts as a change
+    /// of the tree.
+    pub fn set_indeterminate(&mut self, id: NodeId, indeterminate: bool) -> bool {
+        self.change_control(id, |state| {
+            std::mem::replace(&mut state.check.indeterminate, indeterminate) != indeterminate
+        })
+    }
+
     /// Sets the custom validity message of the control `id`, with each line break turned into LF.
     /// Returns whether it changed. A change counts as a change of the tree.
     pub fn set_custom_validity(&mut self, id: NodeId, message: &str) -> bool {
@@ -273,6 +330,22 @@ mod tests {
         assert_eq!(s.f.tree.generation(), before);
 
         s.f.tree.set_control_value(s.input, "b", true);
+        assert!(s.f.tree.generation() > before);
+    }
+
+    #[rstest]
+    #[case::indeterminateness(VirtualTree::set_indeterminate)]
+    #[case::checkedness(|tree: &mut VirtualTree, id, value| tree.set_checkedness(id, value, true))]
+    fn a_checkedness_or_indeterminate_write_changes_the_generation_only_for_a_new_value(
+        #[case] write: fn(&mut VirtualTree, NodeId, bool) -> bool,
+    ) {
+        let mut s = scene();
+        write(&mut s.f.tree, s.input, true);
+        let before = s.f.tree.generation();
+
+        assert!(!write(&mut s.f.tree, s.input, true));
+        assert_eq!(s.f.tree.generation(), before);
+        assert!(write(&mut s.f.tree, s.input, false));
         assert!(s.f.tree.generation() > before);
     }
 

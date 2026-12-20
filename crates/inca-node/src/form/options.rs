@@ -144,8 +144,8 @@ fn selected_set(tree: &VirtualTree, id: NodeId) -> Rc<HashSet<NodeId>> {
     set
 }
 
-/// Whether `id` is checked: an `input` in the Checkbox or Radio state with `checked`, or a selected
-/// `option`.
+/// Whether `id` is checked: an `input` in the Checkbox or Radio state with its checkedness true,
+/// or a selected `option`.
 #[must_use]
 pub fn is_checked(tree: &VirtualTree, id: NodeId) -> bool {
     let Some(node) = tree.get(id) else {
@@ -154,9 +154,7 @@ pub fn is_checked(tree: &VirtualTree, id: NodeId) -> bool {
     if node.is_html("option") {
         return is_selected(tree, id);
     }
-    node.is_html("input")
-        && input_kind(node).checkedness_applies()
-        && node.attributes().contains_key("checked")
+    node.is_html("input") && input_kind(node).checkedness_applies() && tree.checkedness(id)
 }
 
 #[cfg(test)]

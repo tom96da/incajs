@@ -5,8 +5,25 @@
 
 #![allow(clippy::unwrap_used)]
 
-use super::common::{click, load, text_of};
+use super::common::{by_id, click, load, near, text_of};
 use gpui::TestAppContext;
+use inca_host::harness::Harness;
+
+fn box_width(h: &mut Harness) -> f32 {
+    by_id(&h.snapshot(), "box").bounds.unwrap().width
+}
+
+#[gpui::test]
+fn a_clean_checkbox_follows_its_bound_checked_attribute(cx: &mut TestAppContext) {
+    let mut h = load(cx, "input");
+    near(box_width(&mut h), 40.0);
+
+    click(&mut h, "flip");
+    near(box_width(&mut h), 80.0);
+    click(&mut h, "flip");
+
+    near(box_width(&mut h), 40.0);
+}
 
 #[gpui::test]
 fn typing_into_a_v_model_input_updates_the_model(cx: &mut TestAppContext) {

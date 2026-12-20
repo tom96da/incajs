@@ -42,6 +42,7 @@ impl VirtualTree {
                         node.attributes.clone(),
                         node.style_props.clone(),
                     );
+                    let check = node.control.as_ref().map_or_default(|state| state.check);
                     let copy = if kind == NodeKind::Element {
                         self.create_element(namespace, prefix, tag)?
                     } else {
@@ -51,6 +52,14 @@ impl VirtualTree {
                     target.data = data;
                     target.attributes = attributes;
                     target.style_props = style_props;
+                    // A copy whose flags are all false gets no control state.
+                    if check.checked || check.dirty {
+                        self.set_checkedness(copy, check.checked, check.dirty);
+                    }
+                    if check.indeterminate {
+                        self.set_indeterminate(copy, true);
+                    }
+                    // Appended after the flags, so a checked Radio copy unchecks no earlier copy.
                     if let Some(parent) = parent {
                         self.append_child(parent, copy)?;
                     }
@@ -280,6 +289,61 @@ mod tests {
         let copy = NodeId::MAX - 2;
         assert!(tree.orphans.contains(&copy));
         assert_eq!(children(&tree, copy), [NodeId::MAX - 1]);
+    }
+
+    #[rstest]
+    #[case::checked(true, false, false)]
+    #[case::unchecked_by_a_write(false, true, false)]
+    #[case::indeterminate(false, false, true)]
+    fn a_deep_clone_keeps_the_checkedness_flags_of_an_input(
+        #[case] checked: bool,
+        #[case] dirty: bool,
+        #[case] indeterminate: bool,
+    ) {
+        let mut tree = VirtualTree::new();
+        let (parent, input) = (node(&mut tree, "div"), node(&mut tree, "input"));
+        tree.append_child(parent, input).unwrap();
+        tree.set_checkedness(input, checked, dirty);
+        tree.set_indeterminate(input, indeterminate);
+
+        let copy = tree.clone_subtree(parent, true).unwrap()[1].1;
+
+        assert_eq!(tree.checkedness(copy), checked);
+        assert_eq!(tree.has_dirty_checkedness(copy), dirty);
+        assert_eq!(tree.indeterminate(copy), indeterminate);
+    }
+
+    #[test]
+    fn a_deep_clone_of_a_detached_div_keeps_both_radios_checked() {
+        let mut tree = VirtualTree::new();
+        let document = node(&mut tree, "#document");
+        tree.set_document(document);
+        let parent = node(&mut tree, "div");
+        for _ in 0..2 {
+            let radio = node(&mut tree, "input");
+            for (key, value) in [("type", "radio"), ("name", "g"), ("checked", "")] {
+                tree.set_attribute(radio, key, value).unwrap();
+            }
+            tree.append_child(parent, radio).unwrap();
+        }
+
+        let made = tree.clone_subtree(parent, true).unwrap();
+
+        assert!(tree.checkedness(made[1].1));
+        assert!(tree.checkedness(made[2].1));
+    }
+
+    #[test]
+    fn a_copy_of_a_written_checkbox_ignores_a_later_checked_attribute() {
+        let mut tree = VirtualTree::new();
+        let input = node(&mut tree, "input");
+        tree.set_attribute(input, "type", "checkbox").unwrap();
+        tree.set_checkedness(input, false, true);
+        let copy = tree.clone_subtree(input, false).unwrap()[0].1;
+
+        tree.set_attribute(copy, "checked", "").unwrap();
+
+        assert!(!tree.checkedness(copy));
     }
 
     #[test]
