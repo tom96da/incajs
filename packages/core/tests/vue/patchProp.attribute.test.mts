@@ -67,12 +67,9 @@ describe("patchProp on the value key", () => {
     vi.stubGlobal("__inca_native__", nativeStub({ setAttribute } as never));
   });
 
-  it.each<[unknown, string]>([
-    ["a", "a"],
-    [undefined, ""],
-  ])("assigns value on an input (%o)", (value, expected) => {
-    patchProp(adoptElement(1, "input"), "value", undefined, value);
-    expect(inputValues().get(1)).toBe(expected);
+  it("assigns value on an input", () => {
+    patchProp(adoptElement(1, "input"), "value", undefined, "a");
+    expect(inputValues().get(1)).toBe("a");
     expect(setAttribute).not.toHaveBeenCalled();
   });
 

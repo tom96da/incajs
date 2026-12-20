@@ -417,7 +417,8 @@ const BOOLEAN_ATTRIBUTES = new Set([
  * ### `value`
  *
  * The key assigns the `value` property of an element that has one (an `<input>` or a `<textarea>`).
- * `null` and `undefined` give `""`, and any other value gives its string.
+ * `null` and `undefined` give `""` and then remove the `value` attribute, and any other value gives
+ * its string.
  *
  * ### `aria` properties
  *
@@ -466,6 +467,9 @@ export function createPatchProp(
       }
     } else if (key === "value" && "value" in el) {
       Reflect.set(el, key, nextValue ?? "");
+      // Writing `""` alone leaves `value=""` on a checkbox, which then reads `""`.
+      if (nextValue === null || nextValue === undefined)
+        core.native().removeAttribute(el.__node_id, key);
     } else if (
       namespace !== "svg" &&
       key.charCodeAt(0) === 97 &&

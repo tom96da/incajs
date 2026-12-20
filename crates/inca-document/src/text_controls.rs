@@ -3,8 +3,8 @@
 
 //! The operations of the document on the text states of its text controls.
 
-use inca_node::NodeId;
-use inca_node::form::input_kind;
+use inca_node::form::{ValueMode, input_kind};
+use inca_node::{AttributeValue, NodeId};
 
 use crate::text::StepId;
 use crate::{
@@ -22,6 +22,13 @@ pub(crate) use mask::is_password_input;
 pub use mask::{masked_offset, masked_offsets, password_mask};
 pub(crate) use selection::SelectionEvents;
 use selection::Source;
+
+/// Why a write of the value of an `input` is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValueModeError {
+    /// A file `input` takes only an empty text.
+    Filename,
+}
 
 impl DocumentState {
     /// The text state of the text control `node`, `None` before its first use.
@@ -55,6 +62,44 @@ impl DocumentState {
             self.history
                 .rewritten(node, &old.unwrap_or_default(), state.value());
         }
+    }
+
+    /// The value of the `input` `node` as a script reads it, by the value mode of its type. A
+    /// node that is no `input` reads empty.
+    #[must_use]
+    pub fn input_value(&self, node: NodeId) -> String {
+        let Some(input) = self.tree.get(node).filter(|node| node.is_html("input")) else {
+            return String::new();
+        };
+        let attribute = || input.attributes().get("value").map(AttributeValue::text);
+        match input_kind(input).value_mode() {
+            ValueMode::Value => self.text_control_value(node),
+            ValueMode::Default => attribute().unwrap_or_default(),
+            ValueMode::DefaultOn => attribute().unwrap_or_else(|| "on".to_owned()),
+            ValueMode::Filename => String::new(),
+        }
+    }
+
+    /// Writes `value` into the `input` `node` for a script, by the value mode of its type: its
+    /// typed text, or its `value` attribute. A node that is no `input` keeps what it has.
+    ///
+    /// # Errors
+    ///
+    /// [`ValueModeError::Filename`] for a non-empty `value` on a file `input`.
+    pub fn set_input_value(&mut self, node: NodeId, value: &str) -> Result<(), ValueModeError> {
+        let Some(input) = self.tree.get(node).filter(|node| node.is_html("input")) else {
+            return Ok(());
+        };
+        match input_kind(input).value_mode() {
+            ValueMode::Value => self.set_text_control_value(node, value),
+            // The node is in the tree, so the write cannot fail.
+            ValueMode::Default | ValueMode::DefaultOn => {
+                let _ = self.set_attribute(node, "value", value);
+            }
+            ValueMode::Filename if !value.is_empty() => return Err(ValueModeError::Filename),
+            ValueMode::Filename => {}
+        }
+        Ok(())
     }
 
     /// Replaces the range `range` (UTF-16 code units), else the selection, of the text control

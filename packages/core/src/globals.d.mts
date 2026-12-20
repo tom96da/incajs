@@ -302,6 +302,7 @@ declare global {
       Pick<
         HTMLInputElement,
         | "value"
+        | "defaultValue"
         | "selectionStart"
         | "selectionEnd"
         | "selectionDirection"

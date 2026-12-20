@@ -32,7 +32,46 @@ pub enum InputKind {
     Button,
 }
 
+/// How the `value` member of an `input` reads and writes, which its state decides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValueMode {
+    /// The text the control holds.
+    Value,
+    /// The `value` attribute, `""` without it.
+    Default,
+    /// The `value` attribute, `"on"` without it.
+    DefaultOn,
+    /// The names of the selected files.
+    Filename,
+}
+
 impl InputKind {
+    /// The value mode of the state.
+    #[must_use]
+    pub fn value_mode(self) -> ValueMode {
+        match self {
+            Self::Hidden | Self::Submit | Self::Image | Self::Reset | Self::Button => {
+                ValueMode::Default
+            }
+            Self::Checkbox | Self::Radio => ValueMode::DefaultOn,
+            Self::File => ValueMode::Filename,
+            Self::Text
+            | Self::Search
+            | Self::Telephone
+            | Self::Url
+            | Self::Email
+            | Self::Password
+            | Self::Date
+            | Self::Month
+            | Self::Week
+            | Self::Time
+            | Self::LocalDateTime
+            | Self::Number
+            | Self::Range
+            | Self::Color => ValueMode::Value,
+        }
+    }
+
     /// Whether an `input` of this state takes keyboard input: the text states and the number,
     /// date and time states.
     #[must_use]
@@ -191,6 +230,7 @@ pub fn input_kind(input: &VirtualNode) -> InputKind {
 #[cfg(test)]
 mod tests {
     use super::InputKind::{self, *};
+    use super::ValueMode;
     use rstest::rstest;
 
     const ALL: [InputKind; 22] = [
@@ -334,6 +374,20 @@ mod tests {
             applying(InputKind::has_range_limits),
             [Date, Month, Week, Time, LocalDateTime, Number, Range]
         );
+    }
+
+    #[rstest]
+    #[case::value(ValueMode::Value, &[Text, Search, Telephone, Url, Email, Password, Date, Month, Week, Time, LocalDateTime, Number, Range, Color])]
+    #[case::default(ValueMode::Default, &[Hidden, Submit, Image, Reset, Button])]
+    #[case::default_on(ValueMode::DefaultOn, &[Checkbox, Radio])]
+    #[case::filename(ValueMode::Filename, &[File])]
+    fn value_mode_gives_each_state_its_mode(#[case] mode: ValueMode, #[case] want: &[InputKind]) {
+        let got: Vec<_> = ALL
+            .into_iter()
+            .filter(|kind| kind.value_mode() == mode)
+            .collect();
+
+        assert_eq!(got, want);
     }
 
     #[rstest]

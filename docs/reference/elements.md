@@ -58,7 +58,7 @@ An `input` is a one-line text field.
   opacity.
 - Cmd+Left, Cmd+Right, Cmd+Backspace, Ctrl+A and Ctrl+E on macOS, and a
   double-click word selection are unsupported.
-- `defaultValue`, `maxLength` and `size` are missing.
+- `maxLength` and `size` are missing.
 
 ### `textarea`
 
