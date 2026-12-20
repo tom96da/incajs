@@ -2144,7 +2144,7 @@ A fixed entry is deleted and its ID is never reused.
   `HTMLInputElement` and `HTMLTextAreaElement` have no `form` or `labels`. `form` needs
   `HTMLFormElement`, which does not exist (B-297). Fix: add the two members to both.
 
-- **B-400 `HTMLInputElement` reflects none of its content attributes**
+- **B-400 `HTMLInputElement` reflects few of its content attributes**
   `Units: document,bridge,core · Size: M · Impact: Low`
 
   `name`, `disabled`, `readOnly`, `required`, `placeholder`, `maxLength` and the other content

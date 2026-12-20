@@ -303,6 +303,10 @@ declare global {
         HTMLInputElement,
         | "value"
         | "defaultValue"
+        | "checked"
+        | "defaultChecked"
+        | "indeterminate"
+        | "type"
         | "selectionStart"
         | "selectionEnd"
         | "selectionDirection"

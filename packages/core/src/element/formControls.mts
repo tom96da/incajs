@@ -56,6 +56,23 @@ export interface HTMLInputElement extends HTMLElement {
   /** The `value` attribute, `""` without it. Assigning sets the attribute. */
   defaultValue: string;
   /**
+   * Whether the input is checked. Only a checkbox or radio input shows it. Assigning fires no
+   * event.
+   */
+  checked: boolean;
+  /** Whether the `checked` attribute is present. Assigning adds or removes the attribute. */
+  defaultChecked: boolean;
+  /**
+   * Whether a checkbox is in the indeterminate state. It does not change `checked`, and assigning
+   * fires no event.
+   */
+  indeterminate: boolean;
+  /**
+   * The `type` attribute in lower case, `"text"` when it is missing or unknown. Assigning sets the
+   * attribute.
+   */
+  type: string;
+  /**
    * The offset in UTF-16 code units where the selection starts, or `null` when the `type` of the
    * input has no selection. Assigning moves the start, and pushes the end up to it when the end
    * lies before. The assignment throws a `DOMException` named `InvalidStateError` when the `type`
