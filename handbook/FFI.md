@@ -121,7 +121,7 @@ one warning line on stderr, once for each node and warning line, and the value r
 empty string `''` on a known key prints no warning. The table lists every key the host reads.
 `setStyle` and `removeStyle` take the camelCase, kebab-case and snake_case spelling of a key and its
 CSS name, and all share one slot. A key with an uppercase initial, a mixed-case kebab key and a key
-that starts with `-` are unknown.
+that starts with `-` are unknown, except the legacy names of `appearance`.
 
 A px value is a number or a string: a decimal with optional sign and exponent,
 then `px` in any case (`"10px"`), or a string that reads as zero (`"0"`).
@@ -167,6 +167,8 @@ value:
 | `margin` (+ the same suffixes) | px value (negatives allowed) or `"auto"` | The sides and precedence of `padding`. |
 | `flex_grow` / `flex_shrink` | decimal value `>= 0` | |
 | `opacity` | decimal value or percentage, clamped to `0..=1` (`NaN` ignored) | |
+| `appearance` | `"none"`\|`"auto"`\|`"base"`\|`"base-select"`\|`"textfield"`\|`"menulist-button"`\|a compat-auto keyword | `_webkit_appearance` and `webkit_appearance` name it too. Read by a checkbox and a radio button only. |
+| `accent_color` | `"auto"` or a color as `background` takes it | Inherited. |
 | `min_width` / `min_height` / `max_width` / `max_height` | px value (`>= 0`) or `"auto"` | |
 | `outline_style` | `"none"`\|`"auto"`\|`"solid"`\|`"dashed"` | |
 | `outline_width` | px value (`>= 0`) | |

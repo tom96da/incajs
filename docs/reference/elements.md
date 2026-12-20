@@ -166,7 +166,8 @@ any other declaration. A string replaces every property set before. `null` or
 A px size is a number or a string such as `"10px"`. A string that reads as
 zero, such as `"0"` or `"0.0"`, also works. Other units are not supported.
 `opacity`, `flexGrow` and `flexShrink` also take a decimal string such as `"0.5"`. `opacity` also
-takes a percentage such as `"50%"`. A key that starts with `-` is unknown.
+takes a percentage such as `"50%"`. A key that starts with `-` is unknown, except
+`-webkit-appearance`, which sets `appearance`.
 
 | Key | Value | Notes |
 | --- | --- | --- |
@@ -189,6 +190,8 @@ takes a percentage such as `"50%"`. A key that starts with `-` is unknown.
 | `margin` / `marginX` / `marginY` / `marginTop` / `marginRight` / `marginBottom` / `marginLeft` | px size (negative allowed) \| `"auto"` | |
 | `flexGrow` / `flexShrink` | number or decimal string (`>= 0`) | |
 | `opacity` | number, decimal string or percentage (`0` to `1`, `0%` to `100%`) | clamped; `NaN` and infinity are ignored; applies to descendants too |
+| `appearance` | `"none"` \| `"auto"` \| `"base"` \| `"base-select"` \| `"checkbox"` \| `"radio"` \| the other compatibility keywords | read by a checkbox and a radio button only; `"none"` removes the control |
+| `accentColor` | `"auto"` or a color (below) | inherited; colors a checked checkbox or radio button |
 | `minWidth` / `minHeight` / `maxWidth` / `maxHeight` | px size (`>= 0`) \| `"auto"` | `"auto"` is the default limit: none for the `max` keys, the content size for a flex item's `min` keys |
 | `outlineStyle` | `"none"` \| `"auto"` \| `"solid"` \| `"dashed"` | |
 | `outlineWidth` | px size (`>= 0`) | |
@@ -215,7 +218,7 @@ buttons, and a click on the track does not scroll. An overlay scrollbar hides wi
 
 ### Color format
 
-`backgroundColor`, `borderColor` and `color` each take a numeric `0xRRGGBB`
+`backgroundColor`, `borderColor`, `color` and `accentColor` each take a numeric `0xRRGGBB`
 literal, e.g. `0xff0000`, or a string of the CSS
 [`<color>`](https://developer.mozilla.org/en-US/docs/Web/CSS/color_value) type.
 

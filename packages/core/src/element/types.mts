@@ -202,11 +202,12 @@ export interface NamedNodeMap {
 
 /**
  * The inline style of an element. Every style key and every CSS alias is a property in camelCase
- * and in kebab-case, and the host-only style keys are properties too. Reading a property gives the
- * declaration in its serialized form, or an empty string when the block has none.
- * Assigning a property sets the declaration, and an empty string removes it. A value the host
- * cannot read prints a warning and leaves the block as it was. The block of a freed element reads
- * empty and ignores writes. It is not constructible, has no indexed access and is not iterable.
+ * and in kebab-case, and the host-only style keys are properties too. A legacy `-webkit-` name of
+ * a property reads and writes that property. Reading a property gives the declaration in its
+ * serialized form, or an empty string when the block has none. Assigning a property sets the
+ * declaration, and an empty string removes it. A value the host cannot read prints a warning and
+ * leaves the block as it was. The block of a freed element reads empty and ignores writes. It is
+ * not constructible, has no indexed access and is not iterable.
  */
 export interface CSSStyleDeclaration {
   /** The number of declarations. */
@@ -250,6 +251,12 @@ export interface CSSStyleDeclaration {
   item(index: number): string;
   display: string;
   visibility: string;
+  appearance: string;
+  "-webkit-appearance": string;
+  WebkitAppearance: string;
+  webkitAppearance: string;
+  "accent-color": string;
+  accentColor: string;
   "flex-direction": string;
   flexDirection: string;
   "justify-content": string;

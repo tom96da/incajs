@@ -102,6 +102,20 @@ keywords! {
     }
 }
 
+keywords! {
+    /// The values of `appearance`.
+    pub enum AppearanceSpec {
+        None = "none",
+        /// `auto` and the compatibility names that have its effect.
+        Auto = "auto" | "searchfield" | "textarea" | "checkbox" | "radio" | "menulist"
+            | "listbox" | "meter" | "progress-bar" | "button",
+        Textfield = "textfield",
+        MenulistButton = "menulist-button",
+        Base = "base",
+        BaseSelect = "base-select",
+    }
+}
+
 /// The value a style key takes. A value the kind does not accept is dropped
 /// with a warning.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -141,77 +155,129 @@ pub struct StyleKey {
     pub key: &'static str,
     /// The CSS names of the same prop, in `snake_case`.
     pub aliases: &'static [&'static str],
+    /// The legacy names of the same prop, in `snake_case`. They name the key but never write it.
+    pub legacy: &'static [&'static str],
     /// The value the key takes.
     pub kind: ValueKind,
 }
 
-/// The style key `key` with its CSS names and the value it takes.
-const fn key(key: &'static str, aliases: &'static [&'static str], kind: ValueKind) -> StyleKey {
-    StyleKey { key, aliases, kind }
+/// The style key `key` with its CSS names, its legacy names and the value it takes.
+const fn key(
+    key: &'static str,
+    aliases: &'static [&'static str],
+    legacy: &'static [&'static str],
+    kind: ValueKind,
+) -> StyleKey {
+    StyleKey {
+        key,
+        aliases,
+        legacy,
+        kind,
+    }
 }
 
-/// Every style key, in `snake_case`, with its CSS names and
+/// Every style key, in `snake_case`, with its CSS names, its legacy names and
 /// the value it takes.
 pub const STYLE_KEYS: &[StyleKey] = &[
-    key("display", &[], ValueKind::Keyword(DisplaySpec::NAMES)),
-    key("visibility", &[], ValueKind::Keyword(VisibilitySpec::NAMES)),
+    key("display", &[], &[], ValueKind::Keyword(DisplaySpec::NAMES)),
+    key(
+        "visibility",
+        &[],
+        &[],
+        ValueKind::Keyword(VisibilitySpec::NAMES),
+    ),
     key(
         "flex_direction",
         &[],
+        &[],
         ValueKind::Keyword(FlexDirectionSpec::NAMES),
     ),
-    key("justify_content", &[], ValueKind::Keyword(AlignSpec::NAMES)),
-    key("align_items", &[], ValueKind::Keyword(AlignSpec::NAMES)),
-    key("gap", &[], ValueKind::NonNegativePx),
-    key("width", &[], ValueKind::NonNegativePxOrAuto),
-    key("height", &[], ValueKind::NonNegativePxOrAuto),
-    key("border_width", &[], ValueKind::NonNegativePx),
-    key("background", &["background_color"], ValueKind::Color),
-    key("border_color", &[], ValueKind::Color),
+    key(
+        "justify_content",
+        &[],
+        &[],
+        ValueKind::Keyword(AlignSpec::NAMES),
+    ),
+    key(
+        "align_items",
+        &[],
+        &[],
+        ValueKind::Keyword(AlignSpec::NAMES),
+    ),
+    key("gap", &[], &[], ValueKind::NonNegativePx),
+    key("width", &[], &[], ValueKind::NonNegativePxOrAuto),
+    key("height", &[], &[], ValueKind::NonNegativePxOrAuto),
+    key("border_width", &[], &[], ValueKind::NonNegativePx),
+    key("background", &["background_color"], &[], ValueKind::Color),
+    key("border_color", &[], &[], ValueKind::Color),
     key(
         "corner_radius",
         &["border_radius"],
+        &[],
         ValueKind::NonNegativePx,
     ),
-    key("text_color", &["color"], ValueKind::Color),
-    key("text_size", &["font_size"], ValueKind::FontSizePx),
-    key("overflow", &[], ValueKind::KeywordPair(OverflowSpec::NAMES)),
-    key("overflow_x", &[], ValueKind::Keyword(OverflowSpec::NAMES)),
-    key("overflow_y", &[], ValueKind::Keyword(OverflowSpec::NAMES)),
-    key("flex_grow", &[], ValueKind::NonNegativeNumber),
-    key("flex_shrink", &[], ValueKind::NonNegativeNumber),
-    key("opacity", &[], ValueKind::Opacity),
-    key("min_width", &[], ValueKind::NonNegativePxOrAuto),
-    key("min_height", &[], ValueKind::NonNegativePxOrAuto),
-    key("max_width", &[], ValueKind::NonNegativePxOrAuto),
-    key("max_height", &[], ValueKind::NonNegativePxOrAuto),
-    key("padding", &[], ValueKind::NonNegativePx),
-    key("padding_x", &[], ValueKind::NonNegativePx),
-    key("padding_y", &[], ValueKind::NonNegativePx),
-    key("padding_top", &[], ValueKind::NonNegativePx),
-    key("padding_right", &[], ValueKind::NonNegativePx),
-    key("padding_bottom", &[], ValueKind::NonNegativePx),
-    key("padding_left", &[], ValueKind::NonNegativePx),
-    key("margin", &[], ValueKind::PxOrAuto),
-    key("margin_x", &[], ValueKind::PxOrAuto),
-    key("margin_y", &[], ValueKind::PxOrAuto),
-    key("margin_top", &[], ValueKind::PxOrAuto),
-    key("margin_right", &[], ValueKind::PxOrAuto),
-    key("margin_bottom", &[], ValueKind::PxOrAuto),
-    key("margin_left", &[], ValueKind::PxOrAuto),
-    key("outline", &[], ValueKind::Outline),
+    key("text_color", &["color"], &[], ValueKind::Color),
+    key("text_size", &["font_size"], &[], ValueKind::FontSizePx),
+    key(
+        "overflow",
+        &[],
+        &[],
+        ValueKind::KeywordPair(OverflowSpec::NAMES),
+    ),
+    key(
+        "overflow_x",
+        &[],
+        &[],
+        ValueKind::Keyword(OverflowSpec::NAMES),
+    ),
+    key(
+        "overflow_y",
+        &[],
+        &[],
+        ValueKind::Keyword(OverflowSpec::NAMES),
+    ),
+    key("flex_grow", &[], &[], ValueKind::NonNegativeNumber),
+    key("flex_shrink", &[], &[], ValueKind::NonNegativeNumber),
+    key("opacity", &[], &[], ValueKind::Opacity),
+    key("min_width", &[], &[], ValueKind::NonNegativePxOrAuto),
+    key("min_height", &[], &[], ValueKind::NonNegativePxOrAuto),
+    key("max_width", &[], &[], ValueKind::NonNegativePxOrAuto),
+    key("max_height", &[], &[], ValueKind::NonNegativePxOrAuto),
+    key("padding", &[], &[], ValueKind::NonNegativePx),
+    key("padding_x", &[], &[], ValueKind::NonNegativePx),
+    key("padding_y", &[], &[], ValueKind::NonNegativePx),
+    key("padding_top", &[], &[], ValueKind::NonNegativePx),
+    key("padding_right", &[], &[], ValueKind::NonNegativePx),
+    key("padding_bottom", &[], &[], ValueKind::NonNegativePx),
+    key("padding_left", &[], &[], ValueKind::NonNegativePx),
+    key("margin", &[], &[], ValueKind::PxOrAuto),
+    key("margin_x", &[], &[], ValueKind::PxOrAuto),
+    key("margin_y", &[], &[], ValueKind::PxOrAuto),
+    key("margin_top", &[], &[], ValueKind::PxOrAuto),
+    key("margin_right", &[], &[], ValueKind::PxOrAuto),
+    key("margin_bottom", &[], &[], ValueKind::PxOrAuto),
+    key("margin_left", &[], &[], ValueKind::PxOrAuto),
+    key("outline", &[], &[], ValueKind::Outline),
     key(
         "outline_style",
         &[],
+        &[],
         ValueKind::Keyword(OutlineStyleSpec::NAMES),
     ),
-    key("outline_width", &[], ValueKind::NonNegativePx),
-    key("outline_color", &[], ValueKind::ColorOrAuto),
-    key("outline_offset", &[], ValueKind::Px),
+    key("outline_width", &[], &[], ValueKind::NonNegativePx),
+    key("outline_color", &[], &[], ValueKind::ColorOrAuto),
+    key("outline_offset", &[], &[], ValueKind::Px),
+    key(
+        "appearance",
+        &[],
+        &["_webkit_appearance", "webkit_appearance"],
+        ValueKind::Keyword(AppearanceSpec::NAMES),
+    ),
+    key("accent_color", &[], &[], ValueKind::ColorOrAuto),
 ];
 
 /// The `snake_case` form of a style key. `key` may be `camelCase`, `kebab-case` or
-/// `snake_case`, and a CSS name listed in [`STYLE_KEYS`] names its key.
+/// `snake_case`, and a CSS or legacy name listed in [`STYLE_KEYS`] names its key.
 /// A key that is already in `snake_case` comes back borrowed.
 #[must_use]
 pub fn style_key(key: &str) -> Cow<'_, str> {
@@ -233,7 +299,7 @@ pub fn style_key(key: &str) -> Cow<'_, str> {
     };
     match STYLE_KEYS
         .iter()
-        .find(|entry| entry.aliases.contains(&&*snake))
+        .find(|entry| entry.aliases.contains(&&*snake) || entry.legacy.contains(&&*snake))
     {
         Some(entry) => Cow::Borrowed(entry.key),
         None => snake,
@@ -298,8 +364,17 @@ mod tests {
     #[case::alias_for_radius("corner_radius", "border-radius")]
     #[case::first_alias("background", "background-color")]
     #[case::kebab_case("flex_direction", "flex-direction")]
+    #[case::legacy_name_left_out("appearance", "appearance")]
     fn css_name_writes_the_css_spelling(#[case] key: &str, #[case] expected: &str) {
         assert_eq!(css_name(key), expected);
+    }
+
+    #[rstest]
+    #[case::dashed("-webkit-appearance")]
+    #[case::capital("WebkitAppearance")]
+    #[case::camel("webkitAppearance")]
+    fn a_legacy_name_names_its_key(#[case] name: &str) {
+        assert_eq!(style_key(name), "appearance");
     }
 
     #[rstest]

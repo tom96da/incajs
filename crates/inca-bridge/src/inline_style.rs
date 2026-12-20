@@ -185,8 +185,7 @@ fn define_members<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> 
     Ok(())
 }
 
-/// The accessor of every property name: each key and CSS alias of the host in camelCase and in
-/// kebab-case.
+/// The accessor of every property name that `property_names` lists.
 fn define_properties<'js>(ctx: &Ctx<'js>, proto: &Object<'js>, host: &Rc<Host>) -> JsResult<()> {
     for (name, css) in property_names() {
         let (get, set) = (host.clone(), host.clone());
