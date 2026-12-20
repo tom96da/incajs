@@ -226,6 +226,13 @@ impl TextControlState {
         self.dirty = false;
     }
 
+    /// Clears the marks a reset of the control ends: the dirty flag and the user edit since the
+    /// focus. The baseline of the next `change` stays.
+    pub(crate) fn reset_flags(&mut self) {
+        self.clear_dirty();
+        self.touched = false;
+    }
+
     /// Marks the text as changed by a script write.
     pub(crate) fn mark_dirty(&mut self) {
         self.dirty = true;

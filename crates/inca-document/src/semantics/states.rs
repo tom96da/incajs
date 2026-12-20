@@ -7,7 +7,7 @@
 use std::iter::successors;
 
 use inca_node::form::{
-    Constraint, input_kind, is_actually_disabled, is_checked, is_required, is_selected,
+    Constraint, InputKind, input_kind, is_actually_disabled, is_checked, is_required, is_selected,
     is_user_invalid, validity,
 };
 use inca_node::tree::{NodeId, VirtualNode};
@@ -176,6 +176,9 @@ impl DocumentState {
             && input_kind(element).checkedness_applies()
             && self.keeps_native(node, element, role, AriaAttribute::Checked)
         {
+            if input_kind(element) == InputKind::Checkbox && self.tree.indeterminate(node) {
+                return Some(Toggle::Mixed);
+            }
             return Some(toggle(is_checked(&self.tree, node)));
         }
         let role = role.filter(|role| role.supports(AriaAttribute::Checked))?;
@@ -403,6 +406,20 @@ mod tests {
         #[case] want: Option<Toggle>,
     ) {
         assert_eq!(states_of(markup).checked, want);
+    }
+
+    #[rstest]
+    #[case::unchecked_checkbox(r#"<input id="t" type="checkbox">"#, M)]
+    #[case::checked_checkbox(r#"<input id="t" type="checkbox" checked>"#, M)]
+    #[case::radio(r#"<input id="t" type="radio">"#, F)]
+    fn an_indeterminate_checkbox_alone_is_mixed(
+        #[case] markup: &str,
+        #[case] want: Option<Toggle>,
+    ) {
+        let (mut document, ids) = page(markup);
+        document.set_indeterminate(ids["t"], true);
+
+        assert_eq!(document.accessibility_states(ids["t"]).checked, want);
     }
 
     #[rstest]
