@@ -12,6 +12,7 @@ mod message;
 mod options;
 mod owner;
 mod sanitize;
+mod submission;
 mod validity;
 mod value_format;
 mod value_parse;
@@ -20,11 +21,18 @@ pub use candidate::will_validate;
 pub(crate) use checkedness::{SettledGroup, Touched};
 pub use disabled::{is_actually_disabled, is_disabled, is_enabled, is_read_only_control};
 pub use grammar::{PatternCache, is_absolute_url, is_email, is_email_list, pattern_matches};
-pub use kind::{InputKind, ValueMode, input_kind};
+pub use kind::{InputKind, Trigger, ValueMode, input_kind};
 pub use message::validation_message;
 pub use options::{display_size, is_checked, is_selected, options, selected_options};
-pub use owner::{default_button, form_owner, is_default, is_indeterminate, radio_group};
+pub use owner::{
+    RadioKey, default_button, form_owner, is_default, is_indeterminate, is_reset_button,
+    is_submit_button, radio_group, radio_key,
+};
 pub use sanitize::sanitize_value;
+pub use submission::{
+    Implicit, has_activation_behavior, implicit_submission, no_validate, resettable_elements,
+    submittable_elements,
+};
 pub(crate) use validity::ValidityMemo;
 pub use validity::{
     Constraint, Validity, is_in_range, is_invalid, is_optional, is_out_of_range,

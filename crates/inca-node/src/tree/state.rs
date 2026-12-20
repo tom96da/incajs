@@ -7,6 +7,17 @@
 use std::collections::HashSet;
 
 use super::{ControlState, NodeId, VirtualTree};
+use crate::form::{RadioKey, radio_key};
+
+/// The checkedness changes of the radio button groups since the last
+/// [`take_checked_changes`](VirtualTree::take_checked_changes).
+#[derive(Debug, Default)]
+pub struct CheckedChanges {
+    /// The groups in which a member became checked.
+    pub checked: HashSet<RadioKey>,
+    /// Each Radio that became unchecked, with its group.
+    pub unchecked: HashSet<(RadioKey, NodeId)>,
+}
 
 /// The state a script or the user puts on nodes. The tree reads it and never prunes it.
 #[derive(Debug, Default)]
@@ -162,12 +173,25 @@ impl VirtualTree {
             state.check.dirty |= dirty;
             std::mem::replace(&mut state.check.checked, checked) != checked
         });
+        // The key is read here, since the Radio may leave its group before the drain.
+        if changed && let Some(key) = radio_key(self, id) {
+            if checked {
+                self.checked_changes.checked.insert(key);
+            } else {
+                self.checked_changes.unchecked.insert((key, id));
+            }
+        }
         if checked {
             self.settle_group_of(id);
         } else {
             self.checked_radios.remove(&id);
         }
         changed
+    }
+
+    /// Takes the checkedness changes recorded since the last call.
+    pub fn take_checked_changes(&mut self) -> CheckedChanges {
+        std::mem::take(&mut self.checked_changes)
     }
 
     /// Clears the dirty checkedness flag of `id` and sets its checkedness to the presence of
@@ -250,6 +274,111 @@ mod tests {
         let card = f.add(f.root, "div", "card");
         let input = f.add(card, "input", "input");
         Scene { f, card, input }
+    }
+
+    /// A connected Radio `input` with the `name` `g` under `parent`.
+    fn radio(parent: NodeId, f: &mut Fixture, id: &str) -> NodeId {
+        let radio = f.add(parent, "input", id);
+        f.tree.set_attribute(radio, "type", "radio").unwrap();
+        f.tree.set_attribute(radio, "name", "g").unwrap();
+        radio
+    }
+
+    /// The names of the groups in `checked` and the Radios in `unchecked`.
+    fn drained(tree: &mut VirtualTree) -> (Vec<RadioKey>, Vec<(RadioKey, NodeId)>) {
+        let changes = tree.take_checked_changes();
+        (
+            changes.checked.into_iter().collect(),
+            changes.unchecked.into_iter().collect(),
+        )
+    }
+
+    fn key(owner: Option<NodeId>) -> RadioKey {
+        (owner, "g".to_owned())
+    }
+
+    #[rstest]
+    #[case::the_setter(|tree: &mut VirtualTree, id| {
+        tree.set_checkedness(id, true, true);
+    })]
+    #[case::the_attribute(|tree: &mut VirtualTree, id| {
+        tree.set_attribute(id, "checked", "").unwrap();
+    })]
+    fn a_radio_that_becomes_checked_records_its_group(#[case] check: fn(&mut VirtualTree, NodeId)) {
+        let mut f = Fixture::new();
+        let a = radio(f.root, &mut f, "a");
+
+        check(&mut f.tree, a);
+
+        assert_eq!(drained(&mut f.tree), (vec![key(None)], vec![]));
+    }
+
+    #[test]
+    fn a_radio_the_group_unchecks_is_recorded_with_its_group() {
+        let mut f = Fixture::new();
+        let a = radio(f.root, &mut f, "a");
+        let b = radio(f.root, &mut f, "b");
+        f.tree.set_checkedness(a, true, true);
+        f.tree.take_checked_changes();
+
+        f.tree.set_checkedness(b, true, true);
+
+        assert_eq!(
+            drained(&mut f.tree),
+            (vec![key(None)], vec![(key(None), a)])
+        );
+    }
+
+    #[rstest]
+    #[case::moved_to_another_form("form", "f2")]
+    #[case::renamed("name", "h")]
+    fn a_change_keeps_the_group_the_radio_was_in(#[case] attribute: &str, #[case] value: &str) {
+        let mut f = Fixture::new();
+        let f1 = f.add(f.root, "form", "f1");
+        f.add(f.root, "form", "f2");
+        let a = radio(f1, &mut f, "a");
+        f.tree.set_checkedness(a, true, true);
+
+        f.tree.set_attribute(a, attribute, value).unwrap();
+
+        assert_eq!(drained(&mut f.tree), (vec![key(Some(f1))], vec![]));
+    }
+
+    #[test]
+    fn several_checks_in_one_group_record_it_once_until_the_drain() {
+        let mut f = Fixture::new();
+        let ids = ["a", "b", "c"].map(|id| radio(f.root, &mut f, id));
+
+        for id in ids {
+            f.tree.set_checkedness(id, true, true);
+        }
+
+        assert_eq!(drained(&mut f.tree).0, [key(None)]);
+        assert_eq!(drained(&mut f.tree), (vec![], vec![]));
+    }
+
+    #[rstest]
+    #[case::the_same_value(&[("type", "radio"), ("name", "g")], true, false)]
+    #[case::a_checkbox(&[("type", "checkbox"), ("name", "g")], true, true)]
+    #[case::a_radio_with_no_name(&[("type", "radio")], true, true)]
+    #[case::a_radio_outside_the_document(&[("type", "radio"), ("name", "g")], false, true)]
+    fn a_write_with_no_group_change_records_nothing(
+        #[case] attributes: &[(&str, &str)],
+        #[case] connected: bool,
+        #[case] checked: bool,
+    ) {
+        let mut f = Fixture::new();
+        let a = crate::tests::node(&mut f.tree, "input");
+        for &(name, value) in attributes {
+            f.tree.set_attribute(a, name, value).unwrap();
+        }
+        if connected {
+            f.tree.append_child(f.root, a).unwrap();
+        }
+
+        f.tree.set_checkedness(a, checked, true);
+
+        assert_eq!(drained(&mut f.tree), (vec![], vec![]));
     }
 
     #[rstest]

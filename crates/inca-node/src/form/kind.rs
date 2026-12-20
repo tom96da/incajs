@@ -186,11 +186,70 @@ impl InputKind {
         )
     }
 
+    /// Whether an `input` of this state blocks the implicit submission of a form that has no
+    /// submit button.
+    #[must_use]
+    pub fn blocks_implicit_submission(self) -> bool {
+        self.takes_keyboard_input()
+    }
+
+    /// Whether Enter clicks an `input` of this state.
+    #[must_use]
+    pub fn clicks_on_enter(self) -> bool {
+        matches!(
+            self,
+            Self::Submit | Self::Reset | Self::Button | Self::Image | Self::Color | Self::File
+        )
+    }
+
+    /// Whether Enter in an `input` of this state is a line break that `beforeinput` reports.
+    #[must_use]
+    pub fn fires_line_break(self) -> bool {
+        matches!(
+            self,
+            Self::Text
+                | Self::Search
+                | Self::Telephone
+                | Self::Url
+                | Self::Email
+                | Self::Password
+                | Self::Number
+        )
+    }
+
+    /// What Enter in an `input` of this state does to its form.
+    #[must_use]
+    pub fn implicit_trigger(self) -> Trigger {
+        match self {
+            kind if kind.fires_line_break() => Trigger::Full,
+            Self::Checkbox
+            | Self::Radio
+            | Self::Range
+            | Self::Date
+            | Self::Month
+            | Self::Week
+            | Self::Time
+            | Self::LocalDateTime => Trigger::ClickOnly,
+            _ => Trigger::None,
+        }
+    }
+
     /// Whether the `input` has a checkedness: a checkbox or a radio button.
     #[must_use]
     pub fn checkedness_applies(self) -> bool {
         matches!(self, Self::Checkbox | Self::Radio)
     }
+}
+
+/// How far Enter in a field goes toward submitting its form.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trigger {
+    /// Clicks the default button, and without a submit button submits the form.
+    Full,
+    /// Clicks the default button only.
+    ClickOnly,
+    /// Does nothing.
+    None,
 }
 
 /// The state of the `type` attribute of `input`, read ASCII case-insensitively. A missing or
@@ -230,7 +289,7 @@ pub fn input_kind(input: &VirtualNode) -> InputKind {
 #[cfg(test)]
 mod tests {
     use super::InputKind::{self, *};
-    use super::ValueMode;
+    use super::{Trigger, ValueMode};
     use rstest::rstest;
 
     const ALL: [InputKind; 22] = [
@@ -373,6 +432,53 @@ mod tests {
         assert_eq!(
             applying(InputKind::has_range_limits),
             [Date, Month, Week, Time, LocalDateTime, Number, Range]
+        );
+    }
+
+    #[test]
+    fn clicks_on_enter_holds_for_the_button_and_picker_states() {
+        assert_eq!(
+            applying(InputKind::clicks_on_enter),
+            [Color, File, Submit, Image, Reset, Button]
+        );
+    }
+
+    #[test]
+    fn fires_line_break_holds_for_the_text_states_and_number() {
+        assert_eq!(
+            applying(InputKind::fires_line_break),
+            [Text, Search, Telephone, Url, Email, Password, Number]
+        );
+    }
+
+    #[test]
+    fn implicit_trigger_is_full_click_only_or_none_by_state() {
+        let with = |trigger| {
+            ALL.into_iter()
+                .filter(|kind| kind.implicit_trigger() == trigger)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            with(Trigger::Full),
+            [Text, Search, Telephone, Url, Email, Password, Number]
+        );
+        assert_eq!(
+            with(Trigger::ClickOnly),
+            [
+                Date,
+                Month,
+                Week,
+                Time,
+                LocalDateTime,
+                Range,
+                Checkbox,
+                Radio
+            ]
+        );
+        assert_eq!(
+            with(Trigger::None),
+            [Hidden, Color, File, Submit, Image, Reset, Button]
         );
     }
 

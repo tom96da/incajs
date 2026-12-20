@@ -1167,9 +1167,9 @@ A fixed entry is deleted and its ID is never reused.
 
   `closest()`, `matches()`, `querySelector()` and `querySelectorAll()` accept
   the three names and match nothing for them, and browsers evaluate them.
-  Fix: `:lang()` inherits the `lang` attribute up the ancestors, `:dir()`
-  reads the `dir` attribute (`:dir(ltr)` matches every element today), and
-  `dir="auto"` needs text direction. `:state()` waits for custom elements.
+  Fix: `:lang()` inherits the `lang` attribute up the ancestors, and `:dir()` reads `directionality`
+  of `inca-node`, `dir="auto"` included (`:dir(ltr)` matches every element today). `:state()` waits
+  for custom elements.
 
 - **B-251 The QuickJS run of the core tests is not part of CI**
   `Units: core,ci · Size: M · Impact: Medium`

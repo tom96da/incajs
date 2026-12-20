@@ -57,7 +57,7 @@ pub(super) fn is_candidate(tree: &VirtualTree, id: NodeId, control: &Control) ->
         None => {
             node.is_html("select")
                 || control.is_textarea()
-                || (node.is_html("button") && is_submit_button(node))
+                || (node.is_html("button") && is_submit_button(tree, id))
         }
     };
     is_kind

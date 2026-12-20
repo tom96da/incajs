@@ -124,6 +124,8 @@ pub struct VirtualTree {
     pub(super) orphans: HashSet<NodeId>,
     /// The Radio `input`s whose checkedness is true, each with its group key at the last settle.
     pub(crate) checked_radios: HashMap<NodeId, SettledGroup>,
+    /// The radio button groups and Radios whose checkedness changed since the last drain.
+    pub(super) checked_changes: state::CheckedChanges,
     /// Bumped by every change to a node, a link or the document, so a cache built from the tree
     /// can tell that it is stale.
     pub(super) generation: u64,

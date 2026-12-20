@@ -2906,6 +2906,7 @@ name = "inca-node"
 version = "0.0.39"
 dependencies = [
  "html5ever",
+ "icu_properties",
  "indexmap",
  "regress",
  "rstest",
