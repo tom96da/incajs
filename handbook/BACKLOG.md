@@ -2541,3 +2541,11 @@ A fixed entry is deleted and its ID is never reused.
   address.`, where Chromium names the `.` or the symbol. `type=date min=1970-01-01 step=1.00001`
   with `2026-01-02` is a step mismatch, where Chromium reads it valid. Fix: give each case the text
   and the validity that Chromium reads.
+
+- **B-470 A `solid` or `dashed` outline around a small corner radius adds the whole offset and width to it**
+  `Units: gpui · Size: S · Impact: Low`
+
+  A radius above 0 adds the whole offset and width to the corner of the outline
+  (`crates/inca-gpui/src/element/outline.rs`). CSS Backgrounds 3 adds less of them to a radius
+  smaller than the two together (outset-adjusted border radius).
+  Fix: compute that radius for the band.
