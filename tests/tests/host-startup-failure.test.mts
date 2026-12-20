@@ -110,6 +110,20 @@ it("a job behind a rejected first load is reported before the host exits", async
   }
 }, 15_000);
 
+it("a broken inca.json is named once when a first load in development fails", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "inca-host-config-"));
+  try {
+    await writeFile(path.join(dir, "bundle.js"), "throw new Error('boom');");
+    await writeFile(path.join(dir, "inca.json"), "not json");
+    const { code, stderr } = await runHost(["--dev", path.join(dir, "bundle.js")]);
+
+    expect(code).toBe(1);
+    expect(stderr.split("\n").filter((line) => line.startsWith("ignoring "))).toHaveLength(1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 15_000);
+
 /** Runs the host with `args` and `env` and collects its exit code and output. */
 async function runHost(args: string[], env: NodeJS.ProcessEnv = process.env) {
   const child = spawn(resolveTestHostBin(), args, { stdio: ["pipe", "pipe", "pipe"], env });
@@ -170,6 +184,8 @@ it.skipIf(process.platform !== "linux").each([
     const dir = await mkdtemp(path.join(tmpdir(), "inca-host-display-"));
     try {
       await writeFile(path.join(dir, "bundle.js"), "");
+      // A config the host cannot parse adds no line of its own.
+      await writeFile(path.join(dir, "inca.json"), "not json");
       const { code, stderr } = await runHost([path.join(dir, "bundle.js")], {
         ...process.env,
         [variable]: value,

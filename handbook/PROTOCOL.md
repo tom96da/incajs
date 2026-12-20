@@ -77,7 +77,7 @@ attempt, including a report and its retraction made within one poll.
 
 | `method` | Response | Meaning |
 | --- | --- | --- |
-| `reload` | `null` once the new bundle's evaluation ends | Re-read the bundle at the entry path the host started with and evaluate it afresh. The config read at startup stands. The window keeps the old bundle meanwhile. A later `reload` replaces a pending one, and every queued id gets the later outcome. Relayed notifications go to the loading bundle while it is pending, and to the window's bundle after it settles. |
+| `reload` | `null` once the new bundle's evaluation ends | Re-read the bundle at the entry path the host started with and evaluate it afresh. The window keeps the `name`, `identifier` and `window` it opened with, and the reload reads `dev` and `root` again. The window keeps the old bundle meanwhile. A later `reload` replaces a pending one, and every queued id gets the later outcome. Relayed notifications go to the loading bundle while it is pending, and to the window's bundle after it settles. |
 | `shutdown` | `null` | Exit 0. The client kills the child if it has not exited after the response. |
 
 ### Automation
@@ -239,10 +239,11 @@ and minimum size it opens at. `root` is the app's root relative to the file's
 directory, and `dev.stackPaths` is how a stack names a file, `relative` from
 the root (the default) or `absolute`; only `inca dev` writes `dev`.
 
-The host reads it at startup, before opening the window, and `dev` and `root`
-again at each load of the bundle. It reaches the file the same way whether a
-client spawned it or a person double-clicked a packaged app. A missing file
-reads as the defaults in silence. A file that cannot be read or parsed is named
+The host reads it once at each load of the bundle, before it evaluates the
+entry. `name`, `identifier` and `window` apply when the window opens, `dev` and
+`root` at each load. It reaches the file the same way whether a client spawned
+it or a person double-clicked a packaged app. A missing file reads as the
+defaults in silence. A file that cannot be read or parsed is named
 on the host's stderr and reads as the defaults too. `--print-config` refuses
 such a file with exit 1 and one stderr line, `failed to read <file>: <path>:
 <reason>`, where `<path>` is a JSON array of keys and indices (`[]` for the

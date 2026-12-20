@@ -96,9 +96,8 @@ mod tests {
     use crate::config::DEFAULT_WINDOW_SIZE;
     use crate::tests::{TEST_ENTRY_PATH, load};
 
-    /// Opens a window directly (bypassing [`open`]'s disk-backed config
-    /// read) so a test can hand it a chosen `window_config` and starting
-    /// size without a real `inca.json` on disk.
+    /// Opens a window directly (bypassing [`open`]) so a test can hand it a
+    /// chosen `window_config` and starting size.
     fn open_hosted(
         cx: &mut TestAppContext,
         window_config: Option<config::WindowConfig>,
@@ -215,8 +214,10 @@ mod tests {
                 n.appendChild(n.headElement(n.documentNodeId()), style);
             });
         ";
-        let window =
-            cx.update(|cx| start(cx, TEST_ENTRY_PATH, MOUNTS_LATER, stderr_reporter()).unwrap());
+        let window = cx.update(|cx| {
+            let config = config::AppConfig::default();
+            start(cx, TEST_ENTRY_PATH, MOUNTS_LATER, config, stderr_reporter()).unwrap()
+        });
         cx.run_until_parked();
 
         assert_eq!(

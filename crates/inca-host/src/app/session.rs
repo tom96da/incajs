@@ -15,7 +15,7 @@ use inca_jsenv::{Clock, Engine, EngineError, ErrorReporter, Limits, console};
 use inca_window::{Cells, EventDispatcher};
 
 use crate::app::Loading;
-use crate::config;
+use crate::config::{self, AppConfig};
 use crate::console_output::{color_from_env, to_stderr};
 use crate::dev::{ErrorCode, LoadSignal, SharedWriter, install_dev, install_load_signal};
 use crate::script::{BridgeScript, compose};
@@ -68,6 +68,8 @@ pub(crate) struct Session {
     /// The document and window cells the dispatcher and `host` share.
     pub(crate) cells: Rc<Cells>,
     pub(crate) dispatcher: EventDispatcher,
+    /// The app's config as read for this load. Opening a window takes it.
+    pub(crate) config: AppConfig,
 }
 
 /// The clock of `executor`, so a test that moves the executor's clock moves the timers.
@@ -95,6 +97,7 @@ impl Session {
     /// the bindings, or `__inca_dev__` fail to install.
     fn start_engine(
         entry_path: &str,
+        config: &AppConfig,
         writer: Option<&SharedWriter>,
         clock: Clock,
     ) -> Result<StartedEngine, EngineError> {
@@ -102,10 +105,9 @@ impl Session {
         let signal = Rc::new(LoadSignal::default());
 
         let module_root = Path::new(entry_path).parent().unwrap_or(Path::new("."));
-        let config = config::try_read(Path::new(entry_path)).unwrap_or_default();
         let engine = Engine::builder()
             .module_root(module_root)
-            .stack_paths(config::stack_paths(&config, Path::new(entry_path)))
+            .stack_paths(config::stack_paths(config, Path::new(entry_path)))
             .limits(ENGINE_LIMITS)
             .clock(clock)
             .build()?;
@@ -132,6 +134,7 @@ impl Session {
         host: Rc<Host>,
         cells: Rc<Cells>,
         engine: Engine,
+        config: AppConfig,
         reporter: ErrorReporter,
     ) -> Self {
         let engine = Rc::new(engine);
@@ -142,6 +145,7 @@ impl Session {
             host,
             cells,
             dispatcher,
+            config,
         }
     }
 
@@ -151,12 +155,19 @@ impl Session {
         source: &str,
         reporter: ErrorReporter,
     ) -> Result<Self, EngineError> {
-        Self::load_with(entry_path, source, reporter, inca_jsenv::system_clock())
+        Self::load_with(
+            entry_path,
+            source,
+            config::read(Path::new(entry_path)),
+            reporter,
+            inca_jsenv::system_clock(),
+        )
     }
 
     /// Evaluates `source` (the entry's own already-read content) into a
     /// fresh engine, then wires up event dispatch. An `import` in `source`
-    /// resolves against a sibling file next to `entry_path`.
+    /// resolves against a sibling file next to `entry_path`. `config` is the
+    /// app's, as read for this load.
     ///
     /// # Errors
     ///
@@ -168,6 +179,7 @@ impl Session {
     pub(crate) fn load_with(
         entry_path: &str,
         source: &str,
+        config: AppConfig,
         reporter: ErrorReporter,
         clock: Clock,
     ) -> Result<Self, EngineError> {
@@ -176,28 +188,14 @@ impl Session {
             cells,
             engine,
             ..
-        } = Self::start_engine(entry_path, None, clock)?;
+        } = Self::start_engine(entry_path, &config, None, clock)?;
         let failed = Rc::clone(&reporter);
-        let session = Self::from_parts(host, cells, engine, reporter);
+        let session = Self::from_parts(host, cells, engine, config, reporter);
         session
             .engine
             .eval_module(entry_path, source)
             .inspect_err(|err| session.report_failed_start(&failed, err))?;
         Ok(session)
-    }
-
-    /// Reports what the app failed on besides its entry: the jobs that threw, the jobs left
-    /// behind, the unhandled rejections and the listener errors. `entry` is the caller's to
-    /// report, so one failure equal to it is left out.
-    pub(crate) fn report_failed_start(&self, reporter: &ErrorReporter, entry: &EngineError) {
-        let mut failures = self.engine.run_jobs();
-        if let Some(at) = failures.iter().position(|failure| failure == entry) {
-            failures.remove(at);
-        }
-        for failure in &failures {
-            reporter(failure);
-        }
-        self.dispatcher.report_pending();
     }
 
     #[cfg(test)]
@@ -210,6 +208,7 @@ impl Session {
         Self::begin_with(
             entry_path,
             source,
+            config::read(Path::new(entry_path)),
             reporter,
             writer,
             inca_jsenv::system_clock(),
@@ -228,6 +227,7 @@ impl Session {
     pub(crate) fn begin_with(
         entry_path: &str,
         source: &str,
+        config: AppConfig,
         reporter: ErrorReporter,
         writer: Option<&SharedWriter>,
         clock: Clock,
@@ -237,9 +237,9 @@ impl Session {
             cells,
             engine,
             signal,
-        } = Self::start_engine(entry_path, writer, clock)?;
+        } = Self::start_engine(entry_path, &config, writer, clock)?;
         let failed = Rc::clone(&reporter);
-        let session = Self::from_parts(host, cells, engine, reporter);
+        let session = Self::from_parts(host, cells, engine, config, reporter);
         let module = session.engine.start_module(entry_path, source)?;
         let loading = Loading {
             module,
@@ -271,7 +271,7 @@ mod tests {
     use crate::app::entry::close_writer_on_quit;
     use crate::app::{HostedApp, open};
     use crate::dev::{Writer, reporter_for};
-    use crate::tests::{CapturingWriter, TEST_ENTRY_PATH, load};
+    use crate::tests::{CapturingWriter, TEST_ENTRY_PATH, THROWING_LISTENER_BUNDLE, load};
 
     #[test]
     fn inca_dev_exists_only_with_a_writer() {
@@ -390,16 +390,26 @@ mod tests {
     }
 
     #[test]
-    fn a_thrown_error_names_the_bundle_from_the_app_root() {
-        let dir = crate::tests::ScratchDir::new("root-relative");
+    fn a_thrown_error_names_the_bundle_by_the_config_passed_to_the_load() {
+        let dir = crate::tests::ScratchDir::new("passed-config");
         std::fs::create_dir_all(dir.join("app/dist")).unwrap();
-        std::fs::write(dir.join("app/dist/inca.json"), r#"{"root":".."}"#).unwrap();
+        let on_disk = r#"{"dev":{"stackPaths":"absolute"}}"#;
+        std::fs::write(dir.join("app/dist/inca.json"), on_disk).unwrap();
         let entry = dir.join("app/dist/bundle.js");
-        let entry_path = entry.to_str().unwrap();
+        let passed = AppConfig {
+            root: Some("..".to_owned()),
+            ..AppConfig::default()
+        };
 
-        let err = Session::load(entry_path, "throw new Error('boom');", stderr_reporter())
-            .err()
-            .unwrap();
+        let err = Session::load_with(
+            entry.to_str().unwrap(),
+            "throw new Error('boom');",
+            passed,
+            stderr_reporter(),
+            inca_jsenv::system_clock(),
+        )
+        .err()
+        .unwrap();
 
         let stack = err.stack().unwrap();
         assert!(stack.contains("(dist/bundle.js:"), "{stack}");
@@ -488,16 +498,6 @@ mod tests {
         );
     }
 
-    const THROWING_LISTENER_BUNDLE: &str = r"
-        const n = __inca_native__;
-        const node = n.createNode('div')[0].__node_id;
-        n.appendChild(n.bodyElement(n.documentNodeId()), node);
-        globalThis.boom = () => {
-            throw new Error('boom');
-        };
-        n.addEventListener(node, 'click', boom);
-    ";
-
     #[gpui::test]
     fn a_throwing_listener_is_reported_exactly_once_to_the_writer(cx: &mut TestAppContext) {
         let capturing = Rc::new(CapturingWriter::default());
@@ -513,7 +513,7 @@ mod tests {
             )
             .unwrap()
             .into_session();
-            open(cx, session, TEST_ENTRY_PATH).unwrap()
+            open(cx, session).unwrap()
         });
         cx.run_until_parked();
 
@@ -539,104 +539,6 @@ mod tests {
         assert!(sent[0].contains("boom"));
     }
 
-    #[test]
-    fn a_listener_error_is_reported_when_the_entry_throws_after_dispatching_it() {
-        let capturing = Rc::new(CapturingWriter::default());
-        let writer: SharedWriter = Rc::clone(&capturing) as SharedWriter;
-
-        let err = Session::begin(
-            TEST_ENTRY_PATH,
-            &format!(
-                "{THROWING_LISTENER_BUNDLE}\n__inca_native__.click(node);\nthrow new Error('entry');"
-            ),
-            reporter_for(&writer),
-            Some(&writer),
-        )
-        .err()
-        .unwrap();
-
-        assert_eq!(err.message(), "Error: entry");
-        let sent = capturing.sent();
-        assert_eq!(
-            sent.len(),
-            1,
-            "the listener error is reported before the session is dropped"
-        );
-        assert!(sent[0].contains(r#""method":"appError""#));
-        assert!(sent[0].contains("boom"));
-    }
-
-    #[test]
-    fn a_listener_error_is_reported_when_load_throws_after_dispatching_it() {
-        let capturing = Rc::new(CapturingWriter::default());
-        let writer: SharedWriter = Rc::clone(&capturing) as SharedWriter;
-
-        let err = Session::load(
-            TEST_ENTRY_PATH,
-            &format!(
-                "{THROWING_LISTENER_BUNDLE}\n__inca_native__.click(node);\nthrow new Error('entry');"
-            ),
-            reporter_for(&writer),
-        )
-        .err()
-        .unwrap();
-
-        assert_eq!(err.message(), "Error: entry");
-        let sent = capturing.sent();
-        assert_eq!(
-            sent.len(),
-            1,
-            "the listener error is reported before the session is dropped"
-        );
-        assert!(sent[0].contains(r#""method":"appError""#));
-        assert!(sent[0].contains("boom"));
-    }
-
-    #[test]
-    fn a_job_error_is_reported_once_when_begin_rejects_after_it() {
-        let capturing = Rc::new(CapturingWriter::default());
-        let writer: SharedWriter = Rc::clone(&capturing) as SharedWriter;
-
-        let err = Session::begin(
-            TEST_ENTRY_PATH,
-            r"
-            queueMicrotask(() => { throw new Error('side'); });
-            await Promise.resolve(); throw new Error('entry');
-            ",
-            reporter_for(&writer),
-            Some(&writer),
-        )
-        .err()
-        .unwrap();
-
-        assert_eq!(err.message(), "Error: entry");
-        let sent = capturing.sent();
-        assert_eq!(sent.len(), 1);
-        assert!(sent[0].contains("side"));
-    }
-
-    #[test]
-    fn a_job_error_is_reported_once_when_load_rejects_after_it() {
-        let capturing = Rc::new(CapturingWriter::default());
-        let writer: SharedWriter = Rc::clone(&capturing) as SharedWriter;
-
-        let err = Session::load(
-            TEST_ENTRY_PATH,
-            r"
-            queueMicrotask(() => { throw new Error('side'); });
-            await Promise.resolve(); throw new Error('entry');
-            ",
-            reporter_for(&writer),
-        )
-        .err()
-        .unwrap();
-
-        assert_eq!(err.message(), "Error: entry");
-        let sent = capturing.sent();
-        assert_eq!(sent.len(), 1);
-        assert!(sent[0].contains("side"));
-    }
-
     #[gpui::test]
     fn a_listener_that_throws_during_load_is_reported_when_the_window_opens(
         cx: &mut TestAppContext,
@@ -652,7 +554,7 @@ mod tests {
                 capturing.sent().is_empty(),
                 "nothing is reported before open"
             );
-            open(cx, session, TEST_ENTRY_PATH).unwrap();
+            open(cx, session).unwrap();
         });
         cx.run_until_parked();
 
@@ -696,77 +598,5 @@ mod tests {
             depth > 3 * baseline,
             "session depth {depth}, default depth {baseline}"
         );
-    }
-
-    #[test]
-    fn an_unhandled_rejection_is_reported_when_begin_rejects() {
-        let capturing = Rc::new(CapturingWriter::default());
-        let writer: SharedWriter = Rc::clone(&capturing) as SharedWriter;
-
-        let err = Session::begin(
-            TEST_ENTRY_PATH,
-            r"
-            Promise.reject(new Error('lost'));
-            throw new Error('entry');
-            ",
-            reporter_for(&writer),
-            Some(&writer),
-        )
-        .err()
-        .unwrap();
-
-        assert_eq!(err.message(), "Error: entry");
-        let sent = capturing.sent();
-        assert_eq!(sent.len(), 1);
-        assert!(sent[0].contains("lost"));
-    }
-
-    #[test]
-    fn a_job_behind_the_throw_is_reported_when_begin_rejects() {
-        let capturing = Rc::new(CapturingWriter::default());
-        let writer: SharedWriter = Rc::clone(&capturing) as SharedWriter;
-
-        let err = Session::begin(
-            TEST_ENTRY_PATH,
-            r"
-            queueMicrotask(() => {
-                throw new Error('behind');
-            });
-            throw new Error('entry');
-            ",
-            reporter_for(&writer),
-            Some(&writer),
-        )
-        .err()
-        .unwrap();
-
-        assert_eq!(err.message(), "Error: entry");
-        let sent = capturing.sent();
-        assert_eq!(sent.len(), 1);
-        assert!(sent[0].contains("behind"));
-    }
-
-    #[test]
-    fn a_job_behind_the_throw_is_reported_when_load_rejects() {
-        let capturing = Rc::new(CapturingWriter::default());
-        let writer: SharedWriter = Rc::clone(&capturing) as SharedWriter;
-
-        let err = Session::load(
-            TEST_ENTRY_PATH,
-            r"
-            queueMicrotask(() => {
-                throw new Error('behind');
-            });
-            throw new Error('entry');
-            ",
-            reporter_for(&writer),
-        )
-        .err()
-        .unwrap();
-
-        assert_eq!(err.message(), "Error: entry");
-        let sent = capturing.sent();
-        assert_eq!(sent.len(), 1);
-        assert!(sent[0].contains("behind"));
     }
 }

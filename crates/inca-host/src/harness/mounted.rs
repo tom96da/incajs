@@ -4,6 +4,7 @@
 //! The mounted app: its load, the snapshot of its tree, the input of the window, and the settling
 //! after each input.
 
+use std::path::Path;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -13,6 +14,7 @@ use inca_jsenv::stderr_reporter;
 use inca_window::{Cells, EventDispatcher};
 
 use crate::app::{Failure, HostedApp, start};
+use crate::config;
 use crate::dev;
 use crate::snapshot::{Node, drawn_box, snapshot};
 
@@ -36,8 +38,9 @@ impl Harness {
     /// Panics when the bundle fails to start, for example by throwing, or when
     /// the window cannot open.
     pub fn load(cx: &mut TestAppContext, entry_path: &str, source: &str) -> Self {
+        let config = config::read(Path::new(entry_path));
         let window = cx
-            .update(|cx| start(cx, entry_path, source, stderr_reporter()))
+            .update(|cx| start(cx, entry_path, source, config, stderr_reporter()))
             .unwrap_or_else(|failure| panic!("the bundle failed to start: {failure:?}"));
         let cells = cx
             .update(|cx| window.read_with(cx, |app, _| Rc::clone(&app.session.cells)))

@@ -165,7 +165,13 @@ fn parse(json: &str) -> Result<AppConfig, serde_path_to_error::Error<serde_json:
 /// [`AppConfig::default`].
 #[must_use]
 pub fn read(entry_path: &Path) -> AppConfig {
-    try_read(entry_path).unwrap_or_else(|err| {
+    or_default(try_read(entry_path))
+}
+
+/// The config of a finished read, or the default after the failure is named on stderr as
+/// `ignoring <file>: <cause>`.
+pub(crate) fn or_default(read: Result<AppConfig, ReadError>) -> AppConfig {
+    read.unwrap_or_else(|err| {
         eprintln!("ignoring {}", err.summary());
         AppConfig::default()
     })

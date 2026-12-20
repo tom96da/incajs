@@ -43,19 +43,19 @@ use crate::run_log;
 /// the log file of the run in the log directory of the app. With `dev` set, a
 /// panic goes to the parent process as a `-32603` error.
 pub fn run_bundle(entry_path: &str, dev: bool) -> ExitCode {
+    // Silent here, so an unreachable display stays the one line on stderr.
+    let read = config::try_read(Path::new(entry_path));
     let writer: Option<SharedWriter> = if dev {
         let stdout_writer = StdoutWriter::spawn();
         let sender = stdout_writer.sender_clone();
         install_panic_hook(sender, stdout_writer.thread_id());
         Some(Rc::new(stdout_writer) as SharedWriter)
     } else {
-        let identifier = config::try_read(Path::new(entry_path))
+        let identifier = read
+            .as_ref()
             .ok()
-            .and_then(|config| config.identifier);
-        run_log::install(
-            run_log::log_dir(identifier.as_deref()),
-            run_log::start_secs(),
-        );
+            .and_then(|config| config.identifier.as_deref());
+        run_log::install(run_log::log_dir(identifier), run_log::start_secs());
         None
     };
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -87,6 +87,7 @@ pub fn run_bundle(entry_path: &str, dev: bool) -> ExitCode {
             close_writer_on_quit(cx, writer);
         }
 
+        let config = config::or_default(read);
         let error_reporter = writer.as_ref().map_or_else(
             || {
                 let base = stderr_reporter();
@@ -103,6 +104,7 @@ pub fn run_bundle(entry_path: &str, dev: bool) -> ExitCode {
             match Session::begin_with(
                 &entry_path,
                 &source,
+                config,
                 error_reporter,
                 Some(writer),
                 clock_of(cx.background_executor()),
@@ -117,7 +119,7 @@ pub fn run_bundle(entry_path: &str, dev: bool) -> ExitCode {
                 ),
                 Err(err) => fail_startup(&Failure::Thrown(err), Some(writer)),
             }
-        } else if let Err(failure) = start(cx, &entry_path, &source, error_reporter) {
+        } else if let Err(failure) = start(cx, &entry_path, &source, config, error_reporter) {
             fail_startup(&failure, None);
         }
     });

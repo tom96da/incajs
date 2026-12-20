@@ -24,6 +24,7 @@ use inca_jsfence::ScopedCell;
 use inca_node::NodeId;
 
 use crate::app::{HostedApp, Loading, Session};
+use crate::config;
 use crate::dev::{SharedWriter, Writer, reporter_for, serve_dev_protocol};
 use crate::harness::Harness;
 use crate::snapshot::Node;
@@ -108,6 +109,17 @@ impl Writer for CapturingWriter {
         self.0.with_mut(Vec::push, line);
     }
 }
+
+/// Appends a `div` with a `click` listener that throws, and keeps its id in `node`.
+pub(crate) const THROWING_LISTENER_BUNDLE: &str = r"
+    const n = __inca_native__;
+    const node = n.createNode('div')[0].__node_id;
+    n.appendChild(n.bodyElement(n.documentNodeId()), node);
+    globalThis.boom = () => {
+        throw new Error('boom');
+    };
+    n.addEventListener(node, 'click', boom);
+";
 
 pub(crate) const RECEIVES_DEV_EVENTS: &str = r"
     globalThis.received = [];
@@ -282,6 +294,7 @@ pub(crate) fn serve_on_executor_clock(
     let first = Session::begin_with(
         entry_path,
         &source,
+        config::read(Path::new(entry_path)),
         reporter_for(writer),
         Some(writer),
         clock,
