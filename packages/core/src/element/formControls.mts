@@ -39,12 +39,22 @@ export interface ValidityState {
 /** The handle of an `<input>`. */
 export interface HTMLInputElement extends HTMLElement {
   /**
-   * The text of the input. Assigning sets the value as a string, and `null` as `""`; line breaks
-   * are dropped and a changed text puts the caret at its end. The `type` sanitizes the value: a
-   * Number or date value that does not parse reads `""`, an Email or URL value is trimmed, and a
-   * Color value becomes `#rrggbb`.
+   * The value of the input. Assigning sets the value as a string, and `null` as `""`. The `type`
+   * decides what it reads and writes:
+   *
+   * - a text, number, date, time, Range or Color input holds its text. Line breaks are dropped and
+   *   a changed text puts the caret at its end. The `type` sanitizes the value: a Number or date
+   *   value that does not parse reads `""`, an Email or URL value is trimmed, and a Color value
+   *   becomes `#rrggbb`;
+   * - a hidden, submit, image, reset or button input reads and writes the `value` attribute, `""`
+   *   without it;
+   * - a checkbox or radio input reads and writes the `value` attribute, `"on"` without it;
+   * - a file input reads `""`, and assigning any other text throws a `DOMException` named
+   *   `InvalidStateError`.
    */
   value: string;
+  /** The `value` attribute, `""` without it. Assigning sets the attribute. */
+  defaultValue: string;
   /**
    * The offset in UTF-16 code units where the selection starts, or `null` when the `type` of the
    * input has no selection. Assigning moves the start, and pushes the end up to it when the end

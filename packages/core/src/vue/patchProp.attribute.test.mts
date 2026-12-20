@@ -126,6 +126,26 @@ describe("everything else", () => {
   });
 });
 
+describe("value", () => {
+  it.each([null, undefined])("writes an empty string and removes the attribute for %s", (value) => {
+    const target = { __node_id: 1, value: "old" } as unknown as Element;
+
+    patchProp(target, "value", "old", value, undefined, null);
+
+    expect(Reflect.get(target, "value")).toBe("");
+    expect(fakes.removeAttribute).toHaveBeenCalledExactlyOnceWith(1, "value");
+  });
+
+  it("writes a string and removes nothing", () => {
+    const target = { __node_id: 1, value: "old" } as unknown as Element;
+
+    patchProp(target, "value", "old", "new", undefined, null);
+
+    expect(Reflect.get(target, "value")).toBe("new");
+    expect(fakes.removeAttribute).not.toHaveBeenCalled();
+  });
+});
+
 describe("aria properties", () => {
   /** An element whose `ariaLabel` and `ariaLabelledByElements` are plain properties. */
   const withAria = (label: string | null): Element =>

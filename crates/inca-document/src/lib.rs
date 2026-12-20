@@ -50,7 +50,7 @@ pub use text::{
     Direction, Edit, Ending, InputPayload, InputType, Motion, RangeError, SelectionMode, StepId,
     TextControlState, Unit, Words, grapheme_lengths,
 };
-pub use text_controls::{masked_offset, masked_offsets, password_mask};
+pub use text_controls::{ValueModeError, masked_offset, masked_offsets, password_mask};
 pub use view::{NodeBox, ScrollRange, View};
 
 #[cfg(test)]

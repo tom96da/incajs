@@ -193,16 +193,6 @@ A fixed entry is deleted and its ID is never reused.
   removes the attribute in that case (`packages/core/src/vue/patchProp.mts`). Fix: remove the
   attribute for a falsy value.
 
-- **B-416 The `value` of a checkbox, radio, hidden or button `input` ignores its value mode**
-  `Units: node,document,bridge · Size: M · Impact: Medium`
-
-  A new checkbox reads `value` as `""` where Chromium reads `"on"`. Setting `value = "b"` on a
-  checkbox leaves the `value` attribute as it was, where Chromium writes `"b"` into it. Changing
-  `type` from text to checkbox does not move the typed value into the attribute. HTML gives these
-  types the value modes default and default/on, and the host reads and writes every `input` in the
-  value mode (`crates/inca-document/src/text_controls.rs`). Fix: a value mode per type in
-  `inca-node`, read and written by `inca-document`.
-
 - **B-417 A `capture` option that is not a boolean registers a bubble listener**
   `Units: core · Size: S · Impact: Medium`
 
@@ -2170,8 +2160,7 @@ A fixed entry is deleted and its ID is never reused.
   `name`, `disabled`, `readOnly`, `required`, `placeholder`, `maxLength` and the other content
   attributes of an `input` set an own property of the handle and leave the attribute as it was.
   Fix: an `INPUT_REFLECTIONS` table over the `ReflectKind`s, with the kinds the `input` adds:
-  `ReflectURL` for `src`, the `formAction`, `height` and `width` setters, the `size` rule and
-  `defaultValue` over `value`.
+  `ReflectURL` for `src`, the `formAction`, `height` and `width` setters and the `size` rule.
 
 - **B-401 `Blob` has no `stream()` and `textStream()`, and there is no `File`**
   `Units: jsenv · Size: L · Impact: Low`
