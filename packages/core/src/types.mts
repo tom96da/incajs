@@ -10,6 +10,7 @@ import type {
   Element,
   EventHandlers,
   HTMLElement,
+  HTMLFormElement,
   HTMLInputElement,
   HTMLTextAreaElement,
   ScrollToOptions,
@@ -21,6 +22,8 @@ export type { AttributeValue, CallbackId, NodeId, ScrollLogicalPosition };
 
 /** The element interface that `createElement` returns for each tag name that has its own. */
 export interface HTMLElementTagNameMap {
+  /** A form. */
+  form: HTMLFormElement;
   /** A one-line text field. */
   input: HTMLInputElement;
   /** A multi-line text field. */
@@ -647,6 +650,17 @@ export interface CompositionEvent extends UIEvent {
   readonly data: string;
 }
 
+/** The event object of `submit`. */
+export interface SubmitEvent extends Event {
+  /** The button that submits the form, `null` when the form submits from itself. */
+  readonly submitter: HTMLElement | null;
+}
+
+/** The second argument of the `SubmitEvent` constructor. */
+export interface SubmitEventInit extends EventInit {
+  submitter?: HTMLElement | null;
+}
+
 /** The event object of each event name the host dispatches. */
 export interface GlobalEventHandlersEventMap {
   auxclick: PointerEvent;
@@ -663,7 +677,7 @@ export interface GlobalEventHandlersEventMap {
   focusin: FocusEvent;
   focusout: FocusEvent;
   gotpointercapture: PointerEvent;
-  input: InputEvent;
+  input: Event;
   invalid: Event;
   keydown: KeyboardEvent;
   keypress: KeyboardEvent;
@@ -683,9 +697,11 @@ export interface GlobalEventHandlersEventMap {
   pointerout: PointerEvent;
   pointerover: PointerEvent;
   pointerup: PointerEvent;
+  reset: Event;
   scroll: Event;
   select: Event;
   selectionchange: Event;
+  submit: SubmitEvent;
   wheel: WheelEvent;
 }
 

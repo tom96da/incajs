@@ -30,6 +30,7 @@ import type {
   GlobalEventHandlersEventMap as GlobalEventHandlersEventMapType,
   HTMLCollectionOf as HTMLCollectionOfType,
   HTMLElement as HTMLElementType,
+  HTMLFormElement as HTMLFormElementType,
   HTMLInputElement as HTMLInputElementType,
   HTMLTextAreaElement as HTMLTextAreaElementType,
   HTMLTemplateElement as HTMLTemplateElementType,
@@ -47,6 +48,8 @@ import type {
   ScrollLogicalPosition as ScrollLogicalPositionType,
   ScrollOptions as ScrollOptionsType,
   ScrollToOptions as ScrollToOptionsType,
+  SubmitEvent as SubmitEventType,
+  SubmitEventInit as SubmitEventInitType,
   Text as TextType,
   UIEvent as UIEventType,
   ValidityState as ValidityStateType,
@@ -158,10 +161,13 @@ declare global {
   interface WheelEvent extends WheelEventType {}
   interface KeyboardEvent extends KeyboardEventType {}
   interface InputEvent extends InputEventType {}
+  interface SubmitEvent extends SubmitEventType {}
+  interface SubmitEventInit extends SubmitEventInitType {}
   interface CompositionEvent extends CompositionEventType {}
   interface Node extends NodeType {}
   interface Element extends ElementType {}
   interface HTMLElement extends HTMLElementType {}
+  interface HTMLFormElement extends HTMLFormElementType {}
   interface HTMLInputElement extends HTMLInputElementType {}
   interface HTMLTextAreaElement extends HTMLTextAreaElementType {}
   interface HTMLTemplateElement extends HTMLTemplateElementType {}
@@ -249,6 +255,13 @@ declare global {
     [Symbol.hasInstance](value: unknown): value is CustomEvent;
   };
 
+  /** The interface object of submit events. */
+  var SubmitEvent: {
+    readonly prototype: Omit<SubmitEvent, "isTrusted">;
+    new (type: string, eventInitDict?: SubmitEventInit): SubmitEvent;
+    [Symbol.hasInstance](value: unknown): value is SubmitEvent;
+  };
+
   /** The interface object of nodes, which a script cannot construct. */
   var Node: NodeConstants & {
     readonly prototype: NodeMembers;
@@ -294,6 +307,16 @@ declare global {
         | "tabIndex"
       >;
     [Symbol.hasInstance](value: unknown): value is HTMLElement;
+  };
+
+  /** The interface object of `form` elements, which a script cannot construct. */
+  var HTMLFormElement: {
+    readonly prototype: (typeof HTMLElement)["prototype"] &
+      Pick<
+        HTMLFormElement,
+        "requestSubmit" | "submit" | "reset" | "checkValidity" | "reportValidity"
+      >;
+    [Symbol.hasInstance](value: unknown): value is HTMLFormElement;
   };
 
   /** The interface object of `input` elements, which a script cannot construct. */

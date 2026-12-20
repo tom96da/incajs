@@ -9,6 +9,7 @@ mod common;
 mod components;
 mod disabled;
 mod event_target;
+mod form;
 mod geometry;
 mod input;
 mod interfaces;

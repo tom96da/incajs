@@ -70,7 +70,7 @@ describe("element handler properties", () => {
     ]);
   });
 
-  it.each(["invalid", "select", "selectionchange"])(
+  it.each(["invalid", "reset", "select", "selectionchange", "submit"])(
     "runs the on%s handler for the event",
     (event) => {
       const el = element();

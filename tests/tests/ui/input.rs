@@ -14,9 +14,10 @@ fn box_width(h: &mut Harness) -> f32 {
 }
 
 #[gpui::test]
-fn a_clean_checkbox_follows_its_bound_checked_attribute(cx: &mut TestAppContext) {
+fn a_checkbox_follows_its_bound_checked_after_a_user_toggle(cx: &mut TestAppContext) {
     let mut h = load(cx, "input");
-    near(box_width(&mut h), 40.0);
+    click(&mut h, "box");
+    near(box_width(&mut h), 80.0);
 
     click(&mut h, "flip");
     near(box_width(&mut h), 80.0);

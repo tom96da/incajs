@@ -126,23 +126,194 @@ describe("everything else", () => {
   });
 });
 
+/** An element of node 1 that has the given properties. */
+const elWith = (properties: Record<string, unknown>): Element =>
+  ({ __node_id: 1, localName: "input", ...properties }) as unknown as Element;
+
+describe("checked", () => {
+  it.each([
+    [true, true],
+    ["", true],
+    [1, 1],
+  ])("binds checked=%j as %j", (value, property) => {
+    const target = elWith({ checked: false });
+
+    patchProp(target, "checked", false, value, undefined, null);
+
+    expect(Reflect.get(target, "checked")).toBe(property);
+    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, "checked", "");
+  });
+
+  it.each([false, null, undefined])("binds checked=%s as unchecked", (value) => {
+    const target = elWith({ checked: true });
+
+    patchProp(target, "checked", true, value, undefined, null);
+
+    expect(Reflect.get(target, "checked")).toBe(false);
+    expect(fakes.removeAttribute).toHaveBeenCalledExactlyOnceWith(1, "checked");
+  });
+});
+
 describe("value", () => {
-  it.each([null, undefined])("writes an empty string and removes the attribute for %s", (value) => {
-    const target = { __node_id: 1, value: "old" } as unknown as Element;
+  it.each([
+    ["checkbox", null, "on"],
+    ["checkbox", undefined, "on"],
+    ["text", null, ""],
+    ["text", undefined, ""],
+  ])("binds a %s value of %s as %j", (type, value, expected) => {
+    const target = elWith({ type, value: "old" });
 
     patchProp(target, "value", "old", value, undefined, null);
 
-    expect(Reflect.get(target, "value")).toBe("");
+    expect(Reflect.get(target, "value")).toBe(expected);
+    expect(Reflect.get(target, "_value")).toBe(value);
     expect(fakes.removeAttribute).toHaveBeenCalledExactlyOnceWith(1, "value");
   });
 
-  it("writes a string and removes nothing", () => {
-    const target = { __node_id: 1, value: "old" } as unknown as Element;
+  it("binds a string to value", () => {
+    const target = elWith({ value: "old" });
 
     patchProp(target, "value", "old", "new", undefined, null);
 
     expect(Reflect.get(target, "value")).toBe("new");
+    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, "value", "new");
     expect(fakes.removeAttribute).not.toHaveBeenCalled();
+  });
+
+  it("sets no attribute for a value bound to a textarea", () => {
+    const target = elWith({ localName: "textarea", value: "old" });
+
+    patchProp(target, "value", "old", "new", undefined, null);
+
+    expect(Reflect.get(target, "value")).toBe("new");
+    expect(fakes.setAttribute).not.toHaveBeenCalled();
+  });
+
+  it("binds a number to value as its string", () => {
+    const target = elWith({ value: "old" });
+
+    patchProp(target, "value", "old", 2, undefined, null);
+
+    expect(Reflect.get(target, "value")).toBe("2");
+    expect(Reflect.get(target, "_value")).toBe(2);
+  });
+
+  it.each([
+    ["writes", {}, 1],
+    ["keeps", { _value: "same" }, 0],
+  ])("%s an unchanged property by whether a bound value was kept", (_name, kept, writes) => {
+    const write = vi.fn<(value: string) => void>();
+    const target = elWith(kept);
+    Object.defineProperty(target, "value", { get: () => "same", set: write });
+
+    patchProp(target, "value", "same", "same", undefined, null);
+
+    expect(write).toHaveBeenCalledTimes(writes);
+  });
+});
+
+describe("v-model values", () => {
+  it.each([
+    ["true-value", "_trueValue"],
+    ["false-value", "_falseValue"],
+  ])("keeps %s as %s beside the attribute", (key, property) => {
+    patchProp(el, key, null, 3, undefined, null);
+
+    expect(Reflect.get(el, property)).toBe(3);
+    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, key, 3);
+  });
+});
+
+describe("properties without an attribute", () => {
+  it.each([
+    ["indeterminate", "", true],
+    ["indeterminate", null, false],
+    ["defaultChecked", "", true],
+    ["defaultChecked", null, false],
+    ["defaultValue", "a", "a"],
+    ["defaultValue", null, ""],
+  ])("sets %s=%j as the property %j", (key, value, expected) => {
+    const target = elWith({ [key]: typeof expected === "boolean" ? !expected : "old" });
+
+    patchProp(target, key, null, value, undefined, null);
+
+    expect(Reflect.get(target, key)).toBe(expected);
+    expect(fakes.setAttribute).not.toHaveBeenCalled();
+  });
+
+  it("sends a key the element lacks to the attribute path", () => {
+    patchProp(el, "indeterminate", null, true, undefined, null);
+
+    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, "indeterminate", true);
+  });
+});
+
+describe("the .prop and .attr modifiers", () => {
+  it("sets the property of a key that starts with a dot", () => {
+    patchProp(el, ".foo", null, 1, undefined, null);
+
+    expect(Reflect.get(el, "foo")).toBe(1);
+    expect(fakes.setAttribute).not.toHaveBeenCalled();
+  });
+
+  it("sets the attribute of a key that starts with a caret", () => {
+    const target = elWith({ checked: false });
+
+    patchProp(target, "^foo", null, "x", undefined, null);
+
+    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, "foo", "x");
+    expect(Reflect.get(target, "foo")).toBeUndefined();
+  });
+
+  it.each(["value", "checked"])("sets no attribute for .%s", (key) => {
+    const target = elWith({ [key]: false });
+
+    patchProp(target, `.${key}`, null, true, undefined, null);
+
+    expect(fakes.setAttribute).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a string", "old", null, ""],
+    ["a number", 5, null, 0],
+    ["a number", 5, "", 0],
+  ])("empties %s property bound from %j to %j", (_name, old, value, expected) => {
+    const target = elWith({ foo: old });
+
+    patchProp(target, ".foo", old, value, undefined, null);
+
+    expect(Reflect.get(target, "foo")).toBe(expected);
+    expect(fakes.removeAttribute).toHaveBeenCalledExactlyOnceWith(1, "foo");
+  });
+
+  it("keeps the attribute of a string property set to an empty string", () => {
+    const target = elWith({ foo: "old" });
+
+    patchProp(target, ".foo", "old", "", undefined, null);
+
+    expect(fakes.removeAttribute).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["warns about", 2, 1],
+    ["is silent about", null, 0],
+  ])("%s a refused write of %j", (_name, value, warnings) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const target = elWith({});
+    Object.defineProperty(target, "foo", { get: () => "old" });
+
+    patchProp(target, ".foo", "old", value, undefined, null);
+
+    expect(warn).toHaveBeenCalledTimes(warnings);
+    warn.mockRestore();
+  });
+
+  it.each(["innerHTML", "textContent"])("leaves %s alone for null", (key) => {
+    const target = elWith({ [key]: "kept" });
+
+    patchProp(target, `.${key}`, "kept", null, undefined, null);
+
+    expect(Reflect.get(target, key)).toBe("kept");
   });
 });
 

@@ -21,6 +21,7 @@ const INTERFACES = [
   ["Comment", "CharacterData"],
   ["Element", "Node"],
   ["HTMLElement", "Element"],
+  ["HTMLFormElement", "HTMLElement"],
   ["HTMLInputElement", "HTMLElement"],
   ["HTMLTextAreaElement", "HTMLElement"],
   ["ForeignElement", "Element"],
@@ -314,11 +315,13 @@ export function standInNodeHandle(id: number, top: number | null = id): NodeHand
     const [local, space] = partsOf(id);
     proto =
       space === HTML
-        ? local === "input"
-          ? chain.HTMLInputElement
-          : local === "textarea"
-            ? chain.HTMLTextAreaElement
-            : chain.HTMLElement
+        ? local === "form"
+          ? chain.HTMLFormElement
+          : local === "input"
+            ? chain.HTMLInputElement
+            : local === "textarea"
+              ? chain.HTMLTextAreaElement
+              : chain.HTMLElement
         : space === SVG || space === MATHML
           ? chain.ForeignElement
           : chain.Element;
