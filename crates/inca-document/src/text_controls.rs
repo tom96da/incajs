@@ -102,8 +102,9 @@ impl DocumentState {
         Ok(())
     }
 
-    /// Writes `value` into the text control `node` for a change of its default: as no user edit,
-    /// with no selection event. The undo history of `node` follows a new text.
+    /// Writes `value` into the text control `node` for a change of its default or of its
+    /// children. This is no user edit and queues no selection event. The undo history of `node`
+    /// follows a new text.
     pub(crate) fn set_clean_value(&mut self, node: NodeId, value: &str) {
         let old = self
             .text_control(node)

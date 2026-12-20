@@ -9,7 +9,6 @@ use std::collections::HashSet;
 use inca_node::input_text::LineBreaks;
 use inca_node::{InsertArg, NodeId, NodeKind, Placement, VirtualNode};
 
-use super::selection::Source;
 use crate::{DocumentState, TextControlState};
 
 /// The text that a `textarea` keeps once a tree call has taken children out of it.
@@ -74,7 +73,7 @@ impl DocumentState {
     /// that follows a change of children runs for the old parents and for `parents`.
     pub(crate) fn taken(&mut self, taken: &Taken, parents: &[NodeId]) {
         for (node, text) in &taken.left {
-            self.reset_text_area_value(*node, text);
+            self.set_clean_value(*node, text);
         }
         let touched: Vec<NodeId> = taken.parents.iter().chain(parents).copied().collect();
         self.sync_text_areas(&touched);
@@ -134,18 +133,7 @@ impl DocumentState {
             if self.text_state_mut(node).is_none_or(|state| state.dirty()) {
                 continue;
             }
-            self.reset_text_area_value(node, &text);
-        }
-    }
-
-    /// Sets the value of the `textarea` `node` to `value` for a change of its children.
-    fn reset_text_area_value(&mut self, node: NodeId, value: &str) {
-        let old = self
-            .text_control(node)
-            .map_or_default(|state| state.value().to_owned());
-        let replaced = self.changed_text(node, Source::Write, |state| state.reset_value(value));
-        if replaced && let Some(state) = self.text_controls.get(&node) {
-            self.history.rewritten(node, &old, state.value());
+            self.set_clean_value(node, &text);
         }
     }
 }
@@ -184,6 +172,16 @@ mod tests {
 
     fn selection(document: &DocumentState) -> Range<usize> {
         document.text_control(AREA).unwrap().selection()
+    }
+
+    fn direction(document: &DocumentState) -> Direction {
+        document.text_control(AREA).unwrap().stored_direction()
+    }
+
+    /// Selects `selection` backward and takes the events of the selection.
+    fn select_backward(document: &mut DocumentState, selection: Range<usize>) {
+        document.edit_text_control(AREA, |state| state.select(selection.end, selection.start));
+        document.take_selection_events();
     }
 
     #[test]
@@ -245,25 +243,18 @@ mod tests {
     #[rstest]
     #[case::shorter("xy", 1..2)]
     #[case::longer("hello!", 1..3)]
-    fn a_new_child_text_clamps_the_selection_and_schedules_one_selectionchange(
+    fn a_new_child_text_clamps_a_backward_selection_without_an_event(
         #[case] data: &str,
         #[case] want: Range<usize>,
     ) {
-        let (mut document, child) = area_holding("hello", 1..3);
+        let (mut document, child) = area_holding("hello", 0..0);
+        select_backward(&mut document, 1..3);
         document.set_data(child, data).unwrap();
 
-        assert_eq!(selection(&document), want);
         assert_eq!(
-            document.take_selection_events(),
-            vec![(AREA, "selectionchange")]
+            (selection(&document), direction(&document)),
+            (want, Direction::Backward)
         );
-    }
-
-    #[test]
-    fn the_same_child_text_schedules_nothing() {
-        let (mut document, child) = area_holding("hello", 1..3);
-        document.set_data(child, "hello").unwrap();
-
         assert_eq!(document.take_selection_events(), vec![]);
     }
 
@@ -284,6 +275,22 @@ mod tests {
     }
 
     #[test]
+    fn a_new_child_text_turns_the_undo_steps_inert() {
+        let (mut document, child) = area_holding("hello", 5..5);
+        let edit = lines_at("hel", 3..3)
+            .insert("lo", InputType::InsertText)
+            .unwrap();
+        document
+            .history
+            .record(AREA, &edit, "", 3..3, Direction::None);
+        document.set_data(child, "other").unwrap();
+
+        let (_, _, undo) = document.undo_edit().unwrap();
+
+        assert_eq!(undo.range, 0..0);
+    }
+
+    #[test]
     fn a_dirty_textarea_keeps_its_value_when_its_children_change() {
         let (mut document, child) = area_holding("hello", 5..5);
         type_into(&mut document, AREA, "!");
@@ -296,12 +303,17 @@ mod tests {
     #[test]
     fn a_text_moved_out_of_a_textarea_empties_its_value() {
         let (mut document, child) = area_holding("hello", 0..0);
+        select_backward(&mut document, 1..3);
         let div = document.create_node("div").unwrap();
         document
             .append_child(&RecordingView::default(), div, child)
             .unwrap();
 
-        assert_eq!(value(&document), "");
+        assert_eq!(
+            (value(&document), direction(&document)),
+            ("", Direction::Backward)
+        );
+        assert_eq!(document.take_selection_events(), vec![]);
     }
 
     #[test]
