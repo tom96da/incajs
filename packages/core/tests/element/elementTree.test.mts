@@ -212,12 +212,13 @@ describe("the sibling members of a text node and a comment", () => {
 
 describe("the element flag", () => {
   it.each([
-    ["previousElementSibling", "previous"],
-    ["nextElementSibling", "next"],
-  ] as const)("%s asks the host for the nearest element", (member, link) => {
-    const { first } = mixed();
+    ["previousElementSibling", "previous", () => null],
+    ["nextElementSibling", "next", ({ second }: ReturnType<typeof mixed>) => second],
+  ] as const)("%s asks the host for the nearest element", (member, link, sibling) => {
+    const nodes = mixed();
+    const { first } = nodes;
 
-    void first[member];
+    expect(first[member]).toBe(sibling(nodes));
 
     expect(host.spies.linkedNode).toHaveBeenCalledWith(first.__node_id, link, true);
   });
@@ -262,7 +263,7 @@ describe("a read of children", () => {
     host.spies.childNodeIds.mockClear();
     host.spies.childCount.mockClear();
 
-    void parent.children.length;
+    expect(parent.children.length).toBe(2);
 
     expect([
       host.spies.childCount.mock.calls.length,
@@ -286,7 +287,7 @@ describe("a read of children", () => {
     host.natives.appendChild!(parent.__node_id, host.create("span"));
     nodeHandle.mockClear();
 
-    void parent.children[0];
+    expect(parent.children[0]?.nodeName).toBe("SPAN");
 
     expect([host.spies.childAt.mock.calls.length, nodeHandle.mock.calls.length]).toEqual([1, 1]);
   });

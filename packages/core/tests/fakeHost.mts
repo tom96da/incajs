@@ -403,7 +403,9 @@ export function installFakeHost(extra: StubNatives = {}): FakeHost {
     },
     removeAttribute: (id, key) => void nodeOf(id).attrs.delete(key),
     setStyle: (id, key, value) => void (nodeOf(id).style[key] = value),
-    removeStyle: (id, key) => void delete nodeOf(id).style[key],
+    removeStyle: (id, key) => {
+      delete nodeOf(id).style[key];
+    },
     splitText(id) {
       const tail = create("#text");
       const node = nodeOf(id);

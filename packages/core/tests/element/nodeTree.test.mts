@@ -179,9 +179,11 @@ describe("childNodes", () => {
 
   it("reads every child, not only the elements", () => {
     const parent = createElementNode("div");
-    children[parent.__node_id] = [keep(createTextNode("t")).__node_id];
+    const text = keep(createTextNode("t"));
+    children[parent.__node_id] = [text.__node_id];
 
-    void [parent.childNodes.length, parent.childNodes[0]];
+    expect(parent.childNodes.length).toBe(1);
+    expect(parent.childNodes[0]).toBe(text);
 
     expect([host.childCount.mock.calls[0]![1], host.childAt.mock.calls[0]![2]]).toEqual([
       false,
@@ -227,7 +229,7 @@ describe("a freed node", () => {
   it("asks the host for no link", () => {
     const { child } = freed();
 
-    void [child.parentNode, child.firstChild, child.nextSibling];
+    expect([child.parentNode, child.firstChild, child.nextSibling]).toEqual([null, null, null]);
 
     expect(host.linkedNode).not.toHaveBeenCalled();
   });

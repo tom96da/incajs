@@ -766,7 +766,7 @@ describe("a copy of the document", () => {
   ] as const)("passes the id of the copy to the host for %s", (member, call) => {
     const copy = document.cloneNode(true);
 
-    void copy[member];
+    expect(copy[member]).toBeNull();
 
     expect(native[call]).toHaveBeenCalledExactlyOnceWith(COPY);
   });

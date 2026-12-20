@@ -42,7 +42,7 @@ describe("style", () => {
   it("asks the host for the block of its own node", () => {
     const { host, el } = setup();
 
-    void el.style;
+    expect(el.style).toBe(block);
 
     expect(host.styleOf).toHaveBeenCalledWith(1);
   });
@@ -50,8 +50,8 @@ describe("style", () => {
   it("asks the host for the block once", () => {
     const { host, el } = setup();
 
-    void el.style;
-    void el.style;
+    expect(el.style).toBe(block);
+    expect(el.style).toBe(block);
 
     expect(host.styleOf).toHaveBeenCalledTimes(1);
   });
@@ -86,7 +86,7 @@ describe("style", () => {
     const { host, el } = setup();
 
     const clone = el.cloneNode();
-    void clone.style;
+    expect(clone.style).toBe(block);
 
     expect(host.styleOf).toHaveBeenLastCalledWith(clone.__node_id);
   });

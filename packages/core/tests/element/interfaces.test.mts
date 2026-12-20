@@ -514,7 +514,7 @@ describe("the collection of a handle whose cached members were read", () => {
     const fake = fakeHost();
     const ids = (() => {
       const template = document.createElement("template");
-      void (template as unknown as { content: object }).content;
+      expect(typeof (template as unknown as { content: object }).content).toBe("object");
       return [template.__node_id, fake.nodes.get(template.__node_id)!.content!];
     })();
 

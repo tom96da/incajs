@@ -200,7 +200,15 @@ describe("build", () => {
     const { entry, outDir, streams } = await makeApp(`<template><div /></template>\n`);
     let started = 0;
     const listed = vite({
-      plugins: [...TEST_PLUGINS(), { name: "test:count", buildStart: () => void started++ }],
+      plugins: [
+        ...TEST_PLUGINS(),
+        {
+          name: "test:count",
+          buildStart: () => {
+            started++;
+          },
+        },
+      ],
     });
 
     await listed.build({ entry, outDir, frontend: TEST_FRONTEND, ...streams });

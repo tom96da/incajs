@@ -64,7 +64,7 @@ describe("dataset", () => {
 
   it("reads a key set after the first read", () => {
     const { dataset, store } = setup();
-    void dataset.later;
+    expect(dataset.later).toBeUndefined();
     store.set("later", "x");
 
     expect(dataset.later).toBe("x");

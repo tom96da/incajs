@@ -41,7 +41,7 @@ describe("classList", () => {
 
   it("writes the value of the list when a string is assigned", () => {
     const { el, lists } = setup();
-    void el.classList;
+    expect(el.classList).toEqual({ value: "" });
 
     el.classList = "a b";
 
@@ -68,7 +68,7 @@ describe("classList", () => {
     const { el, host } = setup();
     markFreed([el.__node_id]);
 
-    void el.classList;
+    expect(el.classList).toEqual({ value: "" });
 
     expect(host.classList).toHaveBeenCalledTimes(1);
   });
