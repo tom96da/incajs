@@ -3,7 +3,7 @@
 
 use super::color::{as_color, rgb_text};
 use super::number::non_negative_px;
-use super::parse::ColorSpec;
+use super::parse::{AutoColorSpec, ColorSpec};
 use cssparser::{ParseError, Parser, Token};
 use inca_node::tree::{AttributeValue, OutlineStyleSpec};
 
@@ -93,23 +93,6 @@ pub(super) fn outline_parts_from(value: &AttributeValue) -> Option<OutlineParts>
     (parts != OutlineParts::default()).then_some(parts)
 }
 
-/// The value of `outline-color`.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) enum OutlineColor {
-    Auto,
-    Color(ColorSpec),
-}
-
-/// Reads `"auto"` or a color.
-pub(super) fn outline_color_from(value: &AttributeValue) -> Option<OutlineColor> {
-    match value {
-        AttributeValue::String(s) if s.trim_ascii().eq_ignore_ascii_case("auto") => {
-            Some(OutlineColor::Auto)
-        }
-        _ => as_color(value).map(OutlineColor::Color),
-    }
-}
-
 /// The outline keys, resolved once every prop has been read.
 #[derive(Default)]
 pub(super) struct Outlines {
@@ -117,7 +100,7 @@ pub(super) struct Outlines {
     pub(super) all: Option<OutlineParts>,
     pub(super) style: Option<OutlineStyleSpec>,
     pub(super) width: Option<f64>,
-    pub(super) color: Option<OutlineColor>,
+    pub(super) color: Option<AutoColorSpec>,
     pub(super) offset: Option<f64>,
 }
 
@@ -134,8 +117,8 @@ impl Outlines {
             width: self.width.or(all.width).unwrap_or(INITIAL_OUTLINE_WIDTH),
             offset: self.offset.unwrap_or(0.0),
             color: match self.color {
-                Some(OutlineColor::Auto) => None,
-                Some(OutlineColor::Color(color)) => Some(color),
+                Some(AutoColorSpec::Auto) => None,
+                Some(AutoColorSpec::Color(color)) => Some(color),
                 None => all.color,
             },
         })

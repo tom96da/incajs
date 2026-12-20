@@ -1,13 +1,14 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use super::color::as_color;
 use super::keys::{read_edges, read_prop};
 use super::number::MAX_LENGTH_PX;
 use super::outline::{OutlineSpec, Outlines};
 use crate::StyleCache;
 use inca_node::tree::{
-    AlignSpec, AttributeValue, DisplaySpec, FlexDirectionSpec, NodeId, OverflowSpec, StyleMap,
-    VirtualTree, VisibilitySpec,
+    AlignSpec, AppearanceSpec, AttributeValue, DisplaySpec, FlexDirectionSpec, NodeId,
+    OverflowSpec, StyleMap, VirtualTree, VisibilitySpec,
 };
 
 /// A length in pixels, or `"auto"`.
@@ -30,6 +31,23 @@ impl ColorSpec {
     #[must_use]
     pub const fn opaque(rgb: u32) -> Self {
         Self { rgb, alpha: 255 }
+    }
+}
+
+/// `auto` or a color.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AutoColorSpec {
+    Auto,
+    Color(ColorSpec),
+}
+
+/// Reads `"auto"` or a color.
+pub(super) fn auto_color_from(value: &AttributeValue) -> Option<AutoColorSpec> {
+    match value {
+        AttributeValue::String(s) if s.trim_ascii().eq_ignore_ascii_case("auto") => {
+            Some(AutoColorSpec::Auto)
+        }
+        _ => as_color(value).map(AutoColorSpec::Color),
     }
 }
 
@@ -61,6 +79,10 @@ pub struct StyleSpec {
     pub display: Option<DisplaySpec>,
     /// The node's own valid `visibility`. The `visible` field of `ElementSpec` has the used value.
     pub visibility: Option<VisibilitySpec>,
+    /// The node's own valid `appearance`.
+    pub appearance: Option<AppearanceSpec>,
+    /// The node's own valid `accent-color`.
+    pub accent_color: Option<AutoColorSpec>,
     pub flex_direction: Option<FlexDirectionSpec>,
     pub justify_content: Option<AlignSpec>,
     pub align_items: Option<AlignSpec>,

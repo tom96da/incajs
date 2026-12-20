@@ -421,6 +421,15 @@ describe("the style member", () => {
     expectTypeOf<CSSStyleDeclaration["backgroundColor"]>().toEqualTypeOf<string>();
     expectTypeOf<CSSStyleDeclaration["background-color"]>().toEqualTypeOf<string>();
   });
+
+  it("types appearance, its legacy names and accent-color", () => {
+    expectTypeOf<CSSStyleDeclaration["appearance"]>().toEqualTypeOf<string>();
+    expectTypeOf<CSSStyleDeclaration["-webkit-appearance"]>().toEqualTypeOf<string>();
+    expectTypeOf<CSSStyleDeclaration["WebkitAppearance"]>().toEqualTypeOf<string>();
+    expectTypeOf<CSSStyleDeclaration["webkitAppearance"]>().toEqualTypeOf<string>();
+    expectTypeOf<CSSStyleDeclaration["accent-color"]>().toEqualTypeOf<string>();
+    expectTypeOf<CSSStyleDeclaration["accentColor"]>().toEqualTypeOf<string>();
+  });
 });
 
 describe("the dataset type", () => {

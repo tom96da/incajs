@@ -12,20 +12,21 @@ use super::number::opacity;
 use super::number::opacity_value;
 use super::number::px;
 use super::number::size_spec_from;
-use super::outline::OutlineColor;
 use super::outline::OutlineParts;
 use super::outline::Outlines;
-use super::outline::outline_color_from;
 use super::outline::outline_parts_from;
+use super::parse::AutoColorSpec;
 use super::parse::EdgeKeys;
 use super::parse::Overflows;
 use super::parse::StyleFault;
+use super::parse::auto_color_from;
 use super::parse::edges_from;
 use super::parse::overflow_pair_from_str;
 use super::parse::store;
 use crate::LengthSpec;
 use crate::StyleSpec;
 use inca_node::AlignSpec;
+use inca_node::AppearanceSpec;
 use inca_node::AttributeValue;
 use inca_node::DisplaySpec;
 use inca_node::FlexDirectionSpec;
@@ -45,7 +46,7 @@ macro_rules! style_props {
     (@read Opacity, $value:ident) => { opacity($value) };
     (@read Color, $value:ident) => { as_color($value) };
     (@read Px, $value:ident) => { px($value) };
-    (@read ColorOrAuto, $value:ident) => { outline_color_from($value) };
+    (@read ColorOrAuto, $value:ident) => { auto_color_from($value) };
     (@read Outline, $value:ident) => { outline_parts_from($value) };
     (@read Keyword($ty:ident), $value:ident) => { $value.as_str().and_then($ty::from_name) };
     (@read KeywordPair(OverflowSpec), $value:ident) => {
@@ -156,6 +157,8 @@ style_props! {
     props {
         "display": Keyword(DisplaySpec) => style.display;
         "visibility": Keyword(VisibilitySpec) => style.visibility;
+        "appearance": Keyword(AppearanceSpec) => style.appearance;
+        "accent_color": ColorOrAuto => style.accent_color;
         "flex_direction": Keyword(FlexDirectionSpec) => style.flex_direction;
         "justify_content": Keyword(AlignSpec) => style.justify_content;
         "align_items": Keyword(AlignSpec) => style.align_items;
@@ -215,9 +218,9 @@ pub(crate) fn css_declaration(key: &str, value: &AttributeValue) -> Option<Strin
         ValueKind::NonNegativePx => non_negative_px(value).map(px_text),
         ValueKind::FontSizePx => font_size_px(value).map(px_text),
         ValueKind::Px => px(value).map(px_text),
-        ValueKind::ColorOrAuto => Some(match outline_color_from(value)? {
-            OutlineColor::Auto => "auto".to_owned(),
-            OutlineColor::Color(color) => rgb_text(color),
+        ValueKind::ColorOrAuto => Some(match auto_color_from(value)? {
+            AutoColorSpec::Auto => "auto".to_owned(),
+            AutoColorSpec::Color(color) => rgb_text(color),
         }),
         ValueKind::Outline => outline_parts_from(value).map(OutlineParts::css_text),
         ValueKind::PxOrAuto => margin_length_from(value).map(length_text),
@@ -547,6 +550,7 @@ mod tests {
     #[case::color("color", text("nope"), "invalid color")]
     #[case::font_size("fontSize", text("big"), "unsupported value")]
     #[case::border_radius("border-radius", num(-1.0), "unsupported value")]
+    #[case::accent_color("accentColor", text("nope"), "invalid color")]
     fn a_warning_names_an_alias_as_written(
         #[case] key: &str,
         #[case] value: AttributeValue,
@@ -574,6 +578,7 @@ mod tests {
     #[rstest]
     #[case::display("display", text("nope"))]
     #[case::visibility("visibility", text("nope"))]
+    #[case::appearance("appearance", text("nope"))]
     #[case::flex_direction("flex_direction", text("nope"))]
     #[case::justify_content("justify_content", text("nope"))]
     #[case::align_items("align_items", num(1.0))]
@@ -675,6 +680,12 @@ mod tests {
     #[case::outline_initial_width_left_out("outline", text("3px solid"), Some("solid"))]
     #[case::outline_all_initial("outline", text("3px none"), Some("none"))]
     #[case::outline_bad_part("outline", text("solid wavy"), None)]
+    #[case::appearance("appearance", text("NONE"), Some("none"))]
+    #[case::appearance_compat("appearance", text("CheckBox"), Some("checkbox"))]
+    #[case::appearance_hyphen("appearance", text("Menulist-Button"), Some("menulist-button"))]
+    #[case::appearance_base("appearance", text("BASE-SELECT"), Some("base-select"))]
+    #[case::accent_color_auto("accent_color", text("AUTO"), Some("auto"))]
+    #[case::accent_color("accent_color", text("#f00"), Some("rgb(255, 0, 0)"))]
     #[case::bool("width", AttributeValue::Bool(true), None)]
     #[case::empty_string("width", text(""), None)]
     #[case::flagged_string("width", text("bogus"), None)]

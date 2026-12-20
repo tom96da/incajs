@@ -114,21 +114,30 @@ pub fn priority_refuses_value(priority: &str) -> bool {
     !priority.is_empty() && !priority.eq_ignore_ascii_case("important")
 }
 
-/// The distinct camelCase and kebab-case spellings of every key and CSS alias, each with the CSS
-/// name that reads and writes it.
+/// The distinct camelCase and kebab-case spellings of every key, CSS alias and legacy name, each
+/// with the CSS name that reads and writes it. A legacy name has a dashed spelling only when it
+/// starts with `_`.
 #[must_use]
 pub fn property_names() -> Vec<(String, String)> {
     let mut names: Vec<(String, String)> = Vec::new();
     for entry in STYLE_KEYS {
-        for raw in once(entry.key).chain(entry.aliases.iter().copied()) {
+        let own = once(entry.key).chain(entry.aliases.iter().copied());
+        let legacy = entry.legacy.iter().map(|&raw| (raw, true));
+        for (raw, is_legacy) in own.map(|raw| (raw, false)).chain(legacy) {
             let mut words = raw.split('_');
             let mut camel = words.next().unwrap_or_default().to_owned();
             for word in words {
                 camel.extend(word.chars().take(1).flat_map(char::to_uppercase));
                 camel.push_str(word.get(1..).unwrap_or_default());
             }
-            let css = raw.replace('_', "-");
-            for name in [css.clone(), camel] {
+            let dashed = raw.replace('_', "-");
+            let css = if is_legacy {
+                css_name(entry.key)
+            } else {
+                dashed.clone()
+            };
+            let dashed = (!is_legacy || raw.starts_with('_')).then_some(dashed);
+            for name in dashed.into_iter().chain([camel]) {
                 if names.iter().all(|(known, _)| *known != name) {
                     names.push((name, css.clone()));
                 }
@@ -142,11 +151,12 @@ pub fn property_names() -> Vec<(String, String)> {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
+    use inca_node::tree::AppearanceSpec;
     use rstest::rstest;
 
     use super::*;
-    use crate::tests::{block, block_with_no_declaration_keys, entry, num, text};
-    use crate::{StyleCache, build_spec, css_text};
+    use crate::tests::{Fixture, block, block_with_no_declaration_keys, entry, num, text};
+    use crate::{StyleCache, build_spec, css_text, set_style_text};
 
     #[rstest::rstest]
     #[case::kebab("corner-radius")]
@@ -155,6 +165,46 @@ mod tests {
         let names = property_names();
 
         assert!(names.contains(&(spelling.into(), "corner-radius".into())));
+    }
+
+    #[rstest::rstest]
+    #[case::dashed("-webkit-appearance")]
+    #[case::capital("WebkitAppearance")]
+    #[case::camel("webkitAppearance")]
+    fn property_names_lists_a_legacy_name(#[case] spelling: &str) {
+        let names = property_names();
+
+        assert!(names.contains(&(spelling.into(), "appearance".into())));
+    }
+
+    #[test]
+    fn property_names_lists_no_dashed_name_for_a_webkit_cased_one() {
+        assert!(
+            property_names()
+                .iter()
+                .all(|(name, _)| name != "webkit-appearance")
+        );
+    }
+
+    #[test]
+    fn a_legacy_name_in_a_style_string_sets_its_property() {
+        let (mut tree, id) = block(&[]);
+
+        let lines = set_style_text(&mut tree, id, "-webkit-appearance: none").unwrap();
+
+        assert!(lines.is_empty(), "{lines:?}");
+        assert_eq!(css_text(tree.get(id).unwrap()), "appearance: none;");
+    }
+
+    #[test]
+    fn a_legacy_name_in_a_style_sheet_sets_its_property() {
+        let mut f = Fixture::new();
+        f.sheet("div { -webkit-appearance: none }");
+        let div = f.add(f.root, "div", "a");
+
+        let spec = build_spec(&f.tree, &StyleCache::new(), div).unwrap();
+
+        assert_eq!(spec.style.appearance, Some(AppearanceSpec::None));
     }
 
     #[test]
