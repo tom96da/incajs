@@ -5,8 +5,134 @@
 
 #![allow(clippy::unwrap_used)]
 
+use std::collections::HashMap;
+
 use crate::ParsedHtml;
-use crate::tree::{NodeId, NodeKind, TEXT_TAG, VirtualTree};
+use crate::tree::{
+    COMMENT_TAG, DOCUMENT_TAG, InsertArg, Inserted, NodeId, NodeKind, Placement, TEXT_TAG,
+    TreeError, VirtualTree,
+};
+
+/// `p` holds `a, b, c, d` and `x` holds `y`, both under the root. The other nodes have no
+/// parent, and `doc` holds `r`. `id` finds a node by its name.
+pub(crate) struct Scene {
+    pub(crate) tree: VirtualTree,
+    ids: HashMap<&'static str, NodeId>,
+}
+
+impl Scene {
+    pub(crate) fn id(&self, name: &str) -> NodeId {
+        self.ids[name]
+    }
+
+    pub(crate) fn names(&self, name: &str) -> Vec<String> {
+        names(&self.tree, self.id(name))
+    }
+
+    pub(crate) fn run(
+        &mut self,
+        target: &str,
+        placement: Placement,
+        nodes: &[InsertArg],
+    ) -> Result<Option<Inserted>, TreeError> {
+        run(&mut self.tree, self.ids[target], placement, nodes)
+    }
+}
+
+/// A parentless node of `tag` with the `id` attribute `name`.
+pub(crate) fn named(tree: &mut VirtualTree, tag: &str, name: &str) -> NodeId {
+    let id = tree.create_node(tag).unwrap();
+    tree.set_attribute(id, "id", name).unwrap();
+    id
+}
+
+pub(crate) fn scene() -> Scene {
+    let mut f = Fixture::new();
+    let mut ids = HashMap::new();
+    for (name, parent) in [("p", f.root), ("x", f.root)] {
+        ids.insert(name, f.add(parent, "div", name));
+    }
+    for name in ["a", "b", "c", "d"] {
+        ids.insert(name, f.add(ids["p"], "span", name));
+    }
+    ids.insert("y", f.add(ids["x"], "span", "y"));
+    let mut tree = f.tree;
+    for (name, tag) in [
+        ("e", "div"),
+        ("txt", TEXT_TAG),
+        ("k", COMMENT_TAG),
+        ("doc", DOCUMENT_TAG),
+        ("r", "div"),
+    ] {
+        ids.insert(name, named(&mut tree, tag, name));
+    }
+    tree.set_data(ids["txt"], "t").unwrap();
+    tree.append_child(ids["doc"], ids["r"]).unwrap();
+    Scene { tree, ids }
+}
+
+pub(crate) type Call = fn(&Scene) -> (NodeId, Placement, Vec<InsertArg>);
+
+pub(crate) fn arg(s: &Scene, name: &str) -> InsertArg {
+    InsertArg::Node(s.id(name))
+}
+
+pub(crate) fn n(id: NodeId) -> InsertArg {
+    InsertArg::Node(id)
+}
+
+pub(crate) fn t(text: &str) -> InsertArg {
+    InsertArg::Text(text.to_string())
+}
+
+pub(crate) fn run(
+    tree: &mut VirtualTree,
+    target: NodeId,
+    placement: Placement,
+    nodes: &[InsertArg],
+) -> Result<Option<Inserted>, TreeError> {
+    match tree.plan_insertion(target, placement, nodes)? {
+        Some(insertion) => tree.apply_insertion(insertion).map(Some),
+        None => Ok(None),
+    }
+}
+
+pub(crate) fn apply(s: &mut Scene, call: Call) -> Inserted {
+    let (target, placement, nodes) = call(s);
+    run(&mut s.tree, target, placement, &nodes)
+        .unwrap()
+        .unwrap()
+}
+
+pub(crate) fn label(tree: &VirtualTree, id: NodeId) -> String {
+    let node = tree.get(id).unwrap();
+    if node.kind() == NodeKind::Text {
+        format!("#t:{}", node.data())
+    } else {
+        node.attributes()["id"].text()
+    }
+}
+
+pub(crate) fn labels(tree: &VirtualTree, ids: &[NodeId]) -> Vec<String> {
+    ids.iter().map(|&id| label(tree, id)).collect()
+}
+
+pub(crate) fn names(tree: &VirtualTree, id: NodeId) -> Vec<String> {
+    labels(tree, &children(tree, id))
+}
+
+/// The next id and the parent and children of every node.
+pub(crate) type Links = (NodeId, Vec<(NodeId, Option<NodeId>, Vec<NodeId>)>);
+
+pub(crate) fn links(tree: &VirtualTree) -> Links {
+    let mut nodes: Vec<_> = tree
+        .node_ids()
+        .filter_map(|id| tree.get(id))
+        .map(|node| (node.id(), node.parent(), node.children().to_vec()))
+        .collect();
+    nodes.sort();
+    (tree.peek_next_id(), nodes)
+}
 
 /// A tree under construction: `root`, a `div`, is the element of a declared `#document`. Every
 /// node an `add` call makes gets an `id` attribute of `name`.

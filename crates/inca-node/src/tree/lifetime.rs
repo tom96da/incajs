@@ -105,9 +105,11 @@ impl VirtualTree {
                 pending.extend(node.content);
                 self.held.remove(&current);
                 self.orphans.remove(&current);
+                self.checked_radios.remove(&current);
                 freed.push(current);
             }
         }
+        self.settle_radio_groups();
         freed
     }
 }

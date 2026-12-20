@@ -46,7 +46,7 @@ fn owner_of(tree: &VirtualTree, id: NodeId) -> Option<NodeId> {
 }
 
 /// Whether `node` is a Radio `input`.
-fn is_radio(node: &VirtualNode) -> bool {
+pub(super) fn is_radio(node: &VirtualNode) -> bool {
     node.is_html("input") && input_kind(node) == InputKind::Radio
 }
 
@@ -131,8 +131,8 @@ pub fn default_button(tree: &VirtualTree, form: NodeId) -> Option<NodeId> {
     button
 }
 
-/// Whether `id` is indeterminate: a Radio `input` whose group has no checked member, or a
-/// `progress` without a `value`.
+/// Whether `id` is indeterminate: a Checkbox `input` with the indeterminateness, a Radio `input`
+/// whose group has no checked member, or a `progress` without a `value`.
 #[must_use]
 pub fn is_indeterminate(tree: &VirtualTree, id: NodeId) -> bool {
     let Some(node) = tree.get(id) else {
@@ -142,7 +142,9 @@ pub fn is_indeterminate(tree: &VirtualTree, id: NodeId) -> bool {
         return !node.attributes().contains_key("value");
     }
     if !is_radio(node) {
-        return false;
+        return node.is_html("input")
+            && input_kind(node) == InputKind::Checkbox
+            && tree.indeterminate(id);
     }
     let group = radio_group_shared(tree, id);
     let first = group[0];
@@ -265,6 +267,22 @@ mod tests {
         let page = page(markup);
 
         assert_eq!(is_default(&page.tree, page.id(id)), want);
+    }
+
+    #[rstest]
+    #[case::checkbox("<input id=a type=checkbox>", true)]
+    #[case::radio_with_a_checked_member(
+        "<input id=a type=radio name=g><input type=radio name=g checked>",
+        false
+    )]
+    #[case::text("<input id=a>", false)]
+    fn the_indeterminate_flag_counts_for_a_checkbox_only(#[case] markup: &str, #[case] want: bool) {
+        let mut page = page(markup);
+        let a = page.id("a");
+
+        page.tree.set_indeterminate(a, true);
+
+        assert_eq!(is_indeterminate(&page.tree, a), want);
     }
 
     #[test]

@@ -46,10 +46,10 @@ A `button` is a box that also takes keyboard focus.
 An `input` is a one-line text field.
 
 - Every `type` renders and is edited as a text field. `type="password"` is drawn as one bullet
-  for each UTF-16 code unit, and a copy or a cut does nothing. A Checkbox or
-  Radio is `:checked` while it has the `checked` attribute, and nothing toggles it. A binding of
+  for each UTF-16 code unit, and a copy or a cut does nothing. A binding of
   `checked` sets the attribute for a truthy value or `""` and removes it for any other falsy value,
-  so the Checkbox matches `:default` while it has the attribute. The same holds for `selected` on an `option`.
+  so a Checkbox matches `:default` while it has the attribute. The same holds for `selected` on an
+  `option`.
 - It has no default size. Without a height in `:style` it is one line of its
   `fontSize` tall, and its width comes from `:style`. The text line sits at
   the top of the box.

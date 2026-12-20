@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use super::{NodeId, NodeKind, Removal, TEXT_TAG, TreeError, VirtualNode, VirtualTree};
+use super::{NodeId, NodeKind, TreeError, VirtualNode, VirtualTree};
 
 /// One argument of an insertion: a node of the tree, or a string that becomes a new text node.
 pub enum InsertArg {
@@ -41,17 +41,17 @@ pub enum Placement {
 
 /// A checked insertion that [`VirtualTree::apply_insertion`] carries out.
 pub struct Insertion {
-    parent: NodeId,
-    group: Vec<Planned>,
-    texts: Vec<String>,
+    pub(super) parent: NodeId,
+    pub(super) group: Vec<Planned>,
+    pub(super) texts: Vec<String>,
     /// The child of `parent` that the group goes before, or the end.
-    reference: Option<NodeId>,
+    pub(super) reference: Option<NodeId>,
     /// The children of `parent` that leave the tree.
-    removed: Vec<NodeId>,
+    pub(super) removed: Vec<NodeId>,
 }
 
 /// A member of the group of an insertion.
-enum Planned {
+pub(super) enum Planned {
     Node(NodeId),
     /// The index into the texts of the insertion.
     Text(usize),
@@ -80,20 +80,6 @@ impl Insertion {
         ids.extend(self.removed.iter().copied());
         ids
     }
-}
-
-/// What an applied insertion made and removed.
-#[derive(Debug)]
-pub struct Inserted {
-    /// The ids of the new text nodes, in argument order.
-    pub texts: Vec<NodeId>,
-    /// The ids of the nodes that left the tree. A node that moved is not listed.
-    pub removed: Vec<NodeId>,
-    /// The removals of the moved and the removed nodes, as they were before the call.
-    pub removals: Vec<Removal>,
-    /// The nodes the group moved, as they were before the call, each with whether it is
-    /// connected. A node given more than once is listed once, and a fragment gives its children.
-    pub moving: Vec<(NodeId, bool)>,
 }
 
 impl VirtualTree {
@@ -310,199 +296,24 @@ impl VirtualTree {
             Placement::ReplaceChildren => (None, kids.iter().filter(free).copied().collect()),
         })
     }
-
-    /// Carries out a planned insertion: creates the text nodes, removes the nodes that leave and
-    /// puts the group in its place together. The plan has to come from the current state of the
-    /// tree.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`TreeError::IdsExhausted`] if the tree has fewer ids left than the plan needs. A
-    /// plan made by [`plan_insertion`](Self::plan_insertion) from the current state never fails.
-    pub fn apply_insertion(&mut self, insertion: Insertion) -> Result<Inserted, TreeError> {
-        let removals = self.removals(&insertion.leaving());
-        let moving = self.moving(&insertion.moved());
-        let Insertion {
-            parent,
-            group,
-            texts,
-            reference,
-            removed,
-        } = insertion;
-        let mut text_ids = Vec::with_capacity(texts.len());
-        for text in texts {
-            let id = self.create_node(TEXT_TAG)?;
-            self.set_data(id, text)?;
-            text_ids.push(id);
-        }
-        self.detach_all(&removed);
-        for &id in &removed {
-            self.orphan_if_free(id);
-        }
-        let ids: Vec<NodeId> = group
-            .iter()
-            .map(|planned| match planned {
-                Planned::Node(id) => *id,
-                Planned::Text(index) => text_ids[*index],
-            })
-            .collect();
-        let mut by_parent: Vec<(NodeId, Vec<NodeId>)> = Vec::new();
-        for &id in &ids {
-            let Some(old) = self.nodes.get(&id).and_then(|node| node.parent) else {
-                continue;
-            };
-            match by_parent.iter_mut().find(|(known, _)| *known == old) {
-                Some((_, siblings)) => siblings.push(id),
-                None => by_parent.push((old, vec![id])),
-            }
-        }
-        for (_, siblings) in &by_parent {
-            self.detach_all(siblings);
-        }
-        self.place(parent, ids, reference);
-        Ok(Inserted {
-            texts: text_ids,
-            removed,
-            removals,
-            moving,
-        })
-    }
 }
 
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use std::collections::HashMap;
-
     use rstest::rstest;
 
     use super::*;
-    use crate::tests::{Fixture, children, not_a_child};
-    use crate::tree::{COMMENT_TAG, DOCUMENT_TAG, FRAGMENT_TAG};
-
-    /// `p` holds `a, b, c, d` and `x` holds `y`, both under the root. The other nodes have no
-    /// parent, and `doc` holds `r`. `id` finds a node by its name.
-    struct Scene {
-        tree: VirtualTree,
-        ids: HashMap<&'static str, NodeId>,
-    }
-
-    impl Scene {
-        fn id(&self, name: &str) -> NodeId {
-            self.ids[name]
-        }
-
-        fn names(&self, name: &str) -> Vec<String> {
-            names(&self.tree, self.id(name))
-        }
-
-        fn run(
-            &mut self,
-            target: &str,
-            placement: Placement,
-            nodes: &[InsertArg],
-        ) -> Result<Option<Inserted>, TreeError> {
-            run(&mut self.tree, self.ids[target], placement, nodes)
-        }
-    }
-
-    fn named(tree: &mut VirtualTree, tag: &str, name: &str) -> NodeId {
-        let id = tree.create_node(tag).unwrap();
-        tree.set_attribute(id, "id", name).unwrap();
-        id
-    }
-
-    fn scene() -> Scene {
-        let mut f = Fixture::new();
-        let mut ids = HashMap::new();
-        for (name, parent) in [("p", f.root), ("x", f.root)] {
-            ids.insert(name, f.add(parent, "div", name));
-        }
-        for name in ["a", "b", "c", "d"] {
-            ids.insert(name, f.add(ids["p"], "span", name));
-        }
-        ids.insert("y", f.add(ids["x"], "span", "y"));
-        let mut tree = f.tree;
-        for (name, tag) in [
-            ("e", "div"),
-            ("txt", TEXT_TAG),
-            ("k", COMMENT_TAG),
-            ("doc", DOCUMENT_TAG),
-            ("r", "div"),
-        ] {
-            ids.insert(name, named(&mut tree, tag, name));
-        }
-        tree.set_data(ids["txt"], "t").unwrap();
-        tree.append_child(ids["doc"], ids["r"]).unwrap();
-        Scene { tree, ids }
-    }
+    use crate::tests::{
+        Call, Scene, apply, arg, children, labels, links, n, named, names, not_a_child, run, scene,
+        t,
+    };
+    use crate::tree::FRAGMENT_TAG;
 
     type FragmentCall = fn(NodeId, NodeId, NodeId, NodeId) -> (NodeId, Placement, Vec<InsertArg>);
-    type Call = fn(&Scene) -> (NodeId, Placement, Vec<InsertArg>);
     type Checked = fn(&Scene) -> (NodeId, Placement, Vec<InsertArg>, Result<(), TreeError>);
     type Failing = fn(&Scene) -> (NodeId, Placement, Vec<InsertArg>, TreeError);
-
-    fn arg(s: &Scene, name: &str) -> InsertArg {
-        InsertArg::Node(s.id(name))
-    }
-
-    fn n(id: NodeId) -> InsertArg {
-        InsertArg::Node(id)
-    }
-
-    fn t(text: &str) -> InsertArg {
-        InsertArg::Text(text.to_string())
-    }
-
-    fn run(
-        tree: &mut VirtualTree,
-        target: NodeId,
-        placement: Placement,
-        nodes: &[InsertArg],
-    ) -> Result<Option<Inserted>, TreeError> {
-        match tree.plan_insertion(target, placement, nodes)? {
-            Some(insertion) => tree.apply_insertion(insertion).map(Some),
-            None => Ok(None),
-        }
-    }
-
-    fn apply(s: &mut Scene, call: Call) -> Inserted {
-        let (target, placement, nodes) = call(s);
-        run(&mut s.tree, target, placement, &nodes)
-            .unwrap()
-            .unwrap()
-    }
-
-    fn label(tree: &VirtualTree, id: NodeId) -> String {
-        let node = tree.get(id).unwrap();
-        if node.kind() == NodeKind::Text {
-            format!("#t:{}", node.data())
-        } else {
-            node.attributes()["id"].text()
-        }
-    }
-
-    fn labels(tree: &VirtualTree, ids: &[NodeId]) -> Vec<String> {
-        ids.iter().map(|&id| label(tree, id)).collect()
-    }
-
-    fn names(tree: &VirtualTree, id: NodeId) -> Vec<String> {
-        labels(tree, &children(tree, id))
-    }
-
-    /// The next id and the parent and children of every node.
-    type Shape = (NodeId, Vec<(NodeId, Option<NodeId>, Vec<NodeId>)>);
-
-    fn shape(tree: &VirtualTree) -> Shape {
-        let mut nodes: Vec<_> = tree
-            .nodes
-            .values()
-            .map(|node| (node.id(), node.parent(), node.children().to_vec()))
-            .collect();
-        nodes.sort();
-        (tree.next_id, nodes)
-    }
 
     #[rstest]
     #[case::append(|s: &Scene| (s.id("p"), Placement::Append, vec![arg(s, "y"), t("s")]), &["a", "b", "c", "d", "y", "#t:s"])]
@@ -561,30 +372,6 @@ mod tests {
 
         assert_eq!(s.names("p"), expected);
         assert_eq!(labels(&s.tree, &inserted.removed), removed);
-    }
-
-    #[test]
-    fn a_node_given_more_than_once_is_listed_once_as_moving() {
-        let mut s = scene();
-        let (e, b) = (s.id("e"), s.id("b"));
-
-        let inserted = s
-            .run("x", Placement::Append, &[n(e), n(e), n(b), n(e)])
-            .unwrap()
-            .unwrap();
-
-        assert_eq!(inserted.moving, [(b, true), (e, false)]);
-    }
-
-    #[test]
-    fn inserting_no_argument_changes_nothing() {
-        let mut s = scene();
-        let before = (shape(&s.tree), s.tree.generation);
-
-        let inserted = s.run("p", Placement::Append, &[]).unwrap().unwrap();
-
-        assert_eq!((shape(&s.tree), s.tree.generation), before);
-        assert!(inserted.texts.is_empty() && inserted.removed.is_empty());
     }
 
     #[test]
@@ -652,12 +439,12 @@ mod tests {
     fn a_failed_check_returns_its_error(#[case] call: Failing) {
         let mut s = scene();
         let (target, placement, nodes, expected) = call(&s);
-        let before = shape(&s.tree);
+        let before = links(&s.tree);
 
         let outcome = run(&mut s.tree, target, placement, &nodes);
 
         assert_eq!(outcome.unwrap_err(), expected);
-        assert_eq!(shape(&s.tree), before);
+        assert_eq!(links(&s.tree), before);
     }
 
     #[rstest]
@@ -666,27 +453,12 @@ mod tests {
         let mut s = scene();
         s.tree.set_next_id(next);
         let nodes: Vec<InsertArg> = (0..strings).map(|_| t("s")).collect();
-        let before = shape(&s.tree);
+        let before = links(&s.tree);
 
         let outcome = s.run("p", Placement::Append, &nodes);
 
         assert_eq!(outcome.unwrap_err(), TreeError::IdsExhausted);
-        assert_eq!(shape(&s.tree), before);
-    }
-
-    #[rstest]
-    #[case::two_strings(u32::MAX - 2, 2)]
-    fn a_call_whose_strings_take_the_last_free_ids_succeeds(
-        #[case] next: u32,
-        #[case] strings: usize,
-    ) {
-        let mut s = scene();
-        s.tree.set_next_id(next);
-        let nodes: Vec<InsertArg> = (0..strings).map(|_| t("s")).collect();
-
-        let inserted = s.run("p", Placement::Append, &nodes).unwrap().unwrap();
-
-        assert_eq!(inserted.texts.len(), strings);
+        assert_eq!(links(&s.tree), before);
     }
 
     #[rstest]
@@ -735,12 +507,12 @@ mod tests {
     #[test]
     fn after_refuses_a_next_sibling_that_the_fragment_argument_moves() {
         let (mut tree, [f, c1, c2, u]) = fragment_family();
-        let before = shape(&tree);
+        let before = links(&tree);
 
         let outcome = run(&mut tree, c1, Placement::After, &[n(u), n(f)]);
 
         assert_eq!(outcome.unwrap_err(), not_a_child(f, c2));
-        assert_eq!(shape(&tree), before);
+        assert_eq!(links(&tree), before);
     }
 
     #[rstest]
@@ -760,45 +532,5 @@ mod tests {
         let outcome = run(&mut tree, inside, Placement::Append, &nodes);
 
         assert_eq!(outcome.unwrap_err(), TreeError::WouldCycle(template));
-    }
-
-    #[test]
-    fn a_sweep_after_the_call_frees_exactly_what_left() {
-        let mut s = scene();
-
-        let inserted = apply(&mut s, |s| {
-            (s.id("p"), Placement::ReplaceChildren, vec![t("s")])
-        });
-        let freed = s.tree.sweep();
-
-        assert!(inserted.removed.iter().all(|id| freed.contains(id)));
-        assert!(inserted.texts.iter().all(|&id| s.tree.get(id).is_some()));
-    }
-
-    #[test]
-    fn replace_with_a_child_of_the_target_frees_only_the_target() {
-        let mut s = scene();
-        let (b, y) = (s.id("b"), s.id("y"));
-        s.tree.append_child(b, y).unwrap();
-
-        s.run("b", Placement::ReplaceWith, &[n(y)]).unwrap();
-
-        assert_eq!(s.names("p"), ["a", "y", "c", "d"]);
-        assert_eq!(s.names("b"), Vec::<String>::new());
-        let freed = s.tree.sweep();
-        assert!(freed.contains(&b) && !freed.contains(&y));
-    }
-
-    #[test]
-    fn replace_children_with_a_node_inside_a_child_empties_the_child() {
-        let mut s = scene();
-        let (c, y) = (s.id("c"), s.id("y"));
-        s.tree.append_child(c, y).unwrap();
-
-        let nodes = [n(y), arg(&s, "a")];
-        s.run("p", Placement::ReplaceChildren, &nodes).unwrap();
-
-        assert_eq!(s.names("p"), ["y", "a"]);
-        assert_eq!(s.names("c"), Vec::<String>::new());
     }
 }

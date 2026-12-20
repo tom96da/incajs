@@ -63,7 +63,9 @@ impl VirtualTree {
             Some(reference) if reference == node_id => self.next_sibling(node_id),
             other => other,
         };
-        Ok(self.place(parent_id, self.nodes_to_move(node_id), reference))
+        let position = self.place(parent_id, self.nodes_to_move(node_id), reference);
+        self.settle_radio_groups();
+        Ok(position)
     }
 
     /// Detaches `nodes` and inserts them in order before `reference`, or last without one.
@@ -107,6 +109,7 @@ impl VirtualTree {
         self.check_insertion(to, from, None, None)?;
         let nodes = self.nodes.get(&from).map(|node| node.children.clone());
         self.place(to, nodes.unwrap_or_default(), None);
+        self.settle_radio_groups();
         Ok(())
     }
 
@@ -173,6 +176,7 @@ impl VirtualTree {
         }
         self.detach(child_id);
         self.orphan_if_free(child_id);
+        self.settle_radio_groups();
         Ok(removals)
     }
 
@@ -203,6 +207,7 @@ impl VirtualTree {
         self.detach(child_id);
         self.orphan_if_free(child_id);
         let position = self.place(parent_id, self.nodes_to_move(node_id), reference);
+        self.settle_radio_groups();
         Ok((position, removals))
     }
 }

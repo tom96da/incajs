@@ -9,7 +9,7 @@ use std::fmt;
 use std::hash::{BuildHasherDefault, Hasher};
 
 use super::{NodeId, VirtualNode, state};
-use crate::form::ValidityMemo;
+use crate::form::{SettledGroup, ValidityMemo};
 
 /// How a [`VirtualTree`] operation fails. Returned as a `Result`, so a caller can turn it into whatever
 /// handling it needs.
@@ -122,6 +122,8 @@ pub struct VirtualTree {
     pub(super) document: Option<NodeId>,
     pub(super) held: HashSet<NodeId>,
     pub(super) orphans: HashSet<NodeId>,
+    /// The Radio `input`s whose checkedness is true, each with its group key at the last settle.
+    pub(crate) checked_radios: HashMap<NodeId, SettledGroup>,
     /// Bumped by every change to a node, a link or the document, so a cache built from the tree
     /// can tell that it is stale.
     pub(super) generation: u64,
@@ -149,6 +151,7 @@ impl VirtualTree {
         self.generation += 1;
         self.document = Some(id);
         self.orphans.remove(&id);
+        self.settle_radio_groups();
     }
 
     /// The document declared with [`set_document`](Self::set_document), if any.
@@ -588,6 +591,24 @@ mod tests {
         child(&mut tree, div, "body");
 
         assert_eq!(lookup(&tree, document), None);
+    }
+
+    #[test]
+    fn set_document_keeps_only_the_last_checked_radio_it_connects() {
+        let (mut f, _) = Fixture::with_document();
+        let other = node(&mut f.tree, "div");
+        let [a, b] = [(); 2].map(|()| {
+            let radio = node(&mut f.tree, "input");
+            for (key, value) in [("type", "radio"), ("name", "g"), ("checked", "")] {
+                f.tree.set_attribute(radio, key, value).unwrap();
+            }
+            f.tree.append_child(other, radio).unwrap();
+            radio
+        });
+
+        f.tree.set_document(other);
+
+        assert_eq!([a, b].map(|id| f.tree.checkedness(id)), [false, true]);
     }
 
     #[test]

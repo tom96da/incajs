@@ -232,6 +232,12 @@ impl VirtualTree {
         self.next_id = next;
     }
 
+    /// The id the next node gets, so a test compares two trees by their id space.
+    #[cfg(test)]
+    pub(crate) fn peek_next_id(&self) -> NodeId {
+        self.next_id
+    }
+
     pub(super) fn allocate(
         &mut self,
         kind: NodeKind,

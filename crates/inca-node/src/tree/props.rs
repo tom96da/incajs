@@ -4,6 +4,19 @@
 //! The attributes and style props of a node.
 
 use super::{AttributeValue, NodeId, TreeError, VirtualTree};
+use crate::form::{InputKind, input_kind};
+
+/// The attributes whose writes can change a checkedness or a radio button group.
+const RADIO_KEYS: [&str; 5] = ["checked", "name", "type", "form", "id"];
+
+/// What a write of one of [`RADIO_KEYS`] reads before the write.
+#[derive(Clone, Copy)]
+struct Before {
+    key: &'static str,
+    present: bool,
+    /// The type state, for an HTML `input`.
+    kind: Option<InputKind>,
+}
 
 impl VirtualTree {
     /// Sets (inserting or overwriting) one attribute prop. The key `style` is stored as given and
@@ -20,9 +33,11 @@ impl VirtualTree {
     ) -> Result<(), TreeError> {
         let key: String = key.into();
         let value = value.into();
+        let before = self.before_write(node_id, &key);
         let node = self.node_mut(node_id)?;
         node.aria_refs.remove(key.as_str());
         node.attributes.insert(key, value);
+        self.after_write(node_id, before);
         Ok(())
     }
 
@@ -33,13 +48,49 @@ impl VirtualTree {
     ///
     /// Returns [`TreeError::NodeNotFound`] if `node_id` names no node.
     pub fn remove_attribute(&mut self, node_id: NodeId, key: &str) -> Result<(), TreeError> {
+        let before = self.before_write(node_id, key);
         let node = self.node_mut(node_id)?;
         if key == "style" {
             node.style_props.clear();
         }
         node.aria_refs.remove(key);
         node.attributes.shift_remove(key);
+        self.after_write(node_id, before);
         Ok(())
+    }
+
+    fn before_write(&self, node_id: NodeId, key: &str) -> Option<Before> {
+        let key = RADIO_KEYS.into_iter().find(|&known| known == key)?;
+        let node = self.get(node_id)?;
+        Some(Before {
+            key,
+            present: node.attributes.contains_key(key),
+            kind: node.is_html("input").then(|| input_kind(node)),
+        })
+    }
+
+    /// The radio button group steps of an attribute write or removal.
+    fn after_write(&mut self, node_id: NodeId, before: Option<Before>) {
+        let Some(Before { key, present, kind }) = before else {
+            return;
+        };
+        if matches!(key, "form" | "id") {
+            self.settle_radio_groups();
+            return;
+        }
+        let (Some(kind), Some(node)) = (kind, self.get(node_id)) else {
+            return;
+        };
+        let (now_present, now_kind) = (node.attributes.contains_key(key), input_kind(node));
+        match key {
+            "checked" if present != now_present => {
+                self.checked_attribute_changed(node_id, now_present);
+            }
+            // A removal of an absent `name` leaves a Radio alone in its group.
+            "name" => self.settle_group_of(node_id),
+            "type" if kind != now_kind => self.radio_state_changed(node_id),
+            _ => {}
+        }
     }
 }
 
@@ -158,6 +209,62 @@ mod tests {
             tree.remove_attribute(999, "k").unwrap_err(),
             TreeError::NodeNotFound(999)
         );
+    }
+
+    #[test]
+    fn a_checkbox_checked_by_a_write_stays_checked_when_an_absent_checked_is_removed() {
+        let mut tree = VirtualTree::new();
+        let node = tree.create_node("input").unwrap();
+        tree.set_attribute(node, "type", "checkbox").unwrap();
+        tree.set_checkedness(node, true, false);
+
+        tree.remove_attribute(node, "checked").unwrap();
+
+        assert!(tree.checkedness(node));
+    }
+
+    /// Two checked radios of the group `g` in one detached `div`.
+    fn detached_radios() -> (VirtualTree, [NodeId; 2]) {
+        let mut tree = VirtualTree::new();
+        let document = tree.create_node("#document").unwrap();
+        tree.set_document(document);
+        let parent = tree.create_node("div").unwrap();
+        let radios = [(); 2].map(|()| {
+            let radio = tree.create_node("input").unwrap();
+            for (key, value) in [("type", "radio"), ("name", "g"), ("checked", "")] {
+                tree.set_attribute(radio, key, value).unwrap();
+            }
+            tree.append_child(parent, radio).unwrap();
+            radio
+        });
+        (tree, radios)
+    }
+
+    #[test]
+    fn a_name_written_with_the_same_text_unchecks_the_rest_of_the_group() {
+        let (mut tree, [a, b]) = detached_radios();
+
+        tree.set_attribute(b, "name", "g").unwrap();
+
+        assert_eq!([a, b].map(|id| tree.checkedness(id)), [false, true]);
+    }
+
+    #[test]
+    fn removing_an_absent_name_leaves_checked_radios_checked() {
+        let mut tree = VirtualTree::new();
+        let parent = tree.create_node("div").unwrap();
+        let radios = [(); 2].map(|()| {
+            let radio = tree.create_node("input").unwrap();
+            for (key, value) in [("type", "radio"), ("checked", "")] {
+                tree.set_attribute(radio, key, value).unwrap();
+            }
+            tree.append_child(parent, radio).unwrap();
+            radio
+        });
+
+        tree.remove_attribute(radios[1], "name").unwrap();
+
+        assert_eq!(radios.map(|id| tree.checkedness(id)), [true, true]);
     }
 
     #[rstest]
