@@ -71,7 +71,7 @@ The host keeps a retained tree of nodes. JS names each node by a `u32` id.
 - The text children of a connected `style` element hold rules. Layout and the scroll and focus
   checks read a node's style props after the matching rules apply, and the style props win over
   every rule. The host prints each dropped rule, at-rule and declaration through the warning sink
-  as `<style>: <line>`.
+  as `ignoring … in <style>`.
 - `appendChild`, `insertBefore`, `replaceChild` and `insertNodes` detach each node first, so they
   also move a node. A `#fragment` moves its children in order and stays empty. `appendChild`,
   `insertBefore`, `replaceChild` and `insertNodes` also return `Placed`, `[top, ids]`. `top` is `null`

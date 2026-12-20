@@ -94,7 +94,7 @@ mod tests {
 
         assert_eq!(
             *warnings.borrow(),
-            ["node 4 (div): ignoring unknown style key `flexDirections`"]
+            ["ignoring unknown style key `flexDirections` on node 4 (div)"]
         );
     }
 
@@ -112,7 +112,7 @@ mod tests {
 
         assert_eq!(
             *warnings.borrow(),
-            ["node 4 (div): ignoring invalid color for style key `background`"]
+            ["ignoring invalid color for style key `background` on node 4 (div)"]
         );
     }
 
@@ -145,8 +145,8 @@ mod tests {
         assert_eq!(
             *warnings.borrow(),
             [
-                "node 4 (div): ignoring unknown style key `bogus`",
-                "node 5 (div): ignoring unknown style key `bogus`",
+                "ignoring unknown style key `bogus` on node 4 (div)",
+                "ignoring unknown style key `bogus` on node 5 (div)",
             ]
         );
     }
@@ -166,8 +166,8 @@ mod tests {
         assert_eq!(
             *warnings.borrow(),
             [
-                "node 4 (div): ignoring unknown style key `bogus-key`",
-                "node 4 (div): ignoring unknown style key `bogusKey`",
+                "ignoring unknown style key `bogus-key` on node 4 (div)",
+                "ignoring unknown style key `bogusKey` on node 4 (div)",
             ]
         );
     }
@@ -187,8 +187,8 @@ mod tests {
         assert_eq!(
             *warnings.borrow(),
             [
-                "node 4 (div): ignoring unknown style key `bogus`",
-                "node 4 (div): ignoring unsupported value for style key `width`",
+                "ignoring unknown style key `bogus` on node 4 (div)",
+                "ignoring unsupported value for style key `width` on node 4 (div)",
             ]
         );
     }
@@ -221,7 +221,7 @@ mod tests {
 
         assert_eq!(
             *warnings.borrow(),
-            ["node 4 (#text): ignoring unknown style key `bogus`"]
+            ["ignoring unknown style key `bogus` on node 4 (#text)"]
         );
     }
 

@@ -202,10 +202,11 @@ impl StyleSheet {
             match item {
                 Ok((rule, dropped)) => {
                     rules.push(rule);
-                    warnings.extend(dropped);
+                    warnings.extend(dropped.into_iter().map(|line| format!("{line} in <style>")));
                 }
                 Err((_, source, _)) if source.starts_with('@') => {
-                    warnings.push(format!("ignoring the at-rule `{}`", at_rule_name(source)));
+                    let name = at_rule_name(source);
+                    warnings.push(format!("ignoring the at-rule `{name}` in <style>"));
                 }
                 Err((error, source, _)) => {
                     let prelude = source.split('{').next().unwrap_or(source).trim_ascii();
@@ -213,7 +214,9 @@ impl StyleSheet {
                         ParseErrorKind::Custom(reason) => reason,
                         ParseErrorKind::Basic(_) => "it has no block",
                     };
-                    warnings.push(format!("ignoring the rule `{prelude}`: {reason}"));
+                    warnings.push(format!(
+                        "ignoring the rule `{prelude}` in <style>: {reason}"
+                    ));
                 }
             }
         }
@@ -246,7 +249,7 @@ mod tests {
 
         assert_eq!(
             f.cache.take_style_warnings(&f.tree),
-            ["ignoring unsupported value for style key `width`"]
+            ["ignoring unsupported value for style key `width` in <style>"]
         );
     }
 
@@ -257,7 +260,7 @@ mod tests {
 
         assert_eq!(
             f.cache.take_style_warnings(&f.tree),
-            ["ignoring the declaration `width 10px`"]
+            ["ignoring the declaration `width 10px` in <style>"]
         );
     }
 
@@ -313,9 +316,19 @@ mod tests {
     #[rstest]
     #[case::unknown_pseudo_class(
         "a:foo { width: 1px } .a { width: 2px }",
-        "ignoring the rule `a:foo`: it names an unknown pseudo-class or pseudo-element"
+        "ignoring the rule `a:foo` in <style>: it names an unknown pseudo-class or pseudo-element"
     )]
-    #[case::missing_block(".a { width: 2px } .c", "ignoring the rule `.c`: it has no block")]
+    #[case::missing_block(
+        ".a { width: 2px } .c",
+        "ignoring the rule `.c` in <style>: it has no block"
+    )]
+    #[case::prelude_with_a_colon(
+        r#"a[title="x: y"]:foo { width: 1px }"#,
+        concat!(
+            "ignoring the rule `a[title=\"x: y\"]:foo` in <style>: ",
+            "it names an unknown pseudo-class or pseudo-element",
+        )
+    )]
     fn an_invalid_rule_warns(#[case] css: &str, #[case] warning: &str) {
         let mut f = Fixture::new();
         f.sheet(css);
@@ -340,7 +353,7 @@ mod tests {
 
         assert_eq!(
             f.cache.take_style_warnings(&f.tree),
-            ["ignoring the at-rule `@media`"]
+            ["ignoring the at-rule `@media` in <style>"]
         );
         assert_eq!(f.computed(a, "width"), None);
         assert_eq!(f.computed(a, "height"), Some(text("2px")));

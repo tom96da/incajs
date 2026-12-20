@@ -787,15 +787,14 @@ A fixed entry is deleted and its ID is never reused.
   `Units: jsenv,host · Size: L · Impact: Low`
 
   `console` prints decorated lines, with colors, class names and the detail of
-  `%o`. A style warning such as ``node 1 (div): ignoring unknown style key
-  `justifyContent` `` is a plain line that the document model writes to its
-  default sink, so it cannot use that output. Fix: `console::install` returns
-  a writer handle, plain data with `write(level, line)`, which enters the
-  console before the decoration of each log level. `inca-host` builds the
-  warning sink of the document model from the handle and sets it, so a line
-  from Rust and a line from `console` get the same decoration. The decoration
-  of each log level is meant to become that of the npm package `consola`, and
-  the handle leaves that change to the decoration alone.
+  `%o`. A style warning such as
+  ``ignoring unknown style key `justifyContent` on node 1 (div) `` is a plain line that the
+  document model writes to its default sink, so it cannot use that output. Fix: `console::install`
+  returns a writer handle, plain data with `write(level, line)`, which enters the console before
+  the decoration of each log level. `inca-host` builds the warning sink of the document model from
+  the handle and sets it, so a line from Rust and a line from `console` get the same decoration.
+  The decoration of each log level is meant to become that of the npm package `consola`, and the
+  handle leaves that change to the decoration alone.
 
 - **B-163 A failed transform of the app's modules shows after the host has started**
   `Units: cli · Size: S–M · Impact: Low`
@@ -1303,7 +1302,7 @@ A fixed entry is deleted and its ID is never reused.
   The line that the host prints for a rule or a declaration it drops names the
   rule or the declaration only. The host cannot map a sheet to a source file,
   because the `style` element carries no source name. Fix: the build writes a
-  source name on the element, and the warning prefix reads it.
+  source name on the element, and the warning line names it.
 
 - **B-270 CSS `v-bind()` in `<style>` has no effect in the host**
   `Units: core,cli · Size: M · Impact: Low`

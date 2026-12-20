@@ -45,6 +45,6 @@ reports that as `null. the engine also throws null when it runs out of memory`.
 ## Why does a rule of my stylesheet have no effect?
 
 The host reads a subset of CSS. It drops what it cannot read and prints a line
-that starts with `<style>:` in the terminal of `inca dev`, naming the rule or
-the declaration. See [`style`](../reference/elements#style) for what has no
-effect.
+in the terminal of `inca dev` that starts with `ignoring` and ends the first
+clause with `in <style>`. See [`style`](../reference/elements#style) for what
+has no effect.
