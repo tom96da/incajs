@@ -22,7 +22,7 @@ pub(crate) struct ValidationTarget {
 }
 
 /// Throws a `TypeError` for a live `node` that is no HTML element named `target.tag`.
-fn target_only(
+pub(super) fn target_only(
     ctx: &Ctx<'_>,
     host: &Shared,
     node: NodeId,
@@ -109,7 +109,7 @@ pub(crate) fn install_validation_members<'js>(
             let canceled = match invalid(ctx, host, node) {
                 Check::Valid => return Ok(true),
                 Check::Skipped => return Ok(false),
-                Check::Invalid { canceled } => canceled,
+                Check::Invalid { canceled, .. } => canceled,
             };
             if !canceled && host.is_connected(node) {
                 host.document.with_mut(
@@ -152,23 +152,12 @@ mod tests {
     use serde_json::json;
 
     use inca_node::NodeId;
-    use inca_style::MatchFocus;
 
-    use crate::Host;
+    use crate::tests::focus_of;
+
     use crate::test_support::{
         engine_with_bindings, json_of, member_error, member_json, member_json_with_the_host_stack,
     };
-
-    /// The focused node and whether its focus is indicated, with the queued requests applied.
-    fn focus_of(host: &Host) -> (Option<NodeId>, bool) {
-        let focus = host
-            .document
-            .with(|document, ()| document.query_focus(), ());
-        let MatchFocus::Given(node, indicated) = focus else {
-            unreachable!("the document always gives the focus")
-        };
-        (node, indicated)
-    }
 
     #[rstest]
     #[case::null("null", "null")]

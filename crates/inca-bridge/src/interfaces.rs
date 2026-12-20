@@ -16,7 +16,7 @@ use rquickjs::{Ctx, Exception, Function, Object, Result as JsResult};
 
 /// The interface objects in parent order: the global, the parent and the message that a call and
 /// `new` throw. A row is defined after its parent.
-const INTERFACES: [(&str, Option<&str>, &str); 14] = [
+const INTERFACES: [(&str, Option<&str>, &str); 15] = [
     (
         "EventTarget",
         None,
@@ -68,6 +68,11 @@ const INTERFACES: [(&str, Option<&str>, &str); 14] = [
         "an HTMLTextAreaElement cannot be constructed. create it with document.createElement",
     ),
     (
+        "HTMLFormElement",
+        Some("HTMLElement"),
+        "an HTMLFormElement cannot be constructed. create it with document.createElement",
+    ),
+    (
         "DocumentFragment",
         Some("Node"),
         "a DocumentFragment cannot be constructed. create it with document.createDocumentFragment",
@@ -113,7 +118,7 @@ const NODE_CONSTANTS: [(&str, i32); 18] = [
 
 /// The names `interfacePrototypes` returns: the prototypes of the interfaces that a handle takes,
 /// and `ForeignElement`.
-const HANDLE_PROTOTYPES: [&str; 14] = [
+const HANDLE_PROTOTYPES: [&str; 15] = [
     "EventTarget",
     "Window",
     "Node",
@@ -124,6 +129,7 @@ const HANDLE_PROTOTYPES: [&str; 14] = [
     "HTMLElement",
     "HTMLInputElement",
     "HTMLTextAreaElement",
+    "HTMLFormElement",
     "ForeignElement",
     "DocumentFragment",
     "Document",
@@ -577,7 +583,7 @@ mod tests {
     }
 
     #[test]
-    fn interface_prototypes_holds_the_fourteen_names_alone() {
+    fn interface_prototypes_holds_the_fifteen_names_alone() {
         let (dispatcher, _host, _reported) = dispatcher_with_engine();
         let got = eval_json(
             &dispatcher,
@@ -595,6 +601,7 @@ mod tests {
                 "ForeignElement",
                 "HTMLDocument",
                 "HTMLElement",
+                "HTMLFormElement",
                 "HTMLInputElement",
                 "HTMLTextAreaElement",
                 "Node",

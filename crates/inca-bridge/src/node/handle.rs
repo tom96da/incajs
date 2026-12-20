@@ -143,6 +143,7 @@ fn prototype_name(kind: NodeKind, space: Space, local_name: &str) -> &'static st
     match (kind, space) {
         (NodeKind::Element, Space::Html) if local_name == "input" => "HTMLInputElement",
         (NodeKind::Element, Space::Html) if local_name == "textarea" => "HTMLTextAreaElement",
+        (NodeKind::Element, Space::Html) if local_name == "form" => "HTMLFormElement",
         (NodeKind::Element, Space::Html) => "HTMLElement",
         (NodeKind::Element, Space::Foreign) => "ForeignElement",
         (NodeKind::Element, Space::Other) => "Element",

@@ -1,17 +1,17 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The walks that a script starts: `dispatchEvent`, `click`, and the `invalid` event of the check
-//! and report validity steps.
+//! The walks that a script starts: `dispatchEvent` and `click`.
 
 use std::rc::Rc;
 
 use inca_document::EventPayload;
 use inca_jsenv::callbacks;
 use inca_node::NodeId;
-use inca_node::form::{Validity, validity};
 use rquickjs::{Class, Ctx, Exception, Result as JsResult, Value};
 
+use super::activation;
+use super::payload::Payload;
 use super::walk::{listened, next_event_id, run, script_walk};
 use super::walk_listeners::{JsInvoke, end_dispatch};
 use super::{IncaEvent, targets_of};
@@ -62,8 +62,16 @@ pub(crate) fn dispatch_event<'js>(
     let targets = targets_of(ctx, &path)?;
     drop(record.held.target.replace(targets.first().cloned()));
     state.trusted.set(false);
-    if listened(host, &walk) {
-        let callbacks = callbacks::table(ctx)?;
+    let callbacks = listened(host, &walk)
+        .then(|| callbacks::table(ctx))
+        .transpose()?;
+    // After every step that can fail, so a begun activation always ends.
+    let mouse = matches!(
+        state.payload,
+        Payload::Mouse(_) | Payload::Pointer(..) | Payload::Wheel(..)
+    );
+    let activation = activation::begin(host, &walk, mouse);
+    if let Some(callbacks) = callbacks {
         state.event_id.set(Some(next_event_id(host)));
         drop(record.held.path.replace(targets));
         // Last, so a failure above leaves the event free to dispatch again.
@@ -81,7 +89,11 @@ pub(crate) fn dispatch_event<'js>(
     } else {
         end_dispatch(&record);
     }
-    Ok(!state.canceled.get())
+    let canceled = state.canceled.get();
+    if let (Some(activation), EventTargetId::Node(node)) = (activation, target) {
+        activation::finish(ctx, host, activation, canceled, node, &state.payload, false);
+    }
+    Ok(!canceled)
 }
 
 /// Fires `blur` and then `focusout` at `target`, the focused node that is about to leave the
@@ -102,52 +114,6 @@ pub(crate) fn lose_focus(ctx: &Ctx<'_>, host: &Rc<Host>, target: NodeId) {
         if listened(host, &walk) {
             run(ctx, host, &walk, next_event_id(host));
         }
-    }
-}
-
-/// The most `invalid` firings that run inside one another. A deeper firing is left out without an
-/// error.
-const MAX_INVALID_DEPTH: u32 = 43;
-
-/// The answer of the check validity steps.
-pub(crate) enum Check {
-    /// The node satisfies its constraints, is barred from constraint validation or is freed.
-    Valid,
-    /// The node suffers from a constraint. `canceled` says that a listener of `invalid` canceled it.
-    Invalid { canceled: bool },
-    /// The node suffers from a constraint, and no event fired since the depth limit was reached.
-    Skipped,
-}
-
-/// Fires `invalid` at `target` when it is a candidate that suffers from a constraint. The answer is
-/// decided before the event, and a firing past [`MAX_INVALID_DEPTH`] is left out.
-pub(crate) fn invalid(ctx: &Ctx<'_>, host: &Rc<Host>, target: NodeId) -> Check {
-    let valid = host.document.with(
-        |document, target| validity(document.tree(), target).is_none_or(Validity::is_valid),
-        target,
-    );
-    if valid {
-        return Check::Valid;
-    }
-    let walk = Walk {
-        name: "invalid",
-        flags: inca_document::spec_of("invalid").flags,
-        target: EventTargetId::Node(target),
-        cut: &[],
-        payload: &EventPayload::None,
-        trusted: true,
-    };
-    if !listened(host, &walk) {
-        return Check::Invalid { canceled: false };
-    }
-    if host.js.with(|js, ()| js.invalid_depth, ()) == MAX_INVALID_DEPTH {
-        return Check::Skipped;
-    }
-    host.js.with_mut(|js, ()| js.invalid_depth += 1, ());
-    let outcome = run(ctx, host, &walk, next_event_id(host));
-    host.js.with_mut(|js, ()| js.invalid_depth -= 1, ());
-    Check::Invalid {
-        canceled: outcome.canceled,
     }
 }
 

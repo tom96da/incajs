@@ -185,3 +185,53 @@ fn a_disabled_button_keeps_a_listener_below_it(cx: &mut TestAppContext) {
 
     assert_eq!(d.seen(), [("click".to_owned(), d.kid)]);
 }
+
+#[gpui::test]
+fn a_click_on_a_disabled_checkbox_in_a_label_never_reaches_the_label(cx: &mut TestAppContext) {
+    let host = Rig::default();
+    let (root, label, checkbox) = host.cells.document.with_mut_viewing(
+        &host.cells.window,
+        |host, view, ()| {
+            let root = host.create_node("div").unwrap();
+            let label = host.create_node("label").unwrap();
+            let checkbox = host.create_node("input").unwrap();
+            for node in [root, label, checkbox] {
+                host.set_style_prop(node, "width", 100.0).unwrap();
+                host.set_style_prop(node, "height", 50.0).unwrap();
+            }
+            host.set_attribute(checkbox, "type", "checkbox").unwrap();
+            host.set_attribute(checkbox, "disabled", true).unwrap();
+            host.append_child(view, root, label).unwrap();
+            host.append_child(view, label, checkbox).unwrap();
+            (root, label, checkbox)
+        },
+        (),
+    );
+    let engine = wiring::engine_for(&host);
+    engine.eval::<()>("globalThis.seen = 0;").unwrap();
+    engine
+        .eval::<()>(&format!(
+            "__inca_test_listen__({label}, 'click', () => {{ globalThis.seen += 1; }});"
+        ))
+        .unwrap();
+    let dispatcher = host.dispatcher(&engine, inca_jsenv::stderr_reporter());
+    let window = cx.add_window(|_, _| ClickableRoot {
+        host: host.clone(),
+        node: root,
+        dispatcher: dispatcher.dispatcher().clone(),
+    });
+    cx.update_window(window.into(), |_, window, cx| window.draw(cx).clear(cx))
+        .unwrap();
+    let mut cx = VisualTestContext::from_window(window.into(), cx);
+
+    cx.simulate_click(point(px(10.0), px(10.0)), Modifiers::none());
+
+    let checked = host.document.with(
+        |document, checkbox| document.tree().checkedness(checkbox),
+        checkbox,
+    );
+    assert_eq!(
+        (checked, engine.eval::<u32>("globalThis.seen").unwrap()),
+        (false, 0)
+    );
+}

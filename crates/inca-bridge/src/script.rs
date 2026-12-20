@@ -15,6 +15,7 @@ use inca_node::NodeId;
 
 use crate::bindings::Host;
 use crate::event;
+use crate::node::removed_array;
 
 /// The turns of a `QuickJS` engine and the host its bindings write to. A method that runs JS files
 /// what the script threw in `JsState::failures`, and [`report_pending`](Self::report_pending)
@@ -58,6 +59,13 @@ impl JsScript {
     #[must_use]
     pub fn walk(&self, walk: &Walk<'_>) -> Outcome {
         event::walk(&self.engine, &self.host, walk)
+    }
+
+    /// Submits `form` from itself and reports whether a listener ran.
+    #[must_use]
+    pub fn submit(&self, form: NodeId) -> bool {
+        self.engine
+            .with(|ctx| event::submit(&ctx, &self.host, form, None))
     }
 
     /// Runs the timers that are due now and returns how many ran.
@@ -119,6 +127,22 @@ impl JsScript {
     #[must_use]
     pub fn frames_pending(&self) -> bool {
         self.host.frames().is_pending()
+    }
+}
+
+/// Calls the global `__inca_left__(removedSubtrees)` for the subtrees that a change took out of
+/// the tree with no result for the script to read, and files a throw in `JsState::failures`. No
+/// subtree makes no call, and a global that is not a function is skipped.
+pub(crate) fn notify_left(ctx: &rquickjs::Ctx<'_>, host: &Host, removed: &[Vec<NodeId>]) {
+    if removed.is_empty() {
+        return;
+    }
+    let Ok(hook) = ctx.globals().get::<_, rquickjs::Function>("__inca_left__") else {
+        return;
+    };
+    let called = removed_array(ctx, removed).and_then(|removed| hook.call::<_, ()>((removed,)));
+    if let Err(err) = called {
+        host.file_failure(EngineError::capture(ctx, &err));
     }
 }
 

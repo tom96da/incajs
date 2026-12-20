@@ -1465,18 +1465,18 @@ A fixed entry is deleted and its ID is never reused.
 - **B-297 Nodes have no interface of their tag, of SVG or MathML, and no constructor**
   `Units: bridge,core · Size: L · Impact: Low`
 
-  An element of the HTML namespace is an `HTMLElement` for every tag except `input` and `textarea`,
-  an unknown tag such as `foo` reads `[object HTMLElement]` (browsers read
-  `[object HTMLUnknownElement]`), and no `HTMLTemplateElement` holds the `content` of a template. An
-  SVG or MathML element is an `Element` whose shared members sit on a prototype with no global, and
-  reads `[object Element]`. `new EventTarget()`, `new Text()`, `new Comment()` and
+  An element of the HTML namespace is an `HTMLElement` for every tag except `input`, `textarea` and
+  `form`, an unknown tag such as `foo` reads `[object HTMLElement]` (browsers read
+  `[object HTMLUnknownElement]`), and no `HTMLTemplateElement` holds the `content` of a template.
+  An SVG or MathML element is an `Element` whose shared members sit on a prototype with no global,
+  and reads `[object Element]`. `new EventTarget()`, `new Text()`, `new Comment()` and
   `new DocumentFragment()` throw. Fix: host
   class definitions for the interfaces of the tags, for `SVGElement` and `MathMLElement` with their
   chains, and constructors that create the node in the host. The types carry the standard names
   (`HTMLButtonElement` and the others) and the interface objects do not exist yet, so
   `x instanceof HTMLButtonElement` is a compile error and a `ReferenceError`. When each interface
   exists, `install_validation_members` gives the validation members to `select`, `button`,
-  `fieldset`, `output` and `object`, and `form` gets `checkValidity()` and `reportValidity()`.
+  `fieldset`, `output` and `object`.
 
 - **B-298 `new Document()` throws**
   `Units: node,bridge · Size: M · Impact: Low`
@@ -2088,13 +2088,11 @@ A fixed entry is deleted and its ID is never reused.
   Fix: queue the event for the focus onto selected text and for the history step of a read-only
   input.
 
-- **B-392 A form submission does not set user validity, and no `checked` or `selected` member exists**
+- **B-392 No `selected` member exists**
   `Units: bridge,core · Size: M · Impact: Low`
 
-  A form submission does not set user validity, and no `checked` or `selected` member exists, so
-  a Vue binding of `checked` or `selected` writes the attribute and also changes `:default`. Fix:
-  the form submission step and the members, with the bindings of `checked` and `selected` set as
-  properties.
+  No `selected` member exists, so a Vue binding of `selected` writes the attribute and also changes
+  `:default`. Fix: the member, with the binding of `selected` set as a property.
 
 - **B-393 A `textarea` always wraps its text and has no resize grip**
   `Units: gpui,style · Size: M · Impact: Low`
@@ -2141,8 +2139,8 @@ A fixed entry is deleted and its ID is never reused.
 - **B-399 `input` and `textarea` have no `form` or `labels`**
   `Units: bridge,core · Size: M · Impact: Low`
 
-  `HTMLInputElement` and `HTMLTextAreaElement` have no `form` or `labels`. `form` needs
-  `HTMLFormElement`, which does not exist (B-297). Fix: add the two members to both.
+  `HTMLInputElement` and `HTMLTextAreaElement` have no `form` or `labels`. `form` returns the
+  `HTMLFormElement` of the form owner. Fix: add the two members to both.
 
 - **B-400 `HTMLInputElement` reflects few of its content attributes**
   `Units: document,bridge,core · Size: M · Impact: Low`
@@ -2443,11 +2441,12 @@ A fixed entry is deleted and its ID is never reused.
   flex algorithm unimplemented and gpui's `Visibility` has no collapse. Fix: wait for taffy and
   gpui, then give a collapsed flex item the strut.
 
-- **B-455 `reportValidity()` draws no message bubble**
+- **B-455 `reportValidity()` and a blocked submission draw no message bubble**
   `Units: gpui,window · Size: M · Impact: Low`
 
-  `reportValidity()` focuses the invalid control and shows no message at it. Fix: draw the
-  `validationMessage` in a bubble at the control, which needs a popup layer.
+  `reportValidity()` and a form submission blocked by an invalid control focus the control and show
+  no message at it. Fix: draw the `validationMessage` in a bubble at the control, which needs a
+  popup layer.
 
 - **B-456 `validationMessage` is not localized**
   `Units: node · Size: S · Impact: Low`
@@ -2528,6 +2527,22 @@ A fixed entry is deleted and its ID is never reused.
   A change in an atomic region announces only the changed text, and a busy region is still
   announced, since `accesskit_atspi_common` reads neither. Fix: read both upstream, or shape what
   the accessibility tree announces for AT-SPI as it does for macOS.
+
+- **B-467 A `summary` does not open or close its `details`**
+  `Units: document,bridge,style · Size: M · Impact: Low`
+
+  A click on a `summary` stops the search for an activation target and does nothing, and a
+  `details` draws its contents whatever `open` says and fires no `toggle`. Fix: the activation
+  behavior of `summary`, the details notification task steps and the UA style of a closed
+  `details`.
+
+- **B-468 A command, a popover target and a picker do nothing on activation**
+  `Units: document,bridge,window,gpui,style · Size: L · Impact: Low`
+
+  A `button` with `command` or `commandfor` runs no command, a `button` or an `input` of type
+  `button` with `popovertarget` shows no popover, and an `input` of type `file` or `color` opens no
+  picker. The click fires and nothing follows. Fix: the command steps of `button`, the popover
+  target attribute activation behavior with the top layer, and a file and a color picker.
 
 - **B-469 `validationMessage` and validity differ from Chromium in some cases**
   `Units: node · Size: S · Impact: Low`

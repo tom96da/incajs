@@ -111,6 +111,7 @@ pub(super) fn install_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
     crate::element::install_semantics_members(ctx, host)?;
     crate::element::install_input_members(ctx, host)?;
     crate::element::install_textarea_members(ctx, host)?;
+    crate::element::install_form_members(ctx, host)?;
     crate::window::install_members(ctx, host)
 }
 
@@ -136,6 +137,7 @@ mod tests {
     #[case::html_element("HTMLElement", &["click", "offsetWidth", "offsetHeight", "offsetLeft", "offsetTop", "focus", "blur", "tabIndex"])]
     #[case::html_input_element("HTMLInputElement", &["value", "defaultValue", "checked", "defaultChecked", "indeterminate", "type", "selectionStart", "selectionEnd", "selectionDirection", "setSelectionRange", "select", "setRangeText", "willValidate", "validationMessage", "checkValidity", "reportValidity", "setCustomValidity"])]
     #[case::html_text_area_element("HTMLTextAreaElement", &["value", "defaultValue", "textLength", "type", "autocomplete", "cols", "dirName", "disabled", "maxLength", "minLength", "name", "placeholder", "readOnly", "required", "rows", "wrap", "selectionStart", "selectionEnd", "selectionDirection", "setSelectionRange", "select", "setRangeText", "willValidate", "validationMessage", "checkValidity", "reportValidity", "setCustomValidity"])]
+    #[case::html_form_element("HTMLFormElement", &["requestSubmit", "submit", "reset", "checkValidity", "reportValidity"])]
     #[case::foreign_element("ForeignElement", &["focus", "blur", "tabIndex"])]
     #[case::document("Document", &["childElementCount"])]
     #[case::fragment("DocumentFragment", &["childElementCount"])]
@@ -183,6 +185,7 @@ mod tests {
     #[case::set_selection_range("HTMLInputElement", "setSelectionRange", 2)]
     #[case::select("HTMLInputElement", "select", 0)]
     #[case::set_range_text("HTMLInputElement", "setRangeText", 1)]
+    #[case::request_submit("HTMLFormElement", "requestSubmit", 0)]
     #[case::window_scroll("Window", "scroll", 0)]
     #[case::window_scroll_to("Window", "scrollTo", 0)]
     #[case::window_scroll_by("Window", "scrollBy", 0)]

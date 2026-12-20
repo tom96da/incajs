@@ -18,27 +18,35 @@
 //! The global `__inca_targets__` gives the objects that stand for the targets
 //! of a walk: the nodes, then `document` and `window`.
 
+mod activation;
 mod construct;
 mod construct_init;
+mod label_click;
 mod listener_removal;
 mod listeners;
 mod members;
 mod object;
 mod payload;
 mod record;
+mod submission;
+mod submit_event;
 mod walk;
 mod walk_click;
+mod walk_invalid;
 mod walk_listeners;
 mod walk_script;
 mod walk_targets;
 
 pub(crate) use listeners::install_events;
 use object::{
-    COMPOSITION, CUSTOM, EVENT, FOCUS, INPUT, KEYBOARD, MOUSE, POINTER, UI, WHEEL, child_of,
-    constants, given, initialize, new_event, other_kind, with_event,
+    COMPOSITION, CUSTOM, EVENT, FOCUS, INPUT, KEYBOARD, MOUSE, POINTER, SUBMIT, UI, WHEEL,
+    child_of, constants, given, initialize, new_event, other_kind, with_event,
 };
 pub(crate) use object::{array_of, install};
 use record::{Held, IncaEvent, State};
+pub(crate) use submission::{report_invalid, reset, submit};
+pub(crate) use submit_event::not_an_element;
 use walk::targets_of;
-pub(crate) use walk::{Check, click, dispatch_event, fire_abort, invalid, lose_focus, walk};
+pub(crate) use walk::{click, dispatch_event, fire_abort, lose_focus, walk};
+pub(crate) use walk_invalid::{Check, invalid};
 pub(crate) use walk_targets::{HookTarget, WINDOW_TAG};

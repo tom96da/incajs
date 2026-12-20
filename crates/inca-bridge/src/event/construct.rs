@@ -12,9 +12,11 @@ use rquickjs::{Class, Ctx, Exception, Function, Object, Result as JsResult, Valu
 use super::construct_init::{Init, input, keyboard, mouse, pointer, wheel};
 use super::members::PHASES;
 use super::payload::{DELTA_MODES, KEY_LOCATIONS, Payload, Ui};
+use super::submit_event::submitter;
 use super::{
-    COMPOSITION, CUSTOM, EVENT, FOCUS, Held, INPUT, IncaEvent, KEYBOARD, MOUSE, POINTER, State, UI,
-    WHEEL, child_of, constants, given, initialize, new_event, other_kind, targets_of, with_event,
+    COMPOSITION, CUSTOM, EVENT, FOCUS, Held, INPUT, IncaEvent, KEYBOARD, MOUSE, POINTER, SUBMIT,
+    State, UI, WHEEL, child_of, constants, given, initialize, new_event, other_kind, targets_of,
+    with_event,
 };
 use crate::bindings::convert::or_null;
 use crate::bindings::{JsList, JsSlot};
@@ -23,7 +25,7 @@ use inca_document::Flags;
 
 /// Each class of event: the kind it builds, its name, and the kind whose constructor its
 /// constructor inherits from.
-pub(super) const CLASSES: [(&str, &str, Option<&str>); 10] = [
+pub(super) const CLASSES: [(&str, &str, Option<&str>); 11] = [
     (EVENT, "Event", None),
     (CUSTOM, "CustomEvent", Some(EVENT)),
     (UI, "UIEvent", Some(EVENT)),
@@ -34,22 +36,22 @@ pub(super) const CLASSES: [(&str, &str, Option<&str>); 10] = [
     (KEYBOARD, "KeyboardEvent", Some(UI)),
     (INPUT, "InputEvent", Some(UI)),
     (COMPOSITION, "CompositionEvent", Some(UI)),
+    (SUBMIT, "SubmitEvent", Some(EVENT)),
 ];
 
 /// A new event for a walk, ready to deliver. `targets` holds what stands for each target of the
-/// path, target first.
+/// path, target first. The event is of the class `kind` and holds `payload`.
 pub(super) fn create<'js>(
     ctx: &Ctx<'js>,
     walk: &Walk<'_>,
     id: u64,
     targets: Vec<Value<'js>>,
+    (kind, payload): (&str, Payload),
 ) -> JsResult<Class<'js, IncaEvent<'js>>> {
     let related = match related_of(walk.payload) {
         Some(node) => targets_of(ctx, &[EventTargetId::Node(node)])?.pop(),
         None => None,
     };
-    let payload = Payload::from_host(walk.name, walk.payload);
-    let kind = Payload::host_kind(walk.payload);
     let state = State::new(
         walk.name.to_owned(),
         walk.flags,
@@ -77,6 +79,7 @@ fn related_of(payload: &EventPayload) -> Option<NodeId> {
         EventPayload::Mouse(mouse) => mouse.related_target,
         EventPayload::Wheel(wheel) => wheel.mouse.related_target,
         EventPayload::Focus { related_target } => *related_target,
+        EventPayload::Submit { submitter } => *submitter,
         EventPayload::None
         | EventPayload::Key(_)
         | EventPayload::Input(_)
@@ -124,7 +127,7 @@ pub(super) fn custom_prototype<'js>(ctx: &Ctx<'js>, event: &Object<'js>) -> JsRe
 
 /// Installs a global constructor for each of [`CLASSES`], linked with the prototype of the same
 /// index in `prototypes`, and the constants of `Event`, `WheelEvent` and `KeyboardEvent`.
-pub(super) fn constructors<'js>(ctx: &Ctx<'js>, prototypes: &[Object<'js>; 10]) -> JsResult<()> {
+pub(super) fn constructors<'js>(ctx: &Ctx<'js>, prototypes: &[Object<'js>; 11]) -> JsResult<()> {
     let mut made: Vec<(&str, Function<'js>)> = Vec::new();
     for (&(kind, name, parent), proto) in CLASSES.iter().zip(prototypes) {
         let function = class::define_class(ctx, proto, name, 1, Construct { name, kind })?;
@@ -232,6 +235,7 @@ impl Construct {
                 let detail = or_null(init.ctx, init.member("detail")?)?;
                 Ok((Payload::None, None, Some(detail)))
             }
+            SUBMIT => Ok((Payload::Submit, submitter(init)?, None)),
             kind => {
                 let ui = Ui {
                     detail: init.long("detail")?,
@@ -504,6 +508,7 @@ mod tests {
     #[rstest]
     #[case::event("Event")]
     #[case::custom_event("CustomEvent")]
+    #[case::submit_event("SubmitEvent")]
     fn an_event_constructor_length_reads_one(#[case] constructor: &str) {
         let (dispatcher, _host, _reported) = dispatcher_with_engine();
 
@@ -518,6 +523,7 @@ mod tests {
     #[rstest]
     #[case::event("new Event('x')", "[object Event]")]
     #[case::custom_event("new CustomEvent('x')", "[object CustomEvent]")]
+    #[case::submit_event("new SubmitEvent('x')", "[object SubmitEvent]")]
     fn an_event_string_tag_names_its_class(#[case] value: &str, #[case] want: &str) {
         let (dispatcher, _host, _reported) = dispatcher_with_engine();
 
@@ -532,6 +538,7 @@ mod tests {
     #[rstest]
     #[case::event("Event.prototype", "Event")]
     #[case::custom_event("CustomEvent.prototype", "CustomEvent")]
+    #[case::submit_event("SubmitEvent.prototype", "SubmitEvent")]
     fn a_string_tag_descriptor_reads_configurable_only(#[case] owner: &str, #[case] tag: &str) {
         let (dispatcher, _host, _reported) = dispatcher_with_engine();
 
@@ -550,6 +557,7 @@ mod tests {
     }
 
     #[rstest]
+    #[case::submit_event("SubmitEvent", "Event")]
     #[case::ui_event("UIEvent", "Event")]
     #[case::focus_event("FocusEvent", "UIEvent")]
     #[case::mouse_event("MouseEvent", "UIEvent")]

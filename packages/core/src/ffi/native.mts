@@ -671,6 +671,8 @@ declare global {
   // eslint-disable-next-line no-var
   var __inca_native__: NativeBindings;
   // eslint-disable-next-line no-var
+  var __inca_left__: (removed: RemovedSubtrees) => void;
+  // eslint-disable-next-line no-var
   var __inca_released__: (nodeIds: NodeId[], callbackIds: CallbackId[]) => void;
   // eslint-disable-next-line no-var
   var __inca_targets__: (targets: HookTarget[]) => unknown[];

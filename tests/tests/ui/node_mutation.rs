@@ -74,6 +74,14 @@ fn every_path_ancestor_contains_the_target_after_moves_and_removals(cx: &mut Tes
 }
 
 #[gpui::test]
+fn a_child_of_an_output_stays_alive_across_a_form_reset(cx: &mut TestAppContext) {
+    let mut h = load(cx, "node-mutation-output");
+    click(&mut h, "reset");
+    click(&mut h, "reuse");
+    assert_eq!(text_of(&mut h, "result"), "kept");
+}
+
+#[gpui::test]
 fn a_removed_ref_keeps_its_attributes(cx: &mut TestAppContext) {
     let mut h = load(cx, "node-mutation-removed");
     click(&mut h, "remove");

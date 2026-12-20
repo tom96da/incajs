@@ -3,19 +3,21 @@
 
 use std::rc::Rc;
 
-use inca_document::{EventPayload, Outcome, Walk, deliver, path_from};
+use inca_document::{EventPayload, Outcome, Walk, deliver, path_from, spec_of};
 use inca_jsenv::{Engine, EngineError, callbacks};
 use inca_node::NodeId;
 use rquickjs::{Ctx, Result as JsResult};
 
+use super::activation;
 use super::construct::create;
+use super::payload::Payload;
 use super::walk_listeners::JsInvoke;
 use crate::bindings::Host;
 use inca_document::EventTargetId;
 use inca_document::Flags;
 
 pub(crate) use super::walk_click::click;
-pub(crate) use super::walk_script::{Check, dispatch_event, invalid, lose_focus};
+pub(crate) use super::walk_script::{dispatch_event, lose_focus};
 pub(crate) use super::walk_targets::fire_abort;
 pub(super) use super::walk_targets::targets_of;
 
@@ -45,16 +47,53 @@ pub(super) fn next_event_id(host: &Rc<Host>) -> u64 {
 /// bubble listeners from the target up, the latter only while the event
 /// bubbles. At the target, capture listeners run before bubble listeners. A
 /// node's listeners are those registered when the walk reaches it, minus any
-/// removed while an earlier listener ran. The engine is entered only when the
-/// event reaches a listener.
+/// removed while an earlier listener ran. A `click` of a mouse runs its
+/// activation around the listeners. The engine is entered only when the event
+/// reaches a listener or activates a node.
 pub(crate) fn walk(engine: &Engine, host: &Rc<Host>, walk: &Walk<'_>) -> Outcome {
-    if !listened(host, walk) {
+    let mouse = matches!(walk.payload, EventPayload::Mouse(_));
+    let activation = activation::begin(host, walk, mouse);
+    let heard = listened(host, walk);
+    if !heard && activation.is_none() {
         return Outcome::default();
     }
-    let id = next_event_id(host);
-    let mut outcome = engine.with(|ctx| run(&ctx, host, walk, id));
-    outcome.entered = true;
-    outcome
+    let id = heard.then(|| next_event_id(host));
+    engine.with(|ctx| {
+        let mut outcome = id.map_or_else(Outcome::default, |id| run(&ctx, host, walk, id));
+        outcome.entered = heard;
+        if let (Some(activation), EventTargetId::Node(target)) = (activation, walk.target) {
+            outcome.entered |= activation::finish(
+                &ctx,
+                host,
+                activation,
+                outcome.canceled,
+                target,
+                &Payload::from_host(walk.name, walk.payload),
+                walk.trusted,
+            );
+        }
+        outcome
+    })
+}
+
+/// Fires the trusted `name` at `target` when a listener hears it. Returns whether a listener
+/// canceled it, `None` when nothing listens.
+pub(super) fn fire_trusted(
+    ctx: &Ctx<'_>,
+    host: &Rc<Host>,
+    name: &str,
+    target: NodeId,
+    payload: &EventPayload,
+) -> Option<bool> {
+    let walk = Walk {
+        name,
+        flags: spec_of(name).flags,
+        target: EventTargetId::Node(target),
+        cut: &[],
+        payload,
+        trusted: true,
+    };
+    listened(host, &walk).then(|| run(ctx, host, &walk, next_event_id(host)).canceled)
 }
 
 /// A walk of an event a script starts: no node is cut and the event is
@@ -76,12 +115,26 @@ pub(super) fn script_walk<'a>(
 }
 
 pub(super) fn run(ctx: &Ctx<'_>, host: &Rc<Host>, walk: &Walk<'_>, id: u64) -> Outcome {
+    let kind = Payload::host_kind(walk.payload);
+    let payload = Payload::from_host(walk.name, walk.payload);
+    run_event(ctx, host, walk, id, (kind, payload))
+}
+
+/// [`run`] with an event of the class `kind` that holds `payload`, in place of those of
+/// `walk.payload`.
+pub(super) fn run_event(
+    ctx: &Ctx<'_>,
+    host: &Rc<Host>,
+    walk: &Walk<'_>,
+    id: u64,
+    (kind, payload): (&str, Payload),
+) -> Outcome {
     let path = host.document.with(
         |document, target| path_from(document.tree(), target),
         walk.target,
     );
     let created = targets_of(ctx, &path)
-        .and_then(|targets| create(ctx, walk, id, targets))
+        .and_then(|targets| create(ctx, walk, id, targets, (kind, payload)))
         .and_then(|event| Ok((event, callbacks::table(ctx)?)));
     let (event, callbacks) = match created {
         Ok(created) => created,
