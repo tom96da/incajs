@@ -40,7 +40,7 @@ The host limits a script to 1 GiB of heap and 6 MiB of stack. An allocation
 past the heap limit throws `InternalError: out of memory`, and recursion past
 the stack limit throws `RangeError: Maximum call stack size exceeded`. The
 engine can throw `null` where it cannot allocate an error object, and the host
-reports that as `null. the engine also throws null when it runs out of memory`.
+reports that as `null, which the engine also throws when it runs out of memory`.
 
 ## Why does a rule of my stylesheet have no effect?
 

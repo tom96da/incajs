@@ -138,7 +138,7 @@ pub(crate) fn interrupted(ctx: &Ctx<'_>, name: &str, message: &str) -> Option<St
     }
     let ms = recorded::<u32>(ctx, TIME_LIMIT)?;
     Some(format!(
-        "{name}: {message}. the script ran longer than {ms} ms"
+        "{name}: {message} because the script ran longer than {ms} ms"
     ))
 }
 
@@ -147,7 +147,7 @@ pub(crate) fn interrupted(ctx: &Ctx<'_>, name: &str, message: &str) -> Option<St
 /// memory limit.
 pub(crate) fn null_under_memory_limit(ctx: &Ctx<'_>) -> Option<String> {
     recorded::<bool>(ctx, MEMORY_LIMITED)?
-        .then(|| "null. the engine also throws null when it runs out of memory".to_owned())
+        .then(|| "null, which the engine also throws when it runs out of memory".to_owned())
 }
 
 #[cfg(test)]
@@ -227,7 +227,7 @@ mod tests {
 
             assert_eq!(
                 text.as_deref(),
-                Some("InternalError: interrupted. the script ran longer than 50 ms")
+                Some("InternalError: interrupted because the script ran longer than 50 ms")
             );
         });
     }
@@ -333,7 +333,7 @@ mod tests {
     const PASSED: Duration = Duration::from_millis(2 * LIMIT_MS);
 
     fn stopped() -> String {
-        format!("InternalError: interrupted. the script ran longer than {LIMIT_MS} ms")
+        format!("InternalError: interrupted because the script ran longer than {LIMIT_MS} ms")
     }
 
     fn engine_with(limits: Limits) -> Engine {
@@ -552,7 +552,7 @@ mod tests {
     #[rstest]
     #[case::with_a_memory_limit(
         memory_of(64),
-        "null. the engine also throws null when it runs out of memory"
+        "null, which the engine also throws when it runs out of memory"
     )]
     #[case::without_a_memory_limit(Limits::default(), "null")]
     fn a_thrown_null_reads_by_the_memory_limit(#[case] limits: Limits, #[case] expected: &str) {
