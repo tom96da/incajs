@@ -9,7 +9,8 @@ use gpui::{
     TextAlign, Window, WrappedLine, fill, point, px, rgba, size,
 };
 
-use super::input::{SELECTION, TextInputHandler, text_runs};
+use super::input::{SELECTION, text_runs};
+use super::input_handler::TextInputHandler;
 use crate::event_sink::{EventSink, Reveal};
 use crate::input::{
     CARET_WIDTH, Highlights, Row, TextControlLayout, count, glyph_xs, highlights, stops_of,

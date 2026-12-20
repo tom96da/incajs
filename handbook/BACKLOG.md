@@ -1061,10 +1061,10 @@ A fixed entry is deleted and its ID is never reused.
   `Units: gpui,bridge,core,docs · Size: L · Impact: Low`
 
   The macOS shortcuts Cmd+Left, Cmd+Right, Cmd+Backspace, Ctrl+A and Ctrl+E, double- and
-  triple-click selection, text drag and drop and a blinking caret are missing. Every `type` renders
-  and edits as plain text: no type-specific editor refuses a key, so text a Number or date type
-  cannot parse can be typed. It reads as an empty `value` and is bad input. `maxLength` and `size`
-  are missing.
+  triple-click selection, text drag and drop and a blinking caret are missing. The text types,
+  `number` and the date and time types edit as plain text: no type-specific editor refuses a key, so
+  text a Number or date type cannot parse can be typed. It reads as an empty `value` and is bad
+  input. `maxLength` and `size` are missing.
   Fix: no copy or cut out of a password, and a type-specific editor for the Number, Range, Color,
   date and time types.
 

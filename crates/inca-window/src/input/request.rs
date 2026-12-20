@@ -16,7 +16,7 @@ impl EventDispatcher {
     /// Applies a call of the platform's text input at `node`. A disabled control, and a `readonly`
     /// one with a running composition, take a selection only. An idle `readonly` one also fires
     /// `beforeinput` for typed text. A typed text that is only a line break in a multi-line
-    /// control is a line break.
+    /// control is a line break. An `input` that takes no text takes nothing.
     pub(crate) fn apply_input_request(
         &self,
         node: NodeId,
@@ -27,6 +27,9 @@ impl EventDispatcher {
         let lines = self.lines_of(node);
         match request {
             InputRequest::Select(range) => {
+                if !self.takes_text(node) {
+                    return;
+                }
                 let range = self.text_control_state(node).range_from_utf16(&range);
                 self.cells.document.with_mut(
                     |document, (node, start, end)| {

@@ -32,12 +32,14 @@ pub enum ElementTag {
     /// A `"textarea"` tag, or an `"input"` of a `type` other than `checkbox` and `radio`: the text
     /// held per node, drawn over the box.
     /// `placeholder` is its `placeholder` attribute under the line-break rule of the control
-    /// (missing or non-string → empty). `editable` is false with a `readonly` or `disabled`
-    /// attribute. `size` is `None` for an `input` and the `(cols, rows)` of a `textarea`. Its
-    /// children are not rendered.
+    /// (missing or non-string → empty). `text` is whether the control takes typed text: a
+    /// `textarea` or an `input` edited as text. `editable` is false when `text` is false or with a
+    /// `readonly` or `disabled` attribute. `size` is `None` for an `input` and the `(cols, rows)`
+    /// of a `textarea`. Its children are not rendered.
     TextControl {
         placeholder: String,
         editable: bool,
+        text: bool,
         /// Whether the value is drawn as its mask.
         password: bool,
         size: Option<(u32, u32)>,
@@ -152,7 +154,8 @@ fn build_spec_inner(
                             .get("placeholder")
                             .and_then(AttributeValue::as_str)
                             .map_or_default(|text| line_breaks.value(text)),
-                        editable: !is_read_only_control(tree, root),
+                        editable: node.takes_text() && !is_read_only_control(tree, root),
+                        text: node.takes_text(),
                         password: node.is_html("input") && input_kind(node) == InputKind::Password,
                         size: node.character_size(),
                     }
@@ -304,19 +307,29 @@ mod tests {
     }
 
     #[rstest]
-    #[case::plain(vec![], "", true, false)]
-    #[case::placeholder(vec![("placeholder", "hi".into())], "hi", true, false)]
-    #[case::placeholder_with_newline(vec![("placeholder", "a\nb".into())], "ab", true, false)]
-    #[case::number_placeholder(vec![("placeholder", 3.0.into())], "", true, false)]
-    #[case::readonly(vec![("readonly", true.into())], "", false, false)]
-    #[case::disabled(vec![("disabled", true.into())], "", false, false)]
-    #[case::password(vec![("type", "password".into())], "", true, true)]
-    #[case::password_in_capitals(vec![("type", "PASSWORD".into())], "", true, true)]
-    #[case::text(vec![("type", "text".into())], "", true, false)]
+    #[case::plain(vec![], "", true, true, false)]
+    #[case::placeholder(vec![("placeholder", "hi".into())], "hi", true, true, false)]
+    #[case::placeholder_with_newline(vec![("placeholder", "a\nb".into())], "ab", true, true, false)]
+    #[case::number_placeholder(vec![("placeholder", 3.0.into())], "", true, true, false)]
+    #[case::readonly(vec![("readonly", true.into())], "", false, true, false)]
+    #[case::disabled(vec![("disabled", true.into())], "", false, true, false)]
+    #[case::password(vec![("type", "password".into())], "", true, true, true)]
+    #[case::password_in_capitals(vec![("type", "PASSWORD".into())], "", true, true, true)]
+    #[case::text(vec![("type", "text".into())], "", true, true, false)]
+    #[case::submit(vec![("type", "submit".into())], "", false, false, false)]
+    #[case::range(vec![("type", "range".into())], "", false, false, false)]
+    #[case::readonly_submit(
+        vec![("type", "submit".into()), ("readonly", true.into())],
+        "",
+        false,
+        false,
+        false
+    )]
     fn an_input_spec_reads_its_attributes(
         #[case] attributes: Vec<(&str, AttributeValue)>,
         #[case] placeholder: &str,
         #[case] editable: bool,
+        #[case] text: bool,
         #[case] password: bool,
     ) {
         let mut tree = VirtualTree::new();
@@ -327,6 +340,7 @@ mod tests {
         let want = ElementTag::TextControl {
             placeholder: placeholder.to_owned(),
             editable,
+            text,
             password,
             size: None,
         };
@@ -353,6 +367,7 @@ mod tests {
         let want = ElementTag::TextControl {
             placeholder: placeholder.to_owned(),
             editable,
+            text: true,
             password: false,
             size: Some(size),
         };

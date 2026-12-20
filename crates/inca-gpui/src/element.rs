@@ -8,6 +8,7 @@
 mod build;
 mod children;
 mod input;
+mod input_handler;
 mod outline;
 mod style;
 mod textarea;
@@ -20,4 +21,4 @@ pub(crate) mod wheel;
 pub use build::render_tree;
 pub use build::{NodeLayout, build_element};
 pub use children::{node_gutter, rect_of};
-pub use input::TextInputHandler;
+pub use input_handler::TextInputHandler;
