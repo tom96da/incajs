@@ -723,8 +723,8 @@ A fixed entry is deleted and its ID is never reused.
 - **B-129 The host draws no default look for interactive states**
   `Units: gpui,core · Size: L · Impact: Low`
 
-  The host adds no look for `:hover` and `:active`. Fix: a preset stylesheet (hover and press
-  looks) that an app switches on and off.
+  The host adds no look for `:hover` and `:active`, on a checkbox and a radio button too. Fix: a
+  preset stylesheet (hover and press looks) that an app switches on and off.
 
 - **B-141 `hidden="until-found"` renders and focuses as an unhidden node**
   `Units: gpui,bridge · Size: M · Impact: Low`
@@ -2551,3 +2551,10 @@ A fixed entry is deleted and its ID is never reused.
   (`crates/inca-gpui/src/element/outline.rs`). CSS Backgrounds 3 adds less of them to a radius
   smaller than the two together (outset-adjusted border radius).
   Fix: compute that radius for the band.
+
+- **B-471 `accent-color: auto` is a fixed blue, not the platform's accent**
+  `Units: gpui · Size: M · Impact: Low`
+
+  A checkbox and a radio button with `accent-color: auto` draw one blue on every platform, since
+  `gpui` exposes no accent color. Fix: an upstream change that reads the platform's accent color,
+  and draw with it.

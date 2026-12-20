@@ -5,7 +5,7 @@ use gpui::{
     AnyElement, App, BorderStyle, Bounds, Corners, Element, ElementId, GlobalElementId, Hsla,
     InspectorElementId, IntoElement, LayoutId, Pixels, Window, px, quad, transparent_black, white,
 };
-use inca_style::spec::{ElementSpec, OutlineSpec, OutlineStyleSpec};
+use inca_style::spec::{ElementSpec, ElementTag, OutlineSpec, OutlineStyleSpec, ToggleKind};
 
 use super::style::color_from_spec;
 
@@ -19,6 +19,10 @@ pub(super) fn outlined(spec: &ElementSpec, element: AnyElement) -> AnyElement {
                 child: element,
                 outline,
                 radius: spec.style.corner_radius.unwrap_or(0.0),
+                ring: match spec.tag {
+                    ElementTag::Toggle(toggle) => Some(toggle.kind),
+                    _ => None,
+                },
                 text_color: spec.style.text_color.map(color_from_spec),
                 #[allow(clippy::cast_possible_truncation)]
                 opacity: spec.style.opacity.map_or(1.0, |opacity| opacity as f32),
@@ -36,6 +40,9 @@ struct Outlined {
     outline: OutlineSpec,
     /// The corner radius of the child's border box, before the offset and the width are added.
     radius: f64,
+    /// The kind of the child when it is a native checkbox or radio button, whose automatic
+    /// outline follows the drawn control.
+    ring: Option<ToggleKind>,
     /// The text color of the child, the color of an outline that sets none.
     text_color: Option<Hsla>,
     /// The opacity of the child, which its own paint scope applies and this wrapper has to repeat.
@@ -129,20 +136,24 @@ impl Element for Outlined {
         let base = self.radius.min(half_side);
         match style {
             OutlineStyleSpec::Auto => {
-                let radius = 3.5_f64.max(base + offset + 0.5);
+                // The radii of the halo and of the dark band, fitted to Chromium 153.
+                let (halo, dark) = if let Some(kind) = self.ring {
+                    let long_side = bounds.size.width.max(bounds.size.height);
+                    let control = match kind {
+                        ToggleKind::Checkbox => 2.0,
+                        ToggleKind::Radio => f64::from(f32::from(long_side)) / 2.0,
+                    };
+                    (control + 1.0, control + 1.0)
+                } else {
+                    let radius = 3.5_f64.max(base + offset + 0.5);
+                    (radius + 1.0, radius)
+                };
                 let outer = bounds.dilate(px((offset + 2.0) as f32));
-                self.paint_band(
-                    window,
-                    outer,
-                    radius + 1.0,
-                    1.0,
-                    white(),
-                    BorderStyle::Solid,
-                );
+                self.paint_band(window, outer, halo, 1.0, white(), BorderStyle::Solid);
                 self.paint_band(
                     window,
                     outer.dilate(px(-1.0)),
-                    radius,
+                    dark,
                     2.0,
                     color,
                     BorderStyle::Solid,
@@ -549,5 +560,81 @@ mod tests {
         });
 
         assert!(before < left.unwrap().0);
+    }
+
+    /// A root with padding 20 that holds an `input` of `input_type` (node 1) styled `props`.
+    fn toggle_tree(input_type: &str, checked: bool, props: &[(&str, &str)]) -> VirtualTree {
+        let mut tree = VirtualTree::new();
+        let root = boxed(&mut tree, None, 200., 200.);
+        set_style(&mut tree, root, "padding", 20.0).unwrap();
+        let id = tree.create_node("input").unwrap();
+        tree.set_attribute(id, "type", input_type).unwrap();
+        if checked {
+            tree.set_attribute(id, "checked", "").unwrap();
+        }
+        tree.append_child(root, id).unwrap();
+        for (key, value) in props {
+            set_style(&mut tree, id, *key, *value).unwrap();
+        }
+        tree
+    }
+
+    /// The radii of the halo and of the dark band of an `auto` outline.
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::checkbox("checkbox", ("13px", "13px"), "2px", [3., 3.])]
+    #[case::checkbox_far_out("checkbox", ("13px", "13px"), "5px", [3., 3.])]
+    #[case::wide_checkbox("checkbox", ("40px", "13px"), "2px", [3., 3.])]
+    #[case::radio("radio", ("13px", "13px"), "2px", [7.5, 7.5])]
+    #[case::radio_far_out("radio", ("13px", "13px"), "5px", [7.5, 7.5])]
+    #[case::wide_radio("radio", ("40px", "13px"), "2px", [10.5, 9.5])]
+    #[case::tall_radio("radio", ("13px", "40px"), "2px", [10.5, 9.5])]
+    #[case::wide_radio_far_out("radio", ("40px", "13px"), "5px", [13.5, 12.5])]
+    #[case::tall_radio_far_out("radio", ("13px", "40px"), "5px", [13.5, 12.5])]
+    #[case::large_radio("radio", ("30px", "30px"), "2px", [16., 16.])]
+    #[case::large_radio_far_out("radio", ("30px", "30px"), "5px", [16., 16.])]
+    #[case::slightly_wide_radio("radio", ("16px", "13px"), "2px", [9., 9.])]
+    #[case::large_wide_radio("radio", ("30px", "20px"), "2px", [14., 13.])]
+    fn the_auto_ring_of_a_toggle_follows_the_drawn_control(
+        cx: &mut TestAppContext,
+        input_type: &str,
+        (width, height): (&str, &str),
+        offset: &str,
+        want: [f32; 2],
+    ) {
+        let props = [
+            ("outline_style", "auto"),
+            ("outline_offset", offset),
+            ("width", width),
+            ("height", height),
+        ];
+
+        let mut scene = scene_of(cx, toggle_tree(input_type, false, &props));
+
+        let radii: Vec<f32> = bands(&mut scene).iter().map(|band| band.radius).collect();
+        assert_eq!(radii, want);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::checkbox("checkbox", false)]
+    #[case::checked_checkbox("checkbox", true)]
+    #[case::radio("radio", false)]
+    #[case::checked_radio("radio", true)]
+    fn a_solid_outline_around_a_toggle_is_square(
+        cx: &mut TestAppContext,
+        input_type: &str,
+        checked: bool,
+    ) {
+        let props = [
+            ("outline_style", "solid"),
+            ("outline_width", "2px"),
+            ("outline_offset", "2px"),
+        ];
+
+        let mut scene = scene_of(cx, toggle_tree(input_type, checked, &props));
+
+        let radii: Vec<f32> = bands(&mut scene).iter().map(|band| band.radius).collect();
+        assert_eq!(radii, [0.]);
     }
 }

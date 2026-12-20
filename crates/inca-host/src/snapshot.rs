@@ -214,7 +214,7 @@ fn node(
     let source = document.tree().get(spec.id)?;
     let (text, role, name, description, states) = match &spec.tag {
         ElementTag::Text(content) => (Some(content.to_string()), None, None, None, None),
-        ElementTag::Container | ElementTag::TextControl { .. } => (
+        ElementTag::Container | ElementTag::TextControl { .. } | ElementTag::Toggle(_) => (
             None,
             document.role(spec.id).map(|role| role.as_str().to_owned()),
             Some(document.accessible_name(spec.id)),
@@ -394,6 +394,19 @@ mod tests {
 
         assert_eq!(snap.bounds, unit(input));
         assert_eq!(snap.text, None);
+    }
+
+    #[test]
+    fn a_checkbox_snapshots_with_its_role() {
+        let (_, snap) = snapshot_of_one(
+            "input",
+            |tree, id| {
+                tree.set_attribute(id, "type", "checkbox").unwrap();
+            },
+            &mut no_bounds,
+        );
+
+        assert_eq!(snap.role.as_deref(), Some("checkbox"));
     }
 
     #[test]

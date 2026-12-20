@@ -161,8 +161,7 @@ impl StyleCache {
     /// then those of the connected `<style>` elements by specificity, sheet order and rule order,
     /// and the node's own style last. An empty own value is ignored. A declaration of a shorthand
     /// replaces the longhands set before it. A node that no rule styles and an unknown id give the
-    /// node's own map, as does any node but the indicated focused one in a tree without a `<style>`
-    /// element.
+    /// node's own map.
     #[must_use]
     pub fn computed_style<'a>(&self, tree: &'a VirtualTree, id: NodeId) -> Cow<'a, StyleMap> {
         let Some(node) = tree.get(id) else {
@@ -170,13 +169,9 @@ impl StyleCache {
         };
         self.refresh(tree);
         let sheets = self.collected.borrow().sheets.clone();
-        let indicated = tree.is_focus_indicated(id);
-        if sheets.is_empty() && !indicated {
-            return Cow::Borrowed(node.style_props());
-        }
         let mut matched: Vec<(bool, u32, usize, usize, &Rule)> = Vec::new();
-        let user_agent = indicated.then_some(&self.user_agent).into_iter();
-        for (author, sheet_index, sheet) in user_agent.map(|sheet| (false, 0, sheet)).chain(
+        let user_agent = std::iter::once((false, 0, &self.user_agent));
+        for (author, sheet_index, sheet) in user_agent.chain(
             sheets
                 .iter()
                 .enumerate()
@@ -220,7 +215,6 @@ mod tests {
     use super::*;
     use crate::build_spec;
     use crate::set_style;
-    use crate::spec::{ColorSpec, OutlineSpec, OutlineStyleSpec};
     use crate::tests::{Fixture, SVG, node, num, text};
     use inca_node::tree::{FRAGMENT_TAG, TEXT_TAG};
 
@@ -308,116 +302,15 @@ mod tests {
         assert_eq!(f.computed(a, "display"), Some(text("flex")));
     }
 
-    /// Focuses `node` with its focus indicated.
-    fn focus_visibly(f: &mut Fixture, node: NodeId) {
-        f.tree.set_focus(Some(node));
-        f.tree.set_focus_indicated(true);
-    }
-
-    fn outline_of(f: &Fixture, node: NodeId) -> Option<OutlineSpec> {
-        build_spec(&f.tree, &f.cache, node).unwrap().style.outline
-    }
-
-    fn ring(style: OutlineStyleSpec, width: f64, offset: f64) -> OutlineSpec {
-        OutlineSpec {
-            style,
-            width,
-            offset,
-            color: Some(ColorSpec::opaque(0x10_10_10)),
-        }
-    }
-
     #[test]
-    fn an_indicated_focused_node_gets_the_user_agent_ring_without_a_style_element() {
+    fn a_text_input_the_user_agent_sheet_skips_borrows_its_own_map() {
         let mut f = Fixture::new();
-        let a = f.boxed("a");
-        focus_visibly(&mut f, a);
+        let id = f.add(f.root, "input", "a");
+        f.attr(id, "type", "text");
 
-        assert_eq!(
-            outline_of(&f, a),
-            Some(ring(OutlineStyleSpec::Auto, 1.0, 0.0))
-        );
-    }
+        let computed = f.cache.computed_style(&f.tree, id);
 
-    #[test]
-    fn a_focused_node_without_indication_gets_no_ring() {
-        let mut f = Fixture::new();
-        let a = f.boxed("a");
-        f.tree.set_focus(Some(a));
-
-        assert_eq!(outline_of(&f, a), None);
-    }
-
-    #[test]
-    fn a_node_that_is_not_the_indicated_focus_borrows_its_inline_map() {
-        let mut f = Fixture::new();
-        let a = f.boxed("a");
-        let b = f.boxed("b");
-        focus_visibly(&mut f, a);
-
-        assert!(matches!(
-            f.cache.computed_style(&f.tree, b),
-            Cow::Borrowed(_)
-        ));
-    }
-
-    #[test]
-    fn an_author_focus_visible_rule_restyles_the_ring_on_the_user_agent_width_and_color() {
-        let mut f = Fixture::new();
-        f.sheet(":focus-visible { outline-style: solid }");
-        let a = f.boxed("a");
-        focus_visibly(&mut f, a);
-
-        assert_eq!(
-            outline_of(&f, a),
-            Some(ring(OutlineStyleSpec::Solid, 1.0, 0.0))
-        );
-    }
-
-    #[rstest]
-    #[case::link("a", true, 1.0)]
-    #[case::link_without_href("a", false, 0.0)]
-    #[case::button("button", false, 0.0)]
-    #[case::div("div", false, 0.0)]
-    #[case::div_with_href("div", true, 0.0)]
-    fn the_ring_of_a_link_with_an_href_sits_one_pixel_out(
-        #[case] tag: &str,
-        #[case] href: bool,
-        #[case] offset: f64,
-    ) {
-        let mut f = Fixture::new();
-        let a = f.add(f.root, tag, "a");
-        if href {
-            f.attr(a, "href", "#");
-        }
-        focus_visibly(&mut f, a);
-
-        assert_eq!(
-            outline_of(&f, a),
-            Some(ring(OutlineStyleSpec::Auto, 1.0, offset))
-        );
-    }
-
-    #[rstest]
-    #[case::focus(":focus")]
-    #[case::lower_specificity("*")]
-    fn an_author_rule_removes_the_ring_whatever_its_specificity(#[case] selector: &str) {
-        let mut f = Fixture::new();
-        f.sheet(&format!("{selector} {{ outline: none }}"));
-        let a = f.boxed("a");
-        focus_visibly(&mut f, a);
-
-        assert_eq!(outline_of(&f, a), None);
-    }
-
-    #[test]
-    fn an_inline_outline_removes_the_ring() {
-        let mut f = Fixture::new();
-        let a = f.boxed("a");
-        set_style(&mut f.tree, a, "outline", "none").unwrap();
-        focus_visibly(&mut f, a);
-
-        assert_eq!(outline_of(&f, a), None);
+        assert!(matches!(computed, Cow::Borrowed(map) if map.is_empty()));
     }
 
     #[test]
