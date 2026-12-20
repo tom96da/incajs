@@ -146,7 +146,7 @@ mod tests {
         state.set_selection_range(3, 3, Direction::None);
     })]
     #[case::set_value(|state: &mut TextControlState| _ = state.set_value("other"))]
-    #[case::reset_value(|state: &mut TextControlState| _ = state.reset_value("other"))]
+    #[case::set_default_value(|state: &mut TextControlState| _ = state.set_default_value("other"))]
     #[case::apply(|state: &mut TextControlState| {
         state.apply(&state.insert("x", InputType::InsertText).unwrap());
     })]

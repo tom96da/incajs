@@ -191,24 +191,9 @@ impl TextControlState {
         true
     }
 
-    /// Replaces the text with `value` for a change of the children and ends the composition. The
-    /// selection keeps its UTF-16 offsets, clamped to the new text, and has no direction. A changed
-    /// text keeps the dirty flag. Returns whether the text changed.
-    pub(crate) fn reset_value(&mut self, value: &str) -> bool {
-        let value = self.lines.value(value);
-        if value == self.value {
-            return false;
-        }
-        let (start, end) = self.selection_utf16();
-        self.value = value;
-        self.set_selection_range(start, end, Direction::None);
-        self.composition = None;
-        true
-    }
-
-    /// Replaces the text with `value` for a change of the default and ends the composition. The
-    /// selection is clamped to the new text and keeps its direction, and the dirty flag stays.
-    /// Returns whether the text changed.
+    /// Replaces the text with `value` for a change of the default or of the children and ends the
+    /// composition. The selection is clamped to the new text and keeps its direction, and the dirty
+    /// flag stays. Returns whether the text changed.
     pub(crate) fn set_default_value(&mut self, value: &str) -> bool {
         let value = self.lines.value(value);
         if value == self.value {
@@ -378,33 +363,21 @@ mod tests {
         assert_eq!(state.stored_direction(), direction);
     }
 
-    /// `hello` with a reversed selection of `1..3`, a dirty flag and a composition, reset to `xy`.
-    fn reset_to_xy() -> TextControlState {
+    /// `hello` with a reversed selection of `1..3`, given the default `xy`.
+    fn default_to_xy() -> TextControlState {
         let mut state = at("hello", 1..3, true);
-        state.mark_dirty();
-        state.composition = Some(1..2);
-        assert!(state.reset_value("xy"));
+        assert!(state.set_default_value("xy"));
         state
     }
 
     #[test]
-    fn reset_value_clamps_the_selection() {
-        assert_eq!(reset_to_xy().selection(), 1..2);
+    fn set_default_value_clamps_the_selection() {
+        assert_eq!(default_to_xy().selection(), 1..2);
     }
 
     #[test]
-    fn reset_value_drops_the_direction() {
-        assert_eq!(reset_to_xy().stored_direction(), Direction::None);
-    }
-
-    #[test]
-    fn reset_value_keeps_the_dirty_flag() {
-        assert!(reset_to_xy().dirty());
-    }
-
-    #[test]
-    fn reset_value_ends_the_composition() {
-        assert_eq!(reset_to_xy().composition(), None);
+    fn set_default_value_keeps_the_direction() {
+        assert_eq!(default_to_xy().stored_direction(), Direction::Backward);
     }
 
     #[test]
@@ -441,30 +414,22 @@ mod tests {
     #[rstest]
     #[case::after_a_two_byte_char("éx", 1, "abc")]
     #[case::inside_the_new_pair("ab", 1, "😀x")]
-    fn reset_value_keeps_a_stored_unit_inside_a_surrogate_pair(
+    fn set_default_value_keeps_a_stored_unit_inside_a_surrogate_pair(
         #[case] old: &str,
         #[case] unit: u32,
         #[case] new: &str,
     ) {
         let mut state = caret_at(old, 0);
         state.set_selection_range(unit, unit, Direction::None);
-        assert!(state.reset_value(new));
+        assert!(state.set_default_value(new));
         assert_eq!(state.selection_utf16(), (unit, unit));
     }
 
     #[test]
-    fn reset_value_keeps_the_selection_of_a_longer_text() {
+    fn set_default_value_keeps_the_selection_of_a_longer_text() {
         let mut state = at("hello", 1..3, false);
-        assert!(state.reset_value("hello!"));
+        assert!(state.set_default_value("hello!"));
         assert_eq!(state.selection(), 1..3);
-    }
-
-    #[test]
-    fn reset_value_of_the_same_text_changes_nothing() {
-        let mut state = at("hello", 1..3, false);
-        state.composition = Some(1..2);
-        assert!(!state.reset_value("hello"));
-        assert_eq!(state.composition(), Some(1..2));
     }
 
     #[test]
