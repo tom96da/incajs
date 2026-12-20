@@ -6,9 +6,10 @@ import { createRequire } from "node:module";
 import path from "node:path";
 
 import dedent from "ts-dedent";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
+  loadIncaConfig,
   resolveAppConfig,
   resolveBuildConfig,
   resolveRuntimeConfig,
@@ -288,6 +289,12 @@ describe("resolveRuntimeConfig", () => {
     });
   });
 
+  it("resolves no frontend or bundler, so an invalid bundler passes", async () => {
+    const app = await makeApp({ inca: { bundler: 3 } });
+
+    await expect(resolveRuntimeConfig(app)).resolves.toEqual({});
+  });
+
   it("leaves dev out without dev", async () => {
     const app = await makeApp({ inca: { dev: { stackPaths: "absolute" } } });
 
@@ -410,5 +417,35 @@ describe("a frontend that a config names by module", () => {
         message: `"alpha" in inca.config.ts made ${shown}. it must make an object`,
       }),
     );
+  });
+});
+
+describe("one loaded config given to the three resolvers", () => {
+  it("runs no config or factory a second time", async () => {
+    const app = await makeApp({ name: "scratch-app" });
+    const counts = { config: 0, frontend: 0, bundler: 0 };
+    vi.stubGlobal("incaCounts", counts);
+    onTestFinished(() => void vi.unstubAllGlobals());
+    for (const name of ["frontend", "bundler"]) {
+      await writePackage(
+        app,
+        `counted-${name}`,
+        `export default () => (globalThis.incaCounts.${name}++, {});\n`,
+      );
+    }
+    await writeFile(
+      path.join(app, "inca.config.mjs"),
+      dedent`
+        globalThis.incaCounts.config++;
+        export default { frontend: "counted-frontend", bundler: "counted-bundler" };
+      `,
+    );
+
+    const loaded = await loadIncaConfig(app);
+    await resolveBuildConfig(app, loaded);
+    await resolveAppConfig(app, loaded);
+    await resolveRuntimeConfig(app, { loaded });
+
+    expect(counts).toEqual({ config: 1, frontend: 1, bundler: 1 });
   });
 });

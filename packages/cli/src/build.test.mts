@@ -1,10 +1,11 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import dedent from "ts-dedent";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { build } from "./build.mts";
@@ -89,6 +90,41 @@ describe("build", () => {
     await build({ cwd, entry: "unused", frontend: ALPHA, bundler });
 
     expect(bundler.seen?.runtimeConfig).not.toHaveProperty("dev");
+  });
+
+  const config = { outDir: "dist", entry: undefined, sourcemap: false };
+
+  it.each([
+    { given: "no config", options: {}, evaluations: 1 },
+    {
+      given: "a config and a runtime config",
+      options: { config, runtimeConfig: {} },
+      evaluations: 0,
+    },
+    { given: "a config and no runtime config", options: { config }, evaluations: 1 },
+  ])("given $given, has a config evaluation count of $evaluations", async (row) => {
+    const cwd = await realpath(await mkdtemp(path.join(tmpdir(), "inca-build-")));
+    onTestFinished(() => rm(cwd, { recursive: true, force: true }));
+    await writeFile(
+      path.join(cwd, "inca.config.mjs"),
+      dedent`
+        globalThis.incaCounts.config++;
+        export default {};
+      `,
+    );
+    const counts = { config: 0 };
+    vi.stubGlobal("incaCounts", counts);
+    onTestFinished(() => void vi.unstubAllGlobals());
+
+    await build({
+      cwd,
+      entry: "unused",
+      frontend: ALPHA,
+      bundler: makeFakeBundler(writeNothing),
+      ...row.options,
+    });
+
+    expect(counts.config).toBe(row.evaluations);
   });
 
   it("builds the entry synthesized for src/App.vue with src as the root", async () => {

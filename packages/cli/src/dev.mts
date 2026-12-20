@@ -7,6 +7,7 @@ import { styleText } from "node:util";
 
 import { withAppRoot } from "./config/appRoot.mts";
 import {
+  loadIncaConfig,
   requireStack,
   resolveAppConfig,
   resolveBuildConfig,
@@ -24,7 +25,7 @@ import { checkConfig } from "./printConfig.mts";
 import { retryOnEdit } from "./retryOnEdit.mts";
 import { watchForEdit } from "./watchForEdit.mts";
 import { workDirOf } from "./workDir.mts";
-import type { ResolvedAppConfig } from "./config/loader.mts";
+import type { LoadedConfig, ResolvedAppConfig } from "./config/loader.mts";
 import type { Bundler, BuildOutput, Frontend, HmrChannel } from "./types.mts";
 import type { EditWatch } from "./watchForEdit.mts";
 
@@ -78,11 +79,12 @@ const UNNAMED: readonly string[] = [
  */
 async function resolveMetadata(
   cwd: string,
+  loaded: LoadedConfig,
   stderr: NodeJS.WritableStream,
   signal: AbortSignal,
 ): Promise<ResolvedAppConfig | undefined> {
   try {
-    return await resolveAppConfig(cwd);
+    return await resolveAppConfig(cwd, loaded);
   } catch (error) {
     if (!(error instanceof IncaError) || !UNNAMED.includes(error.code)) throw error;
     if (!signal.aborted) warn(stderr, `running unnamed. ${error.message}`, STAMPED);
@@ -228,18 +230,19 @@ export async function dev(options: DevOptions): Promise<void> {
       stdout,
       stderr,
       async attempt(watch) {
-        const config = await resolveBuildConfig(cwd);
+        const loaded = await loadIncaConfig(cwd);
+        const config = await resolveBuildConfig(cwd, loaded);
         if (stopping) return undefined;
         const { frontend, bundler } = requireStack(config, options);
         watch.add(path.join(cwd, "src", frontend.appFile));
         const automaticEntry = options.entry === undefined && config.entry === undefined;
         const entry = options.entry ?? config.entry ?? (await resolveEntry(cwd, frontend));
         if (stopping) return undefined;
-        const metadata = await resolveMetadata(cwd, stderr, options.signal);
+        const metadata = await resolveMetadata(cwd, loaded, stderr, options.signal);
         if (stopping) return undefined;
         const runtimeConfig = metadata
           ? runtimeConfigOf(metadata, { dev: true })
-          : await resolveRuntimeConfig(cwd, { dev: true });
+          : await resolveRuntimeConfig(cwd, { dev: true, loaded });
         if (stopping) return undefined;
         return {
           entry,
