@@ -46,11 +46,12 @@ A `button` is a box that also takes keyboard focus.
 
 An `input` is a one-line text field, or for `type` `checkbox` and `radio` a drawn control.
 
-- Every `type` but `checkbox` and `radio` renders and is edited as a text field.
-  `type="password"` is drawn as one bullet for each UTF-16 code unit, and a copy or a cut does
-  nothing. A binding of `checked` sets the attribute for a truthy value or `""` and removes it for any other falsy value,
-  so a Checkbox matches `:default` while it has the attribute. The same holds for `selected` on an
-  `option`.
+- Every `type` but `checkbox` and `radio` renders as a text field. Only the text types, `number` and
+  the date and time types are edited as text; the other types draw their value and take no typed or
+  pasted text. `type="password"` is drawn as one bullet for each UTF-16 code unit, and a copy or a
+  cut does nothing.
+- A binding of `selected` on an `option` sets the attribute for a truthy value or `""` and removes
+  it for any other falsy value, so the `option` matches `:default` while it has the attribute.
 - A text field and a checkbox or radio button with `appearance: "none"` have no default size.
   Without a height in `:style` a text field is one line of its `fontSize` tall, and its width comes
   from `:style`. The text line sits at the top of the box.
@@ -58,12 +59,17 @@ An `input` is a one-line text field, or for `type` `checkbox` and `radio` a draw
 - With `appearance: "none"` the box draws only its own style, with no check mark and no dot.
   `background-image` and `url()` are not supported, so a `:checked` rule styles the box with
   colors and borders.
+- An arrow key that moves to another radio button fires the `blur` and `focus` of the move after
+  the `click` of that button.
 - The caret is a 1px bar in the text color and does not blink. The selection
   is a fixed light blue, and the `placeholder` shows in the text color at half
   opacity.
 - Cmd+Left, Cmd+Right, Cmd+Backspace, Ctrl+A and Ctrl+E on macOS, and a
   double-click word selection are unsupported.
 - `maxLength` and `size` are missing.
+
+A form submission fires `invalid` and `submit` and nothing more: it builds no `FormData`, navigates
+nowhere, and `submit()` does nothing. Handle `submit` to act on it.
 
 ### `textarea`
 
@@ -76,7 +82,8 @@ A `textarea` is a multi-line text field.
   - `form`
   - `labels`
 
-`reportValidity()` draws no message bubble. `validationMessage` is English and not localized.
+`reportValidity()` and a form submission blocked by an invalid control draw no message bubble.
+`validationMessage` is English and not localized.
 
 These elements have no validation members:
 
@@ -85,7 +92,20 @@ These elements have no validation members:
 - `fieldset`
 - `output`
 - `object`
-- `form`
+
+### `label`
+
+The control a `label` focuses takes the focus when the window next draws, after the `click` it
+receives.
+
+### `form`
+
+- `elements`, `length` and the named access are missing.
+- `method="dialog"` closes nothing.
+
+### `details`
+
+- A click on a `summary` does not open or close its `details`.
 
 ### `style`
 
@@ -106,7 +126,6 @@ drawn. You can also render one with `h("style", css)` or `<component is="style">
 - The host draws no look for `:hover` or `:active`.
 - `:hover` and `:active` change only while the app has an event listener, a
   focusable element or a rule that names them.
-- Submitting a form does not set `:user-invalid`.
 
 ### Accessibility
 
@@ -284,8 +303,9 @@ with the differences below.
   - `new Comment()`
   - `new DocumentFragment()`
 - An element of the HTML namespace is an instance of `HTMLElement` whatever its tag, except an
-  `input`, which is an instance of `HTMLInputElement`, and a `textarea`, which is an instance of
-  `HTMLTextAreaElement`. The interfaces of the other single tags are
+  `input`, which is an instance of `HTMLInputElement`, a `textarea`, which is an instance of
+  `HTMLTextAreaElement`, and a `form`, which is an instance of `HTMLFormElement`. The interfaces of
+  the other single tags are
   missing, for example:
   - `HTMLButtonElement`
   - `HTMLUnknownElement`

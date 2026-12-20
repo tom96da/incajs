@@ -198,7 +198,7 @@ only with the `test-support` feature of `inca-bridge`.
 | `documentNodeId` | `() => number` | The id of the document node. |
 | `headElement` | `(documentId: number) => number \| null` | The id of the first `head` child of the `html` element of a document node, the live one or a copy. `null` for a node that is no document or a document without one. Throws a `TypeError` for an unknown node. |
 | `bodyElement` | `(documentId: number) => number \| null` | The id of the body element of a document node: the first `body` or `frameset` child of its `html` element. `null` for a node that is no document or a document without one. Throws a `TypeError` for an unknown node. |
-| `interfacePrototypes` | `() => Record<string, object>` | A new object with no prototype at each call, holding the prototypes of the interfaces that the host defines under the keys `EventTarget`, `Window`, `Node`, `CharacterData`, `Text`, `Comment`, `Element`, `HTMLElement`, `HTMLInputElement`, `HTMLTextAreaElement`, `ForeignElement`, `DocumentFragment`, `Document` and `HTMLDocument`. `ForeignElement` is the prototype of an SVG or MathML element; it inherits `Element.prototype`, and no global names it. Core builds its handles on these objects and reads no global. |
+| `interfacePrototypes` | `() => Record<string, object>` | A new object with no prototype at each call, holding the prototypes of the interfaces that the host defines under the keys `EventTarget`, `Window`, `Node`, `CharacterData`, `Text`, `Comment`, `Element`, `HTMLElement`, `HTMLFormElement`, `HTMLInputElement`, `HTMLTextAreaElement`, `ForeignElement`, `DocumentFragment`, `Document` and `HTMLDocument`. `ForeignElement` is the prototype of an SVG or MathML element; it inherits `Element.prototype`, and no global names it. Core builds its handles on these objects and reads no global. |
 | `windowTargetId` | `() => string` | The target that names the window in `addEventListener`, `removeEventListener`, `dispatchEvent` and `__inca_targets__`. |
 | `signalId` | `(value: unknown) => number \| null` | The id of an `AbortSignal` object, `null` for any other value. It takes one value and throws nothing for it. |
 | `createNode` | `(tag: string, data?: string) => [object, number \| null, "template" \| null]` | Allocate a node and return the handle of the new node, as `nodeHandle` gives it. The tags `#text`, `#comment`, `#document` and `#fragment` make a node of that kind and any other tag makes an element of the HTML namespace. `data` is absent, `undefined`, `null` or a string, and a string becomes the data of a `#text` or `#comment` node. Throws for a tag that starts with `#` and is none of the four, and once every id has been used. Throws a `TypeError` for `data` with any other tag. A call that throws makes no node. Freed at the next frame unless inserted or held, see [Retained virtual tree](#retained-virtual-tree). |
@@ -212,7 +212,7 @@ only with the `test-support` feature of `inca-bridge`.
 | `replaceWithText` | `(nodeId: number, text: string) => [number \| null, number[][]]` | Replace all children of `nodeId` with one new `#text` node holding `text`, or with none for an empty `text`. Returns the id of the new node, or `null` for none, and the removed subtrees. Throws a `TypeError` for a `text` with a lone surrogate and changes nothing. |
 | `insertNodes` | `(nodeId: number, place: "append" \| "prepend" \| "before" \| "after" \| "replaceWith" \| "replaceChildren", nodes: (number \| string)[]) => [number[], number[][], [number \| null, number[]]] \| null` | Insert `nodes` at `place` of `nodeId`: `append` and `prepend` into `nodeId`, `before`, `after` and `replaceWith` next to it, `replaceChildren` as its only children. A number names a node, and a string makes a new `#text` node with the string as its data. `before`, `after` and `replaceWith` take the parent of `nodeId` and return `null` without a change for a node without one. Returns the ids of the new text nodes in order, the removed subtrees and `Placed`. A removed node is freed at the next frame unless re-inserted or held, see [Retained virtual tree](#retained-virtual-tree). Throws the errors of the list below the table, and a failure changes nothing and creates no node. |
 | `linkedNode` | `(nodeId: number, link: "parent" \| "first" \| "last" \| "previous" \| "next", elementOnly?: boolean) => number \| null` | The id of the parent, first child, last child, previous sibling or next sibling of `nodeId`, or `null` when there is none. With `elementOnly` true, the nearest element in that direction: the parent when it is an element, the first or last element child, the nearest element sibling. Throws a `TypeError` for an unknown node or another `link`. |
-| `nodeHandle` | `(nodeId: number) => [object, number \| null, "template" \| null] \| null` | Make the handle of a node: a new instance of the host class `NodeHandle`, on the stored prototype of the interface of the node (`HTMLInputElement` for an HTML `input`, `HTMLTextAreaElement` for an HTML `textarea`, `HTMLElement` for any other HTML element, the foreign element prototype for an SVG or MathML element, `Element` for any other element, `Text`, `Comment`, `DocumentFragment`, `HTMLDocument`), with the own property `__node_id`, which is read-only, hidden and fixed. Returns the handle, the top of the node's tree and `"template"` for an HTML `template`, `null` otherwise. The top is `null` for a connected node, otherwise the id of the top of its tree, the node itself when it has no parent. Makes no entry and no hold. `null` for an unknown node. The natives that make a node (`createNode`, `createElement`, `createElementNS`, `cloneNode` and `splitText`) build the handle of the new node the same way. |
+| `nodeHandle` | `(nodeId: number) => [object, number \| null, "template" \| null] \| null` | Make the handle of a node: a new instance of the host class `NodeHandle`, on the stored prototype of the interface of the node (`HTMLInputElement` for an HTML `input`, `HTMLTextAreaElement` for an HTML `textarea`, `HTMLFormElement` for an HTML `form`, `HTMLElement` for any other HTML element, the foreign element prototype for an SVG or MathML element, `Element` for any other element, `Text`, `Comment`, `DocumentFragment`, `HTMLDocument`), with the own property `__node_id`, which is read-only, hidden and fixed. Returns the handle, the top of the node's tree and `"template"` for an HTML `template`, `null` otherwise. The top is `null` for a connected node, otherwise the id of the top of its tree, the node itself when it has no parent. Makes no entry and no hold. `null` for an unknown node. The natives that make a node (`createNode`, `createElement`, `createElementNS`, `cloneNode` and `splitText`) build the handle of the new node the same way. |
 | `windowHandle` | `() => object` | Make the handle of the window: a new instance of the host class `WindowInstance` on the stored prototype of `Window`, with no own property. Makes no entry. |
 | `childNodeIds` | `(nodeId: number, elementOnly?: boolean) => number[]` | The ids of the children of `nodeId` in order. With `elementOnly` true, only the element children. Throws a `TypeError` for an unknown node. |
 | `childCount` | `(nodeId: number, elementOnly: boolean) => number` | The number of children of `nodeId`. With `elementOnly` true, only the elements. `0` for an unknown node. |
@@ -619,19 +619,26 @@ its number, or `null` for a value that is no signal.
   action of an event left uncanceled. `key` is `"Unidentified"` for an empty key, and a letter with
   Shift held is upper case when the platform gives no typed character.
 - `Tab` and `Shift+Tab` move focus, and Control, Alt and Meta cancel the move. The move focuses the
-  next or previous node that can take focus in tree order, or blurs at the end of the order. While
-  no node is focused, the move starts from the node of the last mouse press or the last focus. When
-  that node leaves the tree the start moves to the node before its place. From a node that no
-  longer takes focus, the move goes to the nearest node after its place in tree order that can take
-  focus, or with none after it to the first.
-- Enter clicks a focused enabled button or a focused link on key down. Space clicks the button on
-  key up with any modifier. An Enter click, a Space key down, a Space key up or
-  the button losing focus clears the pending Space. A button under a held
-  mouse press also takes one Space click on key up. A click, the mouse
-  release or the button losing focus ends the hold.
+  next or previous node that can take focus in tree order, or blurs at the end of the order. In a
+  radio button group the stop is the checked member when it is in the Tab order, else the member
+  focused last when it is in the Tab order, else every member in the Tab order. While no node is
+  focused, the move starts from the node of the last mouse press or the last focus. When that node
+  leaves the tree the start moves to the node before its place. From a node that no longer takes
+  focus, the move goes to the nearest node after its place in tree order that can take focus, or
+  with none after it to the first.
+- Enter clicks a focused enabled `button`, an `input` of type `submit`, `reset`, `button`, `image`,
+  `color` or `file`, or a focused link on key down. Enter on a checkbox, a radio button, a range or
+  an `input` edited as text runs implicit submission of its form. Space clicks a focused enabled
+  `button`, an `input` of those six types, a checkbox or a radio button on key up with any modifier.
+  An Enter click, a Space key down, a Space key up or
+  the clicked control losing focus clears the pending Space. A control that Space clicks also takes
+  one Space click on key up while under a held mouse press. A click, the mouse
+  release or that control losing focus ends the hold.
   A key click carries the payload of the click of a key, see [Mouse payload](#mouse-payload),
-  and `preventDefault()` in `keydown`, the `keypress` of Enter, or `keyup` of the `button` or the
-  link ends it.
+  and `preventDefault()` in `keydown`, the `keypress` of Enter, or `keyup` of the clicked control
+  or link ends it.
+- An arrow key on a focused radio button focuses the next or previous member of its group that
+  takes focus and clicks it.
 - The Menu key (`key` `"ContextMenu"`, also the U+0010 key of a Mac keyboard) and Shift+F10 (not on
   macOS) fire `contextmenu` on `keydown`, unless a listener canceled it. It targets the focused node
   with `clientX`/`clientY` at the center of its recorded box, or the deepest recorded box at (1, 1)
@@ -665,21 +672,24 @@ its number, or `null` for a value that is no signal.
 
 #### Text input
 
-- While an input is focused, the platform's text input and input method read and edit it in UTF-16
-  code units.
-- The default action of an uncanceled `keydown` at a focused input or textarea with no composition
-  edits it: the arrows, Home and End (Shift extends), Backspace by char and Delete by grapheme,
-  Secondary+A, C, X and V (Secondary is Command on macOS and Control elsewhere), the word moves and
-  deletes with the arrows, Backspace and Delete (Alt on macOS, Control elsewhere), and undo with
-  Secondary+Z and redo with Secondary+Shift+Z, or Control+Y outside macOS. In an input ArrowUp and
-  ArrowDown go to the start and the end. In a textarea Enter inserts a line break, ArrowUp,
-  ArrowDown, PageUp and PageDown move across rows, Home and End go to the ends of the row, and
-  Command+ArrowUp and ArrowDown on macOS or Control+Home and End elsewhere go to the start and the
-  end. Typed characters arrive after the walk, without control characters.
-- An uncanceled left `mousedown` on an input puts the caret at the nearest
-  stop, and Shift extends the selection. On macOS a Ctrl+click keeps a
+- While a `textarea` or an `input` edited as text is focused, the platform's text input and input
+  method read and edit it in UTF-16 code units.
+- The default action of an uncanceled `keydown` at a focused `textarea`, or an `input` of a text
+  type, `number` or a date or time type, with no composition edits it: the arrows, Home and End
+  (Shift extends), Backspace by char and Delete by grapheme, Secondary+A, C, X and V (Secondary is
+  Command on macOS and Control elsewhere), the word moves and deletes with the arrows, Backspace and
+  Delete (Alt on macOS, Control elsewhere), and undo with Secondary+Z and redo with
+  Secondary+Shift+Z, or Control+Y outside macOS. In an input ArrowUp and ArrowDown go to the start
+  and the end. In a textarea Enter inserts a line break, ArrowUp, ArrowDown, PageUp and PageDown
+  move across rows, Home and End go to the ends of the row, and Command+ArrowUp and ArrowDown on
+  macOS or Control+Home and End elsewhere go to the start and the end. Typed characters arrive
+  after the walk, without control characters. An `input` of any other type takes no edit key and no
+  typed text.
+- An uncanceled left `mousedown` on a `textarea` or an `input` edited as text puts the caret at the
+  nearest stop, and Shift extends the selection. On macOS a Ctrl+click keeps a
   selection it lands in and starts no drag. A move with the left button held
-  extends it until the release. Tab into an input selects its text.
+  extends it until the release. Tab into an `input` edited as text selects its text. An `input` of
+  another type draws no caret or selection.
 - `readonly` and `disabled` stop edits. A `readonly` input still moves its
   selection and copies. With a running composition it applies a selection
   only and leaves the composition open. A script that disables a composing
@@ -687,8 +697,9 @@ its number, or `null` for a value that is no signal.
 - An edit fires `beforeinput`, applies when no listener canceled it and the
   listeners left the value and the node, then fires `input`. A `beforeinput`
   of `insertCompositionText` is not cancelable. Backspace or
-  Delete with nothing to delete, typing into a `readonly` input and Enter
-  fire `beforeinput` only. A paste's `beforeinput` carries the clipboard text
+  Delete with nothing to delete and typing into a `readonly` input fire `beforeinput` only. Enter in
+  an `input` of a text type or `number` fires `beforeinput`, then the due `change` and implicit
+  submission when no listener canceled it. A paste's `beforeinput` carries the clipboard text
   as read and its `input` the inserted text.
 - The first mark of a composition fires `compositionstart` with the selected
   text. Each mark fires `compositionupdate`, `beforeinput` and `input`. A
@@ -729,10 +740,13 @@ its number, or `null` for a value that is no signal.
 - `dispatchEvent` runs the walk in the caller's context, so a listener can
   call it. It sets `target` and `isTrusted`, reads `type` and the flags
   (`bubbles`, `cancelable`, `composed`) from the event and returns the negated
-  canceled flag. Default actions and the job queue belong to the caller. The
+  canceled flag. Other default actions and the job queue belong to the caller. A `MouseEvent` of
+  type `click` runs the activation steps of its target: the toggle of a checkbox or radio button and
+  its `input` and `change`, the submission or reset of a form and the forwarding of a `label`. The
   walk writes no property of the event object, so a frozen event dispatches
   again.
-- `click()` walks a `click` event with the payload of the click of a key. A `click()` at a node
+- `click()` walks a `click` event with the payload of the click of a key and runs the activation
+  steps of its target. A `click()` at a node
   whose click is running returns at once, and so does one at a disabled form control.
 
 #### Event table
@@ -748,8 +762,10 @@ its number, or `null` for a value that is no signal.
 | `scroll` | none; every flag is false |
 | `focus`, `blur`, `focusin`, `focusout` | `relatedTarget` |
 | `keydown`, `keypress`, `keyup` | `key`, `repeat`, `isComposing`, modifier flags; `keypress` also `charCode`, `keyCode` and `which` of the typed character |
-| `beforeinput`, `input` | `data`, `inputType`, `isComposing` |
+| `beforeinput`, `input` | `data`, `inputType`, `isComposing`; the `input` of a checkbox or radio button has none |
 | `change` | none |
+| `submit` | `submitter` |
+| `reset` | none |
 | `compositionstart`, `compositionupdate`, `compositionend` | `data` |
 
 `wheel` negates the platform's `deltaX` and `deltaY`, `deltaZ` is 0 and `deltaMode` is 0 or 1.

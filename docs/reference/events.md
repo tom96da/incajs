@@ -57,6 +57,7 @@ and `returnValue`. The three flags depend on the event:
 | `beforeinput`, composition events | yes     | yes        | yes      |
 | `input`                           | yes     | no         | yes      |
 | `change`                          | yes     | no         | no       |
+| `submit`, `reset`                 | yes     | yes        | no       |
 
 - A `beforeinput` of `insertCompositionText` is not cancelable.
 - `timeStamp` counts milliseconds since the app was loaded, on the clock of
@@ -163,10 +164,6 @@ rules, with the differences below.
 - `hidden="until-found"` counts as shown.
 - After the last node, Tab leaves nothing focused and the next Tab starts at
   the first node. Focus stays in the window.
-
-## Constraint validation
-
-A form submission fires no `invalid` event.
 
 ## Dispatching events
 
