@@ -95,18 +95,20 @@ feature, a notification with one of these names runs the request and is not rela
 | `waitIdle` | none | `null` | Runs the queued jobs and the requested frame callbacks, then draws a frame. A timer is not waited for. |
 
 A node is `{"id": number, "tag": string, "text": string | null, "role": string | null, "name":
-string | null, "description": string | null, "states": object | null, "attributes": object,
-"bounds": {"x", "y", "width", "height"} | null, "children": [node]}`. `text` is the content of a
-`#text` node and `null` for every other node. `role` is the role of an element and `null` for an
-element with none and for a text node. `name` is the accessible name of an element, `""` when it has
-none, and `null` for a text node. `description` is the accessible description of an element, `""`
-when it has none, and `null` for a text node. `states` holds the states of an element that are set,
-and is `null` for a text node: `disabled`, `required`, `readOnly` and `busy` as `true`, `checked`
-and `pressed` as `true`, `false` or `"mixed"`, `expanded` and `selected` as `true` or `false`,
-`invalid` as `true`, `"grammar"` or `"spelling"`, and `current` as `true`, `"page"`, `"step"`,
-`"location"`, `"date"` or `"time"`. An element with no state set has `{}`, and an `aria-hidden`
-element keeps its states. `bounds` is the border box in window coordinates, in logical pixels, or
-the box of a text node's text, and `null` for a node the last frame did not draw.
+string | null, "description": string | null, "states": object | null, "checked"?: boolean,
+"attributes": object, "bounds": {"x", "y", "width", "height"} | null, "children": [node]}`. `text`
+is the content of a `#text` node and `null` for every other node. `checked` is the checkedness of a
+checkbox or radio button `input`, and every other node has no such key. `role` is the role of an
+element and `null` for an element with none and for a text node. `name` is the accessible name of an
+element, `""` when it has none, and `null` for a text node. `description` is the accessible
+description of an element, `""` when it has none, and `null` for a text node. `states` holds the
+states of an element that are set, and is `null` for a text node: `disabled`, `required`, `readOnly`
+and `busy` as `true`, `checked` and `pressed` as `true`, `false` or `"mixed"`, `expanded` and
+`selected` as `true` or `false`, `invalid` as `true`, `"grammar"` or `"spelling"`, and `current` as
+`true`, `"page"`, `"step"`, `"location"`, `"date"` or `"time"`. An element with no state set has
+`{}`, and an `aria-hidden` element keeps its states. `bounds` is the border box in window
+coordinates, in logical pixels, or the box of a text node's text, and `null` for a node the last
+frame did not draw.
 
 ### From the host
 
