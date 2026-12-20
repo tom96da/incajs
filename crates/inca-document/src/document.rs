@@ -10,6 +10,7 @@ use std::rc::Rc;
 use inca_node::{NodeId, VirtualTree};
 use inca_style::StyleCache;
 
+use crate::form::FormFlags;
 use crate::semantics::{Controllers, Labels, Owns};
 use crate::text::History;
 use crate::text_controls::SelectionEvents;
@@ -77,6 +78,12 @@ pub struct DocumentState {
     /// The node a script asked to capture the mouse pointer. Its `gotpointercapture` fires before
     /// the next pointer event. Changed only through the capture requests of the document.
     pub(crate) capture_request: Option<NodeId>,
+    /// The radio button an arrow key is about to click. Set through
+    /// [`Self::expect_arrow_click`] and taken by the next activation.
+    pub(crate) arrow_click: Option<NodeId>,
+    /// The forms that are being submitted or locked for reset. Changed only through the
+    /// operations of the document.
+    pub(crate) forms: FormFlags,
     /// The text states of the text controls, created on first use. Read through
     /// [`Self::text_control`] and changed only through the operations of the document.
     pub(crate) text_controls: HashMap<NodeId, TextControlState>,
@@ -130,6 +137,8 @@ impl DocumentState {
             reveals: RevealQueue::default(),
             last_event_id: 0,
             capture_request: None,
+            arrow_click: None,
+            forms: FormFlags::default(),
             text_controls: HashMap::new(),
             history: History::default(),
             selection_events: SelectionEvents::default(),

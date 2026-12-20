@@ -31,18 +31,32 @@ impl DocumentState {
         if !self.tree.get(control).is_some_and(is_labelable) {
             return Vec::new();
         }
-        let root = self.tree.ancestors(control).last().unwrap_or(control);
+        self.labels_of_tree(control)
+            .get(&control)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// The labeled control of the element `label`, `None` for a `label` that labels nothing.
+    pub(crate) fn labeled_control(&self, label: NodeId) -> Option<NodeId> {
+        self.labels_of_tree(label)
+            .iter()
+            .find_map(|(&control, labels)| labels.contains(&label).then_some(control))
+    }
+
+    /// The labels of the tree of `node`.
+    fn labels_of_tree(&self, node: NodeId) -> Rc<Labels> {
+        let root = self.tree.ancestors(node).last().unwrap_or(node);
         let key = (self.revision(), root);
         let mut cache = self.labels.borrow_mut();
-        let labels = match &*cache {
+        match &*cache {
             Some((revision, top, labels)) if (*revision, *top) == key => Rc::clone(labels),
             _ => {
                 let labels = Rc::new(labels_under(&self.tree, root));
                 *cache = Some((key.0, key.1, Rc::clone(&labels)));
                 labels
             }
-        };
-        labels.get(&control).cloned().unwrap_or_default()
+        }
     }
 }
 

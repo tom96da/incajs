@@ -125,9 +125,11 @@ tree and its style.
 - the pointer capture request that waits for the next pointer event;
 - the event model: the event vocabulary and payloads as plain data, event targets, the listener
   registry, the signals and the dispatch algorithm, and key codes;
+- activation, and the submission and reset state of a form;
 - the text-control model: value, selection, composition, edit operations, the undo history and the
   queued selection events;
-- the style warnings: the sink and the rules for what it receives;
+- the warnings: the sink, the rules for the style warnings it receives, and the line of an invalid
+  form control that interactive validation skips;
 - box and scroll geometry as plain numbers;
 - the platform switch: whether the rules of macOS apply, which a test overrides;
 - the revision, a number that grows with every change a frame reads.

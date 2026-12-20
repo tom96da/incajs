@@ -6,6 +6,7 @@
 use inca_node::{NodeId, VirtualTree};
 use inca_style::StyleCache;
 
+use super::model::{LastInput, takes_keyboard_input};
 use super::{FocusModel, FocusPlan, FocusReveal, FocusStep, FocusTransition, PendingFocus, Start};
 
 /// A plan being built, with the platform focus it leaves after each step.
@@ -52,6 +53,33 @@ impl FocusModel {
             scroll,
             visible: Some(visible),
         });
+    }
+
+    /// Queues the focus a `label` asks for its `control`. A `trusted` click indicates it as a
+    /// pointer focus does, and any other one as `focus()` with no option does.
+    pub fn request_label_focus(&mut self, tree: &VirtualTree, control: NodeId, trusted: bool) {
+        if trusted {
+            let indicated =
+                self.last_input == LastInput::Keyboard || takes_keyboard_input(tree, control);
+            self.request_focus_visible(control, true, indicated);
+        } else {
+            self.request_focus(control, true);
+        }
+    }
+
+    /// Queues that the first of `nodes` that takes focus at the next frame should be focused, as
+    /// [`Self::request_focus_visible`] does. The nodes before it are kept as skipped.
+    pub fn request_focus_first(&mut self, nodes: Vec<NodeId>, scroll: bool, visible: bool) {
+        self.pending.push_back(PendingFocus::First {
+            nodes,
+            scroll,
+            visible,
+        });
+    }
+
+    /// Takes the nodes that the frames since the last call skipped.
+    pub(crate) fn take_skipped(&mut self) -> Vec<NodeId> {
+        std::mem::take(&mut self.skipped)
     }
 
     /// Queues that `node_id` should be blurred next frame. Applying it
@@ -115,11 +143,15 @@ impl FocusModel {
         let mut replay = self.replay_from(tree, draft.platform);
         for request in pending {
             // Only a node that takes focus gets it.
-            let focused = self.replay_request(tree, &mut replay, request, |node| {
+            let focused = self.replay_request(tree, &mut replay, &request, |node| {
                 self.tracked.contains(&node)
             });
+            if let PendingFocus::First { ref nodes, .. } = request {
+                self.skipped
+                    .extend(nodes.iter().take_while(|&&node| Some(node) != focused));
+            }
             match request {
-                PendingFocus::Focus { scroll, .. } => {
+                PendingFocus::Focus { scroll, .. } | PendingFocus::First { scroll, .. } => {
                     if let Some(node) = focused {
                         self.indicate(node, replay.indicated);
                         draft.focus(node);
@@ -187,8 +219,11 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use crate::tests::{FakeWindow, apply_frame, rooted_tree};
+    use crate::DocumentState;
+    use crate::tests::{BODY, FakeWindow, RecordingView, apply_frame, page, rooted_tree};
     use inca_style::set_style;
+    use rstest::rstest;
+    use std::collections::HashMap;
     use std::collections::HashSet;
 
     fn applied(
@@ -466,5 +501,104 @@ mod tests {
 
         assert_eq!(transitions, [(None, Some(other))]);
         assert_eq!(surface.focus, Some(other));
+    }
+
+    /// The focused node of `document` and whether its focus is indicated, after a frame.
+    fn after_frame(document: &mut DocumentState) -> (Option<NodeId>, bool) {
+        let _ = document.plan_focus_frame();
+        let focused = document.focus.focused;
+        (
+            focused,
+            focused.is_some_and(|node| document.tree().is_focus_indicated(node)),
+        )
+    }
+
+    #[rstest]
+    #[case::trusted_checkbox("<input id=t type=checkbox>", true, false, false)]
+    #[case::trusted_text_input("<input id=t>", true, false, true)]
+    #[case::trusted_after_a_key("<input id=t type=checkbox>", true, true, true)]
+    #[case::untrusted_checkbox("<input id=t type=checkbox>", false, false, true)]
+    fn a_label_focus_is_indicated_as_the_click_asks(
+        #[case] markup: &str,
+        #[case] trusted: bool,
+        #[case] after_key: bool,
+        #[case] want: bool,
+    ) {
+        let (mut document, ids) = page(markup);
+        let _ = document.plan_focus_frame();
+        if after_key {
+            document.key_pressed(true);
+        }
+
+        document.request_label_focus(ids["t"], trusted);
+
+        assert_eq!(after_frame(&mut document), (Some(ids["t"]), want));
+    }
+
+    /// A tracked document with the buttons `a`, `b` and `c`, `a` with the attributes `first`.
+    fn buttons(first: &str) -> (DocumentState, HashMap<String, NodeId>) {
+        let (mut document, ids) = page(&format!(
+            "<button id=a {first}></button><button id=b></button><button id=c></button>"
+        ));
+        let _ = document.plan_focus_frame();
+        (document, ids)
+    }
+
+    #[rstest]
+    #[case::the_first("", "a")]
+    #[case::a_hidden_first_is_passed_over(r#"style="display: none""#, "b")]
+    fn a_focus_of_the_first_takes_the_first_node_that_takes_focus(
+        #[case] first: &str,
+        #[case] want: &str,
+    ) {
+        let (mut document, ids) = buttons(first);
+
+        document.request_focus_first(vec![ids["a"], ids["b"]], false, true);
+
+        assert_eq!(after_frame(&mut document).0, Some(ids[want]));
+    }
+
+    #[test]
+    fn a_focus_of_the_first_with_no_focusable_node_keeps_the_focus() {
+        let (mut document, ids) = buttons("disabled");
+        document.request_focus(ids["c"], false);
+        let _ = document.plan_focus_frame();
+
+        document.request_focus_first(vec![ids["a"]], false, true);
+
+        assert_eq!(after_frame(&mut document).0, Some(ids["c"]));
+    }
+
+    #[rstest]
+    #[case::freed(true)]
+    #[case::removed(false)]
+    fn a_node_that_goes_before_the_frame_leaves_a_focus_of_the_first(#[case] freed: bool) {
+        let (mut document, ids) = buttons("");
+        let lines = document.record_warnings();
+        document.request_focus_first(vec![ids["a"], ids["b"]], false, true);
+
+        if freed {
+            let _released = document.destroy_node(&mut RecordingView::default(), ids["a"]);
+        } else {
+            document
+                .remove_child(&RecordingView::default(), BODY, ids["a"])
+                .unwrap();
+        }
+
+        assert_eq!(after_frame(&mut document).0, Some(ids["b"]));
+        assert_eq!(*lines.borrow(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_focus_of_the_first_whose_nodes_all_went_is_dropped() {
+        let (mut document, ids) = buttons("");
+        let lines = document.record_warnings();
+        document.request_focus_first(vec![ids["a"]], false, true);
+
+        let _released = document.destroy_node(&mut RecordingView::default(), ids["a"]);
+
+        assert!(!document.focus.has_queued_work());
+        assert_eq!(after_frame(&mut document).0, None);
+        assert_eq!(*lines.borrow(), Vec::<String>::new());
     }
 }

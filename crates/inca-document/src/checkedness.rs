@@ -21,6 +21,13 @@ pub struct PreActivation {
     previous: Option<NodeId>,
 }
 
+impl PreActivation {
+    /// Whether the `input` was checked before the activation.
+    pub(crate) const fn was_checked(self) -> bool {
+        self.checked
+    }
+}
+
 impl DocumentState {
     /// Sets the checkedness of the `input` `node` for a script write, and its dirty checkedness
     /// flag. Checking a radio button unchecks the rest of its group.

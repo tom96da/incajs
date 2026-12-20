@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The sink of the style warnings, the record of the lines each node has printed, and the
+//! The sink of the warning lines, the record of the lines each node has printed, and the
 //! operations of the document that report through them.
 
 use std::collections::{HashMap, HashSet};
@@ -11,7 +11,7 @@ use inca_node::{NodeId, VirtualNode, VirtualTree};
 
 use crate::DocumentState;
 
-/// Receives the style warning lines. A node prints each line once. The sink writes to stderr by
+/// Receives the warning lines. A node prints each style line once. The sink writes to stderr by
 /// default.
 pub(crate) struct StyleWarnings {
     sink: Rc<dyn Fn(&str)>,
@@ -66,7 +66,7 @@ impl StyleWarnings {
 }
 
 impl DocumentState {
-    /// Replaces the sink that receives the style warning lines. The default sink writes to stderr.
+    /// Replaces the sink that receives the warning lines. The default sink writes to stderr.
     pub fn set_warning_sink(&mut self, sink: Rc<dyn Fn(&str)>) {
         self.warnings.set_sink(sink);
     }
@@ -78,7 +78,7 @@ impl DocumentState {
         }
     }
 
-    /// Sets a sink that keeps each style warning line in the returned list.
+    /// Sets a sink that keeps each warning line in the returned list.
     // State of one test.
     #[allow(clippy::disallowed_types)]
     #[cfg(any(test, feature = "test-support"))]
