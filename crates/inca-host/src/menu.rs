@@ -21,7 +21,7 @@ const QUIT_KEYSTROKE: &str = "secondary-q";
 /// The binding of [`QUIT_KEYSTROKE`], with `secondary-` resolved for the running platform.
 fn quit_binding(cx: &App) -> KeyBinding {
     KeyBinding::load(QUIT_KEYSTROKE, Box::new(Quit), None, false, None, cx)
-        .expect("a valid quit keystroke")
+        .expect("the quit keystroke parses")
 }
 
 /// One entry per top-level menu.

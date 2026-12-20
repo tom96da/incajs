@@ -121,9 +121,9 @@ pub(crate) fn install_load_signal(ctx: &Ctx<'_>, signal: Rc<LoadSignal>) -> JsRe
         Function::new(
             ctx.clone(),
             move |ctx: Ctx<'_>, failed: JsValue<'_>| -> JsResult<()> {
-                let failed = failed
-                    .as_bool()
-                    .ok_or_else(|| Exception::throw_type(&ctx, "setLoadFailed takes a boolean"))?;
+                let failed = failed.as_bool().ok_or_else(|| {
+                    Exception::throw_type(&ctx, "the load failure flag is not a boolean")
+                })?;
                 signal.failed.set(failed);
                 if failed {
                     signal.failures.set(signal.failures.get().wrapping_add(1));
@@ -397,24 +397,19 @@ mod tests {
         assert!(flag.failed());
     }
 
+    const NOT_A_BOOLEAN: &str = "TypeError: the load failure flag is not a boolean";
+
     #[rstest]
-    #[case::string("'true'")]
-    #[case::number("1")]
-    #[case::undefined("undefined")]
-    #[case::null("null")]
-    #[case::no_argument("")]
-    fn set_load_failed_throws_for_a_non_boolean(#[case] arg: &str) {
+    #[case::string("'true'", NOT_A_BOOLEAN)]
+    #[case::number("1", NOT_A_BOOLEAN)]
+    #[case::undefined("undefined", NOT_A_BOOLEAN)]
+    #[case::null("null", NOT_A_BOOLEAN)]
+    // rquickjs words the arity error.
+    #[case::no_argument("", "TypeError: ")]
+    fn set_load_failed_throws_for_a_non_boolean(#[case] arg: &str, #[case] expected: &str) {
         let (engine, _flag) = flag_engine(true);
-        engine
-            .eval::<()>(&format!(
-                r"
-                globalThis.threw = false;
-                try {{ __inca_dev__.setLoadFailed({arg}); }}
-                catch (e) {{ globalThis.threw = e instanceof TypeError; }}
-                "
-            ))
-            .unwrap();
-        assert!(engine.eval::<bool>("globalThis.threw;").unwrap(), "{arg:?}");
+        let thrown = thrown_by(&engine, &format!("__inca_dev__.setLoadFailed({arg})"));
+        assert!(thrown.starts_with(expected), "{arg:?}: {thrown}");
     }
 
     #[rstest]

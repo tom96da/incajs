@@ -80,12 +80,13 @@ pub enum ReadError {
 }
 
 impl ReadError {
-    /// `<file>: <cause>`.
-    fn summary(&self) -> String {
-        match self {
-            Self::Io(file, err) => format!("{}: {err}", file.display()),
-            Self::Parse(file, err) => format!("{}: {}", file.display(), err.inner()),
-        }
+    /// The warning line: `` ignoring `<file>`: <cause> ``.
+    fn warning_line(&self) -> String {
+        let (file, cause): (_, &dyn std::fmt::Display) = match self {
+            Self::Io(file, err) => (file, err),
+            Self::Parse(file, err) => (file, err.inner()),
+        };
+        format!("ignoring `{}`: {cause}", file.display())
     }
 
     /// `<file>: <cause>`, with the path to the value before the cause of a
@@ -94,7 +95,7 @@ impl ReadError {
     /// parser could not name.
     pub(crate) fn report(&self) -> String {
         match self {
-            Self::Io(..) => self.summary(),
+            Self::Io(file, err) => format!("{}: {err}", file.display()),
             Self::Parse(file, err) => {
                 format!(
                     "{}: {}: {}",
@@ -169,10 +170,10 @@ pub fn read(entry_path: &Path) -> AppConfig {
 }
 
 /// The config of a finished read, or the default after the failure is named on stderr as
-/// `ignoring <file>: <cause>`.
+/// `` ignoring `<file>`: <cause> ``.
 pub(crate) fn or_default(read: Result<AppConfig, ReadError>) -> AppConfig {
     read.unwrap_or_else(|err| {
-        eprintln!("ignoring {}", err.summary());
+        eprintln!("{}", err.warning_line());
         AppConfig::default()
     })
 }
@@ -421,17 +422,29 @@ mod tests {
     }
 
     #[test]
-    fn the_summary_of_a_parse_error_leaves_the_path_out() {
-        let app = app_dir("summary", Some(r#"{"window":{"width":"wide"}}"#));
+    fn the_warning_of_an_unreadable_config_quotes_the_file_before_the_cause() {
+        let app = app_dir("warn-io", None);
+        let file = app.join(CONFIG_FILE_NAME);
+        fs::create_dir(&file).unwrap();
 
-        let summary = try_read(&entry(&app)).unwrap_err().summary();
+        let line = try_read(&entry(&app)).unwrap_err().warning_line();
+
+        let cause = fs::read_to_string(&file).unwrap_err();
+        assert_eq!(line, format!("ignoring `{}`: {cause}", file.display()));
+    }
+
+    #[test]
+    fn the_warning_of_a_parse_error_leaves_the_path_to_the_value_out() {
+        let app = app_dir("warn-parse", Some(r#"{"window":{"width":"wide"}}"#));
+
+        let line = try_read(&entry(&app)).unwrap_err().warning_line();
 
         let file = app.join(CONFIG_FILE_NAME);
-        assert!(
-            summary.starts_with(&format!("{}: ", file.display())),
-            "{summary}"
+        let cause = parse(r#"{"window":{"width":"wide"}}"#).unwrap_err();
+        assert_eq!(
+            line,
+            format!("ignoring `{}`: {}", file.display(), cause.inner())
         );
-        assert!(!summary.contains(r#"["window""#), "{summary}");
     }
 
     #[test]
