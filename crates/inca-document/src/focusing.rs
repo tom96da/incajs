@@ -46,28 +46,36 @@ impl DocumentState {
     /// Queues that `node_id` should be focused next frame, scrolled into view with `scroll`. See
     /// [`FocusModel::request_focus`].
     pub fn request_focus(&mut self, node_id: NodeId, scroll: bool) {
+        self.forget_checked_groups();
         self.focus.request_focus(node_id, scroll);
+        self.focus.note_queued_owners(&self.tree);
         self.changes += 1;
     }
 
     /// Like [`Self::request_focus`], with the `focusVisible` option: `visible` true indicates the
     /// focus and false does not, except that a node that is already indicated stays indicated.
     pub fn request_focus_visible(&mut self, node_id: NodeId, scroll: bool, visible: bool) {
+        self.forget_checked_groups();
         self.focus.request_focus_visible(node_id, scroll, visible);
+        self.focus.note_queued_owners(&self.tree);
         self.changes += 1;
     }
 
     /// Queues the focus a `label` asks for its `control`, `trusted` as the click on the label.
     /// See [`FocusModel::request_label_focus`].
     pub fn request_label_focus(&mut self, control: NodeId, trusted: bool) {
+        self.forget_checked_groups();
         self.focus.request_label_focus(control, trusted);
+        self.focus.note_queued_owners(&self.tree);
         self.changes += 1;
     }
 
     /// Queues a focus of the first of `nodes` that takes focus. See
     /// [`FocusModel::request_focus_first`].
     pub fn request_focus_first(&mut self, nodes: Vec<NodeId>, scroll: bool, visible: bool) {
+        self.forget_checked_groups();
         self.focus.request_focus_first(nodes, scroll, visible);
+        self.focus.note_queued_owners(&self.tree);
         self.changes += 1;
     }
 
@@ -169,6 +177,7 @@ impl DocumentState {
     /// publishes the drawn focus. Each invalid form control that the frame skips, since it cannot
     /// take focus, sends one warning line. See [`FocusModel::plan_frame`].
     pub fn plan_focus_frame(&mut self) -> FocusPlan {
+        self.forget_checked_groups();
         let plan = self.focus.plan_frame(&self.tree, &self.style);
         let skipped = self.focus.take_skipped();
         for (node, control) in skipped
@@ -203,10 +212,36 @@ impl DocumentState {
     /// Plans a Tab move from the document, `backward` or forward, and drops the reveals of earlier
     /// focus calls. Returns the node that takes focus. See [`FocusModel::plan_tab`].
     pub fn plan_tab(&mut self, backward: bool) -> (Option<NodeId>, FocusPlan) {
+        self.forget_checked_groups();
         let root = self.document();
         let (target, plan) = self.focus.plan_tab(&self.tree, &self.style, root, backward);
         self.reveals.follow_plan(&plan);
         (target, plan)
+    }
+
+    /// Plans a move of focus from the radio button `node` to the next member of its group,
+    /// `forward` in tree order. Returns the node that takes focus. See
+    /// [`FocusModel::plan_radio_step`].
+    pub fn plan_radio_step(&mut self, node: NodeId, forward: bool) -> (Option<NodeId>, FocusPlan) {
+        self.forget_checked_groups();
+        let (target, plan) = self
+            .focus
+            .plan_radio_step(&self.tree, &self.style, node, forward);
+        self.reveals.follow_plan(&plan);
+        (target, plan)
+    }
+
+    /// Drops the member focused last of each radio button group that a checkedness change since
+    /// the last call dropped it for. Call it before the focus model reads or records one.
+    pub(crate) fn forget_checked_groups(&mut self) {
+        let changes = self.tree.take_checked_changes();
+        for key in &changes.checked {
+            self.focus.forget_radio_group(&self.tree, key);
+        }
+        for (key, node) in &changes.unchecked {
+            self.focus
+                .forget_if_remembered(&self.tree, &self.style, key, *node);
+        }
     }
 
     /// Takes focus from `node_id` and every node below it, with the reveals a focus asked for.

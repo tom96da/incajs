@@ -107,6 +107,83 @@ impl FakeWindow {
     }
 }
 
+/// A document of `markup` under `body`, and the window that shows it.
+pub(crate) struct Shown {
+    pub(crate) document: DocumentState,
+    ids: HashMap<String, NodeId>,
+    pub(crate) window: FakeWindow,
+}
+
+impl Shown {
+    /// The window after its first frame.
+    pub(crate) fn new(markup: &str) -> Self {
+        let (document, ids) = page(markup);
+        let mut shown = Self {
+            document,
+            ids,
+            window: FakeWindow::default(),
+        };
+        shown.frame();
+        shown
+    }
+
+    /// The node with the `id` `name`.
+    pub(crate) fn id(&self, name: &str) -> NodeId {
+        self.ids[name]
+    }
+
+    /// The `id` that `node` had in the markup.
+    pub(crate) fn name(&self, node: Option<NodeId>) -> &str {
+        self.ids
+            .iter()
+            .find(|&(_, &id)| Some(id) == node)
+            .map_or("none", |(name, _)| name)
+    }
+
+    pub(crate) fn frame(&mut self) {
+        self.document.observe_focus(self.window.focus);
+        let plan = self.document.plan_focus_frame();
+        self.window.apply(&plan);
+    }
+
+    /// A `focus()` of `name` and the frame that applies it.
+    pub(crate) fn focus(&mut self, name: &str) {
+        self.document.request_focus(self.id(name), false);
+        self.frame();
+    }
+
+    /// A Tab press, forward or `backward`. Returns the `id` of the node it focuses.
+    pub(crate) fn tab(&mut self, backward: bool) -> &str {
+        self.document.observe_focus(self.window.focus);
+        let (target, plan) = self.document.plan_tab(backward);
+        self.window.apply(&plan);
+        self.name(target)
+    }
+
+    /// The Tab press into the group of `markup`: forward from the field `a` before it, or
+    /// `backward` from the field `z` after it.
+    pub(crate) fn enter(&mut self, backward: bool) -> &str {
+        self.focus(if backward { "z" } else { "a" });
+        self.tab(backward)
+    }
+}
+
+/// The radio buttons `r1` to `r3` of the group `g` between the fields `a` and `z`, each with the
+/// attributes of its place in `extra`.
+pub(crate) fn radios(extra: [&str; 3]) -> String {
+    let [r1, r2, r3] = extra;
+    format!(
+        concat!(
+            "<input id=a>",
+            "<input type=radio name=g id=r1 {}>",
+            "<input type=radio name=g id=r2 {}>",
+            "<input type=radio name=g id=r3 {}>",
+            "<input id=z>"
+        ),
+        r1, r2, r3
+    )
+}
+
 /// An element `tag` with `tabindex="0"` and the `type` `kind` under `body`.
 pub(crate) fn focusable(tree: &mut VirtualTree, tag: &str, kind: Option<&str>) -> NodeId {
     let id = tree.create_node(tag).unwrap();

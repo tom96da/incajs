@@ -9,7 +9,7 @@ use std::collections::{HashSet, VecDeque};
 use inca_node::{NodeId, VirtualTree};
 use inca_style::StyleCache;
 
-use super::Start;
+use super::{RadioMemory, Start};
 use inca_node::form::input_kind;
 
 /// What changed since [`FocusModel::plan_frame`] was last called.
@@ -133,6 +133,8 @@ pub struct FocusModel {
     /// The nodes of a `First` request that the last frames passed over, since they could not take
     /// focus.
     pub(super) skipped: Vec<NodeId>,
+    /// The member focused last of each radio button group.
+    pub(super) radio: RadioMemory,
 }
 
 impl FocusModel {
@@ -358,6 +360,7 @@ impl FocusModel {
         self.tracked.remove(&node_id);
         self.tab_dirty.remove(&node_id);
         self.drop_requests(|node| node == node_id);
+        self.radio.drop_members(|node| node == node_id);
         if self.focused == Some(node_id) {
             // The node is gone: nothing left to dispatch a "blur" to.
             self.focused = None;
@@ -371,6 +374,7 @@ impl FocusModel {
     pub fn drop_focus_in(&mut self, tree: &VirtualTree, node_id: NodeId) {
         let inside = |id: NodeId| tree.ancestors(id).any(|ancestor| ancestor == node_id);
         self.drop_requests(inside);
+        self.radio.drop_members(inside);
         if let Some(held) = self.held().filter(|&id| inside(id)) {
             self.blur_owed = Some(held);
         }

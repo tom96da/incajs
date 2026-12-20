@@ -17,7 +17,9 @@ impl FocusModel {
     /// reported by the next [`Self::plan_frame`]. Returns the node that takes focus and a plan that
     /// changes no handle. The move also drops the scroll requests of earlier focus calls. From a
     /// node that no longer takes focus, the move goes to the nearest stop after its place in tree
-    /// order (before it when `backward`), or forward with none after it to the first stop.
+    /// order (before it when `backward`), or forward with none after it to the first stop. A radio
+    /// button group has one stop, its checked member or else the one focused last, and every member
+    /// is a stop while it has neither.
     pub fn plan_tab(
         &mut self,
         tree: &VirtualTree,
@@ -43,6 +45,7 @@ impl FocusModel {
             }
             stack.extend(node.children().iter().rev());
         }
+        self.radio_stops(tree, &mut stops);
         let target = match (start, from.zip(from_at)) {
             (Some(Start::Press { .. }), Some((node, at))) => {
                 after_press(&stops, node, at, backward)
@@ -60,6 +63,7 @@ impl FocusModel {
             }
             None => self.start = None,
         }
+        self.record_planned(tree, target);
         let plan = FocusPlan {
             steps: vec![target.map_or(FocusStep::Blur, FocusStep::Focus)],
             reveal: FocusReveal::Replace(None),
