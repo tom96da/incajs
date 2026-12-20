@@ -154,10 +154,16 @@ impl Element for Outlined {
                 } else {
                     BorderStyle::Solid
                 };
+                // A square corner stays square however far the outline lies from the box.
+                let radius = if base > 0.0 {
+                    base + offset + width
+                } else {
+                    0.0
+                };
                 self.paint_band(
                     window,
                     bounds.dilate(px((offset + width) as f32)),
-                    base + offset + width,
+                    radius,
                     width,
                     color,
                     border,
@@ -216,6 +222,22 @@ mod tests {
         let mut scene = scene_of(cx, tree_of(&props));
 
         assert!(bands(&mut scene)[0].dashed);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::solid("solid")]
+    #[case::dashed("dashed")]
+    fn an_outline_around_a_square_box_has_square_corners(cx: &mut TestAppContext, style: &str) {
+        let props = [
+            ("outline_style", style),
+            ("outline_width", "2px"),
+            ("outline_offset", "3px"),
+        ];
+
+        let mut scene = scene_of(cx, tree_of(&props));
+
+        assert_eq!(bands(&mut scene)[0].radius, 0.);
     }
 
     #[gpui::test]
