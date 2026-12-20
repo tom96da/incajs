@@ -354,6 +354,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use inca_document::platform;
+    use inca_node::NodeId;
     use rstest::rstest;
     use serde_json::json;
 
@@ -475,35 +476,48 @@ mod tests {
         assert_eq!(got, json!([0, 3]));
     }
 
+    /// The selected bytes of the text state of the `input` that `body` names, read on the host,
+    /// since a type without a selection gives a script none.
+    fn selected_after(body: &str) -> Option<std::ops::Range<usize>> {
+        let (id, host) = member_json(&format!(
+            "const input = mk('input');\n{body}\nreturn input.__node_id;"
+        ));
+        let id: NodeId = serde_json::from_value(id).unwrap();
+        host.document.with(
+            |document, id| {
+                document
+                    .text_control(id)
+                    .map(inca_document::TextControlState::selection)
+            },
+            id,
+        )
+    }
+
     #[test]
     fn select_on_a_checkbox_does_nothing() {
-        let got = on_input(
+        let got = selected_after(
             r"
             input.value = 'abc';
             input.setAttribute('type', 'checkbox');
             input.select();
-            input.setAttribute('type', 'text');
-            return [input.selectionStart, input.selectionEnd];
             ",
         );
 
-        assert_eq!(got, json!([3, 3]));
+        assert_eq!(got, Some(3..3));
     }
 
     #[test]
     fn select_on_an_email_input_selects_the_value() {
-        let got = on_input(
+        let got = selected_after(
             r"
             input.value = 'abc';
             input.setSelectionRange(1, 1);
             input.setAttribute('type', 'email');
             input.select();
-            input.setAttribute('type', 'text');
-            return [input.selectionStart, input.selectionEnd];
             ",
         );
 
-        assert_eq!(got, json!([0, 3]));
+        assert_eq!(got, Some(0..3));
     }
 
     #[test]

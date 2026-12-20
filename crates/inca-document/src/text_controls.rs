@@ -102,6 +102,37 @@ impl DocumentState {
         Ok(())
     }
 
+    /// Writes `value` into the text control `node` for a change of its default: as no user edit,
+    /// with no selection event. The undo history of `node` follows a new text.
+    pub(crate) fn set_clean_value(&mut self, node: NodeId, value: &str) {
+        let old = self
+            .text_control(node)
+            .map_or_else(String::new, |state| state.value().to_owned());
+        let replaced = self.edit_text_control(node, |state| state.set_default_value(value));
+        if replaced && let Some(state) = self.text_controls.get(&node) {
+            self.history.close();
+            self.history.rewritten(node, &old, state.value());
+        }
+        self.publish_control_state(node, false);
+    }
+
+    /// Gives the `input` `node` the value of its `value` attribute, sanitized by its type, unless
+    /// its dirty flag is set.
+    pub(crate) fn apply_default_value(&mut self, node: NodeId) {
+        let Some(input) = self.tree.get(node).filter(|node| node.is_html("input")) else {
+            return;
+        };
+        if self.text_control(node).is_some_and(TextControlState::dirty) {
+            return;
+        }
+        let value = input
+            .attributes()
+            .get("value")
+            .map_or_else(String::new, AttributeValue::text);
+        let value = self.sanitized_value(node, &value);
+        self.set_clean_value(node, &value);
+    }
+
     /// Replaces the range `range` (UTF-16 code units), else the selection, of the text control
     /// `node` with `replacement` for a script. The selection follows `mode`, the composition ends
     /// and the undo steps of `node` are dropped.

@@ -6,9 +6,7 @@
 //! context of a node, then puts the parsed nodes in place and reports each node that leaves the
 //! tree.
 
-use inca_node::{
-    AttributeValue, MarkupNamespace, NodeId, ParsedHtml, TreeError, VirtualNode, VirtualTree,
-};
+use inca_node::{MarkupNamespace, NodeId, ParsedHtml, TreeError, VirtualNode, VirtualTree};
 use inca_style::set_style_text;
 
 use crate::{DocumentState, View};
@@ -272,23 +270,16 @@ impl DocumentState {
 }
 
 /// The steps that follow a parse once its nodes are in place: prints the style warnings of the
-/// parse, gives an `input` the typed text of its `value` attribute, sanitized by its type, gives a
-/// `textarea` the text of its children and frees the result fragment, which is empty.
+/// parse, gives an `input` the value of its `value` attribute, gives a `textarea` the text of its
+/// children and frees the result fragment, which is empty.
 fn finish(state: &mut DocumentState, parsed: &ParsedHtml) {
     for (node_id, line) in &parsed.warnings {
         state.warn_style(*node_id, line);
     }
     for node in &parsed.nodes {
-        let typed = state
-            .tree
-            .get(node.id)
-            .filter(|input| input.is_html("input"))
-            .and_then(|input| input.attributes().get("value"))
-            .and_then(AttributeValue::as_str)
-            .map(str::to_owned);
-        if let Some(typed) = typed {
-            let typed = state.sanitized_value(node.id, &typed);
-            state.seed_text_control_value(node.id, &typed);
+        let input = state.tree.get(node.id);
+        if input.is_some_and(|input| input.attributes().contains_key("value")) {
+            state.apply_default_value(node.id);
         }
     }
     let ids: Vec<NodeId> = parsed.nodes.iter().map(|node| node.id).collect();
@@ -428,8 +419,9 @@ mod tests {
         let (document, ids) = crate::tests::page(r#"<input id="t" value="ab" required>"#);
 
         let control = document.tree().control_state(ids["t"]).unwrap();
+        let text = document.text_control(ids["t"]).unwrap();
 
-        assert_eq!(control.value(), "ab");
+        assert_eq!((control.value(), text.selection()), ("ab", 0..0));
         assert!(!control.is_user_edit() && !control.has_user_validity());
     }
 
