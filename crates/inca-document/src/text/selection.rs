@@ -3,6 +3,7 @@
 
 //! The direction of the selection of a text control, and its offsets in UTF-16 code units.
 
+use crate::platform;
 use std::cmp::Ordering;
 use std::ops::Range;
 
@@ -98,14 +99,18 @@ impl TextControlState {
         self.upstream = false;
     }
 
-    /// The direction of the selection. Where `macos` does not hold, no direction reads as
-    /// forward.
+    /// The direction of the selection. Off macOS, no direction reads as forward.
     #[must_use]
-    pub fn direction(&self, macos: bool) -> Direction {
+    pub fn direction(&self) -> Direction {
         match self.direction {
-            Direction::None if !macos => Direction::Forward,
+            Direction::None if !platform::macos() => Direction::Forward,
             direction => direction,
         }
+    }
+
+    /// The direction as it is stored, with no platform rule applied.
+    pub(crate) fn stored_direction(&self) -> Direction {
+        self.direction
     }
 }
 
@@ -114,6 +119,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
+    use crate::platform::force_macos;
     use crate::tests::{at, caret_at, upstream_caret};
     use crate::{InputType, Motion, Unit};
     use rstest::rstest;
@@ -194,11 +200,12 @@ mod tests {
         #[case] macos: bool,
         #[case] want: Direction,
     ) {
+        let _platform = force_macos(macos);
         let state = TextControlState {
             direction: stored,
             ..TextControlState::default()
         };
-        assert_eq!(state.direction(macos), want);
+        assert_eq!(state.direction(), want);
     }
 
     /// A state over `value` after `set_selection_range(start, end, direction)`.
@@ -227,7 +234,7 @@ mod tests {
 
         assert_eq!(state.selection(), bytes);
         assert_eq!(state.selection_utf16(), units);
-        assert_eq!(state.direction(true), direction);
+        assert_eq!(state.stored_direction(), direction);
     }
 
     #[rstest]
@@ -237,10 +244,11 @@ mod tests {
         #[case] macos: bool,
         #[case] read: Direction,
     ) {
+        let _platform = force_macos(macos);
         let state = ranged("abcd", 1, 3, Direction::None);
 
         assert_eq!(state.direction, Direction::None);
-        assert_eq!(state.direction(macos), read);
+        assert_eq!(state.direction(), read);
     }
 
     #[test]
@@ -267,11 +275,11 @@ mod tests {
     }
 
     fn move_right(state: &mut TextControlState) {
-        state.motion(Motion::Forward, false, false);
+        state.motion(Motion::Forward, false);
     }
 
     fn move_left(state: &mut TextControlState) {
-        state.motion(Motion::Back, false, false);
+        state.motion(Motion::Back, false);
     }
 
     #[rstest]

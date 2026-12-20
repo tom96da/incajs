@@ -19,12 +19,11 @@ impl EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let macos = cfg!(target_os = "macos");
         self.cells.document.with_mut(
-            |document, (node, anchor, focus, macos)| {
-                document.select_text_control_bytes(node, anchor, focus, macos);
+            |document, (node, anchor, focus)| {
+                document.select_text_control_bytes(node, anchor, focus);
             },
-            (node, anchor, focus, macos),
+            (node, anchor, focus),
         );
         self.text_changed(node, window, cx);
     }

@@ -344,7 +344,7 @@ mod tests {
         let mut document = textarea_document();
         append_text(&mut document, NODE_IN_TREE, "abc");
         if dirty {
-            document.set_text_control_value(NODE_IN_TREE, "xyz", false);
+            document.set_text_control_value(NODE_IN_TREE, "xyz");
         }
 
         let copy = document.clone_node(NODE_IN_TREE, false).unwrap();
@@ -355,7 +355,7 @@ mod tests {
     #[test]
     fn a_dirty_copy_of_a_textarea_ignores_a_change_of_its_children() {
         let mut document = textarea_document();
-        document.set_text_control_value(NODE_IN_TREE, "xyz", false);
+        document.set_text_control_value(NODE_IN_TREE, "xyz");
         let copy = document.clone_node(NODE_IN_TREE, false).unwrap();
 
         append_text(&mut document, copy, "more");
@@ -560,11 +560,11 @@ mod tests {
     fn free_ids_drops_the_queued_selection_events_and_the_schedule_of_the_freed_nodes() {
         let mut state = crate::tests::inputs_document();
         let mut view = RecordingView::default();
-        state.set_text_control_value(3, "x", false);
-        state.set_text_control_value(4, "y", false);
+        state.set_text_control_value(3, "x");
+        state.set_text_control_value(4, "y");
 
         free_ids(&mut state, &mut view, &[3]);
-        state.set_text_control_value(3, "z", false);
+        state.set_text_control_value(3, "z");
 
         assert_eq!(
             state.take_selection_events(),

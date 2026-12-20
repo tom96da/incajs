@@ -13,13 +13,12 @@ use crate::dispatch::EventDispatcher;
 impl EventDispatcher {
     /// Puts the caret of the text control `target` under the mouse press `mouse`, extends the
     /// selection with Shift and starts a drag. Only the left button does.
-    /// A press that opens the context menu on `macos` keeps a selection it lands in or on
-    /// its edge and starts no drag.
+    /// A press that opens the context menu keeps a selection it lands in or on its edge and starts
+    /// no drag.
     pub(crate) fn input_press(
         &self,
         target: NodeId,
         mouse: &MousePayload,
-        macos: bool,
         window: &mut Window,
         cx: &mut App,
     ) {
@@ -32,7 +31,6 @@ impl EventDispatcher {
                 control: mouse.modifiers.control(),
                 ..gpui::Modifiers::none()
             },
-            macos,
         );
         let (offset, upstream) =
             self.text_control_offset_at(target, mouse.client_x, mouse.client_y);
@@ -50,10 +48,10 @@ impl EventDispatcher {
         };
         if places {
             self.cells.document.with_mut(
-                |document, (target, offset, extend, upstream, macos)| {
-                    document.place_text_control_caret(target, offset, extend, upstream, macos);
+                |document, (target, offset, extend, upstream)| {
+                    document.place_text_control_caret(target, offset, extend, upstream);
                 },
-                (target, offset, extend, upstream, macos),
+                (target, offset, extend, upstream),
             );
         }
         if !menu {
@@ -75,8 +73,7 @@ impl EventDispatcher {
         let (offset, upstream) = self.text_control_offset_at(node, mouse.client_x, mouse.client_y);
         self.cells.document.with_mut(
             |document, (node, offset, upstream)| {
-                let macos = cfg!(target_os = "macos");
-                document.place_text_control_caret(node, offset, true, upstream, macos);
+                document.place_text_control_caret(node, offset, true, upstream);
             },
             (node, offset, upstream),
         );
@@ -91,6 +88,7 @@ mod tests {
     use crate::tests::input::{InputScene, input_scene, mouse_of};
     use crate::tests::input::{cancel, cut_of, set_attributes};
     use gpui::{MouseButton, TestAppContext, VisualTestContext};
+    use inca_document::platform::force_macos;
     use inca_node::NodeId;
     use inca_test_macros::gpui_cases;
 
@@ -116,19 +114,14 @@ mod tests {
     }
 
     /// Presses the left button with Control held at x 13 on the input, which holds `selection`.
-    fn control_press(
-        s: &InputScene,
-        cx: &mut TestAppContext,
-        macos: bool,
-        selection: (usize, usize),
-    ) {
+    fn control_press(s: &InputScene, cx: &mut TestAppContext, selection: (usize, usize)) {
         s.select(selection.0, selection.1);
         let mut mouse = mouse_of(13.0, 0, false);
         mouse.modifiers = mouse.modifiers.set(inca_document::Modifiers::CONTROL, true);
         s.in_window(cx, |scene, window, cx| {
             scene
                 .dispatcher
-                .input_press(scene.input, &mouse, macos, window, cx);
+                .input_press(scene.input, &mouse, window, cx);
         });
     }
 
@@ -145,7 +138,8 @@ mod tests {
         want: (usize, usize),
     ) {
         let s = input_scene(cx, "abcd");
-        control_press(&s, cx, macos, selection);
+        let _platform = force_macos(macos);
+        control_press(&s, cx, selection);
         assert_eq!(s.state().selection(), want.0..want.1);
     }
 
@@ -160,7 +154,8 @@ mod tests {
         dragged: bool,
     ) {
         let s = input_scene(cx, "abcd");
-        control_press(&s, cx, macos, selection);
+        let _platform = force_macos(macos);
+        control_press(&s, cx, selection);
         let pressed = s.state().selection();
         s.move_to(cx, 25.0);
         assert_eq!(s.state().selection() != pressed, dragged);

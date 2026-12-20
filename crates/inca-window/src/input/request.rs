@@ -28,12 +28,11 @@ impl EventDispatcher {
         match request {
             InputRequest::Select(range) => {
                 let range = self.text_control_state(node).range_from_utf16(&range);
-                let macos = cfg!(target_os = "macos");
                 self.cells.document.with_mut(
-                    |document, (node, start, end, macos)| {
-                        document.select_text_control_bytes(node, start, end, macos);
+                    |document, (node, start, end)| {
+                        document.select_text_control_bytes(node, start, end);
                     },
-                    (node, range.start, range.end, macos),
+                    (node, range.start, range.end),
                 );
                 self.text_changed(node, window, cx);
             }

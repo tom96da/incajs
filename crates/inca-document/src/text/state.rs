@@ -4,6 +4,7 @@
 //! The text, caret, selection and composition of a text control, in byte offsets of its value on
 //! char boundaries, with the conversions to the UTF-16 code units of the platform's text input.
 
+use crate::platform;
 use std::ops::Range;
 
 use inca_node::input_text::LineBreaks;
@@ -265,9 +266,9 @@ impl TextControlState {
     }
 
     /// Moves the caret, and the selection end with it while `extend` holds.
-    /// `macos` makes Shift+Home and Shift+End extend the selection to the
-    /// target and keep its far end.
-    pub(crate) fn motion(&mut self, motion: Motion, extend: bool, macos: bool) {
+    /// On macOS Shift+Home and Shift+End extend the selection to the target and keep its far
+    /// end.
+    pub(crate) fn motion(&mut self, motion: Motion, extend: bool) {
         let caret = self.caret();
         let collapses = !extend && !self.selection.is_empty();
         let target = match motion {
@@ -284,7 +285,7 @@ impl TextControlState {
         let target = self.clamp(target);
         if !extend {
             self.select(target, target);
-        } else if macos
+        } else if platform::macos()
             && matches!(
                 motion,
                 Motion::Start | Motion::End | Motion::RowStart(_) | Motion::RowEnd { .. }
@@ -377,6 +378,7 @@ mod tests {
 
     use super::*;
     use crate::InputType;
+    use crate::platform::force_macos;
     use crate::tests::{at, caret_at, lines_at, upstream_caret};
     use rstest::rstest;
 
@@ -411,7 +413,7 @@ mod tests {
         state.composition = Some(0..1);
         assert!(state.set_value("abc"));
         assert_eq!(state.selection(), 3..3);
-        assert_eq!(state.direction(true), Direction::None);
+        assert_eq!(state.stored_direction(), Direction::None);
         assert_eq!(state.composition(), None);
     }
 
@@ -439,7 +441,7 @@ mod tests {
         let mut state = caret_at(value, 0);
         state.select(anchor, focus);
         assert_eq!(state.selection(), want);
-        assert_eq!(state.direction(true), direction);
+        assert_eq!(state.stored_direction(), direction);
     }
 
     #[rstest]
@@ -471,10 +473,11 @@ mod tests {
         #[case] want: Range<usize>,
         #[case] direction: Direction,
     ) {
+        let _platform = force_macos(macos);
         let mut state = at("abcd", selection, reversed);
-        state.motion(motion, extend, macos);
+        state.motion(motion, extend);
         assert_eq!(state.selection(), want);
-        assert_eq!(state.direction(true), direction);
+        assert_eq!(state.stored_direction(), direction);
     }
 
     #[rstest]
@@ -494,7 +497,7 @@ mod tests {
         #[case] want: Range<usize>,
     ) {
         let mut state = at("foo bar baz", selection, reversed);
-        state.motion(motion, extend, false);
+        state.motion(motion, extend);
         assert_eq!(state.selection(), want);
     }
 
@@ -514,17 +517,19 @@ mod tests {
         #[case] want: Range<usize>,
         #[case] direction: Direction,
     ) {
+        let _platform = force_macos(macos);
         let mut state = lines_at("abc\ndefg\nhi", 6..6);
-        state.motion(motion, extend, macos);
+        state.motion(motion, extend);
         assert_eq!(state.selection(), want);
-        assert_eq!(state.direction(true), direction);
+        assert_eq!(state.stored_direction(), direction);
     }
 
     #[test]
     fn to_does_not_follow_the_macos_rule_of_home_and_end() {
+        let _platform = force_macos(true);
         let mut state = lines_at("abc\ndefg\nhi", 4..6);
         state.direction = Direction::Backward;
-        state.motion(Motion::To(9), true, true);
+        state.motion(Motion::To(9), true);
         assert_eq!(state.selection(), 6..9);
     }
 
@@ -545,15 +550,16 @@ mod tests {
         #[case] want: Range<usize>,
         #[case] direction: Direction,
     ) {
+        let _platform = force_macos(macos);
         let mut state = lines_at("abc\ndefg\nhi", selection);
         state.direction = if reversed {
             Direction::Backward
         } else {
             Direction::Forward
         };
-        state.motion(motion, true, macos);
+        state.motion(motion, true);
         assert_eq!(state.selection(), want);
-        assert_eq!(state.direction(true), direction);
+        assert_eq!(state.stored_direction(), direction);
     }
 
     #[rstest]
@@ -562,7 +568,7 @@ mod tests {
     #[case::back(Motion::Back)]
     fn a_motion_without_the_flag_clears_upstream(#[case] motion: Motion) {
         let mut state = upstream_caret();
-        state.motion(motion, false, false);
+        state.motion(motion, false);
         assert!(!state.upstream());
     }
 
@@ -577,13 +583,13 @@ mod tests {
 
     #[test]
     fn a_macos_extension_clamps_a_target_past_the_text() {
+        let _platform = force_macos(true);
         let mut state = caret_at("x", 0);
         state.motion(
             Motion::RowEnd {
                 at: 6,
                 upstream: false,
             },
-            true,
             true,
         );
         assert_eq!(state.selection(), 0..1);
@@ -597,6 +603,7 @@ mod tests {
         #[case] row_upstream: bool,
         #[case] want: bool,
     ) {
+        let _platform = force_macos(true);
         let mut state = lines_at("aaaa bbbb cccc", 5..8);
         state.direction = direction;
         state.upstream = !row_upstream;
@@ -605,7 +612,6 @@ mod tests {
                 at: 10,
                 upstream: row_upstream,
             },
-            true,
             true,
         );
         assert_eq!(state.selection(), 5..10);
@@ -628,7 +634,7 @@ mod tests {
 
     #[test]
     fn reset_value_drops_the_direction() {
-        assert_eq!(reset_to_xy().direction(true), Direction::None);
+        assert_eq!(reset_to_xy().stored_direction(), Direction::None);
     }
 
     #[test]

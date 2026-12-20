@@ -81,10 +81,7 @@ fn selection_of(host: &Shared, node: NodeId) -> ((u32, u32), Direction) {
         |document, node| {
             let new_control = TextControlState::default();
             let state = document.text_control(node).unwrap_or(&new_control);
-            (
-                state.selection_utf16(),
-                state.direction(cfg!(target_os = "macos")),
-            )
+            (state.selection_utf16(), state.direction())
         },
         node,
     )
@@ -118,13 +115,7 @@ fn offset<'js>(ctx: &Ctx<'js>, value: Option<&Value<'js>>) -> JsResult<u32> {
 fn set_range(host: &Shared, node: NodeId, start: u32, end: u32, direction: Direction) {
     host.document.with_mut(
         |document, (node, start, end, direction)| {
-            document.set_text_control_selection_range(
-                node,
-                start,
-                end,
-                direction,
-                cfg!(target_os = "macos"),
-            );
+            document.set_text_control_selection_range(node, start, end, direction);
         },
         (node, start, end, direction),
     );
@@ -328,13 +319,7 @@ fn install_range_text<'js>(
             change(ctx, host, node, target, || {
                 let done = host.document.with_mut(
                     |document, (node, replacement, range, mode): (_, String, _, _)| {
-                        document.set_text_control_range_text(
-                            node,
-                            &replacement,
-                            range,
-                            mode,
-                            cfg!(target_os = "macos"),
-                        )
+                        document.set_text_control_range_text(node, &replacement, range, mode)
                     },
                     (node, replacement.clone(), range, mode),
                 );
@@ -368,6 +353,7 @@ pub(crate) fn install_selection_members<'js>(
 mod tests {
     #![allow(clippy::unwrap_used)]
 
+    use inca_document::platform;
     use rstest::rstest;
     use serde_json::json;
 
@@ -375,11 +361,9 @@ mod tests {
     use crate::test_support::{engine_with_bindings, json_of, member_error, member_json};
 
     /// What `selectionDirection` reads for a selection with no direction.
-    const NO_DIRECTION: &str = if cfg!(target_os = "macos") {
-        "none"
-    } else {
-        "forward"
-    };
+    fn no_direction() -> &'static str {
+        if platform::macos() { "none" } else { "forward" }
+    }
 
     /// The result of `body` over `mk('input')` named `input`.
     fn on_input(body: &str) -> serde_json::Value {
@@ -416,7 +400,7 @@ mod tests {
     fn a_new_input_has_the_default_direction_of_the_platform() {
         let got = on_input("return input.selectionDirection;");
 
-        assert_eq!(got, json!(NO_DIRECTION));
+        assert_eq!(got, json!(no_direction()));
     }
 
     #[rstest]
@@ -448,8 +432,8 @@ mod tests {
     #[rstest]
     #[case::forward("input.selectionDirection = 'forward';", "forward")]
     #[case::backward("input.selectionDirection = 'backward';", "backward")]
-    #[case::unknown_name("input.selectionDirection = 'bogus';", NO_DIRECTION)]
-    #[case::range_without_direction("input.setSelectionRange(1, 2);", NO_DIRECTION)]
+    #[case::unknown_name("input.selectionDirection = 'bogus';", no_direction())]
+    #[case::range_without_direction("input.setSelectionRange(1, 2);", no_direction())]
     fn a_direction_is_forward_backward_or_none(#[case] code: &str, #[case] expected: &str) {
         let got = on_input(&format!(
             r"
@@ -692,7 +676,7 @@ mod tests {
             ",
         );
 
-        assert_eq!(got, json!([0, 0, NO_DIRECTION]));
+        assert_eq!(got, json!([0, 0, no_direction()]));
     }
 
     #[test]

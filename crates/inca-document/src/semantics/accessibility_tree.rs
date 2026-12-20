@@ -3,6 +3,7 @@
 
 //! The accessibility tree as plain data keyed by node id, kept until the document changes.
 
+use crate::platform;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -166,7 +167,7 @@ impl DocumentState {
     /// value to announce is in the tree of one call only.
     #[must_use]
     pub fn frame_accessibility_tree(&self) -> Rc<AccessibilityTree> {
-        if !self.macos {
+        if !platform::macos() {
             return self.accessibility_tree();
         }
         let key = (self.revision(), self.tree.interaction_generation());

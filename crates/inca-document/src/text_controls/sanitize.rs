@@ -20,8 +20,7 @@ impl DocumentState {
             .map_or_else(String::new, |state| state.value().to_owned());
         let value = self.sanitized_value(node, &old);
         if value != old {
-            let macos = self.macos;
-            self.changed_text(node, Source::Write, macos, |state| state.set_value(&value));
+            self.changed_text(node, Source::Write, |state| state.set_value(&value));
             self.history.rewritten(node, &old, &value);
         }
         // The published value depends on the type, also when its text stays.
@@ -93,7 +92,7 @@ mod tests {
         #[case] want: &str,
     ) {
         let mut document = typed_input(kind, more);
-        document.set_text_control_value(NODE_IN_TREE, written, false);
+        document.set_text_control_value(NODE_IN_TREE, written);
 
         assert_eq!(state_of_node(&document, NODE_IN_TREE).0, want);
         assert_eq!(published(&document).0, want);
@@ -163,7 +162,7 @@ mod tests {
         #[case] want: &str,
     ) {
         let mut document = typed_input("range", &[]);
-        document.set_text_control_value(NODE_IN_TREE, "50", false);
+        document.set_text_control_value(NODE_IN_TREE, "50");
         document.set_attribute(NODE_IN_TREE, name, limit).unwrap();
 
         assert_eq!(state_of_node(&document, NODE_IN_TREE).0, want);
@@ -173,7 +172,7 @@ mod tests {
     #[test]
     fn a_value_attribute_change_of_a_range_sanitizes_its_value_on_the_new_step_base() {
         let mut document = typed_input("range", &[("step", "2"), ("value", "0")]);
-        document.set_text_control_value(NODE_IN_TREE, "4", false);
+        document.set_text_control_value(NODE_IN_TREE, "4");
         document.set_attribute(NODE_IN_TREE, "value", "1").unwrap();
 
         assert_eq!(state_of_node(&document, NODE_IN_TREE).0, "5");
@@ -202,7 +201,7 @@ mod tests {
     #[test]
     fn a_limit_change_of_a_number_leaves_its_value() {
         let mut document = typed_input("number", &[]);
-        document.set_text_control_value(NODE_IN_TREE, "50", false);
+        document.set_text_control_value(NODE_IN_TREE, "50");
         document.set_attribute(NODE_IN_TREE, "min", "60").unwrap();
 
         assert_eq!(state_of_node(&document, NODE_IN_TREE).0, "50");

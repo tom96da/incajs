@@ -226,7 +226,7 @@ impl InputScene {
     pub(crate) fn select(&self, anchor: usize, focus: usize) {
         self.cells.document.with_mut(
             |document, (input, anchor, focus)| {
-                document.select_text_control_bytes(input, anchor, focus, false);
+                document.select_text_control_bytes(input, anchor, focus);
             },
             (self.input, anchor, focus),
         );
@@ -420,7 +420,7 @@ pub(crate) fn cancel(s: &InputScene, node: NodeId, event: &str) {
 pub(crate) fn write_value(cells: &Cells, input: NodeId, value: &str) {
     cells.document.with_mut(
         |document, (input, value): (_, String)| {
-            document.set_text_control_value(input, &value, false);
+            document.set_text_control_value(input, &value);
         },
         (input, value.to_owned()),
     );

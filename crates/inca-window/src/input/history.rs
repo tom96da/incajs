@@ -5,6 +5,7 @@
 
 use crate::dispatch::EventDispatcher;
 use gpui::{App, Keystroke, Window};
+use inca_document::platform;
 use inca_node::NodeId;
 
 impl EventDispatcher {
@@ -20,14 +21,14 @@ impl EventDispatcher {
         cx: &mut App,
     ) -> bool {
         let modifiers = keystroke.modifiers;
-        let secondary = if cfg!(target_os = "macos") {
+        let secondary = if platform::macos() {
             modifiers.platform && !modifiers.control && !modifiers.alt
         } else {
             modifiers.control && !modifiers.alt && !modifiers.platform
         };
         let redo = match keystroke.key.as_str() {
             "z" if secondary => modifiers.shift,
-            "y" if secondary && !modifiers.shift && !cfg!(target_os = "macos") => true,
+            "y" if secondary && !modifiers.shift && !platform::macos() => true,
             _ => return false,
         };
         if self.editable(node) {
@@ -57,6 +58,7 @@ mod tests {
         InputScene, cancel_beforeinput, forget, input_scene, log, mark, record, row, walked,
     };
     use gpui::TestAppContext;
+    use inca_document::platform::force_macos;
     use inca_gpui::InputRequest;
     use inca_node::NodeId;
     use inca_test_macros::gpui_cases;
@@ -119,12 +121,22 @@ mod tests {
     #[gpui_cases]
     #[gpui::test]
     #[case::shift_z("secondary-shift-z")]
-    #[cfg_attr(not(target_os = "macos"), case::y("ctrl-y"))]
     fn a_redo_key_puts_back_the_undone_text(cx: &mut TestAppContext, keys: &str) {
         let s = input_scene(cx, "");
         s.focus(cx, s.input);
         s.key(cx, "a b secondary-z");
         assert!(s.key(cx, keys));
+        assert_eq!((s.state().value(), s.state().selection()), ("ab", 2..2));
+    }
+
+    // `secondary-` follows the build platform, so a forced platform takes `ctrl-`.
+    #[gpui::test]
+    fn ctrl_y_puts_back_the_undone_text_off_macos(cx: &mut TestAppContext) {
+        let _platform = force_macos(false);
+        let s = input_scene(cx, "");
+        s.focus(cx, s.input);
+        s.key(cx, "a b ctrl-z");
+        assert!(s.key(cx, "ctrl-y"));
         assert_eq!((s.state().value(), s.state().selection()), ("ab", 2..2));
     }
 

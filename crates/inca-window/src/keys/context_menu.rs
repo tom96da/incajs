@@ -4,6 +4,7 @@
 //! The `contextmenu` that the Menu key, Shift+F10 and assistive technology open.
 
 use gpui::{App, Window};
+use inca_document::platform;
 use inca_document::{EventPayload, MousePayload, NO_BUTTON, PointerSource};
 use inca_gpui::modifiers_of;
 use inca_node::NodeId;
@@ -45,8 +46,8 @@ impl EventDispatcher {
 }
 
 /// Whether Shift+F10 opens the context menu on the platform: everywhere but macOS.
-pub(super) fn shift_f10_opens_context_menu(macos: bool) -> bool {
-    !macos
+pub(super) fn shift_f10_opens_context_menu() -> bool {
+    !platform::macos()
 }
 
 #[cfg(test)]
@@ -56,6 +57,7 @@ mod tests {
     use crate::tests::Walked;
     use crate::tests::keys::{Scene, scene};
     use gpui::{Keystroke, TestAppContext};
+    use inca_document::platform::{self, force_macos};
     use inca_document::{EventPayload, EventTargetId, KeyPayload, PointerSource};
     use inca_gpui::EventSink as _;
     use inca_gpui::modifiers_of;
@@ -135,7 +137,7 @@ mod tests {
 
     #[gpui_cases]
     #[gpui::test]
-    #[case::shift_f10("shift-f10", false, usize::from(!cfg!(target_os = "macos")))]
+    #[case::shift_f10("shift-f10", false, usize::from(!platform::macos()))]
     #[case::f10("f10", false, 0)]
     #[case::shift_menu("shift-menu", false, 0)]
     #[case::keyup("shift-f10", true, 0)]
@@ -245,8 +247,9 @@ mod tests {
         macos: bool,
         want: bool,
     ) {
+        let _platform = force_macos(macos);
         assert_eq!(
-            crate::keys::context_menu::shift_f10_opens_context_menu(macos),
+            crate::keys::context_menu::shift_f10_opens_context_menu(),
             want
         );
     }

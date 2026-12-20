@@ -15,9 +15,7 @@ use super::bar::{Parts, Scrollbars};
 use super::hover::sync_over_bar;
 use super::view::ScrollbarState;
 use crate::event_sink::{EventSink, context_menu_payload, mouse_down_payload, mouse_up_payload};
-use crate::pointer::{
-    control_click_is_right, mark_target, move_over, opens_context_menu, restored_down, restored_up,
-};
+use crate::pointer::{mark_target, move_over, opens_context_menu, restored_down, restored_up};
 use inca_node::NodeId;
 
 /// What the listeners of one frame need to know about the bars of a container.
@@ -109,7 +107,7 @@ fn press<E: EventSink>(ctx: &Ctx<E>, event: &MouseDownEvent, window: &mut Window
         if drag.is_some() {
             sink.bar_drag(ctx.id, true, window, cx);
         }
-        if opens_context_menu(event.button, event.modifiers, control_click_is_right(cx)) {
+        if opens_context_menu(event.button, event.modifiers) {
             let payload = context_menu_payload(&event);
             sink.fire(ctx.id, "contextmenu", &payload, window, cx);
         }

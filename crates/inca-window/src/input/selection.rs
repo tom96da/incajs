@@ -202,7 +202,7 @@ mod tests {
             );
             cells.document.with_mut(
                 |document, (input, end)| {
-                    document.select_text_control_bytes(input, 0, (end + 1).min(2), false);
+                    document.select_text_control_bytes(input, 0, (end + 1).min(2));
                 },
                 (input, end),
             );

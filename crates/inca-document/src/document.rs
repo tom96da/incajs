@@ -86,9 +86,6 @@ pub struct DocumentState {
     /// The `select` and `selectionchange` events that wait to be fired. Changed only through the
     /// operations of the document.
     pub(crate) selection_events: SelectionEvents,
-    /// Whether the platform keeps a selection with no direction. The steps that no caller drives
-    /// (a type change, a change of the children of a `textarea`) read it.
-    pub(crate) macos: bool,
     /// The number of changes that a frame reads and the tree does not count: a write of a text
     /// state, a queued focus request or reveal, a new or removed listener and the end of a hold.
     pub(crate) changes: u64,
@@ -146,7 +143,6 @@ impl DocumentState {
             text_controls: HashMap::new(),
             history: History::default(),
             selection_events: SelectionEvents::default(),
-            macos: cfg!(target_os = "macos"),
             changes: 0,
             accessibility: std::cell::RefCell::default(),
             frame_accessibility: std::cell::RefCell::default(),
@@ -156,12 +152,6 @@ impl DocumentState {
         };
         state.sync_text_areas(&ids);
         state
-    }
-
-    /// Sets the platform rule that the steps no caller drives read, so a test runs either one.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn set_macos(&mut self, macos: bool) {
-        self.macos = macos;
     }
 
     /// The tree, for reads.
@@ -381,7 +371,7 @@ mod tests {
     #[rstest]
     #[case::a_tree_change(|d: &mut DocumentState, node| d.set_data(node, "x").unwrap())]
     #[case::a_text_state_write(
-        |d: &mut DocumentState, node| d.select_all_text_control(node, false)
+        |d: &mut DocumentState, node| d.select_all_text_control(node)
     )]
     #[case::a_focus_request(|d: &mut DocumentState, node| d.request_focus(node, false))]
     #[case::a_focus_request_with_the_visible_option(

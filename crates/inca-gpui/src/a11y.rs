@@ -299,6 +299,7 @@ impl Element for SilentText {
 pub(crate) mod tests {
     #![allow(clippy::unwrap_used)]
 
+    use inca_document::platform::force_macos;
     use std::collections::HashMap;
     use std::rc::Rc;
 
@@ -382,7 +383,7 @@ pub(crate) mod tests {
     fn a_silenced_text_writes_that_it_is_off(_: &mut TestAppContext) {
         let text = vec![Element("#text", vec![], vec![])];
         let mut page = page(&[Element("a", vec![("role", "status")], text)]);
-        page.document.set_macos(true);
+        let _macos = force_macos(true);
         page.tree = page.document.frame_accessibility_tree();
         let spec = &page.spec_of("a").children[0];
         let mut node = accesskit::Node::new(accesskit::Role::Label);

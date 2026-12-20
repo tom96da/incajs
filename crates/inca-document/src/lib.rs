@@ -13,6 +13,7 @@ pub mod geometry;
 pub mod inline_style;
 pub mod markup;
 pub mod nodes;
+pub mod platform;
 pub mod reflect;
 pub mod registration;
 pub mod reveal;

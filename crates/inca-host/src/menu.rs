@@ -43,6 +43,7 @@ pub fn install(cx: &mut App, app_name: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use inca_document::platform;
 
     #[test]
     fn the_app_names_its_own_menu() {
@@ -71,13 +72,7 @@ mod tests {
 
         assert_eq!(keystrokes.len(), 1);
         assert_eq!(keystrokes[0].key(), "q");
-        assert_eq!(
-            keystrokes[0].modifiers().platform,
-            cfg!(target_os = "macos")
-        );
-        assert_eq!(
-            keystrokes[0].modifiers().control,
-            !cfg!(target_os = "macos")
-        );
+        assert_eq!(keystrokes[0].modifiers().platform, platform::macos());
+        assert_eq!(keystrokes[0].modifiers().control, !platform::macos());
     }
 }

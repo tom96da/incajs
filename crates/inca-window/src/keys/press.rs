@@ -5,6 +5,7 @@
 
 use gpui::{App, Window};
 use inca_document::geometry::Align;
+use inca_document::platform;
 use inca_document::{EventPayload, MousePayload};
 use inca_gpui::modifiers_of;
 
@@ -39,7 +40,7 @@ impl EventDispatcher {
         cx: &mut App,
     ) -> bool {
         let composing = matches!(payload, EventPayload::Key(key) if key.is_composing);
-        if composing || !types_character(keystroke, cfg!(target_os = "macos")) {
+        if composing || !types_character(keystroke) {
             return false;
         }
         let canceled = self.walk_key(target, "keypress", payload);
@@ -110,9 +111,7 @@ impl EventDispatcher {
             // Menu fires alone and F10 with Shift.
             (_, false)
                 if (menu && !modifiers.shift)
-                    || (key == "f10"
-                        && modifiers.shift
-                        && shift_f10_opens_context_menu(cfg!(target_os = "macos"))) =>
+                    || (key == "f10" && modifiers.shift && shift_f10_opens_context_menu()) =>
             {
                 self.fire_context_menu(None, modifiers, window, cx);
                 None
@@ -134,7 +133,7 @@ impl EventDispatcher {
 
 /// Whether the key press types a character: no Control or Meta held, and the key is Enter without
 /// Alt or `key_char` starts with a printable character. Alt may be held on macOS only.
-fn types_character(keystroke: &gpui::Keystroke, macos: bool) -> bool {
+fn types_character(keystroke: &gpui::Keystroke) -> bool {
     let modifiers = keystroke.modifiers;
     if modifiers.control || modifiers.platform {
         return false;
@@ -143,7 +142,7 @@ fn types_character(keystroke: &gpui::Keystroke, macos: bool) -> bool {
         return !modifiers.alt;
     }
     // Alt+letter fires no keypress outside macOS, where Option composes a character.
-    (macos || !modifiers.alt)
+    (platform::macos() || !modifiers.alt)
         && keystroke
             .key_char
             .as_deref()
@@ -157,6 +156,7 @@ mod tests {
     use crate::test_support::{append, create, html_of};
     use crate::tests::keys::{Scene, input_scene, scene};
     use gpui::{Keystroke, TestAppContext};
+    use inca_document::platform::force_macos;
     use inca_gpui::InputRequest;
     use inca_test_macros::gpui_cases;
     use rstest::rstest;
@@ -229,40 +229,43 @@ mod tests {
         #[case] macos: bool,
         #[case] want: bool,
     ) {
+        let _platform = force_macos(macos);
         let keystroke = Keystroke::parse(pressed).unwrap();
 
-        assert_eq!(super::types_character(&keystroke, macos), want, "{pressed}");
+        assert_eq!(super::types_character(&keystroke), want, "{pressed}");
     }
 
     #[test]
     fn an_empty_key_char_types_no_character() {
+        let _platform = force_macos(true);
         let keystroke = Keystroke {
             modifiers: gpui::Modifiers::none(),
             key: "x".to_owned(),
             key_char: Some(String::new()),
         };
 
-        assert!(!super::types_character(&keystroke, true));
+        assert!(!super::types_character(&keystroke));
     }
 
     #[rstest]
     #[case::delete("\u{7f}")]
     #[case::c1_control("\u{85}")]
     fn a_control_character_as_key_char_types_no_character(#[case] key_char: &str) {
+        let _platform = force_macos(true);
         let keystroke = Keystroke {
             modifiers: gpui::Modifiers::none(),
             key: "x".to_owned(),
             key_char: Some(key_char.to_owned()),
         };
 
-        assert!(!super::types_character(&keystroke, true));
+        assert!(!super::types_character(&keystroke));
     }
 
-    #[cfg(not(target_os = "macos"))]
     #[gpui_cases]
     #[gpui::test]
     #[case::alt_a("alt-a->a")]
     fn an_alt_key_fires_no_keypress_off_macos(cx: &mut TestAppContext, pressed: &str) {
+        let _platform = force_macos(false);
         let s = input_scene(cx, "");
         s.focus(cx, s.field);
         s.press(cx, pressed);

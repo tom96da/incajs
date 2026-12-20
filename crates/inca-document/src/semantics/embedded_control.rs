@@ -261,7 +261,7 @@ mod tests {
     fn an_embedded_textarea_gives_the_value_it_holds_and_not_its_children() {
         let (mut document, ids) =
             page(r#"<button id="t">a<textarea id="x">child</textarea>b</button>"#);
-        document.set_text_control_value(ids["x"], "typed", false);
+        document.set_text_control_value(ids["x"], "typed");
 
         assert_eq!(document.accessible_name(ids["t"]), "a typed b");
     }

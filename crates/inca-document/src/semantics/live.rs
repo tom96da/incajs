@@ -285,8 +285,10 @@ mod tests {
 
     use super::{Politeness, atomic_of, live_of};
     use crate::DocumentState;
+    use crate::platform::force_macos;
     use crate::semantics::accessibility_tree::{AccessibilityTree, Content};
     use crate::tests::{BODY, RecordingView, page};
+    use crate::{Direction, TextControlState};
     use inca_node::tree::NodeId;
     use rstest::rstest;
     use std::collections::HashMap;
@@ -347,13 +349,6 @@ mod tests {
         assert_eq!(atomic_of(element, document.role(ids["t"])), want);
     }
 
-    /// The document of `markup` under the announcements of macOS, or not, and its ids.
-    fn page_on(markup: &str, macos: bool) -> (DocumentState, HashMap<String, NodeId>) {
-        let (mut document, ids) = page(markup);
-        document.set_macos(macos);
-        (document, ids)
-    }
-
     fn whole_text(tree: &AccessibilityTree, id: NodeId) -> Option<String> {
         match &tree.node(id).unwrap().content {
             Content::Element(element) => element.live_text.clone(),
@@ -381,7 +376,8 @@ mod tests {
 
     #[test]
     fn the_whole_text_of_a_change_is_in_one_frame_only() {
-        let (mut document, ids) = page_on(CART, true);
+        let _macos = force_macos(true);
+        let (mut document, ids) = page(CART);
         let _ = document.frame_accessibility_tree();
 
         write(&mut document, &ids, "3 items");
@@ -399,7 +395,8 @@ mod tests {
 
     #[test]
     fn a_tree_asked_for_between_frames_leaves_the_announcement_to_the_frame() {
-        let (mut document, ids) = page_on(CART, true);
+        let _macos = force_macos(true);
+        let (mut document, ids) = page(CART);
         let _ = document.frame_accessibility_tree();
 
         write(&mut document, &ids, "3 items");
@@ -414,9 +411,10 @@ mod tests {
 
     #[test]
     fn a_part_with_its_own_rule_below_a_silenced_one_keeps_the_politeness() {
+        let _macos = force_macos(true);
         let markup =
             r#"<div role="status">a <p id="p"><span id="t" aria-atomic="false">b</span></p></div>"#;
-        let (document, ids) = page_on(markup, true);
+        let (document, ids) = page(markup);
 
         let tree = document.frame_accessibility_tree();
 
@@ -428,11 +426,12 @@ mod tests {
 
     #[test]
     fn a_part_below_a_busy_one_takes_no_politeness_of_its_own() {
+        let _macos = force_macos(true);
         let markup = concat!(
             r#"<div role="status"><p aria-busy="true">"#,
             r#"<span id="t" aria-atomic="false">b</span></p></div>"#
         );
-        let (document, ids) = page_on(markup, true);
+        let (document, ids) = page(markup);
 
         let tree = document.frame_accessibility_tree();
 
@@ -446,7 +445,8 @@ mod tests {
         #[case] value: &str,
         #[case] markup: &str,
     ) {
-        let (mut document, ids) = page_on(markup, true);
+        let _macos = force_macos(true);
+        let (mut document, ids) = page(markup);
         let _ = document.frame_accessibility_tree();
 
         document.set_attribute(ids["t"], name, value).unwrap();
@@ -456,14 +456,15 @@ mod tests {
 
     #[test]
     fn a_region_of_the_first_frame_announces_nothing() {
-        let (document, ids) = page_on(CART, true);
+        let _macos = force_macos(true);
+        let (document, ids) = page(CART);
 
         assert_eq!(announced(&document, &ids), [None]);
     }
 
     /// The frame after `markup` is inserted into an empty page, with the ids of its elements.
     fn inserted(markup: &str) -> (Rc<AccessibilityTree>, HashMap<String, NodeId>) {
-        let (mut document, _) = page_on("", true);
+        let (mut document, _) = page("");
         let _ = document.frame_accessibility_tree();
         let (container, parsed) = document.parse_inner(BODY, markup).unwrap();
         document
@@ -483,11 +484,12 @@ mod tests {
 
     #[test]
     fn text_that_moves_between_blocks_is_a_change() {
+        let _macos = force_macos(true);
         let markup = concat!(
             r#"<div id="t" role="status"><div id="s" style="display: block">ab</div>"#,
             r#"<div id="u" style="display: block">c</div></div>"#
         );
-        let (mut document, ids) = page_on(markup, true);
+        let (mut document, ids) = page(markup);
         let _ = document.frame_accessibility_tree();
 
         write(&mut document, &ids, "a");
@@ -499,11 +501,12 @@ mod tests {
 
     #[test]
     fn a_busy_part_is_not_in_the_whole_text() {
+        let _macos = force_macos(true);
         let markup = concat!(
             r#"<div id="t" role="status" aria-labelledby="b"><i id="s">a</i>"#,
             r#"<div aria-live="polite" aria-busy="true"><b id="b"> x</b></div></div>"#
         );
-        let (mut document, ids) = page_on(markup, true);
+        let (mut document, ids) = page(markup);
         let _ = document.frame_accessibility_tree();
 
         write(&mut document, &ids, "c");
@@ -513,6 +516,7 @@ mod tests {
 
     #[test]
     fn a_label_in_a_region_is_read_once() {
+        let _macos = force_macos(true);
         let markup = r#"<div id="t" role="status" aria-labelledby="h"><h2 id="h" style="display: block">a</h2>b</div>"#;
 
         let (tree, ids) = inserted(markup);
@@ -522,11 +526,12 @@ mod tests {
 
     #[test]
     fn a_label_from_another_region_is_part_of_the_text_compared() {
+        let _macos = force_macos(true);
         let markup = concat!(
             r#"<div id="o" role="status">a <div role="group" aria-labelledby="l"></div></div>"#,
             r#"<div id="l" role="alert"><i id="s">b</i></div>"#
         );
-        let (mut document, ids) = page_on(markup, true);
+        let (mut document, ids) = page(markup);
         let _ = document.frame_accessibility_tree();
 
         write(&mut document, &ids, "c");
@@ -537,11 +542,12 @@ mod tests {
 
     #[test]
     fn choosing_another_option_in_a_region_is_a_change() {
+        let _macos = force_macos(true);
         let markup = concat!(
             r#"<div id="t" role="status"><select><option>a</option>"#,
             r#"<option id="u">b</option></select></div>"#
         );
-        let (mut document, ids) = page_on(markup, true);
+        let (mut document, ids) = page(markup);
         let _ = document.frame_accessibility_tree();
 
         document.set_attribute(ids["u"], "selected", "").unwrap();
@@ -553,7 +559,8 @@ mod tests {
     #[case::macos(true)]
     #[case::elsewhere(false)]
     fn the_parts_of_an_atomic_region_are_not_announced_alone(#[case] macos: bool) {
-        let (document, ids) = page_on(CART, macos);
+        let _platform = force_macos(macos);
+        let (document, ids) = page(CART);
         let own = document.tree().first_child(ids["t"]).unwrap();
         let nested = document.tree().first_child(ids["s"]).unwrap();
 
@@ -584,6 +591,7 @@ mod tests {
         #[case] markup: &str,
         #[case] want: Option<&str>,
     ) {
+        let _macos = force_macos(true);
         let (tree, ids) = inserted(markup);
 
         assert_eq!(whole_text(&tree, ids["t"]).as_deref(), want);
@@ -596,8 +604,9 @@ mod tests {
         #[case] part: &str,
         #[case] own: Option<&str>,
     ) {
+        let _macos = force_macos(true);
         let markup = format!(r#"<div id="o" role="status">a{part}</div>"#);
-        let (mut document, ids) = page_on(&markup, true);
+        let (mut document, ids) = page(&markup);
         let _ = document.frame_accessibility_tree();
 
         write(&mut document, &ids, "c");
@@ -635,7 +644,8 @@ mod tests {
         #[case] at_once: bool,
         #[case] want: Vec<Option<String>>,
     ) {
-        let (mut document, ids) = page_on(markup, true);
+        let _macos = force_macos(true);
+        let (mut document, ids) = page(markup);
         document.remove_attribute(ids[busy], "aria-busy").unwrap();
         let _ = document.frame_accessibility_tree();
         document
@@ -659,7 +669,8 @@ mod tests {
     #[rstest]
     #[case::plain(r#"<div id="t" aria-live="polite">a</div>"#)]
     fn ending_busy_without_a_change_announces_nothing(#[case] markup: &str) {
-        let (mut document, ids) = page_on(markup, true);
+        let _macos = force_macos(true);
+        let (mut document, ids) = page(markup);
         let _ = document.frame_accessibility_tree();
         document
             .set_attribute(ids["t"], "aria-busy", "true")
@@ -673,7 +684,8 @@ mod tests {
 
     #[test]
     fn turning_atomic_off_announces_nothing() {
-        let (mut document, ids) = page_on(CART, true);
+        let _macos = force_macos(true);
+        let (mut document, ids) = page(CART);
         let _ = document.frame_accessibility_tree();
 
         document
@@ -693,15 +705,39 @@ mod tests {
         r#"<div aria-busy="true"><div id="t" aria-live="polite">a</div></div>"#
     )]
     fn a_busy_part_of_a_region_is_not_announced(#[case] markup: &str) {
-        let (document, ids) = page_on(markup, true);
+        let _macos = force_macos(true);
+        let (document, ids) = page(markup);
 
         assert!(document.frame_accessibility_tree().is_silenced(ids["t"]));
     }
 
     #[test]
     fn busy_silences_nothing_outside_a_live_region() {
-        let (document, ids) = page_on(r#"<div id="t" aria-busy="true">a</div>"#, true);
+        let _macos = force_macos(true);
+        let (document, ids) = page(r#"<div id="t" aria-busy="true">a</div>"#);
 
         assert!(!document.frame_accessibility_tree().is_silenced(ids["t"]));
+    }
+
+    #[rstest]
+    #[case::macos(true, Direction::None)]
+    #[case::elsewhere(false, Direction::Forward)]
+    fn a_forced_platform_reaches_the_tree_and_the_selection_of_a_document(
+        #[case] macos: bool,
+        #[case] direction: Direction,
+    ) {
+        let _platform = force_macos(macos);
+        let (mut document, ids) = page(concat!(
+            r#"<div id="t" role="status"><span id="s">a</span></div>"#,
+            r#"<input id="i">"#
+        ));
+        document.seed_text_control_value(ids["i"], "a");
+
+        let silenced = document.frame_accessibility_tree().is_silenced(ids["s"]);
+        let read = document
+            .text_control(ids["i"])
+            .map(TextControlState::direction);
+
+        assert_eq!((silenced, read), (macos, Some(direction)));
     }
 }
