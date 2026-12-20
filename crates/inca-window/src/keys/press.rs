@@ -109,6 +109,13 @@ impl EventDispatcher {
                 }
                 click
             }
+            ("down" | "up" | "right" | "left", false) if plain => {
+                if self.radio_arrow(key, modifiers_of(modifiers), window, cx) {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }
+                None
+            }
             ("space", false) => {
                 let clickable = self.focused_clickable(key, window, cx);
                 self.state

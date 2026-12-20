@@ -53,7 +53,7 @@ impl EventDispatcher {
     }
 
     /// The kind of `node` when it is an HTML `input`.
-    fn input_kind_of(&self, node: NodeId) -> Option<InputKind> {
+    pub(crate) fn input_kind_of(&self, node: NodeId) -> Option<InputKind> {
         self.cells.document.with(
             |document, node| {
                 let element = document.tree().get(node);
