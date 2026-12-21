@@ -143,9 +143,7 @@ impl DocumentState {
         let old = self
             .text_control(node)
             .map_or_default(|state| state.value().to_owned());
-        let macos = self.macos;
-        let replaced =
-            self.changed_text(node, Source::Write, macos, |state| state.reset_value(value));
+        let replaced = self.changed_text(node, Source::Write, |state| state.reset_value(value));
         if replaced && let Some(state) = self.text_controls.get(&node) {
             self.history.rewritten(node, &old, state.value());
         }
@@ -156,6 +154,7 @@ impl DocumentState {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
+    use crate::platform::force_macos;
     use std::ops::Range;
 
     use inca_node::form::is_placeholder_shown;
@@ -209,8 +208,8 @@ mod tests {
     #[case::macos(true)]
     #[case::other(false)]
     fn a_first_child_text_sets_the_value_on_each_platform(#[case] macos: bool) {
+        let _platform = force_macos(macos);
         let mut document = stateless_textarea_document();
-        document.set_macos(macos);
         append_text(&mut document, AREA, "a");
 
         assert_eq!(value(&document), "a");
@@ -219,7 +218,7 @@ mod tests {
     #[test]
     fn a_script_value_normalizes_line_breaks() {
         let mut document = textarea_document();
-        document.set_text_control_value(AREA, "a\r\nb\rc", false);
+        document.set_text_control_value(AREA, "a\r\nb\rc");
 
         assert_eq!(value(&document), "a\nb\nc");
     }
@@ -227,7 +226,7 @@ mod tests {
     #[test]
     fn a_script_value_sets_the_dirty_flag() {
         let mut document = textarea_document();
-        document.set_text_control_value(AREA, "a", false);
+        document.set_text_control_value(AREA, "a");
 
         assert!(document.text_control(AREA).unwrap().dirty());
     }

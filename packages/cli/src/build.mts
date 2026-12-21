@@ -6,6 +6,7 @@ import path from "node:path";
 import { withAppRoot } from "./config/appRoot.mts";
 import {
   assertOutDir,
+  loadIncaConfig,
   requireStack,
   resolveBuildConfig,
   resolveRuntimeConfig,
@@ -45,13 +46,14 @@ export interface BuildAppOptions {
  */
 export async function build(options: BuildAppOptions = {}): Promise<BuildOutput> {
   const cwd = options.cwd ?? process.cwd();
-  const config = options.config ?? (await resolveBuildConfig(cwd));
+  const loaded = options.config ? undefined : await loadIncaConfig(cwd);
+  const config = options.config ?? (await resolveBuildConfig(cwd, loaded));
   const outDir = path.resolve(cwd, config.outDir);
   const { frontend, bundler } = requireStack(config, options);
 
   const entry = options.entry ?? config.entry ?? (await resolveEntry(cwd, frontend));
   await assertOutDir(cwd, outDir, entry);
-  const runtimeConfig = options.runtimeConfig ?? (await resolveRuntimeConfig(cwd));
+  const runtimeConfig = options.runtimeConfig ?? (await resolveRuntimeConfig(cwd, { loaded }));
 
   return bundler.build({
     entry,

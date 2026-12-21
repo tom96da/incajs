@@ -102,7 +102,7 @@ mod tests {
     /// Deletes backward at the caret of `NODE_IN_TREE`.
     fn erase(document: &mut DocumentState) {
         let edit = state_of_node_state(document).delete(false, Unit::Grapheme);
-        document.apply_text_control_edit(NODE_IN_TREE, &edit, None, false);
+        document.apply_text_control_edit(NODE_IN_TREE, &edit, None);
     }
 
     fn state_of_node_state(document: &DocumentState) -> &TextControlState {
@@ -132,7 +132,7 @@ mod tests {
         if typed {
             type_into(&mut document, NODE_IN_TREE, " a@b ");
         } else {
-            document.set_text_control_value(NODE_IN_TREE, " a@b ", false);
+            document.set_text_control_value(NODE_IN_TREE, " a@b ");
         }
 
         assert!(inca_node::form::is_valid(document.tree(), NODE_IN_TREE));
@@ -178,7 +178,7 @@ mod tests {
     fn a_script_write_publishes_the_value_and_clears_the_user_edit() {
         let mut document = input_document("ab");
         type_into(&mut document, NODE_IN_TREE, "x");
-        document.set_text_control_value(NODE_IN_TREE, "z", false);
+        document.set_text_control_value(NODE_IN_TREE, "z");
 
         assert_eq!(
             published(&document, NODE_IN_TREE),
@@ -190,7 +190,7 @@ mod tests {
     fn a_script_write_of_the_typed_text_clears_the_user_edit() {
         let mut document = input_document("ab");
         type_into(&mut document, NODE_IN_TREE, "x");
-        document.set_text_control_value(NODE_IN_TREE, "abx", false);
+        document.set_text_control_value(NODE_IN_TREE, "abx");
 
         assert_eq!(
             published(&document, NODE_IN_TREE),
@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn a_user_edit_that_leaves_the_text_sets_the_user_edit() {
         let mut document = input_document("ab");
-        document.select_text_control_bytes(NODE_IN_TREE, 0, 1, false);
+        document.select_text_control_bytes(NODE_IN_TREE, 0, 1);
         type_into(&mut document, NODE_IN_TREE, "a");
 
         assert_eq!(
@@ -215,7 +215,7 @@ mod tests {
         let mut document = input_document("ab");
         type_into(&mut document, NODE_IN_TREE, "x");
         let generation = document.tree().generation();
-        document.select_text_control_bytes(NODE_IN_TREE, 0, 1, false);
+        document.select_text_control_bytes(NODE_IN_TREE, 0, 1);
 
         assert_eq!(document.tree().generation(), generation);
         assert_eq!(
@@ -248,7 +248,7 @@ mod tests {
     fn ending_the_focus_after_an_edit_and_a_script_write_sets_the_user_validity() {
         let mut document = focused_input("ab");
         type_into(&mut document, NODE_IN_TREE, "x");
-        document.set_text_control_value(NODE_IN_TREE, "z", false);
+        document.set_text_control_value(NODE_IN_TREE, "z");
         document.end_text_control_focus(NODE_IN_TREE);
 
         assert_eq!(
@@ -263,7 +263,7 @@ mod tests {
     fn ending_the_focus_without_an_edit_leaves_the_user_validity(#[case] write: bool) {
         let mut document = focused_input("ab");
         if write {
-            document.set_text_control_value(NODE_IN_TREE, "z", false);
+            document.set_text_control_value(NODE_IN_TREE, "z");
         }
         document.end_text_control_focus(NODE_IN_TREE);
 

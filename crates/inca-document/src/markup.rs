@@ -753,7 +753,7 @@ mod tests {
             .insert_markup(&view, BODY, None, MarkupNamespace::Html, "<input value=a>")
             .unwrap()
             .unwrap();
-        state.set_text_control_value(original, "typed", false);
+        state.set_text_control_value(original, "typed");
 
         let (copy, _) = state
             .insert_copies(&view, BODY, None, original, original)

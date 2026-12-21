@@ -128,6 +128,7 @@ tree and its style.
   queued selection events;
 - the style warnings: the sink and the rules for what it receives;
 - box and scroll geometry as plain numbers;
+- the platform switch: whether the rules of macOS apply, which a test overrides;
 - the revision, a number that grows with every change a frame reads.
 
 **Seams it owns**:

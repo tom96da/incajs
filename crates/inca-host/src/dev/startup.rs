@@ -51,7 +51,7 @@ impl Serve {
 
     /// Opens the window on `session` and announces it.
     fn open_window(&mut self, cx: &mut App, session: Session) {
-        match open(cx, session, &self.entry_path) {
+        match open(cx, session) {
             Ok(window) => {
                 self.window = Some(window);
                 send(&*self.writer, &Outgoing::ready());

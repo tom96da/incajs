@@ -41,14 +41,13 @@ impl DocumentState {
 
     /// Sets the typed text of the text control `node` to what the sanitization of its type makes of
     /// `value`, for a script write, creating its text state on first use and setting its dirty
-    /// flag. The undo history of `node` follows the new text. `macos` tells whether the platform
-    /// keeps a selection with no direction.
-    pub fn set_text_control_value(&mut self, node: NodeId, value: &str, macos: bool) {
+    /// flag. The undo history of `node` follows the new text.
+    pub fn set_text_control_value(&mut self, node: NodeId, value: &str) {
         let old = self
             .text_control(node)
             .map(|state| state.value().to_owned());
         let value = self.sanitized_value(node, value);
-        let replaced = self.changed_text(node, Source::Write, macos, |state| {
+        let replaced = self.changed_text(node, Source::Write, |state| {
             state.mark_dirty();
             state.set_value(&value)
         });
@@ -71,14 +70,13 @@ impl DocumentState {
         replacement: &str,
         range: Option<(u32, u32)>,
         mode: SelectionMode,
-        macos: bool,
     ) -> Result<(), RangeError> {
         let Some(state) = self.text_state_mut(node) else {
             return Ok(());
         };
         let (edit, (start, end)) = state.range_text(replacement, range, mode)?;
         self.history.forget(node);
-        self.changed_text(node, Source::RangeText, macos, |state| {
+        self.changed_text(node, Source::RangeText, |state| {
             let replaced = state.value()[edit.range.clone()] != edit.text;
             state.splice(&edit);
             state.set_selection_range(start, end, Direction::None);
@@ -106,15 +104,9 @@ impl DocumentState {
         node: NodeId,
         edit: &Edit,
         step: Option<StepId>,
-        macos: bool,
     ) -> Option<Edit> {
         if let Some(step) = step {
-            return self.apply_history_edit(
-                node,
-                edit.input_type == InputType::HistoryUndo,
-                step,
-                macos,
-            );
+            return self.apply_history_edit(node, edit.input_type == InputType::HistoryUndo, step);
         }
         self.tree.get(node)?;
         let edit = &self.limit_edit(node, edit)?;
@@ -124,11 +116,11 @@ impl DocumentState {
                     (
                         state.value()[edit.range.clone()].to_owned(),
                         state.selection(),
-                        state.direction(true),
+                        state.stored_direction(),
                     )
                 });
         self.history.record(node, edit, &removed, before, direction);
-        self.changed(node, Source::Edit, macos, |state| state.apply(edit));
+        self.changed(node, Source::Edit, |state| state.apply(edit));
         Some(edit.clone())
     }
 
@@ -180,6 +172,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
+    use crate::platform::force_macos;
     use std::ops::Range;
 
     use crate::tests::{redo, text_document, type_into, undo};
@@ -209,7 +202,7 @@ mod tests {
     #[test]
     fn writing_a_value_replaces_the_text() {
         let mut document = document_of("ab", 0, 1);
-        document.set_text_control_value(NODE, "xyz", false);
+        document.set_text_control_value(NODE, "xyz");
 
         assert_eq!(state_of(&document).value(), "xyz");
         assert_eq!(state_of(&document).selection(), 3..3);
@@ -221,11 +214,11 @@ mod tests {
         let edit = state_of(&document)
             .insert("x", InputType::InsertText)
             .unwrap();
-        document.apply_text_control_edit(NODE, &edit, None, false);
+        document.apply_text_control_edit(NODE, &edit, None);
 
         assert_eq!(state_of(&document).value(), "axd");
         assert_eq!(state_of(&document).selection(), 2..2);
-        assert_eq!(state_of(&document).direction(true), Direction::None);
+        assert_eq!(state_of(&document).stored_direction(), Direction::None);
     }
 
     #[rstest]
@@ -235,8 +228,9 @@ mod tests {
         #[case] macos: bool,
         #[case] want: Range<usize>,
     ) {
+        let _platform = force_macos(macos);
         let mut document = document_of("abcd", 2, 0);
-        document.move_text_control_caret(NODE, Motion::End, true, macos);
+        document.move_text_control_caret(NODE, Motion::End, true);
 
         assert_eq!(state_of(&document).selection(), want);
     }
@@ -244,7 +238,7 @@ mod tests {
     #[test]
     fn moving_the_caret_without_extend_collapses_the_selection() {
         let mut document = document_of("abcd", 1, 3);
-        document.move_text_control_caret(NODE, Motion::Back, false, false);
+        document.move_text_control_caret(NODE, Motion::Back, false);
 
         assert_eq!(state_of(&document).selection(), 1..1);
     }
@@ -252,16 +246,16 @@ mod tests {
     #[test]
     fn selecting_bytes_selects_the_range() {
         let mut document = document_of("abcd", 0, 0);
-        document.select_text_control_bytes(NODE, 1, 3, false);
+        document.select_text_control_bytes(NODE, 1, 3);
 
         assert_eq!(state_of(&document).selection(), 1..3);
-        assert_eq!(state_of(&document).direction(true), Direction::Forward);
+        assert_eq!(state_of(&document).stored_direction(), Direction::Forward);
     }
 
     #[test]
     fn selecting_all_selects_the_whole_text() {
         let mut document = document_of("abc", 1, 1);
-        document.select_all_text_control(NODE, false);
+        document.select_all_text_control(NODE);
 
         assert_eq!(state_of(&document).selection(), 0..3);
     }
@@ -276,7 +270,7 @@ mod tests {
         #[case] want: Range<usize>,
     ) {
         let mut document = document_of("abcd", selection.start, selection.end);
-        document.place_text_control_caret(NODE, offset, extend, false, false);
+        document.place_text_control_caret(NODE, offset, extend, false);
 
         assert_eq!(state_of(&document).selection(), want);
     }
@@ -285,7 +279,7 @@ mod tests {
     fn unmarking_gives_the_composed_text() {
         let mut document = document_of("ab", 2, 2);
         let edit = state_of(&document).compose(None, "k", None);
-        document.apply_text_control_edit(NODE, &edit, None, false);
+        document.apply_text_control_edit(NODE, &edit, None);
 
         assert_eq!(document.unmark_text_control(NODE).as_deref(), Some("k"));
     }
@@ -294,7 +288,7 @@ mod tests {
     fn unmarking_ends_the_composition_and_keeps_its_text() {
         let mut document = document_of("ab", 2, 2);
         let edit = state_of(&document).compose(None, "k", None);
-        document.apply_text_control_edit(NODE, &edit, None, false);
+        document.apply_text_control_edit(NODE, &edit, None);
         document.unmark_text_control(NODE);
 
         assert_eq!(state_of(&document).composition(), None);
@@ -315,7 +309,7 @@ mod tests {
         let edit = state_of(&document)
             .insert("x", InputType::InsertText)
             .unwrap();
-        document.apply_text_control_edit(NODE, &edit, None, false);
+        document.apply_text_control_edit(NODE, &edit, None);
 
         assert!(document.end_text_control_focus(NODE));
     }
@@ -350,12 +344,12 @@ mod tests {
     /// Deletes backward at the caret of `NODE`.
     fn backspace(document: &mut DocumentState) {
         let edit = state_of(document).delete(false, Unit::Grapheme);
-        document.apply_text_control_edit(NODE, &edit, None, false);
+        document.apply_text_control_edit(NODE, &edit, None);
     }
 
     /// Moves the caret of `NODE` to `offset` as a key does.
     fn caret(document: &mut DocumentState, offset: usize) {
-        document.select_text_control_bytes(NODE, offset, offset, false);
+        document.select_text_control_bytes(NODE, offset, offset);
     }
 
     #[rstest]
@@ -368,8 +362,8 @@ mod tests {
         let mut document = document_of("", 0, 0);
         type_into(&mut document, NODE, "abc");
         undo(&mut document);
-        document.set_text_control_value(NODE, "qrst", false);
-        document.select_text_control_bytes(NODE, anchor, focus, false);
+        document.set_text_control_value(NODE, "qrst");
+        document.select_text_control_bytes(NODE, anchor, focus);
 
         redo(&mut document);
         assert_eq!(shown(&document), ("qrstabc", 7..7));
@@ -383,7 +377,7 @@ mod tests {
         backspace(&mut document);
         backspace(&mut document);
         undo(&mut document);
-        document.set_text_control_value(NODE, "wxyz", false);
+        document.set_text_control_value(NODE, "wxyz");
 
         redo(&mut document);
         assert_eq!(shown(&document), ("wxyz", 4..4));
@@ -395,11 +389,11 @@ mod tests {
     fn undoing_a_step_over_a_written_text_collapses_the_selection_to_the_start() {
         let mut document = document_of("", 0, 0);
         type_into(&mut document, NODE, "abc");
-        document.set_text_control_value(NODE, "xyz", false);
+        document.set_text_control_value(NODE, "xyz");
 
         undo(&mut document);
         assert_eq!(shown(&document), ("xyz", 0..0));
-        document.select_text_control_bytes(NODE, 1, 2, false);
+        document.select_text_control_bytes(NODE, 1, 2);
         redo(&mut document);
 
         assert_eq!(shown(&document), ("xyz", 1..2));
@@ -416,7 +410,7 @@ mod tests {
         type_into(&mut document, NODE, "y");
         undo(&mut document);
         undo(&mut document);
-        document.set_text_control_value(NODE, "qrst", false);
+        document.set_text_control_value(NODE, "qrst");
         caret(&mut document, 1);
 
         redo(&mut document);
@@ -441,9 +435,9 @@ mod tests {
         type_into(&mut document, NODE, "y");
         undo(&mut document);
         undo(&mut document);
-        document.set_text_control_value(NODE, "qrst", false);
+        document.set_text_control_value(NODE, "qrst");
         redo(&mut document);
-        document.set_text_control_value(NODE, "mn", false);
+        document.set_text_control_value(NODE, "mn");
 
         redo(&mut document);
         assert_eq!(shown(&document), ("mn", 2..2));
@@ -460,7 +454,7 @@ mod tests {
         backspace(&mut document);
         undo(&mut document);
         undo(&mut document);
-        document.set_text_control_value(NODE, "wxyz", false);
+        document.set_text_control_value(NODE, "wxyz");
 
         redo(&mut document);
         assert_eq!(shown(&document), ("wxyzab", 6..6));
@@ -477,7 +471,7 @@ mod tests {
         let mut document = document_of("", 0, 0);
         type_into(&mut document, NODE, "abc");
         undo(&mut document);
-        document.set_text_control_value(NODE, "qr\nst", false);
+        document.set_text_control_value(NODE, "qr\nst");
 
         redo(&mut document);
         assert_eq!(shown(&document), ("qrstabc", 7..7));
@@ -492,7 +486,7 @@ mod tests {
         type_into(&mut document, NODE, "x");
         document.seed_text_control_value(other, "");
         type_into(&mut document, other, "y");
-        document.set_text_control_value(NODE, "z", false);
+        document.set_text_control_value(NODE, "z");
 
         assert_eq!(undo(&mut document), Some(other));
         assert_eq!(document.text_control(other).unwrap().value(), "");
@@ -502,7 +496,7 @@ mod tests {
     fn a_write_of_the_same_text_keeps_every_step() {
         let mut document = document_of("", 0, 0);
         type_into(&mut document, NODE, "x");
-        document.set_text_control_value(NODE, "x", false);
+        document.set_text_control_value(NODE, "x");
 
         undo(&mut document);
 
@@ -514,7 +508,7 @@ mod tests {
         let mut document = document_of("ab", 2, 2);
         let compose = |document: &mut DocumentState, text: &str| {
             let edit = state_of(document).compose(None, text, None);
-            document.apply_text_control_edit(NODE, &edit, None, false);
+            document.apply_text_control_edit(NODE, &edit, None);
         };
         compose(&mut document, "k");
         document.unmark_text_control(NODE);
@@ -558,7 +552,7 @@ mod tests {
         (
             state.value().to_owned(),
             state.selection(),
-            state.direction(true),
+            state.stored_direction(),
         )
     }
 
@@ -568,7 +562,7 @@ mod tests {
     #[test]
     fn writing_a_new_text_over_the_same_offsets_schedules_selectionchange_only() {
         let mut document = document_of("abc", 3, 3);
-        document.set_text_control_value(NODE, "xyz", false);
+        document.set_text_control_value(NODE, "xyz");
 
         assert_eq!(document.take_selection_events(), [CHANGE]);
     }
@@ -576,7 +570,7 @@ mod tests {
     #[test]
     fn writing_the_same_text_schedules_nothing() {
         let mut document = document_of("abc", 3, 3);
-        document.set_text_control_value(NODE, "abc", false);
+        document.set_text_control_value(NODE, "abc");
 
         assert_eq!(document.take_selection_events(), []);
     }
@@ -586,9 +580,9 @@ mod tests {
     fn range_replaced_during_a_composition() -> DocumentState {
         let mut document = document_of("ab", 2, 2);
         let compose = state_of(&document).compose(None, "k", None);
-        document.apply_text_control_edit(NODE, &compose, None, false);
+        document.apply_text_control_edit(NODE, &compose, None);
         document
-            .set_text_control_range_text(NODE, "x", Some((0, 1)), SelectionMode::End, false)
+            .set_text_control_range_text(NODE, "x", Some((0, 1)), SelectionMode::End)
             .unwrap();
         document
     }
@@ -617,11 +611,11 @@ mod tests {
     ) {
         let mut document = document_of("abc", 0, 0);
         document
-            .set_text_control_range_text(NODE, "x", Some((2, 2)), mode, false)
+            .set_text_control_range_text(NODE, "x", Some((2, 2)), mode)
             .unwrap();
         document.take_selection_events();
         document
-            .set_text_control_range_text(NODE, "y", Some((1, 2)), mode, false)
+            .set_text_control_range_text(NODE, "y", Some((1, 2)), mode)
             .unwrap();
 
         assert_eq!(document.take_selection_events(), want);
@@ -631,7 +625,7 @@ mod tests {
     fn replacing_a_range_with_its_own_text_changes_nothing() {
         let mut document = document_of("abc", 0, 0);
         document
-            .set_text_control_range_text(NODE, "b", Some((1, 2)), SelectionMode::Preserve, false)
+            .set_text_control_range_text(NODE, "b", Some((1, 2)), SelectionMode::Preserve)
             .unwrap();
 
         assert_eq!(document.take_selection_events(), []);
@@ -642,7 +636,7 @@ mod tests {
         let mut document = document_of("ab", 2, 2);
         document.begin_text_control_focus(NODE);
         document
-            .set_text_control_range_text(NODE, "x", None, SelectionMode::End, false)
+            .set_text_control_range_text(NODE, "x", None, SelectionMode::End)
             .unwrap();
 
         assert!(!document.end_text_control_focus(NODE));

@@ -44,12 +44,11 @@ impl EventDispatcher {
         {
             return;
         }
-        let macos = cfg!(target_os = "macos");
         let applied = self.cells.document.with_mut(
-            |document, (node, edit, step, macos): (_, Edit, _, _)| {
-                document.apply_text_control_edit(node, &edit, step, macos)
+            |document, (node, edit, step): (_, Edit, _)| {
+                document.apply_text_control_edit(node, &edit, step)
             },
-            (node, edit.clone(), step, macos),
+            (node, edit.clone(), step),
         );
         let Some(applied) = applied else {
             return;
@@ -70,6 +69,7 @@ mod tests {
     };
     use crate::tests::input::{edited, input_scene, log, record, set_maxlength, types};
     use gpui::{ClipboardItem, TestAppContext};
+    use inca_document::platform::force_macos;
     use inca_test_macros::gpui_cases;
 
     fn write_clipboard(cx: &TestAppContext, text: &str) {
@@ -108,6 +108,15 @@ mod tests {
         s.select(2, 2);
         s.key(cx, keys);
         assert_eq!(edited(&s), (value.to_owned(), selection, reversed));
+    }
+
+    #[gpui::test]
+    fn the_editing_modifier_of_macos_is_command(cx: &mut TestAppContext) {
+        let _platform = force_macos(true);
+        let s = input_scene(cx, "abcd");
+        s.focus(cx, s.input);
+        s.key(cx, "cmd-a");
+        assert_eq!(s.state().selection(), 0..4);
     }
 
     #[gpui::test]

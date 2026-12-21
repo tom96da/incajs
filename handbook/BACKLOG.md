@@ -1011,11 +1011,10 @@ A fixed entry is deleted and its ID is never reused.
   runs `resolveBuildConfig`, then `resolveAppConfig`, and on a missing
   `package.json` or name prints `running unnamed. …` to stderr and falls back
   to `resolveRuntimeConfig`. Any other failure there, such as a missing icon,
-  stops `inca dev` where `inca build` succeeds. Each resolver loads the config
-  file again, up to three loads per `inca dev` attempt.
+  stops `inca dev` where `inca build` succeeds.
 
-  Fix: one resolver that loads the config once and runs the checks as
-  separate steps, each command choosing the steps it needs.
+  Fix: one resolver that runs the checks as separate steps, each command
+  choosing the steps it needs.
 
 - **B-220 The CLI spells the config file name twice**
   `Units: cli · Size: S · Impact: Low`

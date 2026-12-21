@@ -209,7 +209,6 @@ pub(crate) fn upstream_caret() -> TextControlState {
             upstream: true,
         },
         false,
-        false,
     );
     state
 }
@@ -250,20 +249,20 @@ pub(crate) fn type_into(document: &mut DocumentState, node: NodeId, text: &str) 
         .unwrap()
         .insert(text, InputType::InsertText)
         .unwrap();
-    document.apply_text_control_edit(node, &edit, None, false);
+    document.apply_text_control_edit(node, &edit, None);
 }
 
 /// Undoes the next step of the history. Returns the node it changed.
 pub(crate) fn undo(document: &mut DocumentState) -> Option<NodeId> {
     let (node, id, edit) = document.undo_edit()?;
-    document.apply_text_control_edit(node, &edit, Some(id), false)?;
+    document.apply_text_control_edit(node, &edit, Some(id))?;
     Some(node)
 }
 
 /// Redoes the next step of the history. Returns the node it changed.
 pub(crate) fn redo(document: &mut DocumentState) -> Option<NodeId> {
     let (node, id, edit) = document.redo_edit()?;
-    document.apply_text_control_edit(node, &edit, Some(id), false)?;
+    document.apply_text_control_edit(node, &edit, Some(id))?;
     Some(node)
 }
 

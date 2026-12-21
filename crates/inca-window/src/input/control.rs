@@ -4,7 +4,9 @@
 //! The state reads of a text control, its editing keys and the clipboard.
 
 use gpui::{App, ClipboardItem, Keystroke, Window};
-use inca_document::{EventPayload, InputPayload, InputType, Motion, TextControlState, Unit};
+use inca_document::{
+    EventPayload, InputPayload, InputType, Motion, TextControlState, Unit, platform,
+};
 use inca_gpui::{Reveal, TextControlLayout, TextInputHandler};
 use inca_node::form::{InputKind, input_kind, is_disabled, is_read_only_control};
 use inca_node::{LineBreaks, NodeId};
@@ -195,7 +197,11 @@ impl EventDispatcher {
         }
         let modifiers = keystroke.modifiers;
         let plain = !(modifiers.control || modifiers.alt || modifiers.platform);
-        let secondary = modifiers.secondary(cx);
+        let secondary = if platform::macos() {
+            modifiers.platform
+        } else {
+            modifiers.control
+        };
         let editable = self.editable(node);
         let key = keystroke.key.as_str();
         match key {
@@ -208,8 +214,7 @@ impl EventDispatcher {
                 };
                 self.cells.document.with_mut(
                     |document, (node, motion, extend)| {
-                        let macos = cfg!(target_os = "macos");
-                        document.move_text_control_caret(node, motion, extend, macos);
+                        document.move_text_control_caret(node, motion, extend);
                     },
                     (node, motion, modifiers.shift),
                 );
@@ -226,7 +231,7 @@ impl EventDispatcher {
             "a" if secondary => {
                 self.cells.document.with_mut(
                     |document, node| {
-                        document.select_all_text_control(node, cfg!(target_os = "macos"));
+                        document.select_all_text_control(node);
                     },
                     node,
                 );
@@ -307,7 +312,7 @@ impl EventDispatcher {
         if self.is_input(node) {
             self.cells.document.with_mut(
                 |document, node| {
-                    document.select_all_text_control(node, cfg!(target_os = "macos"));
+                    document.select_all_text_control(node);
                 },
                 node,
             );
@@ -534,7 +539,7 @@ mod tests {
                 let all = Some((0, 15));
         let mode = SelectionMode::End;
         s.cells.document.with_mut(|document, (input, all, mode)| document
-            .set_text_control_range_text(input, "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10", all, mode, false)
+            .set_text_control_range_text(input, "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10", all, mode)
             .unwrap(), (s.input, all, mode));
     })]
     fn a_script_write_scrolls_nothing(cx: &mut TestAppContext, write: fn(&InputScene)) {

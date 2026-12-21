@@ -6,6 +6,7 @@
 use crate::dispatch::EventDispatcher;
 use gpui::{App, Keystroke, Window};
 use inca_document::Motion;
+use inca_document::platform;
 use inca_gpui::Reveal;
 use inca_node::NodeId;
 
@@ -25,7 +26,7 @@ impl EventDispatcher {
             return false;
         }
         let modifiers = keystroke.modifiers;
-        let macos = cfg!(target_os = "macos");
+        let macos = platform::macos();
         let plain = !(modifiers.control || modifiers.alt || modifiers.platform);
         let edge = !modifiers.alt
             && if macos {
@@ -95,8 +96,7 @@ impl EventDispatcher {
     ) {
         self.cells.document.with_mut(
             |document, (node, motion, extend)| {
-                let macos = cfg!(target_os = "macos");
-                document.move_text_control_caret(node, motion, extend, macos);
+                document.move_text_control_caret(node, motion, extend);
             },
             (node, motion, extend),
         );
@@ -165,6 +165,7 @@ mod tests {
     };
     use crate::tests::input::{cancel_beforeinput, set_maxlength, textarea_scene, types};
     use gpui::TestAppContext;
+    use inca_document::platform;
     use inca_test_macros::gpui_cases;
     use rstest::rstest;
 
@@ -403,7 +404,7 @@ mod tests {
 
     /// The key that goes to the `bound` of the text, with the platform's modifier.
     fn bound_key(bound: &str, shift: bool) -> String {
-        let (modifier, key) = if cfg!(target_os = "macos") {
+        let (modifier, key) = if platform::macos() {
             ("cmd", if bound == "start" { "up" } else { "down" })
         } else {
             ("ctrl", if bound == "start" { "home" } else { "end" })

@@ -5,6 +5,7 @@
 
 use crate::dispatch::EventDispatcher;
 use gpui::{App, Keystroke, Window};
+use inca_document::platform;
 use inca_document::{Motion, Unit};
 use inca_node::NodeId;
 
@@ -19,7 +20,7 @@ impl EventDispatcher {
         cx: &mut App,
     ) -> bool {
         let modifiers = keystroke.modifiers;
-        let word = if cfg!(target_os = "macos") {
+        let word = if platform::macos() {
             modifiers.alt && !modifiers.control && !modifiers.platform
         } else {
             modifiers.control && !modifiers.alt && !modifiers.platform
@@ -40,8 +41,7 @@ impl EventDispatcher {
                 };
                 self.cells.document.with_mut(
                     |document, (node, motion, extend)| {
-                        let macos = cfg!(target_os = "macos");
-                        document.move_text_control_caret(node, motion, extend, macos);
+                        document.move_text_control_caret(node, motion, extend);
                     },
                     (node, motion, modifiers.shift),
                 );
@@ -66,24 +66,17 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::tests::input::{InputScene, edited, input_scene, keydown, log, record, row};
     use gpui::TestAppContext;
+    use inca_document::platform;
     use inca_test_macros::gpui_cases;
 
     /// The word modifier of the platform.
     fn word_modifier() -> &'static str {
-        if cfg!(target_os = "macos") {
-            "alt"
-        } else {
-            "ctrl"
-        }
+        if platform::macos() { "alt" } else { "ctrl" }
     }
 
     /// The other of the two modifiers, which the platform keeps.
     fn other_modifier() -> &'static str {
-        if cfg!(target_os = "macos") {
-            "ctrl"
-        } else {
-            "alt"
-        }
+        if platform::macos() { "ctrl" } else { "alt" }
     }
 
     /// The chord of the word modifier of the platform with `key`.

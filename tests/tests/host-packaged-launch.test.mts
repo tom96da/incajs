@@ -135,6 +135,24 @@ describe("a packaged app launch", () => {
   );
 
   it(
+    "writes its log under the identifier of inca.json",
+    async () => {
+      const exe = await placeExecutable(path.join(dir, "app"));
+      await writeFile(path.join(dir, "app", "bundle.js"), THROWING_BUNDLE);
+      await writeFile(path.join(dir, "app", "inca.json"), '{"identifier":"org.inca.demo"}');
+      const logDir =
+        process.platform === "darwin"
+          ? path.join(dir, "Library", "Logs", "org.inca.demo")
+          : path.join(dir, "org.inca.demo");
+
+      await launch(exe, homeEnv(dir));
+
+      expect(await readdir(logDir)).toHaveLength(1);
+    },
+    TIMEOUT_MS,
+  );
+
+  it(
     "exits 1 naming the missing bundle when none is beside the executable",
     async () => {
       const exe = await placeExecutable(path.join(dir, "app"));

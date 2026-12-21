@@ -4,6 +4,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import dedent from "ts-dedent";
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("../src/host/index.mts", async (importOriginal) => {
@@ -59,6 +60,12 @@ const mockedResolveBuildConfig = vi.mocked(resolveBuildConfig);
 const mockedResolveEntry = vi.mocked(resolveEntry);
 const mockedResolveAppConfig = vi.mocked(resolveAppConfig);
 const mockedResolveRuntimeConfig = vi.mocked(resolveRuntimeConfig);
+
+/** An `inca.config.mjs` that counts its evaluations on the global `incaCounts`. */
+const COUNTING_CONFIG = dedent`
+  globalThis.incaCounts.config++;
+  export default {};
+`;
 
 describe("dev", () => {
   const scratch = scratchConfigApp("dev");
@@ -192,9 +199,9 @@ describe("dev", () => {
     const controller = new AbortController();
     mockedResolveEntry.mockClear();
     const load = mockedResolveBuildConfig.getMockImplementation()!;
-    mockedResolveBuildConfig.mockImplementationOnce((dir) => {
+    mockedResolveBuildConfig.mockImplementationOnce((...args) => {
       controller.abort();
-      return load(dir);
+      return load(...args);
     });
 
     await runAuto(controller);
@@ -220,9 +227,9 @@ describe("dev", () => {
     const controller = new AbortController();
     const stderr = makeSink();
     const load = mockedResolveAppConfig.getMockImplementation()!;
-    mockedResolveAppConfig.mockImplementationOnce((dir) => {
+    mockedResolveAppConfig.mockImplementationOnce((...args) => {
       controller.abort();
-      return load(dir);
+      return load(...args);
     });
 
     await devWithoutHmr({
@@ -242,9 +249,9 @@ describe("dev", () => {
     const controller = new AbortController();
     mockedResolveRuntimeConfig.mockClear();
     const load = mockedResolveAppConfig.getMockImplementation()!;
-    mockedResolveAppConfig.mockImplementationOnce((dir) => {
+    mockedResolveAppConfig.mockImplementationOnce((...args) => {
       controller.abort();
-      return load(dir);
+      return load(...args);
     });
 
     await runAuto(controller);
@@ -276,6 +283,34 @@ describe("dev", () => {
     await running;
 
     expect(stderr.text()).not.toContain("failed to start the host");
+  });
+
+  it.each([
+    ["a named app", { name: "scratch-app" }],
+    ["an unnamed app", {}],
+  ])("evaluates the config of %s once for one attempt", async (_, pkg) => {
+    const cwd = await scratch.makeApp(pkg);
+    await writeFile(path.join(cwd, "inca.config.mjs"), COUNTING_CONFIG);
+    const counts = { config: 0 };
+    vi.stubGlobal("incaCounts", counts);
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const bundler = makeFakeBundler();
+    const controller = new AbortController();
+
+    const running = devWithoutHmr({
+      cwd,
+      entry: "unused",
+      bundler,
+      hostBin: mockHost,
+      stdout: makeSink().stream,
+      stderr: makeSink().stream,
+      signal: controller.signal,
+    });
+    await bundler.watching;
+    controller.abort();
+    await running;
+
+    expect(counts.config).toBe(1);
   });
 
   it("starts the host and prints ready once the first build lands", async () => {

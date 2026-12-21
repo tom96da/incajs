@@ -329,10 +329,24 @@ export function requireStack(
   return { frontend, bundler };
 }
 
-/** Loads `inca.config.ts`, and reports whether `package.json`'s `"inca"` key supplied anything. */
-async function loadIncaConfig(
-  cwd: string,
-): Promise<{ config: IncaConfig; usedPackageJsonKey: boolean }> {
+/** One evaluation of an app's config, which several resolvers can share. */
+export interface LoadedConfig {
+  /** The merged config, before any default is applied. */
+  config: IncaConfig;
+  /** True when `package.json`'s `"inca"` key supplied anything. */
+  usedPackageJsonKey: boolean;
+  /** Resolves `frontend` and `bundler` on the first call and returns the same promise after it. */
+  stack: () => Promise<Pick<ResolvedBuildConfig, "frontend" | "bundler">>;
+}
+
+/**
+ * Evaluates the config of an app.
+ *
+ * @param cwd - the app's root directory
+ * @returns the loaded config
+ * @throws `ERR_INCA_CONFIG_INVALID` if `dev` is not an object or `dev.hmr` is not a boolean
+ */
+export async function loadIncaConfig(cwd: string): Promise<LoadedConfig> {
   // Bun ignores the query c12 adds to re-import a changed config.
   const moduleCache = createRequire(import.meta.url).cache;
   // Bun lists no key of the cache, so each name is deleted directly.
@@ -354,7 +368,12 @@ async function loadIncaConfig(
   ofHighestLayer("bundler");
   assertDev(config);
   const pkgJsonLayer = layers?.find((layer) => layer.configFile === "package.json");
-  return { config, usedPackageJsonKey: Object.keys(pkgJsonLayer?.config ?? {}).length > 0 };
+  let stack: ReturnType<LoadedConfig["stack"]> | undefined;
+  return {
+    config,
+    usedPackageJsonKey: Object.keys(pkgJsonLayer?.config ?? {}).length > 0,
+    stack: () => (stack ??= stackOf(config, cwd)),
+  };
 }
 
 /**
@@ -362,19 +381,23 @@ async function loadIncaConfig(
  * the app's config, with derived defaults. Needs no `package.json`.
  *
  * @param cwd - the app's root directory
+ * @param loaded - the config of `cwd`, loaded here when absent
  * @returns those settings, with the paths resolved to absolute paths
  * @throws `ERR_INCA_CONFIG_INVALID` if `dev` is not an object, `dev.hmr` is not a boolean, or
  * `frontend` or `bundler` is invalid
  */
-export async function resolveBuildConfig(cwd: string): Promise<ResolvedDevConfig> {
-  const { config } = await loadIncaConfig(cwd);
+export async function resolveBuildConfig(
+  cwd: string,
+  loaded?: LoadedConfig,
+): Promise<ResolvedDevConfig> {
+  const { config, stack } = loaded ?? (await loadIncaConfig(cwd));
 
   const entry = config.entry ? path.resolve(cwd, config.entry) : undefined;
   return {
     entry,
     outDir: await resolveOutDir(cwd, config.outDir, entry),
     sourcemap: config.sourcemap ?? defaultConfig.sourcemap,
-    ...(await stackOf(config, cwd)),
+    ...(await stack()),
     dev: { hmr: hmrOf(config) },
   };
 }
@@ -394,12 +417,16 @@ function stackPathsOf(config: IncaConfig): Required<DevConfig>["stackPaths"] {
  * `package.json`'s `"inca"` key over derived defaults.
  *
  * @param cwd - the app's root directory
+ * @param loaded - the config of `cwd`, loaded here when absent
  * @returns the resolved config
  * @throws if `package.json` is missing, holds malformed JSON, has neither a `name` nor a
  * `productName`, an `icon` doesn't resolve to a real file, or `outDir`
  * would hold the app's own files
  */
-export async function resolveAppConfig(cwd: string): Promise<ResolvedAppConfig> {
+export async function resolveAppConfig(
+  cwd: string,
+  loaded?: LoadedConfig,
+): Promise<ResolvedAppConfig> {
   const pkgPath = path.join(cwd, "package.json");
   let raw: string;
   try {
@@ -409,7 +436,7 @@ export async function resolveAppConfig(cwd: string): Promise<ResolvedAppConfig> 
   }
   const pkg = parsePackageJson(raw, pkgPath);
 
-  const { config, usedPackageJsonKey } = await loadIncaConfig(cwd);
+  const { config, usedPackageJsonKey, stack } = loaded ?? (await loadIncaConfig(cwd));
 
   const productName = config.productName ?? defaultProductName(pkg.name);
   if (!productName) {
@@ -453,7 +480,7 @@ export async function resolveAppConfig(cwd: string): Promise<ResolvedAppConfig> 
     entry,
     outDir,
     sourcemap: config.sourcemap ?? defaultConfig.sourcemap,
-    ...(await stackOf(config, cwd)),
+    ...(await stack()),
     usedPackageJsonKey,
   };
 }
@@ -486,14 +513,15 @@ export function runtimeConfigOf(
  * @param cwd - the app's root directory
  * @param options - the options
  * @param options.dev - adds the members only `inca dev` writes
+ * @param options.loaded - the config of `cwd`, loaded here when absent
  * @returns the config, empty when the app declares none of it
  * @throws if `package.json` exists and holds malformed JSON
  */
 export async function resolveRuntimeConfig(
   cwd: string,
-  { dev = false }: { dev?: boolean } = {},
+  { dev = false, loaded }: { dev?: boolean; loaded?: LoadedConfig } = {},
 ): Promise<RuntimeConfig> {
-  const { config } = await loadIncaConfig(cwd);
+  const { config } = loaded ?? (await loadIncaConfig(cwd));
 
   const pkgPath = path.join(cwd, "package.json");
   // An app without a readable package.json names itself only through

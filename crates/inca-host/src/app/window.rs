@@ -5,7 +5,6 @@
 //! the opening of the window.
 
 use std::cell::{Cell, RefCell};
-use std::path::Path;
 use std::rc::Rc;
 
 use gpui::{
@@ -22,7 +21,7 @@ use inca_jsenv::{EngineError, ErrorReporter, PendingModule};
 use super::session::{Failure, Session, clock_of};
 use super::size::{content_window_size, maybe_auto_resize_to_content};
 use crate::config::{
-    self, DEFAULT_APP_NAME, is_resizable, window_min_size, window_size, window_title,
+    self, AppConfig, DEFAULT_APP_NAME, is_resizable, window_min_size, window_size, window_title,
 };
 use crate::dev::LoadSignal;
 use crate::menu;
@@ -143,9 +142,8 @@ impl Render for HostedApp {
     }
 }
 
-/// Evaluates the entry to completion, then opens the window, under the
-/// config the app's build wrote beside its entry. Production starts the host
-/// this way.
+/// Evaluates the entry to completion, then opens the window, under `config`,
+/// which the caller reads for this load. Production starts the host this way.
 ///
 /// # Errors
 ///
@@ -156,31 +154,29 @@ pub(crate) fn start(
     cx: &mut App,
     entry_path: &str,
     source: &str,
+    config: AppConfig,
     reporter: ErrorReporter,
 ) -> Result<WindowHandle<HostedApp>, Failure> {
     let session = Session::load_with(
         entry_path,
         source,
+        config,
         reporter,
         clock_of(cx.background_executor()),
     )
     .map_err(Failure::Thrown)?;
-    open(cx, session, entry_path)
+    open(cx, session)
 }
 
-/// Opens the window on `session`, under the config the app's build wrote
-/// beside `entry_path`, then runs the work that mounting queued.
+/// Opens the window on `session`, under the config its load read, then runs
+/// the work that mounting queued.
 ///
 /// # Errors
 ///
 /// Returns `Failure::Message` when the window cannot open or cannot run its
 /// first update.
-pub(crate) fn open(
-    cx: &mut App,
-    session: Session,
-    entry_path: &str,
-) -> Result<WindowHandle<HostedApp>, Failure> {
-    let app_config = config::read(Path::new(entry_path));
+pub(crate) fn open(cx: &mut App, mut session: Session) -> Result<WindowHandle<HostedApp>, Failure> {
+    let app_config = std::mem::take(&mut session.config);
 
     if let (Some(name), Some(identifier)) = (&app_config.name, &app_config.identifier) {
         // Before any window opens, per `App::set_app_identity`.
@@ -258,16 +254,36 @@ mod tests {
     use inca_jsenv::stderr_reporter;
     use inca_test_macros::gpui_cases;
 
-    use crate::tests::TEST_ENTRY_PATH;
+    use crate::tests::{ScratchDir, TEST_ENTRY_PATH, bounds_of, write_entry};
 
     const DEFERS_ITS_MOUNT: &str = r"
         globalThis.mounted = false;
         Promise.resolve().then(() => { globalThis.mounted = true; });
     ";
 
+    /// Starts `source` as an app that has no config.
+    fn start_bare(cx: &mut App, source: &str) {
+        let config = AppConfig::default();
+        start(cx, TEST_ENTRY_PATH, source, config, stderr_reporter()).unwrap();
+    }
+
+    #[gpui::test]
+    fn a_config_rewritten_after_the_load_does_not_change_the_window(cx: &mut TestAppContext) {
+        let dir = ScratchDir::new("rewritten-config");
+        let entry = write_entry(&dir, "");
+        let write = |json| std::fs::write(dir.join("inca.json"), json).unwrap();
+        write(r#"{"window":{"width":400,"height":300}}"#);
+        let session = Session::load(&entry, "", stderr_reporter()).unwrap();
+        write(r#"{"window":{"width":500,"height":500}}"#);
+
+        let window = cx.update(|cx| open(cx, session).unwrap());
+
+        assert_eq!(bounds_of(cx, window), (400.0, 300.0));
+    }
+
     #[gpui::test]
     fn bringing_the_window_up_runs_what_mounting_only_queued(cx: &mut TestAppContext) {
-        cx.update(|cx| start(cx, TEST_ENTRY_PATH, DEFERS_ITS_MOUNT, stderr_reporter()).unwrap());
+        cx.update(|cx| start_bare(cx, DEFERS_ITS_MOUNT));
         cx.run_until_parked();
 
         let ran: bool = cx.update(|cx| {
@@ -320,7 +336,7 @@ mod tests {
 
     #[gpui::test]
     fn html_has_a_box_only_while_the_document_holds_it(cx: &mut TestAppContext) {
-        cx.update(|cx| start(cx, TEST_ENTRY_PATH, "", stderr_reporter()).unwrap());
+        cx.update(|cx| start_bare(cx, ""));
         cx.run_until_parked();
         let window = cx.update(|cx| cx.windows()[0].downcast::<HostedApp>().unwrap());
         let drawn_box = |cx: &mut TestAppContext, script: &str| -> bool {
@@ -355,7 +371,7 @@ mod tests {
         overflow: &str,
         strips: &str,
     ) {
-        cx.update(|cx| start(cx, TEST_ENTRY_PATH, "", stderr_reporter()).unwrap());
+        cx.update(|cx| start_bare(cx, ""));
         cx.run_until_parked();
         let window = cx.update(|cx| cx.windows()[0].downcast::<HostedApp>().unwrap());
         let script = format!("{HTML} n.setStyle(html, 'overflow', '{overflow}');");

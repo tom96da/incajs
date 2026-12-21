@@ -58,7 +58,6 @@ impl DocumentState {
         node: NodeId,
         undo: bool,
         step: StepId,
-        macos: bool,
     ) -> Option<Edit> {
         let (top, id, edit) = self.history_edit(undo)?;
         if top != node || id != step {
@@ -69,17 +68,17 @@ impl DocumentState {
             let (direction, effect) = self.history.took_undo(id)?;
             match effect {
                 Effect::Live if !read_only => {
-                    self.changed(node, Source::Edit, macos, |state| {
+                    self.changed(node, Source::Edit, |state| {
                         state.restore(&edit, direction);
                     });
                 }
                 Effect::InertUndo if !read_only => {
-                    self.changed(node, Source::Edit, macos, |state| state.apply(&edit));
+                    self.changed(node, Source::Edit, |state| state.apply(&edit));
                 }
                 _ => {}
             }
         } else if self.history.took_redo(id)? == Effect::Live && !read_only {
-            self.changed(node, Source::Edit, macos, |state| state.apply(&edit));
+            self.changed(node, Source::Edit, |state| state.apply(&edit));
         }
         Some(edit)
     }
@@ -101,10 +100,10 @@ mod tests {
 
         undo(&mut document);
         assert_eq!(shown(&document), ("abcd", 1..3));
-        assert_eq!(state_of(&document).direction(true), Direction::Backward);
+        assert_eq!(state_of(&document).stored_direction(), Direction::Backward);
         redo(&mut document);
         assert_eq!(shown(&document), ("axd", 2..2));
-        assert_eq!(state_of(&document).direction(true), Direction::None);
+        assert_eq!(state_of(&document).stored_direction(), Direction::None);
     }
 
     #[test]
@@ -115,7 +114,7 @@ mod tests {
         document.history.forget(NODE);
         type_into(&mut document, NODE, "z");
 
-        let applied = document.apply_text_control_edit(NODE, &edit, Some(stale), false);
+        let applied = document.apply_text_control_edit(NODE, &edit, Some(stale));
 
         assert_eq!(applied, None);
         assert_eq!(shown(&document), ("xz", 2..2));
@@ -128,7 +127,7 @@ mod tests {
         type_into(&mut document, NODE, "x");
         let (_, id, edit) = document.undo_edit().unwrap();
 
-        let applied = document.apply_text_control_edit(other, &edit, Some(id), false);
+        let applied = document.apply_text_control_edit(other, &edit, Some(id));
 
         assert_eq!(applied, None);
         assert_eq!(shown(&document), ("x", 1..1));
@@ -141,7 +140,7 @@ mod tests {
         let (_, id, _) = document.undo_edit().unwrap();
         let stale = crate::text::unchanged(InputType::HistoryUndo, 0..0);
 
-        let applied = document.apply_text_control_edit(NODE, &stale, Some(id), false);
+        let applied = document.apply_text_control_edit(NODE, &stale, Some(id));
 
         assert_eq!(applied.unwrap().range, 0..1);
         assert_eq!(shown(&document), ("", 0..0));

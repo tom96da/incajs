@@ -25,6 +25,7 @@ mod bundle;
 mod entry;
 mod session;
 mod size;
+mod start_report;
 mod window;
 
 pub use bundle::{BundleError, launcher_bundle};

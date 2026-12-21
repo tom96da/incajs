@@ -9,7 +9,7 @@ mod tracker;
 
 pub use target::{clear_presses, mouse_target, opens_context_menu, pressed_target};
 pub(crate) use target::{
-    control_click_is_right, mark_mouse_target, mark_target, move_over, report_hover, restored_down,
-    restored_up, root_keys, wire_focus, wire_hover, wire_modifier_keys,
+    mark_mouse_target, mark_target, move_over, report_hover, restored_down, restored_up, root_keys,
+    wire_focus, wire_hover, wire_modifier_keys,
 };
 pub(crate) use tracker::pointer_tracker;

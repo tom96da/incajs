@@ -4,6 +4,7 @@
 //! Reloads the entry and swaps the new session into the window.
 
 use std::fs;
+use std::path::Path;
 use std::rc::Rc;
 
 use gpui::{App, WindowHandle};
@@ -12,7 +13,7 @@ use serde_json::Value;
 use super::ErrorCode;
 use super::serve::{Pending, Serve, respond};
 use crate::app::{Failure, HostedApp, Session, maybe_auto_resize_to_content};
-use crate::config::is_resizable;
+use crate::config::{self, is_resizable};
 
 /// Puts `session` on screen in place of the window's current one.
 pub(super) fn swap_in(
@@ -59,6 +60,7 @@ impl Serve {
                 Session::begin_with(
                     &self.entry_path,
                     &source,
+                    config::read(Path::new(&self.entry_path)),
                     Rc::clone(&self.reporter),
                     Some(&self.writer),
                     self.clock.clone(),
@@ -514,6 +516,41 @@ mod tests {
             (500.0, 500.0),
             "a resizable window the user resized by hand must not snap back on reload"
         );
+    }
+
+    #[gpui::test]
+    fn a_reload_keeps_the_window_settings_it_opened_with(cx: &mut TestAppContext) {
+        let dir = ScratchDir::new("reload-window");
+        let entry = write_entry(&dir, &mounts_a_div(400, 200));
+        let write = |json| std::fs::write(dir.join("inca.json"), json).unwrap();
+        write(r#"{"window":{"width":500}}"#);
+        let (capturing, _) = capture();
+        let (window, sender) = serve_idle(cx, &mounts_a_div(300, 150), &entry, &capturing);
+
+        write(r#"{"window":{"width":600}}"#);
+        request(&sender, 1, "reload");
+        cx.run_until_parked();
+
+        assert_eq!(bounds_of(cx, window), (500.0, 200.0));
+    }
+
+    #[gpui::test]
+    fn a_reload_names_stack_files_by_the_config_as_it_is_then(cx: &mut TestAppContext) {
+        let dir = ScratchDir::new("reload-config");
+        let entry = write_entry(&dir, "throw new Error('boom');");
+        let write = |json| std::fs::write(dir.join("inca.json"), json).unwrap();
+        write(r#"{"dev":{"stackPaths":"absolute"}}"#);
+        let (capturing, _) = capture();
+        let (_, sender) = serve_idle(cx, "", &entry, &capturing);
+
+        write(r#"{"root":"..","dev":{"stackPaths":"relative"}}"#);
+        request(&sender, 1, "reload");
+        cx.run_until_parked();
+
+        let sent = written(&capturing);
+        let stack = sent[0]["error"]["data"]["stack"].as_str().unwrap();
+        let name = dir.file_name().unwrap().to_str().unwrap();
+        assert!(stack.contains(&format!("({name}/bundle.js:")), "{stack}");
     }
 
     #[gpui::test]

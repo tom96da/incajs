@@ -73,10 +73,9 @@ impl DocumentState {
         &mut self,
         node: NodeId,
         source: Source,
-        macos: bool,
         f: impl FnOnce(&mut TextControlState),
     ) {
-        self.changed_text(node, source, macos, |state| {
+        self.changed_text(node, source, |state| {
             f(state);
             false
         });
@@ -89,14 +88,13 @@ impl DocumentState {
         &mut self,
         node: NodeId,
         source: Source,
-        macos: bool,
         f: impl FnOnce(&mut TextControlState) -> bool,
     ) -> bool {
         let snapshot = |state: &TextControlState| -> Snapshot {
             (
                 state.selection(),
                 state.selection_utf16(),
-                state.direction(macos),
+                state.direction(),
             )
         };
         let Some(state) = self.text_state_mut(node) else {
@@ -147,36 +145,24 @@ impl DocumentState {
     }
 
     /// Moves the caret of the text control `node` by `motion`, and the selection end with it
-    /// while `extend` holds. `macos` makes Shift+Home and Shift+End keep the far end.
-    pub fn move_text_control_caret(
-        &mut self,
-        node: NodeId,
-        motion: Motion,
-        extend: bool,
-        macos: bool,
-    ) {
-        self.changed(node, Source::User, macos, |state| {
-            state.motion(motion, extend, macos);
+    /// while `extend` holds. On macOS Shift+Home and Shift+End keep the far end.
+    pub fn move_text_control_caret(&mut self, node: NodeId, motion: Motion, extend: bool) {
+        self.changed(node, Source::User, |state| {
+            state.motion(motion, extend);
         });
     }
 
     /// Selects from the byte `anchor` to the byte `focus` of the text control `node`. The caret
     /// sits at `focus`, so a `focus` before `anchor` selects backward.
-    pub fn select_text_control_bytes(
-        &mut self,
-        node: NodeId,
-        anchor: usize,
-        focus: usize,
-        macos: bool,
-    ) {
-        self.changed(node, Source::User, macos, |state| {
+    pub fn select_text_control_bytes(&mut self, node: NodeId, anchor: usize, focus: usize) {
+        self.changed(node, Source::User, |state| {
             state.select(anchor, focus);
         });
     }
 
     /// Selects the whole text of the text control `node`.
-    pub fn select_all_text_control(&mut self, node: NodeId, macos: bool) {
-        self.changed(node, Source::User, macos, TextControlState::select_all);
+    pub fn select_all_text_control(&mut self, node: NodeId) {
+        self.changed(node, Source::User, TextControlState::select_all);
     }
 
     /// Puts the caret of the text control `node` at the byte `offset` for a press or a move of
@@ -188,9 +174,8 @@ impl DocumentState {
         offset: usize,
         extend: bool,
         upstream: bool,
-        macos: bool,
     ) {
-        self.changed(node, Source::Drag, macos, |state| {
+        self.changed(node, Source::Drag, |state| {
             state.place(offset, extend, upstream);
         });
     }
@@ -223,9 +208,8 @@ impl DocumentState {
         start: u32,
         end: u32,
         direction: Direction,
-        macos: bool,
     ) {
-        self.changed(node, Source::Script, macos, |state| {
+        self.changed(node, Source::Script, |state| {
             state.set_selection_range(start, end, direction);
         });
     }
@@ -236,6 +220,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
+    use crate::platform::force_macos;
     use crate::tests::{text_document, type_into, undo};
     use rstest::rstest;
 
@@ -256,7 +241,7 @@ mod tests {
     fn a_user_selection_to_the_same_selection_keeps_the_open_step() {
         let mut document = text_document(NODE, "", 0, 0);
         type_into(&mut document, NODE, "a");
-        document.select_text_control_bytes(NODE, 1, 1, false);
+        document.select_text_control_bytes(NODE, 1, 1);
         type_into(&mut document, NODE, "b");
 
         undo(&mut document);
@@ -268,8 +253,8 @@ mod tests {
     fn a_user_selection_change_closes_the_open_step() {
         let mut document = text_document(NODE, "", 0, 0);
         type_into(&mut document, NODE, "a");
-        document.select_text_control_bytes(NODE, 0, 0, false);
-        document.select_text_control_bytes(NODE, 1, 1, false);
+        document.select_text_control_bytes(NODE, 0, 0);
+        document.select_text_control_bytes(NODE, 1, 1);
         type_into(&mut document, NODE, "b");
 
         undo(&mut document);
@@ -282,7 +267,7 @@ mod tests {
         let mut document = text_document(NODE, "", 0, 0);
         document.seed_text_control_value(NODE + 1, "abc");
         type_into(&mut document, NODE, "a");
-        document.set_text_control_value(NODE + 1, "xyz", false);
+        document.set_text_control_value(NODE + 1, "xyz");
         type_into(&mut document, NODE, "b");
 
         undo(&mut document);
@@ -296,8 +281,8 @@ mod tests {
     #[test]
     fn two_changes_schedule_one_selectionchange() {
         let mut document = text_document(NODE, "abc", 0, 0);
-        document.select_text_control_bytes(NODE, 1, 1, false);
-        document.select_text_control_bytes(NODE, 2, 2, false);
+        document.select_text_control_bytes(NODE, 1, 1);
+        document.select_text_control_bytes(NODE, 2, 2);
 
         assert_eq!(document.take_selection_events(), [CHANGE]);
     }
@@ -305,7 +290,7 @@ mod tests {
     #[test]
     fn an_unchanged_selection_schedules_nothing() {
         let mut document = text_document(NODE, "abc", 1, 2);
-        document.select_text_control_bytes(NODE, 1, 2, false);
+        document.select_text_control_bytes(NODE, 1, 2);
 
         assert_eq!(document.take_selection_events(), []);
     }
@@ -317,7 +302,7 @@ mod tests {
             .text_control(NODE)
             .unwrap()
             .delete(true, crate::Unit::Grapheme);
-        document.apply_text_control_edit(NODE, &edit, None, false);
+        document.apply_text_control_edit(NODE, &edit, None);
 
         assert_eq!(document.text_control(NODE).unwrap().value(), "ac");
         assert_eq!(document.take_selection_events(), []);
@@ -326,7 +311,7 @@ mod tests {
     #[test]
     fn a_direction_change_alone_schedules_selectionchange() {
         let mut document = text_document(NODE, "abc", 0, 2);
-        document.set_text_control_selection_range(NODE, 0, 2, Direction::Backward, false);
+        document.set_text_control_selection_range(NODE, 0, 2, Direction::Backward);
 
         assert_eq!(document.take_selection_events(), [CHANGE, SELECT]);
     }
@@ -338,8 +323,9 @@ mod tests {
         #[case] macos: bool,
         #[case] want: Vec<(NodeId, &str)>,
     ) {
+        let _platform = force_macos(macos);
         let mut document = crate::tests::inputs_document();
-        document.set_text_control_selection_range(NODE, 0, 0, Direction::Forward, macos);
+        document.set_text_control_selection_range(NODE, 0, 0, Direction::Forward);
 
         assert_eq!(document.take_selection_events(), want);
     }
@@ -353,7 +339,7 @@ mod tests {
         #[case] want: Vec<(NodeId, &str)>,
     ) {
         let mut document = text_document(NODE, "abc", 0, 0);
-        document.set_text_control_selection_range(NODE, start, end, Direction::Forward, false);
+        document.set_text_control_selection_range(NODE, start, end, Direction::Forward);
 
         assert_eq!(document.take_selection_events(), want);
     }
@@ -361,9 +347,9 @@ mod tests {
     #[test]
     fn a_script_range_that_changes_nothing_queues_nothing() {
         let mut document = text_document(NODE, "abc", 0, 0);
-        document.set_text_control_selection_range(NODE, 0, 2, Direction::Forward, false);
+        document.set_text_control_selection_range(NODE, 0, 2, Direction::Forward);
         document.take_selection_events();
-        document.set_text_control_selection_range(NODE, 0, 2, Direction::Forward, false);
+        document.set_text_control_selection_range(NODE, 0, 2, Direction::Forward);
 
         assert_eq!(document.take_selection_events(), []);
     }
@@ -371,8 +357,8 @@ mod tests {
     #[test]
     fn two_script_changes_queue_two_selects_and_one_selectionchange() {
         let mut document = text_document(NODE, "abc", 0, 0);
-        document.set_text_control_selection_range(NODE, 0, 2, Direction::Forward, false);
-        document.set_text_control_selection_range(NODE, 1, 2, Direction::Forward, false);
+        document.set_text_control_selection_range(NODE, 0, 2, Direction::Forward);
+        document.set_text_control_selection_range(NODE, 1, 2, Direction::Forward);
 
         assert_eq!(document.take_selection_events(), [CHANGE, SELECT, SELECT]);
     }
@@ -386,7 +372,7 @@ mod tests {
         #[case] want: Vec<(NodeId, &str)>,
     ) {
         let mut document = text_document(NODE, "abc", 3, 3);
-        document.select_text_control_bytes(NODE, start, end, false);
+        document.select_text_control_bytes(NODE, start, end);
 
         assert_eq!(document.take_selection_events(), want);
     }
@@ -394,7 +380,7 @@ mod tests {
     #[test]
     fn a_focus_before_the_anchor_selects_backward() {
         let mut document = text_document(NODE, "abc", 0, 0);
-        document.select_text_control_bytes(NODE, 3, 1, false);
+        document.select_text_control_bytes(NODE, 3, 1);
 
         let state = document.text_control(NODE).unwrap();
         assert_eq!((state.anchor(), state.caret()), (3, 1));
@@ -403,7 +389,7 @@ mod tests {
     #[test]
     fn extending_the_caret_by_a_key_queues_select_before_selectionchange() {
         let mut document = text_document(NODE, "abc", 0, 0);
-        document.move_text_control_caret(NODE, Motion::End, true, false);
+        document.move_text_control_caret(NODE, Motion::End, true);
 
         assert_eq!(document.take_selection_events(), [SELECT, CHANGE]);
     }
@@ -411,7 +397,7 @@ mod tests {
     #[test]
     fn moving_the_caret_by_a_key_queues_selectionchange_only() {
         let mut document = text_document(NODE, "abc", 0, 0);
-        document.move_text_control_caret(NODE, Motion::End, false, false);
+        document.move_text_control_caret(NODE, Motion::End, false);
 
         assert_eq!(document.take_selection_events(), [CHANGE]);
     }
@@ -419,7 +405,7 @@ mod tests {
     #[test]
     fn selecting_all_queues_select_before_selectionchange() {
         let mut document = text_document(NODE, "abc", 1, 1);
-        document.select_all_text_control(NODE, false);
+        document.select_all_text_control(NODE);
 
         assert_eq!(document.take_selection_events(), [SELECT, CHANGE]);
     }
@@ -427,7 +413,7 @@ mod tests {
     #[test]
     fn a_drag_queues_selectionchange_only() {
         let mut document = text_document(NODE, "abc", 0, 0);
-        document.place_text_control_caret(NODE, 2, true, false, false);
+        document.place_text_control_caret(NODE, 2, true, false);
 
         assert_eq!(document.take_selection_events(), [CHANGE]);
     }
@@ -435,7 +421,7 @@ mod tests {
     #[test]
     fn the_release_of_a_drag_that_left_a_selection_queues_select() {
         let mut document = text_document(NODE, "abc", 0, 0);
-        document.place_text_control_caret(NODE, 2, true, false, false);
+        document.place_text_control_caret(NODE, 2, true, false);
         document.take_selection_events();
 
         assert!(document.end_text_control_drag(NODE));
@@ -446,7 +432,7 @@ mod tests {
     #[test]
     fn the_release_of_a_drag_that_left_a_caret_queues_nothing() {
         let mut document = text_document(NODE, "abc", 0, 0);
-        document.place_text_control_caret(NODE, 2, false, false, false);
+        document.place_text_control_caret(NODE, 2, false, false);
         document.take_selection_events();
 
         assert!(!document.end_text_control_drag(NODE));
@@ -460,7 +446,7 @@ mod tests {
         type_into(&mut document, NODE, "a");
         assert_eq!(document.take_selection_events(), [CHANGE]);
 
-        document.set_text_control_value(NODE, "xyz", false);
+        document.set_text_control_value(NODE, "xyz");
         assert_eq!(document.take_selection_events(), [CHANGE]);
 
         undo(&mut document);
@@ -470,7 +456,7 @@ mod tests {
     #[test]
     fn taking_the_events_empties_the_queue() {
         let mut document = text_document(NODE, "abc", 0, 0);
-        document.select_text_control_bytes(NODE, 1, 1, false);
+        document.select_text_control_bytes(NODE, 1, 1);
         document.take_selection_events();
 
         assert_eq!(document.take_selection_events(), []);
@@ -479,10 +465,10 @@ mod tests {
     #[test]
     fn a_change_after_taking_the_events_schedules_again() {
         let mut document = text_document(NODE, "abc", 0, 0);
-        document.select_text_control_bytes(NODE, 1, 1, false);
+        document.select_text_control_bytes(NODE, 1, 1);
         document.take_selection_events();
 
-        document.select_text_control_bytes(NODE, 2, 2, false);
+        document.select_text_control_bytes(NODE, 2, 2);
 
         assert_eq!(document.take_selection_events(), [CHANGE]);
     }

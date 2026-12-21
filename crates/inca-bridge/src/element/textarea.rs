@@ -58,7 +58,7 @@ pub(crate) fn install_textarea_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResu
             if is_live(ctx, host, node)? {
                 host.document.with_mut(
                     |document, (node, text): (_, String)| {
-                        document.set_text_control_value(node, &text, cfg!(target_os = "macos"));
+                        document.set_text_control_value(node, &text);
                     },
                     (node, text),
                 );

@@ -115,7 +115,7 @@ mod tests {
             Typed::Insert(text) => state.unwrap().insert(text, InputType::InsertText).unwrap(),
             Typed::Erase => state.unwrap().delete(false, Unit::Grapheme),
         };
-        document.apply_text_control_edit(node, &edit, None, false);
+        document.apply_text_control_edit(node, &edit, None);
     }
 
     #[rstest]

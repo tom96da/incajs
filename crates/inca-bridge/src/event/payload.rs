@@ -1,6 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+use inca_document::platform;
 use inca_document::{
     EventPayload, Modifiers, MousePayload, NO_BUTTON, PointerSource, buttons_mask,
 };
@@ -566,7 +567,7 @@ fn modifier_state<'js>(
                 let modifiers =
                     of(&event.state.payload).ok_or_else(|| other_kind(&ctx, "getModifierState"))?;
                 Ok(match name.0.as_str() {
-                    "Accel" if cfg!(target_os = "macos") => modifiers.platform(),
+                    "Accel" if platform::macos() => modifiers.platform(),
                     "Accel" | "Control" => modifiers.control(),
                     "Shift" => modifiers.shift(),
                     "Alt" => modifiers.alt(),
@@ -585,6 +586,7 @@ mod tests {
     use crate::tests::{
         dispatcher_with_engine, fire_and_read, key_payload, listen, mouse_at, wheel_at,
     };
+    use inca_document::platform;
     use inca_document::{EventPayload, Modifiers};
     use rstest::rstest;
 
@@ -606,11 +608,7 @@ mod tests {
         );
         let accel = |held: [bool; 4]| {
             let [control, _, _, meta] = held;
-            if cfg!(target_os = "macos") {
-                meta
-            } else {
-                control
-            }
+            if platform::macos() { meta } else { control }
         };
         let flags = [held.control(), held.shift(), held.alt(), held.platform()];
         let out = fire_and_read(&dispatcher, node, "keydown", &key_payload(held));

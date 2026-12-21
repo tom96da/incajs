@@ -10,8 +10,8 @@ use gpui::{
 };
 
 use super::target::{
-    ControlClick, MouseTarget, completes_click, control_click, mouse_target, opens_context_menu,
-    restored_down, restored_up, slot,
+    ControlClick, MouseTarget, completes_click, mouse_target, opens_context_menu, restored_down,
+    restored_up, slot,
 };
 use crate::element::wheel::WheelScrolled;
 use crate::element::wheel::{RootStep, WheelChain, next_offset};
@@ -51,7 +51,7 @@ fn report_release(
     let target = cx.default_global::<MouseTarget>();
     let released = target.current.unwrap_or(root);
     let pressed = target.pressed[slot].map(|(id, _)| id);
-    let completes = completes_click(event.button, event.modifiers, control_click(cx).macos);
+    let completes = completes_click(event.button, event.modifiers);
     let pressed = pressed.filter(|_| completes);
     let event = with_press_count(event, cx);
     sink.pointer_input("mouseup", released, &mouse_up_payload(&event), window, cx);
@@ -157,11 +157,7 @@ pub(crate) fn pointer_tracker<E: EventSink + Clone + 'static>(
                             window,
                             cx,
                         );
-                        if opens_context_menu(
-                            event.button,
-                            event.modifiers,
-                            control_click(cx).macos,
-                        ) {
+                        if opens_context_menu(event.button, event.modifiers) {
                             let payload = context_menu_payload(event);
                             pressed.fire(target, "contextmenu", &payload, window, cx);
                         }

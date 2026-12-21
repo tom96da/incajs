@@ -73,7 +73,7 @@ mod tests {
         let edit = state_of_node_in_tree(document)
             .insert(text, InputType::InsertText)
             .unwrap();
-        document.apply_text_control_edit(NODE_IN_TREE, &edit, None, false)
+        document.apply_text_control_edit(NODE_IN_TREE, &edit, None)
     }
 
     fn shown(document: &DocumentState) -> (String, Range<usize>, Direction) {
@@ -81,7 +81,7 @@ mod tests {
         (
             state.value().to_owned(),
             state.selection(),
-            state.direction(true),
+            state.stored_direction(),
         )
     }
 
@@ -117,7 +117,7 @@ mod tests {
     #[test]
     fn an_insertion_over_a_selection_with_no_room_removes_the_selection_and_is_recorded() {
         let mut document = limited_document("abcdef", "4");
-        document.select_text_control_bytes(NODE_IN_TREE, 1, 3, false);
+        document.select_text_control_bytes(NODE_IN_TREE, 1, 3);
         document.take_selection_events();
 
         let applied = type_limited(&mut document, "x").unwrap();
@@ -139,12 +139,12 @@ mod tests {
     fn a_commit_with_no_room_leaves_the_value_before_the_marked_text_and_one_empty_step() {
         let mut document = limited_document("abcd", "4");
         let mark = state_of_node_in_tree(&document).compose(None, "x", None);
-        document.apply_text_control_edit(NODE_IN_TREE, &mark, None, false);
+        document.apply_text_control_edit(NODE_IN_TREE, &mark, None);
         assert_eq!(state_of_node_in_tree(&document).value(), "abcdx");
         let commit = state_of_node_in_tree(&document).replace(None, "x").unwrap();
 
         let applied = document
-            .apply_text_control_edit(NODE_IN_TREE, &commit, None, false)
+            .apply_text_control_edit(NODE_IN_TREE, &commit, None)
             .unwrap();
 
         assert_eq!(applied.text, "");
@@ -193,16 +193,10 @@ mod tests {
     fn a_script_write_and_a_range_text_are_never_limited() {
         let mut document = limited_document("ab", "4");
 
-        document.set_text_control_value(NODE_IN_TREE, "abcdef", false);
+        document.set_text_control_value(NODE_IN_TREE, "abcdef");
         assert_eq!(state_of_node_in_tree(&document).value(), "abcdef");
         document
-            .set_text_control_range_text(
-                NODE_IN_TREE,
-                "xyz",
-                Some((0, 1)),
-                SelectionMode::End,
-                false,
-            )
+            .set_text_control_range_text(NODE_IN_TREE, "xyz", Some((0, 1)), SelectionMode::End)
             .unwrap();
 
         assert_eq!(state_of_node_in_tree(&document).value(), "xyzbcdef");

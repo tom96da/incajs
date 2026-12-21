@@ -3,6 +3,7 @@
 
 //! Where the log files of an app are and what they are called.
 
+use inca_document::platform;
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, Write};
@@ -17,9 +18,9 @@ const FALLBACK_DIR: &str = "inca-app";
 /// The directory that holds the log directory of every app: `<home>/Library/Logs`
 /// on macOS, else `$XDG_STATE_HOME` when that is an absolute path, else
 /// `<home>/.local/state`. `temp` when there is no home to use.
-fn base_dir(macos: bool, home: Option<&Path>, state: Option<&OsStr>, temp: &Path) -> PathBuf {
+fn base_dir(home: Option<&Path>, state: Option<&OsStr>, temp: &Path) -> PathBuf {
     let home = home.filter(|home| !home.as_os_str().is_empty());
-    if macos {
+    if platform::macos() {
         return home.map_or_else(|| temp.to_owned(), |home| home.join("Library").join("Logs"));
     }
     state
@@ -45,7 +46,6 @@ fn dir_name(identifier: Option<&str>) -> &str {
 /// The directory the app with `identifier` writes its log files to.
 pub(crate) fn log_dir(identifier: Option<&str>) -> PathBuf {
     let base = base_dir(
-        cfg!(target_os = "macos"),
         std::env::home_dir().as_deref(),
         std::env::var_os("XDG_STATE_HOME").as_deref(),
         &std::env::temp_dir(),
@@ -114,6 +114,7 @@ pub(super) fn remove_all(dir: &Path, names: &[String], stderr: &mut impl Write) 
 mod tests {
     #![allow(clippy::unwrap_used, clippy::unnecessary_wraps)]
 
+    use inca_document::platform::force_macos;
     use rstest::rstest;
 
     use super::*;
@@ -157,8 +158,9 @@ mod tests {
         #[case] state: Option<&OsStr>,
         #[case] expected: &str,
     ) {
+        let _platform = force_macos(macos);
         assert_eq!(
-            base_dir(macos, home, state, Path::new("/tmp")),
+            base_dir(home, state, Path::new("/tmp")),
             PathBuf::from(expected)
         );
     }

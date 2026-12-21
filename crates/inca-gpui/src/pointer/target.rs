@@ -3,6 +3,7 @@
 
 use gpui::prelude::*;
 use gpui::{App, Global, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Window};
+use inca_document::platform;
 
 use crate::event_sink::{EventSink, button_index, key_down_payload, key_up_payload};
 use crate::scrollbar::OverBar;
@@ -19,23 +20,10 @@ pub(super) struct MouseTarget {
 
 impl Global for MouseTarget {}
 
-const MACOS: bool = cfg!(target_os = "macos");
-
-/// Whether Control is held, and whether the platform reports a Control+click
-/// as a right press.
-#[derive(Clone, Copy)]
+/// Whether Control is held.
+#[derive(Clone, Copy, Default)]
 pub(super) struct ControlClick {
     pub(super) held: bool,
-    pub(super) macos: bool,
-}
-
-impl Default for ControlClick {
-    fn default() -> Self {
-        Self {
-            held: false,
-            macos: MACOS,
-        }
-    }
 }
 
 impl Global for ControlClick {}
@@ -44,19 +32,14 @@ pub(super) fn control_click(cx: &App) -> ControlClick {
     cx.try_global::<ControlClick>().copied().unwrap_or_default()
 }
 
-/// Whether `cx` runs on a platform that reports a Control+click as a right press.
-pub(crate) fn control_click_is_right(cx: &App) -> bool {
-    control_click(cx).macos
-}
-
-/// The button and modifiers of a press the platform reported as a right press
+/// The button and modifiers of a press macOS reported as a right press
 /// without Control while Control is held: a left press with Control.
 fn restore_control_click(
     button: MouseButton,
     modifiers: Modifiers,
     click: ControlClick,
 ) -> (MouseButton, Modifiers) {
-    if click.macos && button == MouseButton::Right && !modifiers.control && click.held {
+    if platform::macos() && button == MouseButton::Right && !modifiers.control && click.held {
         return (
             MouseButton::Left,
             Modifiers {
@@ -70,14 +53,15 @@ fn restore_control_click(
 
 /// Whether a press of `button` with `modifiers` opens the context menu.
 #[must_use]
-pub fn opens_context_menu(button: MouseButton, modifiers: Modifiers, macos: bool) -> bool {
-    button == MouseButton::Right || (macos && button == MouseButton::Left && modifiers.control)
+pub fn opens_context_menu(button: MouseButton, modifiers: Modifiers) -> bool {
+    button == MouseButton::Right
+        || (platform::macos() && button == MouseButton::Left && modifiers.control)
 }
 
 /// Whether a release completes a `click`: on macOS a left release with
 /// Control held completes none.
-pub(super) fn completes_click(button: MouseButton, modifiers: Modifiers, macos: bool) -> bool {
-    !(macos && button == MouseButton::Left && modifiers.control)
+pub(super) fn completes_click(button: MouseButton, modifiers: Modifiers) -> bool {
+    !(platform::macos() && button == MouseButton::Left && modifiers.control)
 }
 
 pub(crate) fn restored_down(event: &MouseDownEvent, cx: &App) -> MouseDownEvent {
@@ -253,17 +237,14 @@ mod tests {
     use crate::tests::*;
     use gpui::{MouseButton, TestAppContext};
     use inca_document::EventPayload;
+    use inca_document::platform::force_macos;
     use inca_node::tree::VirtualTree;
     use inca_test_macros::gpui_cases;
     use rstest::rstest;
 
-    /// Sets the platform and focuses the root, so the window's modifier events
-    /// reach the root.
-    fn control_click_of(scene: &mut Scene, macos: bool) {
-        let handle = scene.cx.update(|_, cx| {
-            cx.set_global(ControlClick { held: false, macos });
-            cx.focus_handle()
-        });
+    /// Focuses the root, so the window's modifier events reach the root.
+    fn focus_root(scene: &mut Scene) {
+        let handle = scene.cx.update(|_, cx| cx.focus_handle());
         *scene.focus.borrow_mut() = Some((0, handle.clone()));
         scene.cx.update(|window, cx| {
             window.refresh();
@@ -354,7 +335,8 @@ mod tests {
         #[case] want_button: MouseButton,
         #[case] want_control: bool,
     ) {
-        let restored = restore_control_click(button, modifiers, ControlClick { held, macos });
+        let _platform = force_macos(macos);
+        let restored = restore_control_click(button, modifiers, ControlClick { held });
         assert_eq!(
             restored,
             (
@@ -378,7 +360,8 @@ mod tests {
         #[case] macos: bool,
         #[case] want: bool,
     ) {
-        assert_eq!(opens_context_menu(button, modifiers, macos), want);
+        let _platform = force_macos(macos);
+        assert_eq!(opens_context_menu(button, modifiers), want);
     }
 
     #[rstest]
@@ -392,7 +375,8 @@ mod tests {
         #[case] macos: bool,
         #[case] want: bool,
     ) {
-        assert_eq!(completes_click(button, modifiers, macos), want);
+        let _platform = force_macos(macos);
+        assert_eq!(completes_click(button, modifiers), want);
     }
 
     #[gpui_cases]
@@ -406,7 +390,8 @@ mod tests {
         contextmenu: u8,
     ) {
         let mut scene = probe_tree(cx, true);
-        control_click_of(&mut scene, macos);
+        let _platform = force_macos(macos);
+        focus_root(&mut scene);
         scene.cx.simulate_modifiers_change(CONTROL);
         scene
             .cx
@@ -418,7 +403,8 @@ mod tests {
     #[gpui::test]
     fn a_pointer_move_with_control_counts_as_held(cx: &mut TestAppContext) {
         let mut scene = probe_tree(cx, true);
-        control_click_of(&mut scene, true);
+        let _platform = force_macos(true);
+        focus_root(&mut scene);
         scene.cx.simulate_mouse_move(at(LEAF), None, CONTROL);
         scene
             .cx
@@ -429,7 +415,8 @@ mod tests {
     #[gpui::test]
     fn a_control_release_clears_the_held_control(cx: &mut TestAppContext) {
         let mut scene = probe_tree(cx, true);
-        control_click_of(&mut scene, true);
+        let _platform = force_macos(true);
+        focus_root(&mut scene);
         scene.cx.simulate_modifiers_change(CONTROL);
         scene.cx.simulate_modifiers_change(Modifiers::none());
         scene
@@ -441,7 +428,8 @@ mod tests {
     #[gpui::test]
     fn a_rewritten_release_is_a_left_release(cx: &mut TestAppContext) {
         let mut scene = probe_tree(cx, true);
-        control_click_of(&mut scene, true);
+        let _platform = force_macos(true);
+        focus_root(&mut scene);
         scene.cx.simulate_modifiers_change(CONTROL);
         scene
             .cx
@@ -456,7 +444,8 @@ mod tests {
     #[gpui::test]
     fn a_release_after_control_completes_the_click(cx: &mut TestAppContext) {
         let mut scene = probe_tree(cx, true);
-        control_click_of(&mut scene, true);
+        let _platform = force_macos(true);
+        focus_root(&mut scene);
         scene.cx.simulate_modifiers_change(CONTROL);
         scene
             .cx
@@ -478,7 +467,8 @@ mod tests {
         pressed: Option<NodeId>,
     ) {
         let mut scene = probe_tree(cx, true);
-        control_click_of(&mut scene, macos);
+        let _platform = force_macos(macos);
+        focus_root(&mut scene);
         scene.cx.simulate_modifiers_change(CONTROL);
         scene
             .cx

@@ -15,6 +15,7 @@ use gpui::{
     AnyWindowHandle, AppContext as _, DispatchEventResult, KeyBinding, KeyDownEvent, KeyUpEvent,
     Keystroke, PlatformInput, TestAppContext, VisualTestContext, prelude::*,
 };
+use inca_document::platform::force_macos;
 use inca_document::{EVENTS, EventPayload, EventTargetId, MousePayload, PointerSource};
 use inca_gpui::{EventSink, TextControlLayout};
 use inca_jsenv::Engine;
@@ -46,7 +47,6 @@ fn a_keypress_of_enter_carries_the_character_code(cx: &mut TestAppContext) {
 }
 
 /// `charCode`, `keyCode` and `which` are read off the event by the script.
-#[cfg(target_os = "macos")]
 #[gpui_cases]
 #[gpui::test]
 #[case::option_s("alt-s->ß", "ß", 223)]
@@ -56,6 +56,7 @@ fn an_option_key_fires_keypress_with_the_composed_character(
     key: &str,
     code: u32,
 ) {
+    let _macos = force_macos(true);
     let s = js_key_input_scene(cx, "");
     listen(
         &s.dispatcher,
@@ -76,9 +77,9 @@ fn an_option_key_fires_keypress_with_the_composed_character(
 }
 
 /// `keyCode` is read off the event by the script.
-#[cfg(target_os = "macos")]
 #[gpui::test]
 fn an_option_key_fires_keydown_with_the_code_of_the_printed_key(cx: &mut TestAppContext) {
+    let _macos = force_macos(true);
     let s = js_key_input_scene(cx, "");
     listen(
         &s.dispatcher,
