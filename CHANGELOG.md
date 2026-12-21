@@ -10,6 +10,11 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Changed
+
+- style warnings start with what is ignored and name the place after it ([47d60ca3](https://github.com/tom96da/incajs/commit/47d60ca3))
+- an error message's second sentence says what to do ([47d60ca3](https://github.com/tom96da/incajs/commit/47d60ca3))
+
 ## [0.0.39] - 2026-12-20
 
 ### Added
