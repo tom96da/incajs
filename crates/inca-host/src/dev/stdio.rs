@@ -130,7 +130,7 @@ fn report_panic(
     if writer == Some(thread::current().id()) {
         let _ = writeln!(
             stderr,
-            "panic report not sent. the panic is on the writer thread"
+            "panic report not sent because the panic is on the writer thread"
         );
         return;
     }
@@ -138,12 +138,12 @@ fn report_panic(
     if sender.try_send((line, Some(ack))).is_err() {
         let _ = writeln!(
             stderr,
-            "panic report not sent. the writer channel is closed"
+            "panic report not sent because the writer channel is closed"
         );
     } else if confirmed.recv_timeout(wait).is_err() {
         let _ = writeln!(
             stderr,
-            "panic report not confirmed. the writer did not flush in time"
+            "panic report not confirmed because the writer did not flush in time"
         );
     }
 }
@@ -278,7 +278,7 @@ mod tests {
 
         assert_eq!(
             String::from_utf8(stderr).unwrap(),
-            "panic report not sent. the writer channel is closed\n"
+            "panic report not sent because the writer channel is closed\n"
         );
     }
 
@@ -297,7 +297,7 @@ mod tests {
 
         assert_eq!(
             String::from_utf8(stderr).unwrap(),
-            "panic report not confirmed. the writer did not flush in time\n"
+            "panic report not confirmed because the writer did not flush in time\n"
         );
         drop(receiver);
     }
@@ -339,7 +339,7 @@ mod tests {
         assert!(start.elapsed() < Duration::from_secs(2));
         assert_eq!(
             String::from_utf8(stderr).unwrap(),
-            "panic report not sent. the panic is on the writer thread\n"
+            "panic report not sent because the panic is on the writer thread\n"
         );
         assert!(receiver.try_recv().is_err());
     }
@@ -380,7 +380,7 @@ mod tests {
         assert!(start.elapsed() < Duration::from_secs(2));
         assert_eq!(
             String::from_utf8(stderr).unwrap(),
-            "panic report not confirmed. the writer did not flush in time\n"
+            "panic report not confirmed because the writer did not flush in time\n"
         );
         handle.join().unwrap();
     }

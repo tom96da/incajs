@@ -144,7 +144,9 @@ pub(super) fn close_writer_on_quit(cx: &mut App, writer: SharedWriter) {
 /// `entry_path` names no file or that `inca.json` cannot be read or parsed.
 fn config_report(entry_path: &str) -> Result<String, String> {
     if !Path::new(entry_path).is_file() {
-        return Err(format!("failed to read {entry_path}: not a file"));
+        return Err(format!(
+            "failed to read {entry_path} because it is not a file"
+        ));
     }
     let config = config::try_read(Path::new(entry_path))
         .map_err(|err| format!("failed to read {}", err.report()))?;
@@ -204,7 +206,7 @@ mod tests {
 
         assert_eq!(
             config_report(&entry),
-            Err(format!("failed to read {entry}: not a file"))
+            Err(format!("failed to read {entry} because it is not a file"))
         );
     }
 

@@ -50,14 +50,14 @@ impl fmt::Display for TreeError {
             TreeError::WouldCycle(id) => {
                 write!(
                     f,
-                    "node {id} cannot be attached there. it would become its own ancestor"
+                    "node {id} cannot be attached there because it would become its own ancestor"
                 )
             }
             TreeError::IdsExhausted => write!(f, "node ids are exhausted. restart the app"),
             TreeError::IndexSize => write!(f, "the offset is beyond the length of the data"),
             TreeError::LeafParent(id) => write!(
                 f,
-                "node {id} cannot have children. only elements and fragments can"
+                "node {id} cannot have children. insert into an element or a fragment"
             ),
             TreeError::NotAChild { parent, child } => write!(
                 f,
@@ -65,7 +65,7 @@ impl fmt::Display for TreeError {
             ),
             TreeError::DocumentInserted(_) => write!(
                 f,
-                "the document cannot be inserted. it is the top of the tree"
+                "the document cannot be inserted because it is the top of the tree"
             ),
             TreeError::DocumentChild(_) => write!(
                 f,
@@ -304,7 +304,19 @@ mod tests {
         "node 7 holds no data. pass a text node or a comment"
     )]
     #[case::not_text(TreeError::NotText(7), "node 7 is no text node. pass a text node")]
-    fn a_data_error_has_a_message(#[case] error: TreeError, #[case] message: &str) {
+    #[case::would_cycle(
+        TreeError::WouldCycle(7),
+        "node 7 cannot be attached there because it would become its own ancestor"
+    )]
+    #[case::leaf_parent(
+        TreeError::LeafParent(7),
+        "node 7 cannot have children. insert into an element or a fragment"
+    )]
+    #[case::document_inserted(
+        TreeError::DocumentInserted(7),
+        "the document cannot be inserted because it is the top of the tree"
+    )]
+    fn a_tree_error_has_a_message(#[case] error: TreeError, #[case] message: &str) {
         assert_eq!(error.to_string(), message);
     }
 

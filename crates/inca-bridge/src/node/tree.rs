@@ -170,7 +170,7 @@ fn destroy_node<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<
         if node_id == host.document.with(|document, ()| document.document(), ()) {
             return Err(Exception::throw_type(
                 &ctx,
-                "the document belongs to the host. it cannot be destroyed",
+                "the document cannot be destroyed because it belongs to the host",
             ));
         }
         // The method path does not coerce, since its view takes the lifetime of the borrow.
@@ -441,12 +441,16 @@ mod tests {
     fn destroying_the_document_throws_a_type_error() {
         let (engine, host) = engine_with_bindings();
 
-        let name = error_name(
+        let (error, _made) = thrown_and_made(
             &engine,
+            &host,
             "__inca_native__.destroyNode(__inca_native__.documentNodeId())",
         );
 
-        assert_eq!(name, "TypeError");
+        assert_eq!(
+            error,
+            "TypeError: the document cannot be destroyed because it belongs to the host"
+        );
         assert!(host.exists(host.document_node()));
     }
 

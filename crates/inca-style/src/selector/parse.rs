@@ -67,7 +67,7 @@ pub struct SelectorError {
 
 impl fmt::Display for SelectorError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "the selector is not valid. {}", self.reason)
+        write!(f, "the selector is not valid because {}", self.reason)
     }
 }
 
@@ -663,7 +663,7 @@ mod tests {
 
         assert_eq!(
             error.to_string(),
-            format!("the selector is not valid. {reason}")
+            format!("the selector is not valid because {reason}")
         );
     }
 
@@ -682,7 +682,7 @@ mod tests {
 
         assert_eq!(
             error.to_string(),
-            "the selector is not valid. it has a combinator without an operand"
+            "the selector is not valid because it has a combinator without an operand"
         );
     }
 }

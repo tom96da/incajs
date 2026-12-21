@@ -15,7 +15,7 @@ use crate::DocumentState;
 /// default.
 pub(crate) struct StyleWarnings {
     sink: Rc<dyn Fn(&str)>,
-    /// The lines printed for each node, as the text without the node prefix.
+    /// The lines printed for each node, as the text without the node suffix.
     printed: HashMap<NodeId, HashSet<String>>,
 }
 
@@ -34,12 +34,12 @@ impl StyleWarnings {
         self.sink = sink;
     }
 
-    /// Prints the `warning` of a `<style>` sheet as `<style>: <warning>`.
-    pub(crate) fn report_sheet(&self, warning: &str) {
-        (self.sink)(&format!("<style>: {warning}"));
+    /// Prints `line` as it is and records nothing.
+    pub(crate) fn report_line(&self, line: &str) {
+        (self.sink)(line);
     }
 
-    /// Prints the `warning` of a style of `node_id` as `node <id> (<tag>): <warning>`, once for
+    /// Prints the `warning` of a style of `node_id` as `<warning> on node <id> (<tag>)`, once for
     /// each node and line.
     pub(crate) fn report(&mut self, tree: &VirtualTree, node_id: NodeId, warning: &str) {
         if self
@@ -49,7 +49,7 @@ impl StyleWarnings {
             .insert(warning.to_owned())
         {
             let tag = tree.get(node_id).map_or("", VirtualNode::local_name);
-            (self.sink)(&format!("node {node_id} ({tag}): {warning}"));
+            (self.sink)(&format!("{warning} on node {node_id} ({tag})"));
         }
     }
 
@@ -71,11 +71,10 @@ impl DocumentState {
         self.warnings.set_sink(sink);
     }
 
-    /// Sends the sink a line for each warning of the `<style>` sheets parsed since the last call,
-    /// as `<style>: <warning>`.
+    /// Sends the sink a line for each warning of the `<style>` sheets parsed since the last call.
     pub fn report_sheet_warnings(&mut self) {
         for warning in self.style.take_style_warnings(&self.tree) {
-            self.warnings.report_sheet(&warning);
+            self.warnings.report_line(&warning);
         }
     }
 
@@ -127,7 +126,7 @@ mod tests {
 
         assert_eq!(
             *lines.borrow(),
-            [format!("node {a} (div): x"), format!("node {b} (p): x")]
+            [format!("x on node {a} (div)"), format!("x on node {b} (p)")]
         );
     }
 
@@ -146,12 +145,12 @@ mod tests {
     }
 
     #[test]
-    fn a_sheet_line_prints_with_the_style_prefix() {
+    fn a_reported_line_prints_as_it_is() {
         let (warnings, lines) = collecting();
 
-        warnings.report_sheet("y");
+        warnings.report_line("y");
 
-        assert_eq!(*lines.borrow(), ["<style>: y"]);
+        assert_eq!(*lines.borrow(), ["y"]);
     }
 
     #[test]
@@ -168,7 +167,7 @@ mod tests {
 
         assert_eq!(
             *lines.borrow(),
-            ["<style>: ignoring unknown style key `bogus`"]
+            ["ignoring unknown style key `bogus` in <style>"]
         );
     }
 

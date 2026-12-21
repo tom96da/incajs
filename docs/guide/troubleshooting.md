@@ -40,11 +40,11 @@ The host limits a script to 1 GiB of heap and 6 MiB of stack. An allocation
 past the heap limit throws `InternalError: out of memory`, and recursion past
 the stack limit throws `RangeError: Maximum call stack size exceeded`. The
 engine can throw `null` where it cannot allocate an error object, and the host
-reports that as `null. the engine also throws null when it runs out of memory`.
+reports that as `null, which the engine also throws when it runs out of memory`.
 
 ## Why does a rule of my stylesheet have no effect?
 
 The host reads a subset of CSS. It drops what it cannot read and prints a line
-that starts with `<style>:` in the terminal of `inca dev`, naming the rule or
-the declaration. See [`style`](../reference/elements#style) for what has no
-effect.
+in the terminal of `inca dev` that starts with `ignoring` and ends the first
+clause with `in <style>`. See [`style`](../reference/elements#style) for what
+has no effect.

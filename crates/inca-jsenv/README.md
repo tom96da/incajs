@@ -101,7 +101,7 @@ let engine = Engine::builder()
 
 `eval`, `with`, `start_module`, `poll_module` and `run_jobs` are each one call.
 A call that outlives `time` stops with
-`InternalError: interrupted. the script ran longer than 10000 ms`, and the
+`InternalError: interrupted because the script ran longer than 10000 ms`, and the
 `catch` and `finally` blocks of the stopped frames do not run. An allocation
 past `memory` throws `InternalError: out of memory`, and recursion past
 `stack` throws a `RangeError`.

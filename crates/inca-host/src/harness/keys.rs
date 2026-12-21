@@ -77,7 +77,7 @@ impl Harness {
         keys.split(' ')
             .map(|key| {
                 Keystroke::parse_with_os(key, os)
-                    .expect("a parseable keystroke")
+                    .expect("the keystroke parses")
                     .with_simulated_ime()
             })
             .collect()

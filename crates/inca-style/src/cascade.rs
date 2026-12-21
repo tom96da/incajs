@@ -466,7 +466,7 @@ mod tests {
         let first = f.cache.take_style_warnings(&f.tree);
         set_style(&mut f.tree, a, "width", 1.0).unwrap();
 
-        assert_eq!(first, ["ignoring unknown style key `bogus`"]);
+        assert_eq!(first, ["ignoring unknown style key `bogus` in <style>"]);
         assert_eq!(f.cache.take_style_warnings(&f.tree), Vec::<String>::new());
     }
 

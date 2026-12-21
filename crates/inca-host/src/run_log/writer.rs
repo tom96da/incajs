@@ -18,7 +18,7 @@ const MAX_RUN: usize = 1024 * 1024;
 /// The number of start times a run tries before it gives up on a name.
 const ATTEMPTS: u64 = 10;
 /// The body of the entry that replaces the first entry past the run cap.
-const NOTICE: &str = "log full. later errors are not recorded";
+const NOTICE: &str = "the log is full and later errors are not recorded";
 
 /// The log file of one run.
 struct RunLog {
@@ -407,7 +407,7 @@ mod tests {
         let text = fs::read_to_string(file_of(&dir)).unwrap();
         assert_eq!(text.ends_with(last), !replaced);
         assert_eq!(
-            text.ends_with("notice\nlog full. later errors are not recorded\n\n"),
+            text.ends_with("notice\nthe log is full and later errors are not recorded\n\n"),
             replaced
         );
     }
@@ -445,7 +445,7 @@ mod tests {
         record(&mut log, "error", "second");
 
         let text = fs::read_to_string(file_of(&target)).unwrap();
-        assert!(text.ends_with(" notice\nlog full. later errors are not recorded\n\n"));
+        assert!(text.ends_with(" notice\nthe log is full and later errors are not recorded\n\n"));
     }
 
     #[test]

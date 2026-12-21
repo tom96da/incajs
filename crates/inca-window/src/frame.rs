@@ -139,7 +139,7 @@ mod tests {
 
         assert_eq!(
             *printed.borrow(),
-            ["<style>: ignoring unknown style key `bogus`"]
+            ["ignoring unknown style key `bogus` in <style>"]
         );
     }
 

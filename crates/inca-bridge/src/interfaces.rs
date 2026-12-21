@@ -25,7 +25,7 @@ const INTERFACES: [(&str, Option<&str>, &str); 14] = [
     (
         "Window",
         Some("EventTarget"),
-        "a window cannot be constructed. the host has one window",
+        "a window cannot be constructed. use the global window",
     ),
     (
         "Node",
@@ -75,17 +75,17 @@ const INTERFACES: [(&str, Option<&str>, &str); 14] = [
     (
         "ShadowRoot",
         Some("DocumentFragment"),
-        "a shadow root cannot be constructed. the host has no shadow roots",
+        "a shadow root cannot be constructed because the host has no shadow roots",
     ),
     (
         "Document",
         Some("Node"),
-        "a document cannot be constructed. the host has one document",
+        "a document cannot be constructed. use the global document",
     ),
     (
         "HTMLDocument",
         Some("Document"),
-        "a document cannot be constructed. the host has one document",
+        "a document cannot be constructed. use the global document",
     ),
 ];
 
@@ -234,7 +234,7 @@ mod tests {
 
     const EVENT_TARGET: &str =
         "an EventTarget cannot be constructed. listen on a node or on window";
-    const WINDOW: &str = "a window cannot be constructed. the host has one window";
+    const WINDOW: &str = "a window cannot be constructed. use the global window";
     const NODE: &str = "a Node cannot be constructed. create nodes with the methods of document";
     const CHARACTER_DATA: &str =
         "a CharacterData cannot be constructed. create nodes with the methods of document";
@@ -251,8 +251,9 @@ mod tests {
         "a DocumentFragment cannot be constructed. ",
         "create it with document.createDocumentFragment"
     );
-    const DOCUMENT: &str = "a document cannot be constructed. the host has one document";
-    const SHADOW_ROOT: &str = "a shadow root cannot be constructed. the host has no shadow roots";
+    const DOCUMENT: &str = "a document cannot be constructed. use the global document";
+    const SHADOW_ROOT: &str =
+        "a shadow root cannot be constructed because the host has no shadow roots";
     const TOKEN_LIST: &str = "a token list cannot be constructed. read it from classList";
     const STYLE: &str =
         "a style declaration cannot be constructed. read it from the style of an element";

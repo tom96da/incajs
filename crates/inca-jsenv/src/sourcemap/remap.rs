@@ -103,7 +103,7 @@ fn maps_or_insert<'a>(ctx: &'a Ctx<'_>) -> Option<impl std::ops::Deref<Target = 
     let maps = ctx.userdata::<SourceMaps>();
     debug_assert!(
         maps.is_some(),
-        "the userdata store is borrowed, so a source map registration is lost"
+        "a source map registration is lost because the userdata store is borrowed"
     );
     maps
 }
