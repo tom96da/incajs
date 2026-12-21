@@ -7,7 +7,7 @@ import { leftHeld, markFreed, prototypes } from "../../src/element/lifecycle.mts
 import { adoptElement } from "../adopt.mts";
 import { nativeStub } from "../setup.mts";
 import type { Element } from "../../src/element/types.mts";
-import type { HostCallback } from "../../src/ffi/index.mts";
+import type { HostCallback } from "../../src/ffi/types.mts";
 
 let registrations: { event: string; id: number; callback: HostCallback }[] = [];
 let nextId = 1;

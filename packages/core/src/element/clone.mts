@@ -4,7 +4,7 @@
 // The copy of a node: the host copies the nodes and gives the handle of the copy,
 // and core keeps it.
 
-import { cloneNode as cloneHostNode } from "../ffi/index.mts";
+import { native } from "../ffi/native.mts";
 import type { HandleBuilders } from "./lifecycle.mts";
 import type { Node } from "./nodeTypes.mts";
 
@@ -17,5 +17,5 @@ import type { Node } from "./nodeTypes.mts";
  * @returns the held, parentless copy
  */
 export function cloneNode<T extends Node>(node: T, deep: boolean, builders: HandleBuilders): T {
-  return builders.place(cloneHostNode(node.__node_id, deep)) as unknown as T;
+  return builders.place(native().cloneNode(node.__node_id, deep)) as unknown as T;
 }

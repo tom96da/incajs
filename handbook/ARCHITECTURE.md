@@ -16,7 +16,7 @@ dev protocol, HMR delivery included.
 | --- | --- | --- |
 | **Native core** | Rust + [`gpui`](https://www.gpui.rs/) (wgpu) | Window management, event loop, retained virtual tree, direct GPU rendering. |
 | **JS engine** | QuickJS via [`rquickjs`](https://github.com/DelSkayn/rquickjs) | Embedded, lightweight JS runtime executing UI logic and reactivity. |
-| **Core JS package** | `incajs` | Typed wrapper around the host bridge (`__inca_native__`), shared by every frontend adapter. |
+| **Core JS package** | `incajs` | Typed bindings of the host bridge (`__inca_native__`), shared by every frontend adapter. |
 | **Frontend framework** | `incajs/vue`, a subpath of the `incajs` package | Custom renderer mapping Vue's virtual component trees to `incajs` calls. |
 | **Bundler & dev tooling** | Vite, in library/build mode | Compiles `.vue` through `@vitejs/plugin-vue`. |
 | **Dev CLI** | `@incajs/cli` (Node) | Runs the `inca` commands and is the parent process during development. |
@@ -43,7 +43,7 @@ dev protocol, HMR delivery included.
 │  │ JS Runtime (QuickJS via `rquickjs`)                        │  │
 │  │   - Vue 3 application (React: future)                      │  │
 │  │   - Custom renderer (`createRenderer` / `react-reconciler`)│  │
-│  │   - `incajs` core (`__inca_native__` wrapper, elements)    │  │
+│  │   - `incajs` core (`__inca_native__` natives, elements)    │  │
 │  │   - Vite `ModuleRunner` + custom Transport                 │  │
 │  │     (dev only; transformed modules run here, not in Node)  │  │
 │  └──────────────────────────┬─────────────────────────────────┘  │

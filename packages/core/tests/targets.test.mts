@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "../src/targets.mts";
 import { documentHandle, windowHandle } from "../src/element/handle.mts";
 import { nodeOf, registerNode, markFreed } from "../src/element/lifecycle.mts";
-import { windowTargetId } from "../src/ffi/index.mts";
+import { windowTargetId } from "../src/ffi/native.mts";
 import { adoptComment, adoptFragment, adoptText } from "./adopt.mts";
 import { nativeStub } from "./setup.mts";
 import type { Element } from "../src/element/types.mts";

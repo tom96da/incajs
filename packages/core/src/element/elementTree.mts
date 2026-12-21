@@ -1,11 +1,11 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { childAt, childCount, childNames, namedChild } from "../ffi/index.mts";
+import { native } from "../ffi/native.mts";
 import { htmlCollectionOver } from "./collections.mts";
 import { receiverOf, NON_DOCUMENT_CHILD_RULE, PARENT_NODE_RULE } from "./lifecycle.mts";
 import { linkedHandle } from "./nodeTree.mts";
-import type { NodeLink } from "../ffi/index.mts";
+import type { NodeLink } from "../ffi/types.mts";
 import type { ItemSource } from "./collections.mts";
 import type { HandleNode } from "./handleNode.mts";
 import type { HandleBuilders } from "./lifecycle.mts";
@@ -42,10 +42,10 @@ export function parentNodeMembers(builders: HandleBuilders): ElementTreeMembers 
   const elementOrNull = (id: number | null): Element | null =>
     id === null ? null : (builders.node(id) as Element);
   const childItems = (node: HandleNode): ItemSource<Element> => ({
-    length: () => childCount(node.__node_id, true),
-    at: (index) => elementOrNull(childAt(node.__node_id, index, true)),
-    named: (name) => elementOrNull(namedChild(node.__node_id, name)),
-    names: () => childNames(node.__node_id),
+    length: () => native().childCount(node.__node_id, true),
+    at: (index) => elementOrNull(native().childAt(node.__node_id, index, true)),
+    named: (name) => elementOrNull(native().namedChild(node.__node_id, name)),
+    names: () => native().childNames(node.__node_id),
   });
   return {
     get children() {

@@ -11,13 +11,7 @@ import {
 } from "./element/handle.mts";
 import { nodeOf, settle } from "./element/lifecycle.mts";
 import { insert, remove } from "./element/treeOps.mts";
-import {
-  childNodeIds,
-  documentNodeId,
-  getAttribute,
-  queryNodes,
-  setAttribute,
-} from "./ffi/index.mts";
+import { native } from "./ffi/native.mts";
 import type { Element } from "./element/types.mts";
 import type { NodeId } from "./types.mts";
 
@@ -30,22 +24,25 @@ let scanned = false;
 function adopt(id: NodeId): Element {
   const el = adoptHandle(id) as Element;
   settle(el, null);
-  for (const child of childNodeIds(id)) settle(adoptHandle(child), null);
+  for (const child of native().childNodeIds(id)) settle(adoptHandle(child), null);
   return el;
 }
 
 /** Finds the elements an earlier evaluation of the app left in the tree. */
 function scan(): void {
   if (scanned) return;
-  for (const id of queryNodes(documentNodeId(), `style[${KEY_ATTRIBUTE}]`)) {
-    elements.set(String(getAttribute(id, KEY_ATTRIBUTE)), adopt(id));
+  for (const id of native().querySelectorAll(
+    native().documentNodeId(),
+    `style[${KEY_ATTRIBUTE}]`,
+  )) {
+    elements.set(String(native().getAttribute(id, KEY_ATTRIBUTE)), adopt(id));
   }
   scanned = true;
 }
 
 /** Replaces the children of `el` with one text node holding `css`. */
 function writeText(el: Element, css: string): void {
-  const old = childNodeIds(el.__node_id);
+  const old = native().childNodeIds(el.__node_id);
   if (css) insert(createTextNode(css), el);
   for (const child of old) {
     const text = nodeOf(child);
@@ -74,7 +71,7 @@ export function updateStyle(key: string, css: string): void {
     throw new TypeError("the document has no head. a stylesheet needs document.head");
   }
   const el = createElementNode("style");
-  setAttribute(el.__node_id, KEY_ATTRIBUTE, key);
+  native().setAttribute(el.__node_id, KEY_ATTRIBUTE, key);
   writeText(el, css);
   insert(el, head);
   elements.set(key, el);

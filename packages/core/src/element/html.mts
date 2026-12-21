@@ -4,7 +4,7 @@
 // The markup members of an element. The host parses and serializes, and the members keep the node
 // table in step.
 
-import { insertAdjacentHtml, setInnerHtml, setOuterHtml } from "../ffi/index.mts";
+import { native } from "../ffi/native.mts";
 import { attributeText, requireArguments } from "./arguments.mts";
 import { isDestroyed, leftSubtrees, ELEMENT_RULE, receiverNode } from "./lifecycle.mts";
 import type { HtmlMembers, Element } from "./types.mts";
@@ -31,13 +31,13 @@ export function htmlMembers(): HtmlMembers {
       const element = elementOf(this);
       const text = markupText(value);
       if (isDestroyed(element)) return;
-      leftSubtrees(setInnerHtml(element.__node_id, text));
+      leftSubtrees(native().setInnerHtml(element.__node_id, text));
     },
     set outerHTML(value: string) {
       const element = elementOf(this);
       const text = markupText(value);
       if (isDestroyed(element)) return;
-      leftSubtrees(setOuterHtml(element.__node_id, text));
+      leftSubtrees(native().setOuterHtml(element.__node_id, text));
     },
     insertAdjacentHTML(position: string, text: string) {
       const element = elementOf(this);
@@ -45,7 +45,7 @@ export function htmlMembers(): HtmlMembers {
       const where = attributeText(position);
       const markup = attributeText(text);
       if (isDestroyed(element)) return;
-      insertAdjacentHtml(element.__node_id, where, markup);
+      native().insertAdjacentHtml(element.__node_id, where, markup);
     },
   };
 }

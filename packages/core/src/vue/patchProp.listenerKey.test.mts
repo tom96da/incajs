@@ -12,21 +12,19 @@ import type { RendererCore, Element, AddEventListenerOptions } from "../renderer
 const listenerOf = (call: readonly unknown[]): ((...args: unknown[]) => void) =>
   call[2] as (...args: unknown[]) => void;
 
+const fakes = {
+  setAttribute: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
+  removeAttribute: vi.fn<(nodeId: number, key: string) => void>(),
+};
 const core: Pick<
   RendererCore,
-  | "addEventListener"
-  | "removeEventListener"
-  | "latestEventId"
-  | "isDestroyed"
-  | "setAttribute"
-  | "removeAttribute"
+  "addEventListener" | "removeEventListener" | "latestEventId" | "isDestroyed" | "native"
 > = {
   addEventListener: vi.fn<RendererCore["addEventListener"]>(),
   removeEventListener: vi.fn<RendererCore["removeEventListener"]>(),
   latestEventId: vi.fn<() => number>(() => 0),
   isDestroyed: () => false,
-  setAttribute: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
-  removeAttribute: vi.fn<(nodeId: number, key: string) => void>(),
+  native: () => fakes as unknown as ReturnType<RendererCore["native"]>,
 };
 
 const patchProp = createPatchProp(core as unknown as RendererCore);
@@ -120,14 +118,14 @@ describe("onUpdate:* props", () => {
     patchProp(el, "onUpdate:modelValue", null, vi.fn(), undefined, null);
 
     expect(core.addEventListener).not.toHaveBeenCalled();
-    expect(core.setAttribute).not.toHaveBeenCalled();
+    expect(fakes.setAttribute).not.toHaveBeenCalled();
   });
 
   it("does nothing when the handler is removed", () => {
     patchProp(el, "onUpdate:modelValue", vi.fn(), undefined, undefined, null);
 
     expect(core.removeEventListener).not.toHaveBeenCalled();
-    expect(core.removeAttribute).not.toHaveBeenCalled();
+    expect(fakes.removeAttribute).not.toHaveBeenCalled();
   });
 
   it("still binds an on* prop that merely starts with Update", () => {
@@ -225,14 +223,17 @@ describe("on* modifiers", () => {
 });
 
 describe("onXxx values", () => {
+  const fakes = {
+    setAttribute: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
+    removeAttribute: vi.fn<(nodeId: number, key: string) => void>(),
+  };
   const core: RendererCore = {
     ...rendererCore,
     addEventListener: vi.fn<RendererCore["addEventListener"]>(),
     removeEventListener: vi.fn<RendererCore["removeEventListener"]>(),
     latestEventId: vi.fn<() => number>(() => 0),
     isDestroyed: () => false,
-    setAttribute: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
-    removeAttribute: vi.fn<(nodeId: number, key: string) => void>(),
+    native: () => fakes as unknown as ReturnType<RendererCore["native"]>,
   };
 
   const patchProp = createPatchProp(core);

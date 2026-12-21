@@ -73,7 +73,7 @@ incajs/
 ├── vitest.config.ts         # runs every package's tests in one Vitest process
 ├── oxlint.config.ts / oxfmt.config.ts  # shared lint/format config for all TS packages
 ├── packages/
-│   ├── core/                # `incajs`: the host bridge wrapper, and `incajs/vue`, the Vue 3 custom renderer
+│   ├── core/                # `incajs`: the host bridge bindings, and `incajs/vue`, the Vue 3 custom renderer
 │   └── cli/                 # `@incajs/cli`: the `inca` CLI, with the dev-protocol client and the Vite adapter
 ├── npm/                     # per-platform npm packages, each carrying the brotli-compressed `inca-host`
 │   ├── darwin-arm64/

@@ -8,7 +8,7 @@ import { createElementNode } from "../../src/element/handle.mts";
 import { markFreed } from "../../src/element/lifecycle.mts";
 import { declareNode, nativeStub } from "../setup.mts";
 import type { HTMLTemplateElement } from "../../src/element/types.mts";
-import type { Placed } from "../../src/ffi/index.mts";
+import type { Placed } from "../../src/ffi/types.mts";
 
 let nextId = 1;
 /** The ids of the templates in the fake host. Each content takes the id after its template. */

@@ -7,12 +7,12 @@ import { document } from "../src/document.mts";
 import { HANDLER_EVENTS } from "../src/element/eventHandlers.mts";
 import { createElementNode } from "../src/element/handle.mts";
 import { isHeld, markFreed, registerNode } from "../src/element/lifecycle.mts";
-import { HTML_NAMESPACE } from "../src/ffi/index.mts";
+import { HTML_NAMESPACE } from "../src/ffi/types.mts";
 import { keep } from "./keep.mts";
-import "../src/targets.mts";
 import { declareNode, nativeStub, standInNodeHandle } from "./setup.mts";
+import "../src/targets.mts";
 import type { Element } from "../src/element/types.mts";
-import type { HostCallback, NodeHandleResult, NodeLink, Placed } from "../src/ffi/index.mts";
+import type { HostCallback, NodeHandleResult, NodeLink, Placed } from "../src/ffi/types.mts";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 

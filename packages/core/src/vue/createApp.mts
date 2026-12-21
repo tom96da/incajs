@@ -37,7 +37,7 @@ function ensureContainer(core: RendererCore): Element | null {
   const body = document.body;
   if (body === null) return null;
   const div = core.createElementNode("div");
-  core.setAttribute(div.__node_id, "id", "app");
+  core.native().setAttribute(div.__node_id, "id", "app");
   core.insert(div, body);
   return div;
 }

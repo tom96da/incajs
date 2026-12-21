@@ -11,7 +11,7 @@ import { installFakeHost } from "../fakeHost.mts";
 import { collectGarbage, collectSentinel } from "../gc.mts";
 import type { Node } from "../../src/element/nodeTypes.mts";
 import type { Element } from "../../src/element/types.mts";
-import type { Placed } from "../../src/ffi/index.mts";
+import type { Placed } from "../../src/ffi/types.mts";
 import type { FakeHost } from "../fakeHost.mts";
 
 type Native = typeof globalThis.__inca_native__;

@@ -342,14 +342,17 @@ describe("with a production build of Vue", () => {
 });
 
 describe("with a production build of Vue", () => {
+  const fakes = {
+    setAttribute: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
+    removeAttribute: vi.fn<(nodeId: number, key: string) => void>(),
+  };
   const core: RendererCore = {
     ...rendererCore,
     addEventListener: vi.fn<RendererCore["addEventListener"]>(),
     removeEventListener: vi.fn<RendererCore["removeEventListener"]>(),
     latestEventId: vi.fn<() => number>(() => 0),
     isDestroyed: () => false,
-    setAttribute: vi.fn<(nodeId: number, key: string, value: unknown) => void>(),
-    removeAttribute: vi.fn<(nodeId: number, key: string) => void>(),
+    native: () => fakes as unknown as ReturnType<RendererCore["native"]>,
   };
 
   let el = { __node_id: 1 } as unknown as Element;

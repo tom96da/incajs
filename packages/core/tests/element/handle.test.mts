@@ -11,7 +11,7 @@ import { installFakeHost } from "../fakeHost.mts";
 import { collectSentinel } from "../gc.mts";
 import { declareNode, nativeStub, standInNodeHandle } from "../setup.mts";
 import type { Element } from "../../src/element/types.mts";
-import type { ElementName, NodeHandleResult } from "../../src/ffi/index.mts";
+import type { ElementName, NodeHandleResult } from "../../src/ffi/types.mts";
 
 /** Installs a fake host whose reads give `stored`, `boxes` and `scroll`, and returns it. */
 function installHost(

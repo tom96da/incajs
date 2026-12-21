@@ -7,7 +7,7 @@ import { document } from "../src/document.mts";
 import { windowHandle } from "../src/element/handle.mts";
 import { window } from "../src/window.mts";
 import { nativeStub } from "./setup.mts";
-import type { HostCallback } from "../src/ffi/index.mts";
+import type { HostCallback } from "../src/ffi/types.mts";
 
 // Ids come from the host, which numbers them in order.
 let nextCallbackId = 0;

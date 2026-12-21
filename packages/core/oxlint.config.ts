@@ -23,11 +23,6 @@ const overrides: OxlintOverride[] = [
               message: "Core features do not use the injected core. Import the defining module.",
             },
             {
-              group: ["**/ffi/*", "!**/ffi/index.mts"],
-              message:
-                "Import the host calls from the ffi barrel. Only the ffi directory calls native().",
-            },
-            {
               group: ["**/tests/**"],
               message:
                 "A unit test imports nothing from the integration test support. Fake the natives it calls, or move it to the integration tests.",
@@ -65,8 +60,7 @@ const overrides: OxlintOverride[] = [
             {
               group: ["../**", "@vue/*"],
               allowTypeImports: true,
-              message:
-                "The wrapper of the natives imports only types from the rest of the package.",
+              message: "The ffi modules import only types from the rest of the package.",
             },
           ],
         },

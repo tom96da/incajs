@@ -3,10 +3,10 @@
 
 import { isDestroyed, EVENT_TARGET_RULE, receiverOf, stateOf } from "./element/lifecycle.mts";
 import { addEventListener, removeEventListener } from "./events.mts";
-import { dispatchEvent, windowTargetId } from "./ffi/index.mts";
+import { native, windowTargetId } from "./ffi/native.mts";
 import { signalTargetOf } from "./signalTarget.mts";
 import type { Node } from "./element/nodeTypes.mts";
-import type { EventTargetId } from "./ffi/index.mts";
+import type { EventTargetId } from "./ffi/types.mts";
 import type {
   EventListenerOrEventListenerObject,
   EventTarget,
@@ -92,7 +92,7 @@ export function eventTargetMembers(): EventTarget {
       ) {
         return true;
       }
-      return dispatchEvent(target, event);
+      return native().dispatchEvent(target, event);
     },
   } as EventTarget;
 }

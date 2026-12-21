@@ -6,9 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { callbackIdFor, registeredGroupCount, releaseCallbacks } from "./callbacks.mts";
 import { markFreed, registerNode } from "./element/lifecycle.mts";
 import { addEventListener, removeEventListener } from "./events.mts";
-import { windowTargetId } from "./ffi/index.mts";
+import { windowTargetId } from "./ffi/native.mts";
 import type { Node } from "./element/nodeTypes.mts";
-import type { HostCallback, WindowTargetId } from "./ffi/index.mts";
+import type { HostCallback, WindowTargetId } from "./ffi/types.mts";
 
 // Ids come from the host, which numbers them in order.
 let nextCallbackId = 0;

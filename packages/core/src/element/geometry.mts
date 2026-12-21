@@ -1,9 +1,9 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { layoutOf, linkedNode } from "../ffi/index.mts";
+import { native } from "../ffi/native.mts";
 import { HTML_ELEMENT_RULE, receiverNode } from "./lifecycle.mts";
-import type { NodeBox } from "../ffi/index.mts";
+import type { NodeBox } from "../ffi/types.mts";
 import type { HandleBuilders } from "./lifecycle.mts";
 import type { Element, HTMLElement } from "./types.mts";
 
@@ -17,7 +17,7 @@ export type OffsetMembers = Pick<HTMLElement, "offsetParent">;
  * @returns the box, or `null`
  */
 function layoutBox(el: Element): NodeBox | null {
-  return layoutOf(el.__node_id);
+  return native().layoutOf(el.__node_id);
 }
 
 /**
@@ -29,7 +29,7 @@ function layoutBox(el: Element): NodeBox | null {
  */
 function offsetParentOf(el: Element, builders: HandleBuilders): Element | null {
   if (!layoutBox(el)) return null;
-  const id = linkedNode(el.__node_id, "parent", true);
+  const id = native().linkedNode(el.__node_id, "parent", true);
   const parent = id === null ? undefined : (builders.node(id) as Element | undefined);
   return parent && layoutBox(parent) ? parent : null;
 }

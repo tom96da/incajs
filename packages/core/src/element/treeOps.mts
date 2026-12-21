@@ -4,7 +4,7 @@
 // The tree operations a renderer calls. The host holds the tree, and these functions keep the node
 // table in step with it.
 
-import { insertBefore, insertCopies, insertMarkup, linkedNode, removeNode } from "../ffi/index.mts";
+import { native } from "../ffi/native.mts";
 import { createTextNode, handleOf } from "./handle.mts";
 import { isDestroyed, leftHeld, placed } from "./lifecycle.mts";
 import { notFound } from "./nodeMutation.mts";
@@ -24,7 +24,7 @@ import type { Element } from "./types.mts";
  */
 export function insert(child: HandleNode, parent: Element, anchor?: Node | null): void {
   if (anchor && isDestroyed(anchor)) throw notFound();
-  placed(insertBefore(parent.__node_id, child.__node_id, anchor?.__node_id ?? null));
+  placed(native().insertBefore(parent.__node_id, child.__node_id, anchor?.__node_id ?? null));
 }
 
 /**
@@ -55,12 +55,12 @@ export function insertStaticContent(
   const anchorId = anchor?.__node_id ?? null;
   const copied =
     first && last && !isDestroyed(first)
-      ? insertCopies(parentId, anchorId, first.__node_id, last.__node_id)
+      ? native().insertCopies(parentId, anchorId, first.__node_id, last.__node_id)
       : null;
-  const range = copied ?? insertMarkup(parentId, anchorId, markup, namespace ?? null);
+  const range = copied ?? native().insertMarkup(parentId, anchorId, markup, namespace ?? null);
   if (range) return [handleOf(range[0])!, handleOf(range[1])!];
   const empty = createTextNode("");
-  placed(insertBefore(parentId, empty.__node_id, anchorId));
+  placed(native().insertBefore(parentId, empty.__node_id, anchorId));
   return [empty, empty];
 }
 
@@ -74,7 +74,7 @@ export function insertStaticContent(
  */
 export function remove(child: Node): void {
   if (isDestroyed(child)) return;
-  leftHeld(child, removeNode(child.__node_id));
+  leftHeld(child, native().removeNode(child.__node_id));
 }
 
 /**
@@ -85,7 +85,7 @@ export function remove(child: Node): void {
  */
 export function parentNode(node: Node): Element | null {
   if (isDestroyed(node)) return null;
-  const id = linkedNode(node.__node_id, "parent", true);
+  const id = native().linkedNode(node.__node_id, "parent", true);
   return id === null ? null : ((handleOf(id) as Element | undefined) ?? null);
 }
 
@@ -97,6 +97,6 @@ export function parentNode(node: Node): Element | null {
  */
 export function nextSibling(node: Node): Node | null {
   if (isDestroyed(node)) return null;
-  const id = linkedNode(node.__node_id, "next");
+  const id = native().linkedNode(node.__node_id, "next");
   return id === null ? null : (handleOf(id) ?? null);
 }

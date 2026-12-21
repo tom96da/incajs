@@ -89,12 +89,12 @@ function patchStyle(core: RendererCore, el: Element, nextValue: unknown): void {
   let sent = sentStyles.get(el);
   if (!sent) sentStyles.set(el, (sent = new Map()));
   if (typeof nextValue === "string") {
-    core.setAttribute(el.__node_id, "style", nextValue);
+    core.native().setAttribute(el.__node_id, "style", nextValue);
     sent.clear();
     styleTexts.add(el);
     return;
   }
-  if (styleTexts.delete(el)) core.setAttribute(el.__node_id, "style", "");
+  if (styleTexts.delete(el)) core.native().setAttribute(el.__node_id, "style", "");
   const next =
     typeof nextValue === "object" && nextValue !== null
       ? (nextValue as Record<string, unknown>)
@@ -103,7 +103,7 @@ function patchStyle(core: RendererCore, el: Element, nextValue: unknown): void {
   let removed = false;
   for (const key of sent.keys()) {
     if (!isSendable(next[key])) {
-      core.removeStyle(el.__node_id, key);
+      core.native().removeStyle(el.__node_id, key);
       sent.delete(key);
       removed = true;
     }
@@ -111,7 +111,7 @@ function patchStyle(core: RendererCore, el: Element, nextValue: unknown): void {
   // A removal can clear a property that another spelling of the key still sets.
   for (const [key, value] of Object.entries(next)) {
     if (isSendable(value) && (removed || sent.get(key) !== value)) {
-      core.setStyle(el.__node_id, key, value);
+      core.native().setStyle(el.__node_id, key, value);
       sent.set(key, value);
     }
   }
@@ -360,9 +360,10 @@ const BOOLEAN_ATTRIBUTES = new Set([
  *
  * A string is the whole inline style. The host parses its declarations and replaces every
  * declaration set before. An object is diffed against the entries already sent for this element.
- * - `core.setStyle` runs for each entry that is new or changed.
- * - `core.removeStyle` runs for each sent entry that is now absent, `null`, or not a string or
- *   number. After a removal, `core.setStyle` runs again for every remaining string or number entry.
+ * - `core.native().setStyle` runs for each entry that is new or changed.
+ * - `core.native().removeStyle` runs for each sent entry that is now absent, `null`, or not a
+ *   string or number. After a removal, `core.native().setStyle` runs again for every remaining
+ *   string or number entry.
  * - An object that follows a string starts from an empty style.
  * - `null` and `undefined` remove every declaration.
  * - A key takes kebab-case (`flex-direction`) or camelCase (`flexDirection`). If an object names
@@ -411,7 +412,7 @@ const BOOLEAN_ATTRIBUTES = new Set([
  *
  * A lowercase key that names a handler property of the element, such as
  * `onclick`, assigns `nextValue` to that property. A string `nextValue`
- * clears the property and goes to `core.setAttribute` like other props.
+ * clears the property and goes to `core.native().setAttribute` like other props.
  *
  * ### `value`
  *
@@ -429,12 +430,13 @@ const BOOLEAN_ATTRIBUTES = new Set([
  *
  * A truthy value or `""` for a boolean attribute (`checked`, `disabled`, `hidden`, `inert`,
  * `multiple`, `required`, `selected` and the names Vue treats as boolean) goes to
- * `core.setAttribute` as `""`, except `hidden="until-found"` in any letter case, which goes as it
- * is. A falsy value other than `""` goes to `core.removeAttribute`. Any other string, number or
- * boolean goes to `core.setAttribute` as it is. A `null` or `undefined` `nextValue` goes to
- * `core.removeAttribute`, which includes a prop that is absent from the new vnode. Any other value
- * (an object, array, function or symbol) goes to `core.setAttribute` as `String(nextValue)`. An
- * `onUpdate:` key is a component event and sets nothing.
+ * `core.native().setAttribute` as `""`, except `hidden="until-found"` in any letter case, which
+ * goes as it is. A falsy value other than `""` goes to `core.native().removeAttribute`. Any other
+ * string, number or boolean goes to `core.native().setAttribute` as it is. A `null` or `undefined`
+ * `nextValue` goes to `core.native().removeAttribute`, which includes a prop that is absent from
+ * the new vnode. Any other value (an object, array, function or symbol) goes to
+ * `core.native().setAttribute` as `String(nextValue)`. An `onUpdate:` key is a component event and
+ * sets nothing.
  *
  * @param core - the incajs bindings to drive the native tree through
  */
@@ -458,7 +460,7 @@ export function createPatchProp(
     } else if (isNativeOn(key) && key in el) {
       if (typeof nextValue === "string") {
         Reflect.set(el, key, null);
-        core.setAttribute(el.__node_id, key, nextValue);
+        core.native().setAttribute(el.__node_id, key, nextValue);
       } else {
         Reflect.set(el, key, nextValue);
       }
@@ -470,7 +472,8 @@ export function createPatchProp(
       ARIA_PROPERTY.test(key) &&
       key in el
     ) {
-      // The current value tells a text member from an element member; only a cleared value needs it.
+      // The current value tells a text member from an element member.
+      // Only a cleared value needs it.
       const clears = nextValue === null || nextValue === undefined;
       try {
         Reflect.set(
@@ -483,21 +486,21 @@ export function createPatchProp(
       }
     } else if (BOOLEAN_ATTRIBUTES.has(key)) {
       if (key === "hidden" && typeof nextValue === "string" && /^until-found$/i.test(nextValue)) {
-        core.setAttribute(el.__node_id, key, nextValue);
-      } else if (nextValue || nextValue === "") core.setAttribute(el.__node_id, key, "");
-      else core.removeAttribute(el.__node_id, key);
+        core.native().setAttribute(el.__node_id, key, nextValue);
+      } else if (nextValue || nextValue === "") core.native().setAttribute(el.__node_id, key, "");
+      else core.native().removeAttribute(el.__node_id, key);
     } else if (
       typeof nextValue === "string" ||
       typeof nextValue === "number" ||
       typeof nextValue === "boolean"
     ) {
-      core.setAttribute(el.__node_id, key, nextValue);
+      core.native().setAttribute(el.__node_id, key, nextValue);
     } else if (nextValue === null || nextValue === undefined) {
-      core.removeAttribute(el.__node_id, key);
+      core.native().removeAttribute(el.__node_id, key);
     } else {
       // objects stringify as in a browser attribute
       // oxlint-disable-next-line typescript/no-base-to-string
-      core.setAttribute(el.__node_id, key, String(nextValue));
+      core.native().setAttribute(el.__node_id, key, String(nextValue));
     }
   };
 }

@@ -7,7 +7,7 @@ import { markFreed } from "../../src/element/lifecycle.mts";
 import { adoptElement } from "../adopt.mts";
 import { nativeStub } from "../setup.mts";
 import type { Element } from "../../src/element/types.mts";
-import type { ElementName } from "../../src/ffi/index.mts";
+import type { ElementName } from "../../src/ffi/types.mts";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const SVG: ElementName = ["svg", SVG_NAMESPACE, null, "svg"];

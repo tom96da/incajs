@@ -3,7 +3,7 @@
 
 // The members that insert nodes and texts in one host call.
 
-import { insertNodes } from "../ffi/index.mts";
+import { native } from "../ffi/native.mts";
 import { attributeText } from "./arguments.mts";
 import {
   NON_DOCUMENT_CHILD_RULE,
@@ -14,7 +14,7 @@ import {
   placed,
   receiverNode,
 } from "./lifecycle.mts";
-import type { InsertionPlace } from "../ffi/index.mts";
+import type { InsertionPlace } from "../ffi/types.mts";
 import type { HandleNode } from "./handleNode.mts";
 import type { Receiver } from "./lifecycle.mts";
 import type { ChildNode, Node, ParentNode, ParentNodeMutationMembers } from "./nodeTypes.mts";
@@ -41,7 +41,7 @@ function insertConverted(
     isNode(value) ? value : attributeText(value),
   );
   if (rule === NON_DOCUMENT_CHILD_RULE && isDestroyed(target)) return;
-  const result = insertNodes(
+  const result = native().insertNodes(
     target.__node_id,
     place,
     converted.map((value) => (typeof value === "string" ? value : value.__node_id)),

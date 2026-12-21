@@ -3,7 +3,7 @@
 
 import { beforeEach, vi } from "vitest";
 
-import type { ElementName, NodeHandleResult } from "../src/ffi/index.mts";
+import type { ElementName, NodeHandleResult } from "../src/ffi/types.mts";
 
 // The globals the host defines before an app runs.
 

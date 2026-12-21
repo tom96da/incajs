@@ -1,9 +1,9 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { holdNode, interfacePrototypes, releaseNode } from "../ffi/index.mts";
+import { native } from "../ffi/native.mts";
 import { createIdTable } from "../idTable.mts";
-import type { InterfacePrototypes, NodeHandleResult, Placed } from "../ffi/index.mts";
+import type { InterfacePrototypes, NodeHandleResult, Placed } from "../ffi/types.mts";
 import type { Document, NodeId } from "../types.mts";
 import type { HandleNode } from "./handleNode.mts";
 import type { Node } from "./nodeTypes.mts";
@@ -45,7 +45,7 @@ let stored: InterfacePrototypes | undefined;
  * @returns the prototypes by interface name
  */
 export function prototypes(): InterfacePrototypes {
-  return (stored ??= interfacePrototypes());
+  return (stored ??= native().interfacePrototypes());
 }
 
 /** The kind of a handle record: a node kind, or `"window"` for the window. */
@@ -393,7 +393,7 @@ function unparent(node: Node): void {
  */
 export function hold(node: Node): void {
   if (isHeld(node)) return;
-  holdNode(node.__node_id);
+  native().holdNode(node.__node_id);
   releaseWhenCollected(node);
 }
 
@@ -460,7 +460,7 @@ export function markFreed(nodeIds: readonly NodeId[]): void {
  * Releases the hold of a node whose handle was collected. A node destroyed
  * already is unknown to the host and the call does nothing.
  */
-const released = new FinalizationRegistry<NodeId>((id) => releaseNode(id));
+const released = new FinalizationRegistry<NodeId>((id) => native().releaseNode(id));
 
 const held = new WeakSet<Node>();
 

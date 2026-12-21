@@ -4,15 +4,7 @@
 // The members of `Document`: the tree accessors, the focused element, the scrolling element and the
 // creation methods.
 
-import {
-  activeElement as activeElementId,
-  bodyElement,
-  createElement as createHostElement,
-  createElementNS as createHostElementNS,
-  createNode,
-  headElement,
-  linkedNode,
-} from "../ffi/index.mts";
+import { native } from "../ffi/native.mts";
 import { attributeText, requireArguments } from "./arguments.mts";
 import { receiverNode, receiverOf, DOCUMENT_RULE } from "./lifecycle.mts";
 import type { Document, HTMLElementTagNameMap } from "../types.mts";
@@ -53,7 +45,7 @@ function elementFrom(id: number | null, builders: HandleBuilders): Element | nul
  * @returns the element handle, or `null` when the document has no element child
  */
 function documentElementOf(node: HandleNode, builders: HandleBuilders): Element | null {
-  return elementFrom(linkedNode(node.__node_id, "first", true), builders);
+  return elementFrom(native().linkedNode(node.__node_id, "first", true), builders);
 }
 
 /**
@@ -68,27 +60,33 @@ export function documentMembers(builders: HandleBuilders): DocumentMembers {
       return documentElementOf(receiverNode(this, DOCUMENT_RULE), builders);
     },
     get head() {
-      return elementFrom(headElement(receiverNode(this, DOCUMENT_RULE).__node_id), builders);
+      return elementFrom(
+        native().headElement(receiverNode(this, DOCUMENT_RULE).__node_id),
+        builders,
+      );
     },
     get body() {
-      return elementFrom(bodyElement(receiverNode(this, DOCUMENT_RULE).__node_id), builders);
+      return elementFrom(
+        native().bodyElement(receiverNode(this, DOCUMENT_RULE).__node_id),
+        builders,
+      );
     },
     get activeElement() {
       const node = receiverNode(this, DOCUMENT_RULE);
-      return elementFrom(activeElementId(node.__node_id), builders);
+      return elementFrom(native().activeElement(node.__node_id), builders);
     },
     get scrollingElement() {
       return documentElementOf(receiverNode(this, DOCUMENT_RULE), builders);
     },
     createDocumentFragment() {
       receiverOf(this, DOCUMENT_RULE);
-      return builders.place(createNode("#fragment")) as DocumentFragment;
+      return builders.place(native().createNode("#fragment")) as DocumentFragment;
     },
     createElement<K extends keyof HTMLElementTagNameMap>(localName: K) {
       receiverOf(this, DOCUMENT_RULE);
       requireArguments(arguments, 1, "createElement");
       return builders.place(
-        createHostElement(attributeText(localName)),
+        native().createElement(attributeText(localName)),
       ) as HTMLElementTagNameMap[K];
     },
     createElementNS(namespace: string | null, qualifiedName: string) {
@@ -96,18 +94,18 @@ export function documentMembers(builders: HandleBuilders): DocumentMembers {
       requireArguments(arguments, 2, "createElementNS");
       const space = namespace === null || namespace === undefined ? null : attributeText(namespace);
       return builders.place(
-        createHostElementNS(space || null, attributeText(qualifiedName)),
+        native().createElementNS(space || null, attributeText(qualifiedName)),
       ) as Element;
     },
     createTextNode(data: string) {
       receiverOf(this, DOCUMENT_RULE);
       requireArguments(arguments, 1, "createTextNode");
-      return builders.place(createNode("#text", attributeText(data))) as Text;
+      return builders.place(native().createNode("#text", attributeText(data))) as Text;
     },
     createComment(data: string) {
       receiverOf(this, DOCUMENT_RULE);
       requireArguments(arguments, 1, "createComment");
-      return builders.place(createNode("#comment", attributeText(data))) as Comment;
+      return builders.place(native().createNode("#comment", attributeText(data))) as Comment;
     },
   };
 }

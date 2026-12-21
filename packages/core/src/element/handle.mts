@@ -1,12 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import {
-  createNode,
-  documentNodeId,
-  nodeHandle,
-  windowHandle as hostWindowHandle,
-} from "../ffi/index.mts";
+import { native } from "../ffi/native.mts";
 import { installInterfaces } from "./interfaces.mts";
 import {
   existingContent,
@@ -19,7 +14,7 @@ import {
 } from "./lifecycle.mts";
 import { replaceWithText } from "./nodeTree.mts";
 import { attachContent } from "./templateContent.mts";
-import type { NodeHandleResult } from "../ffi/index.mts";
+import type { NodeHandleResult } from "../ffi/types.mts";
 import type { Document, Window, NodeId, TagName } from "../types.mts";
 import type { HandleNode } from "./handleNode.mts";
 import type { HandleBuilders } from "./lifecycle.mts";
@@ -33,7 +28,7 @@ const builders: HandleBuilders = {
   place: placeBuilt,
 };
 
-if (globalThis.__inca_native__ !== undefined) {
+if (native() !== undefined) {
   installInterfaces(builders);
 }
 
@@ -69,7 +64,7 @@ function finishHandle(built: NodeHandleResult): HandleNode {
  * @returns the new handle
  */
 export function adoptHandle(id: NodeId): HandleNode {
-  return finishHandle(nodeHandle(id)!);
+  return finishHandle(native().nodeHandle(id)!);
 }
 
 /**
@@ -90,7 +85,7 @@ function placeBuilt(built: NodeHandleResult): HandleNode {
  * @returns the new, parentless, childless element
  */
 export function createElementNode(tag: TagName): HTMLElement {
-  return finishHandle(createNode(tag)) as HTMLElement;
+  return finishHandle(native().createNode(tag)) as HTMLElement;
 }
 
 /**
@@ -99,7 +94,7 @@ export function createElementNode(tag: TagName): HTMLElement {
  * @returns the new comment
  */
 export function createCommentNode(text = ""): Comment {
-  return finishHandle(createNode("#comment", text)) as Comment;
+  return finishHandle(native().createNode("#comment", text)) as Comment;
 }
 
 /**
@@ -108,7 +103,7 @@ export function createCommentNode(text = ""): Comment {
  * @returns the new text leaf
  */
 export function createTextNode(text: string): Text {
-  return finishHandle(createNode("#text", text)) as Text;
+  return finishHandle(native().createNode("#text", text)) as Text;
 }
 
 /**
@@ -129,7 +124,7 @@ let theDocument: Document | undefined;
  * @returns the handle, which names the same object on every call
  */
 export function documentHandle(): Document {
-  return (theDocument ??= adoptHandle(documentNodeId()) as Document);
+  return (theDocument ??= adoptHandle(native().documentNodeId()) as Document);
 }
 
 /** The handle of the window, built on first use and kept for the life of the realm. */
@@ -148,7 +143,7 @@ export function windowHandle(): Window {
  * @returns the new handle
  */
 function adoptWindow(): Window {
-  const handle = hostWindowHandle();
+  const handle = native().windowHandle();
   withState(handle);
   return handle as Window;
 }
@@ -163,8 +158,8 @@ function adoptWindow(): Window {
 export function handleOf(id: NodeId): HandleNode | undefined {
   const live = nodeOf(id);
   if (live) return live;
-  if (id === (theDocument?.__node_id ?? documentNodeId())) return documentHandle();
-  const built = nodeHandle(id);
+  if (id === (theDocument?.__node_id ?? native().documentNodeId())) return documentHandle();
+  const built = native().nodeHandle(id);
   if (built === null) return undefined;
   return placeBuilt(built);
 }

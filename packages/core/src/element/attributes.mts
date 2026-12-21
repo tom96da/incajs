@@ -1,12 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import {
-  attributeKey,
-  attributeNames,
-  getAttribute as readAttribute,
-  setAttribute as writeAttribute,
-} from "../ffi/index.mts";
+import { native } from "../ffi/native.mts";
 import { attributeText } from "./arguments.mts";
 import { namedNodeMapOf } from "./collections.mts";
 import { isDestroyed, receiverOf, ELEMENT_RULE } from "./lifecycle.mts";
@@ -50,7 +45,7 @@ class AttributeNode implements Attr {
   /** Reads the element, and detaches when the attribute is gone. Returns whether it is attached. */
   #attached(): boolean {
     if (this.#owner === null) return false;
-    const value = isDestroyed(this.#owner) ? null : readAttribute(this.#id, this.#name);
+    const value = isDestroyed(this.#owner) ? null : native().getAttribute(this.#id, this.#name);
     if (value === null) {
       AttributeNode.detach(this);
       return false;
@@ -74,7 +69,7 @@ class AttributeNode implements Attr {
 
   set value(value: unknown) {
     const text = attributeText(value);
-    if (this.#attached()) writeAttribute(this.#id, this.#name, text);
+    if (this.#attached()) native().setAttribute(this.#id, this.#name, text);
     this.#value = text;
   }
 
@@ -116,10 +111,10 @@ interface AttributeStore {
 function storeOf(element: Element): AttributeStore {
   const id = element.__node_id;
   const read = (name: string): string | null => {
-    const value = readAttribute(id, name);
+    const value = native().getAttribute(id, name);
     return value === null ? null : attributeText(value);
   };
-  const names = (): string[] => (isDestroyed(element) ? [] : attributeNames(id));
+  const names = (): string[] => (isDestroyed(element) ? [] : native().attributeNames(id));
   const held = new Map<string, AttributeNode>();
   const forget = (attr: AttributeNode): void => {
     if (held.get(attr.name) === attr) held.delete(attr.name);
@@ -135,7 +130,7 @@ function storeOf(element: Element): AttributeStore {
   /** The attribute `name`, looked up under the key the host gives it. */
   const find = (name: string): Attr | null => {
     if (isDestroyed(element)) return null;
-    const key = attributeKey(id, name);
+    const key = native().attributeKey(id, name);
     const value = read(key);
     if (value !== null) return attrOf(key, value);
     const gone = held.get(key);

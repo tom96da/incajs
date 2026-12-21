@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { adoptElement } from "../adopt.mts";
 import { nativeStub, standInNodeHandle } from "../setup.mts";
 import type { CSSStyleDeclaration } from "../../src/element/types.mts";
-import type { NodeHandleResult } from "../../src/ffi/index.mts";
+import type { NodeHandleResult } from "../../src/ffi/types.mts";
 
 /** The id the next copy gets. */
 let nextCopy = 2;

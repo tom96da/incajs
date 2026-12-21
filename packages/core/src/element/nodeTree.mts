@@ -3,17 +3,11 @@
 
 // The node members of every handle: identity, data and links read from the host tree.
 
-import {
-  childAt,
-  childCount,
-  linkedNode,
-  replaceWithText as replaceChildrenWithText,
-  setCharacterData,
-} from "../ffi/index.mts";
+import { native } from "../ffi/native.mts";
 import { nullableText } from "./arguments.mts";
 import { nodeListOver } from "./collections.mts";
 import { isDestroyed, leftSubtrees, receiverOf, NODE_RULE, receiverNode } from "./lifecycle.mts";
-import type { NodeLink } from "../ffi/index.mts";
+import type { NodeLink } from "../ffi/types.mts";
 import type { Document } from "../types.mts";
 import type { HandleNode } from "./handleNode.mts";
 import type { HandleBuilders, Receiver } from "./lifecycle.mts";
@@ -41,7 +35,7 @@ export type NodeTreeMembers = { textContent: string | null } & Pick<
  * @param text - the new text content
  */
 export function replaceWithText(parent: Node, text: string): void {
-  const [, removed] = replaceChildrenWithText(parent.__node_id, text);
+  const [, removed] = native().replaceWithText(parent.__node_id, text);
   leftSubtrees(removed);
 }
 
@@ -65,7 +59,7 @@ export function linkedHandle(
 ): HandleNode | null {
   const node = receiverNode(self, rule);
   if (isDestroyed(node)) return null;
-  const found = linkedNode(node.__node_id, link, elementOnly);
+  const found = native().linkedNode(node.__node_id, link, elementOnly);
   return found === null ? null : (builders.node(found) ?? null);
 }
 
@@ -84,7 +78,7 @@ export function nodeTreeMembers(builders: HandleBuilders): NodeTreeMembers {
       switch (node.kind) {
         case "text":
         case "comment":
-          if (!isDestroyed(node)) setCharacterData(node.__node_id, nullableText(value));
+          if (!isDestroyed(node)) native().setCharacterData(node.__node_id, nullableText(value));
           return;
         case "document":
           return;
@@ -117,9 +111,9 @@ export function nodeTreeMembers(builders: HandleBuilders): NodeTreeMembers {
       const state = receiverOf(this, NODE_RULE);
       const id = (this as unknown as HandleNode).__node_id;
       return (state.childNodes ??= nodeListOver({
-        length: () => childCount(id, false),
+        length: () => native().childCount(id, false),
         at: (index) => {
-          const child = childAt(id, index, false);
+          const child = native().childAt(id, index, false);
           return child === null ? null : builders.node(child);
         },
       }));
