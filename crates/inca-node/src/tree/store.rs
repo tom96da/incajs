@@ -151,7 +151,7 @@ impl VirtualTree {
         self.generation += 1;
         self.document = Some(id);
         self.orphans.remove(&id);
-        self.settle_radio_groups();
+        self.settle_radio_groups_of_new_document();
     }
 
     /// The document declared with [`set_document`](Self::set_document), if any.

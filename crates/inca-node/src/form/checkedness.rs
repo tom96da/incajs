@@ -43,6 +43,16 @@ impl VirtualTree {
         self.checked_radios.insert(id, key);
     }
 
+    /// Settles the groups of every checked Radio that the declaration of a document connects. The
+    /// declaration changes what connected means for all of them at once, so none of the keys
+    /// remembered before it can tell which Radios it connected.
+    pub(crate) fn settle_radio_groups_of_new_document(&mut self) {
+        for key in self.checked_radios.values_mut() {
+            key.connected = false;
+        }
+        self.settle_radio_groups();
+    }
+
     /// Settles the groups of the checked Radios that a tree change gave another key. The last one
     /// in tree order stays checked.
     pub(crate) fn settle_radio_groups(&mut self) {
@@ -318,6 +328,32 @@ mod tests {
         f.tree.set_attribute(a, "type", "radio").unwrap();
 
         assert_eq!(checked(&f.tree, [a, b]), [true, false]);
+    }
+
+    #[test]
+    fn declaring_the_first_document_keeps_only_the_last_of_the_checked_radios_it_connects() {
+        let mut tree = VirtualTree::new();
+        let document = tree.create_node(crate::tree::DOCUMENT_TAG).unwrap();
+        let div = node(&mut tree, "div");
+        tree.append_child(document, div).unwrap();
+        let (a, b) = (radio_in(&mut tree, div), radio_in(&mut tree, div));
+        assert_eq!(checked(&tree, [a, b]), [true, true]);
+
+        tree.set_document(document);
+
+        assert_eq!(checked(&tree, [a, b]), [false, true]);
+    }
+
+    #[test]
+    fn declaring_the_first_document_leaves_the_radios_outside_it_checked() {
+        let mut tree = VirtualTree::new();
+        let document = tree.create_node(crate::tree::DOCUMENT_TAG).unwrap();
+        let div = node(&mut tree, "div");
+        let (a, b) = (radio_in(&mut tree, div), radio_in(&mut tree, div));
+
+        tree.set_document(document);
+
+        assert_eq!(checked(&tree, [a, b]), [true, true]);
     }
 
     #[test]
