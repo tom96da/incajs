@@ -87,3 +87,27 @@ fn assigning_id_writes_the_attribute_as_a_string(cx: &mut TestAppContext) {
     let snap = h.snapshot();
     assert!(has_id(&snap, "7") && has_id(&snap, "null"));
 }
+
+#[gpui::test]
+fn v_html_makes_the_children_of_the_element(cx: &mut TestAppContext) {
+    let h = load(cx, "members-binding");
+
+    assert!(has_id(&h.snapshot(), "made"));
+}
+
+#[gpui::test]
+fn v_text_gives_the_text_of_the_element(cx: &mut TestAppContext) {
+    let mut h = load(cx, "members-binding");
+
+    assert_eq!(text_of(&mut h, "text"), "hello");
+}
+
+#[gpui::test]
+fn a_bound_default_value_gives_the_value_attribute(cx: &mut TestAppContext) {
+    let h = load(cx, "members-binding");
+    let snapshot = h.snapshot();
+
+    let field = by_id(&snapshot, "field");
+
+    assert_eq!(field.attributes.get("value"), Some(&json!("abc")));
+}

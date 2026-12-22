@@ -1451,15 +1451,6 @@ A fixed entry is deleted and its ID is never reused.
   step before the tree change that every mutation native calls, then drop the line about
   `removeChild()` and `replaceChild()` from `elements.md`.
 
-- **B-294 `v-html` and `v-text` set attributes named `innerHTML` and `textContent`**
-  `Units: core · Size: S · Impact: Medium`
-
-  `patchProp` sends the `innerHTML` prop of `v-html` to `setAttribute("innerHTML")`, so the markup
-  becomes a plain attribute and no child is created, although elements now have `innerHTML`.
-  `v-text` compiles to the prop `textContent`, which goes the same way, so the element shows no
-  text. Fix: set the `innerHTML` and `textContent` props as properties in `patchProp`, as the
-  `value` prop is.
-
 - **B-296 `performance` lacks the observer, the navigation parts and the event target**
   `Units: jsenv · Size: M · Impact: Low`
 

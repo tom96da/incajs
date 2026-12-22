@@ -165,12 +165,12 @@ describe("patchProp on a handler property key", () => {
     expect(native.setAttribute).toHaveBeenCalledWith(1, "onfocusin", String(handler));
   });
 
-  it("sets an attribute for a function on a member that is no handler", () => {
+  it("assigns a function to a member that is no handler", () => {
     const el = element();
     const handler = () => {};
     patchProp(el, "focus", undefined, handler);
-    expect(native.setAttribute).toHaveBeenCalledWith(1, "focus", String(handler));
-    expect(Reflect.get(el, "focus")).not.toBe(handler);
+    expect(Reflect.get(el, "focus")).toBe(handler);
+    expect(native.setAttribute).not.toHaveBeenCalledWith(1, "focus", String(handler));
   });
 
   it("runs a Vue listener and the handler property in the order bound", () => {

@@ -352,6 +352,85 @@ const BOOLEAN_ATTRIBUTES = new Set([
   "readonly",
 ]);
 
+/** Keys whose property reads another thing than the attribute says, so they are always attributes. */
+const ATTRIBUTE_ONLY = new Set(["spellcheck", "draggable", "translate", "autocorrect", "form"]);
+
+/** The tags whose `width` and `height` are attributes. */
+const EMBEDDED_TAGS = new Set(["IMG", "VIDEO", "CANVAS", "SOURCE"]);
+
+/** Whether a key without a case of its own is set as a property of `el`, when it has one. */
+function shouldSetAsProp(el: Element, key: string, namespace: unknown): boolean {
+  if (namespace === "svg") return key === "innerHTML" || key === "textContent";
+  if (ATTRIBUTE_ONLY.has(key)) return false;
+  const tag = el.tagName;
+  if (
+    (key === "sandbox" && tag === "IFRAME") ||
+    (key === "list" && tag === "INPUT") ||
+    (key === "type" && tag === "TEXTAREA") ||
+    ((key === "width" || key === "height") && EMBEDDED_TAGS.has(tag))
+  ) {
+    return false;
+  }
+  return key in el;
+}
+
+/** Assigns the property `key` of `el`. A cleared value gives the empty value of the property. */
+function patchDomProp(core: RendererCore, el: Element, key: string, value: unknown): void {
+  if (key === "innerHTML" || key === "textContent") {
+    // A `null` is for the renderer to deal with before it patches the children.
+    if (value !== null && value !== undefined) Reflect.set(el, key, value);
+    return;
+  }
+  let assigned = value;
+  let needRemove = false;
+  if (value === "" || value === null || value === undefined) {
+    const type = typeof Reflect.get(el, key);
+    if (type === "boolean") {
+      assigned = value === "";
+    } else if (value !== "" && type === "string") {
+      assigned = "";
+      needRemove = true;
+    } else if (type === "number") {
+      assigned = 0;
+      needRemove = true;
+    }
+  }
+  try {
+    if (!Reflect.set(el, key, assigned)) throw new TypeError(`"${key}" has no setter`);
+  } catch (error) {
+    // A cleared value is not the script's own, so a failure to take it is not worth a warning.
+    if (!needRemove) {
+      warn(
+        `Failed setting prop "${key}" on <${String(el.tagName).toLowerCase()}>: value ${String(assigned)} is invalid.`,
+        error,
+      );
+    }
+  }
+  if (needRemove) core.native().removeAttribute(el.__node_id, key);
+}
+
+/** Sets or removes the attribute `key` of `el`. */
+function patchAttribute(core: RendererCore, el: Element, key: string, nextValue: unknown): void {
+  if (BOOLEAN_ATTRIBUTES.has(key)) {
+    if (key === "hidden" && typeof nextValue === "string" && /^until-found$/i.test(nextValue)) {
+      core.native().setAttribute(el.__node_id, key, nextValue);
+    } else if (nextValue || nextValue === "") core.native().setAttribute(el.__node_id, key, "");
+    else core.native().removeAttribute(el.__node_id, key);
+  } else if (
+    typeof nextValue === "string" ||
+    typeof nextValue === "number" ||
+    typeof nextValue === "boolean"
+  ) {
+    core.native().setAttribute(el.__node_id, key, nextValue);
+  } else if (nextValue === null || nextValue === undefined) {
+    core.native().removeAttribute(el.__node_id, key);
+  } else {
+    // objects stringify as in a browser attribute
+    // oxlint-disable-next-line typescript/no-base-to-string
+    core.native().setAttribute(el.__node_id, key, String(nextValue));
+  }
+}
+
 /**
  * {@link RendererOptions.patchProp} applies one changed `v-bind`/
  * attribute/event prop to a host element.
@@ -427,6 +506,26 @@ const BOOLEAN_ATTRIBUTES = new Set([
  * `undefined` assign `""` to a property that reads a string and `null` to any other. A key the
  * element lacks and a key on an SVG element go to the attribute path below.
  *
+ * ### `.prop` and `^attr`
+ *
+ * A key that starts with `.` assigns the property that the rest of the key names, whether or not
+ * the element has it, as the properties below are assigned. A key that starts with `^` goes to the
+ * attribute path below under the rest of the key.
+ *
+ * ### Properties
+ *
+ * A key that is not a boolean attribute and that the element has as a property, such as
+ * `defaultValue` or `tabIndex`, assigns that property. The attribute path takes these keys:
+ * `spellcheck`, `draggable`, `translate`, `autocorrect`, `form`, `sandbox` on an `<iframe>`, `list`
+ * on an `<input>`, `type` on a `<textarea>`, `width` and `height` on an `<img>`, `<video>`,
+ * `<canvas>` or `<source>`, and every key on an SVG element but `innerHTML` and `textContent`.
+ * - A property that reads a boolean takes `true` for `""` and `false` for `null` and `undefined`.
+ * - `null` and `undefined` give `""` to a property that reads a string and `0` to one that reads a
+ *   number, and then remove the attribute of that name.
+ * - `innerHTML` and `textContent` ignore `null` and `undefined`.
+ * - A property that cannot take the value is left as it is, and a development build warns unless
+ *   the value was `null` or `undefined`.
+ *
  * ### Other props
  *
  * A truthy value or `""` for a boolean attribute (`checked`, `disabled`, `hidden`, `inert`,
@@ -458,6 +557,10 @@ export function createPatchProp(
       // A component's `v-model` update event; Vue binds nothing for it on an element.
       if (!key.startsWith("onUpdate:"))
         patchEvent(core, el, key, nextValue, parentComponent ?? null);
+    } else if (key.startsWith(".")) {
+      patchDomProp(core, el, key.slice(1), nextValue);
+    } else if (key.startsWith("^")) {
+      patchAttribute(core, el, key.slice(1), nextValue);
     } else if (isNativeOn(key) && key in el) {
       if (typeof nextValue === "string") {
         Reflect.set(el, key, null);
@@ -488,23 +591,10 @@ export function createPatchProp(
       } catch {
         // An element member throws for a value that is no element; the throw is ignored.
       }
-    } else if (BOOLEAN_ATTRIBUTES.has(key)) {
-      if (key === "hidden" && typeof nextValue === "string" && /^until-found$/i.test(nextValue)) {
-        core.native().setAttribute(el.__node_id, key, nextValue);
-      } else if (nextValue || nextValue === "") core.native().setAttribute(el.__node_id, key, "");
-      else core.native().removeAttribute(el.__node_id, key);
-    } else if (
-      typeof nextValue === "string" ||
-      typeof nextValue === "number" ||
-      typeof nextValue === "boolean"
-    ) {
-      core.native().setAttribute(el.__node_id, key, nextValue);
-    } else if (nextValue === null || nextValue === undefined) {
-      core.native().removeAttribute(el.__node_id, key);
+    } else if (!BOOLEAN_ATTRIBUTES.has(key) && shouldSetAsProp(el, key, namespace)) {
+      patchDomProp(core, el, key, nextValue);
     } else {
-      // objects stringify as in a browser attribute
-      // oxlint-disable-next-line typescript/no-base-to-string
-      core.native().setAttribute(el.__node_id, key, String(nextValue));
+      patchAttribute(core, el, key, nextValue);
     }
   };
 }
