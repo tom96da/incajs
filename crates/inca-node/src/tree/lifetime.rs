@@ -98,10 +98,13 @@ impl VirtualTree {
 
         let mut freed = Vec::new();
         let mut touched = Touched::default();
+        // The document stays, detached, and the Radios below it lose the ancestors that went.
+        let mut kept = Vec::new();
         let mut pending = vec![id];
         while let Some(current) = pending.pop() {
             if self.document == Some(current) {
                 self.detach(current);
+                kept.push(current);
             } else if let Some(node) = self.nodes.remove(&current) {
                 touched.add_id_of_freed(&node);
                 pending.extend(node.children.iter().copied());
@@ -112,6 +115,7 @@ impl VirtualTree {
                 freed.push(current);
             }
         }
+        touched.merge(Touched::subtrees(self, kept));
         self.settle_radio_groups_touching(&touched);
         freed
     }
