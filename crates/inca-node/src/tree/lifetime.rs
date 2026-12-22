@@ -6,6 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::{NodeId, TreeError, VirtualTree};
+use crate::form::Touched;
 
 impl VirtualTree {
     /// Keeps `id` and its subtree out of [`sweep`](Self::sweep) while it has
@@ -96,11 +97,13 @@ impl VirtualTree {
         self.detach(id);
 
         let mut freed = Vec::new();
+        let mut touched = Touched::default();
         let mut pending = vec![id];
         while let Some(current) = pending.pop() {
             if self.document == Some(current) {
                 self.detach(current);
             } else if let Some(node) = self.nodes.remove(&current) {
+                touched.add_id_of_freed(&node);
                 pending.extend(node.children.iter().copied());
                 pending.extend(node.content);
                 self.held.remove(&current);
@@ -109,7 +112,7 @@ impl VirtualTree {
                 freed.push(current);
             }
         }
-        self.settle_radio_groups();
+        self.settle_radio_groups_touching(&touched);
         freed
     }
 }

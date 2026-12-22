@@ -17,7 +17,7 @@ mod value_format;
 mod value_parse;
 
 pub use candidate::will_validate;
-pub(crate) use checkedness::SettledGroup;
+pub(crate) use checkedness::{SettledGroup, Touched};
 pub use disabled::{is_actually_disabled, is_disabled, is_enabled, is_read_only_control};
 pub use grammar::{PatternCache, is_absolute_url, is_email, is_email_list, pattern_matches};
 pub use kind::{InputKind, ValueMode, input_kind};

@@ -63,8 +63,9 @@ impl VirtualTree {
             Some(reference) if reference == node_id => self.next_sibling(node_id),
             other => other,
         };
-        let position = self.place(parent_id, self.nodes_to_move(node_id), reference);
-        self.settle_radio_groups();
+        let moving = self.nodes_to_move(node_id);
+        let position = self.place(parent_id, moving.clone(), reference);
+        self.settle_radio_groups_in(moving);
         Ok(position)
     }
 
@@ -107,9 +108,12 @@ impl VirtualTree {
     // The sources are nodes the current parse created, so none is the document.
     pub(crate) fn move_children(&mut self, from: NodeId, to: NodeId) -> Result<(), TreeError> {
         self.check_insertion(to, from, None, None)?;
-        let nodes = self.nodes.get(&from).map(|node| node.children.clone());
-        self.place(to, nodes.unwrap_or_default(), None);
-        self.settle_radio_groups();
+        let nodes = self
+            .nodes
+            .get(&from)
+            .map_or_default(|node| node.children.clone());
+        self.place(to, nodes.clone(), None);
+        self.settle_radio_groups_in(nodes);
         Ok(())
     }
 
@@ -176,7 +180,7 @@ impl VirtualTree {
         }
         self.detach(child_id);
         self.orphan_if_free(child_id);
-        self.settle_radio_groups();
+        self.settle_radio_groups_in(vec![child_id]);
         Ok(removals)
     }
 
@@ -207,7 +211,8 @@ impl VirtualTree {
         self.detach(child_id);
         self.orphan_if_free(child_id);
         let position = self.place(parent_id, self.nodes_to_move(node_id), reference);
-        self.settle_radio_groups();
+        // The subtree of `child_id` left and the nodes of `leaving` after it arrived.
+        self.settle_radio_groups_in(leaving);
         Ok((position, removals))
     }
 }
