@@ -29,6 +29,8 @@ pub fn form_owner(tree: &VirtualTree, id: NodeId) -> Option<NodeId> {
 fn owner_of(tree: &VirtualTree, id: NodeId) -> Option<NodeId> {
     let node = tree.get(id)?;
     if let Some(name) = node.attributes().get("form") {
+        #[cfg(test)]
+        tree.form_searches.set(tree.form_searches.get() + 1);
         let name = name.text();
         let root = tree.root_of(id).ok()?;
         return tree

@@ -69,8 +69,10 @@ impl VirtualTree {
         for (_, siblings) in &by_parent {
             self.detach_all(siblings);
         }
+        // The nodes that arrived and the ones that left.
+        let touched: Vec<NodeId> = ids.iter().chain(&removed).copied().collect();
         self.place(parent, ids, reference);
-        self.settle_radio_groups();
+        self.settle_radio_groups_in(touched);
         Ok(Inserted {
             texts: text_ids,
             removed,

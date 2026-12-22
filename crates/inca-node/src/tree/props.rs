@@ -4,18 +4,20 @@
 //! The attributes and style props of a node.
 
 use super::{AttributeValue, NodeId, TreeError, VirtualTree};
-use crate::form::{InputKind, input_kind};
+use crate::form::{InputKind, Touched, input_kind};
 
 /// The attributes whose writes can change a checkedness or a radio button group.
 const RADIO_KEYS: [&str; 5] = ["checked", "name", "type", "form", "id"];
 
 /// What a write of one of [`RADIO_KEYS`] reads before the write.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Before {
     key: &'static str,
     present: bool,
     /// The type state, for an HTML `input`.
     kind: Option<InputKind>,
+    /// The `id` the node had, for a write of `id`.
+    old_id: Option<String>,
 }
 
 impl VirtualTree {
@@ -66,17 +68,41 @@ impl VirtualTree {
             key,
             present: node.attributes.contains_key(key),
             kind: node.is_html("input").then(|| input_kind(node)),
+            old_id: if key == "id" {
+                node.attributes.get("id").map(AttributeValue::text)
+            } else {
+                None
+            },
         })
     }
 
     /// The radio button group steps of an attribute write or removal.
     fn after_write(&mut self, node_id: NodeId, before: Option<Before>) {
-        let Some(Before { key, present, kind }) = before else {
+        let Some(Before {
+            key,
+            present,
+            kind,
+            old_id,
+        }) = before
+        else {
             return;
         };
-        if matches!(key, "form" | "id") {
-            self.settle_radio_groups();
-            return;
+        match key {
+            // Only the Radio itself can leave its form owner by a write of its `form`.
+            "form" => {
+                self.settle_radio_groups_touching(&Touched::node(node_id));
+                return;
+            }
+            // A Radio that names the old or the new `id` can change its form owner.
+            "id" => {
+                let new_id = self
+                    .get(node_id)
+                    .and_then(|node| node.attributes.get("id"))
+                    .map(AttributeValue::text);
+                self.settle_radio_groups_touching(&Touched::ids(old_id, new_id));
+                return;
+            }
+            _ => {}
         }
         let (Some(kind), Some(node)) = (kind, self.get(node_id)) else {
             return;

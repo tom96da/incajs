@@ -131,6 +131,10 @@ pub struct VirtualTree {
     /// The validity of the nodes of one generation, behind a cell since the matcher reads the
     /// tree by shared reference.
     pub(crate) validity: std::cell::RefCell<ValidityMemo>,
+    /// How many times a form owner was looked up by the id a `form` attribute names, which walks
+    /// the tree.
+    #[cfg(test)]
+    pub(crate) form_searches: std::cell::Cell<usize>,
 }
 
 impl VirtualTree {

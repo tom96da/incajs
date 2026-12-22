@@ -4,9 +4,71 @@
 //! The checkedness of a radio button group: one checked member at most.
 
 use std::cmp::Ordering;
+use std::collections::HashSet;
 
 use super::owner::{form_owner, is_radio, radio_group_shared};
 use crate::tree::{NodeId, VirtualTree};
+
+/// What a tree change touched: the tops of the subtrees it placed, removed or wrote to, and the
+/// `id`s that it added, removed or changed. The checked Radios whose key it can have changed are
+/// the ones in those subtrees and the ones whose `form` attribute names one of those ids.
+#[derive(Debug, Default)]
+pub(crate) struct Touched {
+    roots: Vec<NodeId>,
+    ids: HashSet<String>,
+}
+
+impl Touched {
+    /// A change of the subtrees under `roots`, which exist as the change left them.
+    pub(crate) fn subtrees(tree: &VirtualTree, roots: Vec<NodeId>) -> Self {
+        let mut touched = Self::default();
+        for &root in &roots {
+            for id in tree.subtree(root) {
+                touched.add_id_of(tree, id);
+            }
+        }
+        touched.roots = roots;
+        touched
+    }
+
+    /// A change of the node `node` alone, for a write of its `form` attribute.
+    pub(crate) fn node(node: NodeId) -> Self {
+        Self {
+            roots: vec![node],
+            ids: HashSet::new(),
+        }
+    }
+
+    /// A change of the `id` of an element from `old` to `new`.
+    pub(crate) fn ids(old: Option<String>, new: Option<String>) -> Self {
+        Self {
+            roots: Vec::new(),
+            ids: old
+                .into_iter()
+                .chain(new)
+                .filter(|id| !id.is_empty())
+                .collect(),
+        }
+    }
+
+    /// Adds the `id` that the freed node `node` had.
+    pub(crate) fn add_id_of_freed(&mut self, node: &crate::tree::VirtualNode) {
+        if let Some(id) = node
+            .attributes()
+            .get("id")
+            .map(crate::tree::AttributeValue::text)
+            && !id.is_empty()
+        {
+            self.ids.insert(id);
+        }
+    }
+
+    fn add_id_of(&mut self, tree: &VirtualTree, id: NodeId) {
+        if let Some(node) = tree.get(id) {
+            self.add_id_of_freed(node);
+        }
+    }
+}
 
 /// The group key of a checked Radio at its last settle. A `name` write settles the group itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,20 +112,61 @@ impl VirtualTree {
         for key in self.checked_radios.values_mut() {
             key.connected = false;
         }
-        self.settle_radio_groups();
+        let all = self.checked_radios.keys().copied().collect();
+        self.settle_radios(all);
     }
 
-    /// Settles the groups of the checked Radios that a tree change gave another key. The last one
-    /// in tree order stays checked.
-    pub(crate) fn settle_radio_groups(&mut self) {
+    /// Settles the groups of the checked Radios in the subtrees under `roots`, which a change just
+    /// placed or removed. See [`settle_radio_groups_touching`](Self::settle_radio_groups_touching).
+    pub(crate) fn settle_radio_groups_in(&mut self, roots: Vec<NodeId>) {
         if self.checked_radios.is_empty() {
             return;
         }
-        let mut moved: Vec<NodeId> = self
-            .checked_radios
+        let touched = Touched::subtrees(self, roots);
+        self.settle_radio_groups_touching(&touched);
+    }
+
+    /// Settles the groups of the checked Radios that `touched` gave another key. A change reaches
+    /// the key of a Radio only through its own ancestors, or through the element that its `form`
+    /// attribute names, so these are the only ones looked at. The last of the Radios that moved
+    /// in tree order stays checked.
+    pub(crate) fn settle_radio_groups_touching(&mut self, touched: &Touched) {
+        if self.checked_radios.is_empty() {
+            return;
+        }
+        let mut candidates: HashSet<NodeId> = HashSet::new();
+        for &root in &touched.roots {
+            for id in self.subtree(root) {
+                if self.checked_radios.contains_key(&id) {
+                    candidates.insert(id);
+                }
+            }
+        }
+        if !touched.ids.is_empty() {
+            for &id in self.checked_radios.keys() {
+                let names_one = self
+                    .get(id)
+                    .and_then(|node| node.attributes().get("form"))
+                    .is_some_and(|form| touched.ids.contains(&form.text()));
+                if names_one {
+                    candidates.insert(id);
+                }
+            }
+        }
+        self.settle_radios(candidates.into_iter().collect());
+    }
+
+    /// Settles the groups of the `candidates` among the checked Radios whose key went another way,
+    /// and remembers the key of each of them.
+    fn settle_radios(&mut self, candidates: Vec<NodeId>) {
+        let mut moved: Vec<NodeId> = candidates
             .iter()
-            .filter(|&(&id, &then)| triggered(then, self.group_key(id)))
-            .map(|(&id, _)| id)
+            .copied()
+            .filter(|id| {
+                self.checked_radios
+                    .get(id)
+                    .is_some_and(|&then| triggered(then, self.group_key(*id)))
+            })
             .collect();
         moved.sort_by(|&a, &b| {
             // Bit 4 of the position says that `b` follows `a`.
@@ -76,10 +179,10 @@ impl VirtualTree {
         for &id in moved.iter().rev() {
             self.settle_group_of(id);
         }
-        let keys: Vec<_> = self
-            .checked_radios
-            .keys()
-            .map(|&id| (id, self.group_key(id)))
+        let keys: Vec<_> = candidates
+            .into_iter()
+            .filter(|id| self.checked_radios.contains_key(id))
+            .map(|id| (id, self.group_key(id)))
             .collect();
         self.checked_radios.extend(keys);
     }
@@ -342,6 +445,38 @@ mod tests {
         tree.set_document(document);
 
         assert_eq!(checked(&tree, [a, b]), [false, true]);
+    }
+
+    #[test]
+    fn an_insertion_looks_up_no_form_for_a_radio_it_does_not_touch() {
+        let mut f = Fixture::new();
+        let radio = radio_in(&mut f.tree, f.root);
+        f.tree.set_attribute(radio, "form", "missing").unwrap();
+        let searches = f.tree.form_searches.get();
+
+        for _ in 0..5 {
+            let div = node(&mut f.tree, "div");
+            f.tree.append_child(f.root, div).unwrap();
+        }
+
+        assert_eq!(f.tree.form_searches.get(), searches);
+    }
+
+    #[test]
+    fn changing_the_id_of_the_form_a_radio_names_moves_the_radio_out_of_its_group() {
+        let mut f = Fixture::new();
+        let form = node(&mut f.tree, "form");
+        f.tree.set_attribute(form, "id", "old").unwrap();
+        f.tree.append_child(f.root, form).unwrap();
+        let w = radio_in(&mut f.tree, f.root);
+        let y = radio(&mut f.tree);
+        f.tree.set_attribute(y, "form", "old").unwrap();
+        f.tree.append_child(f.root, y).unwrap();
+        assert_eq!(checked(&f.tree, [w, y]), [true, true]);
+
+        f.tree.set_attribute(form, "id", "other").unwrap();
+
+        assert_eq!(checked(&f.tree, [w, y]), [false, true]);
     }
 
     #[test]
