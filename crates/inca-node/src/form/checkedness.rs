@@ -51,6 +51,12 @@ impl Touched {
         }
     }
 
+    /// Adds what `other` touched.
+    pub(crate) fn merge(&mut self, other: Self) {
+        self.roots.extend(other.roots);
+        self.ids.extend(other.ids);
+    }
+
     /// Adds the `id` that the freed node `node` had.
     pub(crate) fn add_id_of_freed(&mut self, node: &crate::tree::VirtualNode) {
         if let Some(id) = node
@@ -477,6 +483,24 @@ mod tests {
         f.tree.set_attribute(form, "id", "other").unwrap();
 
         assert_eq!(checked(&f.tree, [w, y]), [false, true]);
+    }
+
+    #[test]
+    fn destroying_the_form_around_the_document_settles_the_radios_below_it() {
+        let mut tree = VirtualTree::new();
+        let form = node(&mut tree, "form");
+        let div = node(&mut tree, "div");
+        tree.append_child(form, div).unwrap();
+        let a = radio_in(&mut tree, div);
+        let b = radio(&mut tree);
+        tree.set_attribute(b, "form", "missing").unwrap();
+        tree.append_child(div, b).unwrap();
+        tree.set_document(div);
+        assert_eq!(checked(&tree, [a, b]), [true, true]);
+
+        tree.destroy_node(form);
+
+        assert_eq!(checked(&tree, [a, b]), [true, false]);
     }
 
     #[test]
