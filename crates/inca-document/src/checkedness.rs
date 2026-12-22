@@ -12,19 +12,13 @@ use crate::{DocumentState, TextControlState};
 /// What the activation of a checkbox or a radio button changed, for
 /// [`DocumentState::cancel_input_activation`] to put back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PreActivation {
-    /// A checkbox, with its states before the activation.
-    Checkbox {
-        /// The checkedness.
-        checked: bool,
-        /// The indeterminateness.
-        indeterminate: bool,
-    },
-    /// A radio button.
-    Radio {
-        /// The checked member of its group before the activation.
-        previous: Option<NodeId>,
-    },
+pub struct PreActivation {
+    /// The checkedness before the activation.
+    checked: bool,
+    /// The indeterminateness before the activation.
+    indeterminate: bool,
+    /// The checked member of the radio button group before the activation, none for a checkbox.
+    previous: Option<NodeId>,
 }
 
 impl DocumentState {
@@ -47,47 +41,54 @@ impl DocumentState {
     /// node that is no checkbox or radio button.
     pub fn pre_activate_input(&mut self, node: NodeId, user: bool) -> Option<PreActivation> {
         let input = self.tree.get(node).filter(|node| node.is_html("input"))?;
-        match input_kind(input) {
-            InputKind::Checkbox => {
-                let checked = self.tree.checkedness(node);
-                let indeterminate = self.tree.indeterminate(node);
-                self.tree.set_checkedness(node, !checked, user);
-                self.tree.set_indeterminate(node, false);
-                Some(PreActivation::Checkbox {
-                    checked,
-                    indeterminate,
-                })
-            }
-            InputKind::Radio => {
-                let previous = radio_group(&self.tree, node)
-                    .into_iter()
-                    .find(|&member| self.tree.checkedness(member));
-                self.tree.set_checkedness(node, true, user);
-                Some(PreActivation::Radio { previous })
-            }
-            _ => None,
+        let kind = input_kind(input);
+        if !matches!(kind, InputKind::Checkbox | InputKind::Radio) {
+            return None;
         }
+        let saved = PreActivation {
+            checked: self.tree.checkedness(node),
+            indeterminate: self.tree.indeterminate(node),
+            previous: (kind == InputKind::Radio)
+                .then(|| {
+                    radio_group(&self.tree, node)
+                        .into_iter()
+                        .find(|&member| self.tree.checkedness(member))
+                })
+                .flatten(),
+        };
+        if kind == InputKind::Checkbox {
+            self.tree.set_checkedness(node, !saved.checked, user);
+            self.tree.set_indeterminate(node, false);
+        } else {
+            self.tree.set_checkedness(node, true, user);
+        }
+        Some(saved)
     }
 
     /// Puts back what [`pre_activate_input`](Self::pre_activate_input) changed on the `input`
-    /// `node`, for a canceled `click` event. A radio button whose previous checked member left its
-    /// group, or that had none, becomes unchecked.
+    /// `node`, for a canceled `click` event. What it puts back depends on the type the `input` has
+    /// now, whatever it had when the activation began: a checkbox takes its checkedness and
+    /// indeterminateness back, and a radio button whose previous checked member left its group, or
+    /// that had none, becomes unchecked. An `input` of another type keeps what the activation left.
     pub fn cancel_input_activation(&mut self, node: NodeId, before: PreActivation) {
-        match before {
-            PreActivation::Checkbox {
-                checked,
-                indeterminate,
-            } => {
-                self.tree.set_checkedness(node, checked, false);
-                self.tree.set_indeterminate(node, indeterminate);
+        let kind = self
+            .tree
+            .get(node)
+            .filter(|node| node.is_html("input"))
+            .map(input_kind);
+        match kind {
+            Some(InputKind::Checkbox) => {
+                self.tree.set_checkedness(node, before.checked, false);
+                self.tree.set_indeterminate(node, before.indeterminate);
             }
-            PreActivation::Radio { previous } => {
+            Some(InputKind::Radio) => {
                 let group = radio_group(&self.tree, node);
-                match previous.filter(|previous| group.contains(previous)) {
+                match before.previous.filter(|previous| group.contains(previous)) {
                     Some(previous) => self.tree.set_checkedness(previous, true, false),
                     None => self.tree.set_checkedness(node, false, false),
                 };
             }
+            _ => {}
         }
     }
 
@@ -343,6 +344,57 @@ mod tests {
         document.cancel_input_activation(id, before);
 
         assert!(!document.tree().checkedness(id));
+    }
+
+    #[rstest]
+    #[case::checkbox_to_text("<input id=t type=checkbox>", "text", true)]
+    #[case::checkbox_to_radio("<input id=t type=checkbox>", "radio", false)]
+    #[case::radio_to_text("<input id=t type=radio name=g>", "text", true)]
+    #[case::radio_to_checkbox_unchecked_before("<input id=t type=radio name=g>", "checkbox", false)]
+    #[case::radio_to_checkbox_checked_before(
+        "<input id=t type=radio name=g checked>",
+        "checkbox",
+        true
+    )]
+    fn canceling_follows_the_type_the_input_has_by_then(
+        #[case] markup: &str,
+        #[case] type_after: &str,
+        #[case] want: bool,
+    ) {
+        let (mut document, ids) = page(markup);
+        let id = ids["t"];
+        let before = document.pre_activate_input(id, true).unwrap();
+        document.set_attribute(id, "type", type_after).unwrap();
+
+        document.cancel_input_activation(id, before);
+
+        assert_eq!(document.tree().checkedness(id), want);
+    }
+
+    #[test]
+    fn canceling_after_a_checkbox_became_text_keeps_it_not_indeterminate() {
+        let (mut document, ids) = page("<input id=t type=checkbox>");
+        let id = ids["t"];
+        document.set_indeterminate(id, true);
+        let before = document.pre_activate_input(id, true).unwrap();
+        document.set_attribute(id, "type", "text").unwrap();
+
+        document.cancel_input_activation(id, before);
+
+        assert!(!document.tree().indeterminate(id));
+    }
+
+    #[test]
+    fn canceling_restores_the_indeterminateness_of_a_radio_that_became_a_checkbox() {
+        let (mut document, ids) = page("<input id=t type=radio name=g>");
+        let id = ids["t"];
+        let before = document.pre_activate_input(id, true).unwrap();
+        document.set_attribute(id, "type", "checkbox").unwrap();
+        document.set_indeterminate(id, true);
+
+        document.cancel_input_activation(id, before);
+
+        assert!(!document.tree().indeterminate(id));
     }
 
     #[rstest]
