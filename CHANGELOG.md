@@ -10,10 +10,21 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Added
+
+- an `input` has `defaultValue`, and a checkbox or radio reads `on` without a `value` attribute ([df620501](https://github.com/tom96da/incajs/commit/df620501))
+
 ### Changed
 
 - style warnings start with what is ignored and name the place after it ([47d60ca3](https://github.com/tom96da/incajs/commit/47d60ca3))
 - an error message's second sentence says what to do ([47d60ca3](https://github.com/tom96da/incajs/commit/47d60ca3))
+### Fixed
+
+- a radio button group has at most one `:checked` member ([72d2955e](https://github.com/tom96da/incajs/commit/72d2955e))
+- an `input` takes its initial value from its `value` attribute ([b4a8bc5e](https://github.com/tom96da/incajs/commit/b4a8bc5e))
+- a `textarea` keeps the selection direction when its text changes ([aa9faec7](https://github.com/tom96da/incajs/commit/aa9faec7))
+- `v-html` and `v-text` set the content of an element ([8dcd9ff3](https://github.com/tom96da/incajs/commit/8dcd9ff3))
+- a `:defaultValue` binding sets the default value of an `input` and a `textarea` ([8dcd9ff3](https://github.com/tom96da/incajs/commit/8dcd9ff3))
 
 ## [0.0.39] - 2026-12-20
 
