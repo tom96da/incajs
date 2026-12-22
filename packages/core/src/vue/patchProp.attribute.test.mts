@@ -18,7 +18,7 @@ const core: RendererCore = {
 
 const patchProp = createPatchProp(core);
 
-/** An element holds the id of its node, which is all that patchProp reads. */
+/** An element with the id of its node and no other member. */
 const makeEl = (): Element => ({ __node_id: 1 }) as unknown as Element;
 
 let el = makeEl();
@@ -146,6 +146,178 @@ describe("value", () => {
   });
 });
 
+describe("properties", () => {
+  /** An element of the tag `tagName` that has the properties `props`. */
+  const withProps = (tagName: string, props: Record<string, unknown>): Element =>
+    ({ __node_id: 1, tagName, ...props }) as unknown as Element;
+
+  it("assigns the property of an element that has it", () => {
+    const target = withProps("INPUT", { defaultValue: "old" });
+
+    patchProp(target, "defaultValue", "old", "new", undefined, null);
+
+    expect(Reflect.get(target, "defaultValue")).toBe("new");
+    expect(fakes.setAttribute).not.toHaveBeenCalled();
+  });
+
+  it("goes to the attribute path on an element that lacks the property", () => {
+    const target = withProps("INPUT", {});
+
+    patchProp(target, "defaultValue", null, "x", undefined, null);
+
+    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, "defaultValue", "x");
+  });
+
+  it.each([
+    ["a string", "old", null, ""],
+    ["a number", 7, undefined, 0],
+  ])(
+    "gives %s property its empty value when it is cleared and removes the attribute",
+    (_, old, cleared, empty) => {
+      const target = withProps("DIV", { size: old });
+
+      patchProp(target, "size", old, cleared, undefined, null);
+
+      expect(Reflect.get(target, "size")).toBe(empty);
+      expect(fakes.removeAttribute).toHaveBeenCalledExactlyOnceWith(1, "size");
+    },
+  );
+
+  it.each([
+    ["an empty string", "", true],
+    ["null", null, false],
+  ])("gives a boolean property the value of %s", (_, value, expected) => {
+    const target = withProps("DIV", { flag: !expected });
+
+    patchProp(target, "flag", null, value, undefined, null);
+
+    expect(Reflect.get(target, "flag")).toBe(expected);
+    expect(fakes.removeAttribute).not.toHaveBeenCalled();
+  });
+
+  it("keeps an empty string for a string property and removes nothing", () => {
+    const target = withProps("DIV", { title: "old" });
+
+    patchProp(target, "title", "old", "", undefined, null);
+
+    expect(Reflect.get(target, "title")).toBe("");
+    expect(fakes.removeAttribute).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["spellcheck", "DIV"],
+    ["draggable", "DIV"],
+    ["translate", "DIV"],
+    ["autocorrect", "DIV"],
+    ["form", "INPUT"],
+    ["sandbox", "IFRAME"],
+    ["list", "INPUT"],
+    ["type", "TEXTAREA"],
+    ["width", "IMG"],
+    ["height", "CANVAS"],
+  ])("sets %s of a %s as an attribute although it has the property", (key, tag) => {
+    const target = withProps(tag, { [key]: "old" });
+
+    patchProp(target, key, null, "x", undefined, null);
+
+    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, key, "x");
+    expect(Reflect.get(target, key)).toBe("old");
+  });
+
+  it.each([
+    ["width", "DIV"],
+    ["type", "INPUT"],
+    ["list", "TEXTAREA"],
+  ])("assigns %s of a %s as a property", (key, tag) => {
+    const target = withProps(tag, { [key]: "old" });
+
+    patchProp(target, key, null, "x", undefined, null);
+
+    expect(Reflect.get(target, key)).toBe("x");
+    expect(fakes.setAttribute).not.toHaveBeenCalled();
+  });
+
+  it("sets a key of an SVG element as an attribute", () => {
+    const target = withProps("svg", { fill: "old" });
+
+    patchProp(target, "fill", null, "red", "svg", null);
+
+    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, "fill", "red");
+    expect(Reflect.get(target, "fill")).toBe("old");
+  });
+
+  it("assigns textContent of an SVG element as a property", () => {
+    const target = withProps("svg", { textContent: "old" });
+
+    patchProp(target, "textContent", null, "new", "svg", null);
+
+    expect(Reflect.get(target, "textContent")).toBe("new");
+    expect(fakes.setAttribute).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["innerHTML", null],
+    ["textContent", undefined],
+  ])("leaves %s alone for %s", (key, value) => {
+    const target = withProps("DIV", { [key]: "old" });
+
+    patchProp(target, key, "old", value, undefined, null);
+
+    expect(Reflect.get(target, key)).toBe("old");
+    expect(fakes.removeAttribute).not.toHaveBeenCalled();
+  });
+
+  it("sends a boolean attribute to the attribute path although the element has it", () => {
+    const target = withProps("DIV", { hidden: false });
+
+    patchProp(target, "hidden", null, true, undefined, null);
+
+    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, "hidden", "");
+    expect(Reflect.get(target, "hidden")).toBe(false);
+  });
+
+  it("warns once about a value that a property cannot take", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const target = withProps("DIV", {});
+    Object.defineProperty(target, "readonlyProp", { get: () => "old" });
+
+    expect(() => patchProp(target, "readonlyProp", null, "x", undefined, null)).not.toThrow();
+
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
+  });
+
+  it("stays silent when a cleared value meets a property without a setter", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const target = withProps("DIV", {});
+    Object.defineProperty(target, "readonlyProp", { get: () => "old" });
+
+    patchProp(target, "readonlyProp", "old", null, undefined, null);
+
+    expect(warn).not.toHaveBeenCalled();
+    expect(fakes.removeAttribute).toHaveBeenCalledExactlyOnceWith(1, "readonlyProp");
+    warn.mockRestore();
+  });
+
+  it("assigns a key with a dot as a property whether or not the element has it", () => {
+    const target = withProps("DIV", {});
+
+    patchProp(target, ".custom", null, "x", undefined, null);
+
+    expect(Reflect.get(target, "custom")).toBe("x");
+    expect(fakes.setAttribute).not.toHaveBeenCalled();
+  });
+
+  it("sets a key with a caret as an attribute although the element has the property", () => {
+    const target = withProps("DIV", { title: "old" });
+
+    patchProp(target, "^title", null, "x", undefined, null);
+
+    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, "title", "x");
+    expect(Reflect.get(target, "title")).toBe("old");
+  });
+});
+
 describe("aria properties", () => {
   /** An element whose `ariaLabel` and `ariaLabelledByElements` are plain properties. */
   const withAria = (label: string | null): Element =>
@@ -211,11 +383,18 @@ describe("aria properties", () => {
     expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, "ariaFoo", "x");
   });
 
-  it.each(["role", "aria-label"])("keeps %s on the attribute path", (key) => {
-    const target = { ...withAria(null), role: null, "aria-label": null } as unknown as Element;
+  it("assigns role as a property because the element has it", () => {
+    const target = { ...withAria(null), role: null } as unknown as Element;
 
-    patchProp(target, key, null, "x", undefined, null);
+    patchProp(target, "role", null, "x", undefined, null);
 
-    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, key, "x");
+    expect(Reflect.get(target, "role")).toBe("x");
+    expect(fakes.setAttribute).not.toHaveBeenCalled();
+  });
+
+  it("keeps aria-label on the attribute path because no property has that name", () => {
+    patchProp(withAria(null), "aria-label", null, "x", undefined, null);
+
+    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, "aria-label", "x");
   });
 });
