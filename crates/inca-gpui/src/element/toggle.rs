@@ -109,11 +109,13 @@ fn mark_color(accent: ColorSpec) -> ColorSpec {
 fn look(spec: &ToggleSpec, side: f32) -> Look {
     let radio = spec.kind == ToggleKind::Radio;
     let filled = spec.indeterminate || spec.checked;
+    // A corner radius beyond half of the side makes the arcs of two corners cross.
     let radius = match (radio, filled) {
         (true, _) => side / 2.0,
         (false, true) => 2.0,
         (false, false) => 2.5,
-    };
+    }
+    .clamp(0.0, (side / 2.0).max(0.0));
     let plain = |fill, border| QuadLook {
         inset: 0.0,
         fill,
@@ -538,6 +540,35 @@ mod tests {
         #[case] radius: f32,
     ) {
         assert_eq!(look(&spec, 26.0).quads[0].radius, radius);
+    }
+
+    #[rstest]
+    #[case::under_the_radius(CHECKBOX, 1.0, 0.5)]
+    #[case::at_the_radius(CHECKBOX, 5.0, 2.5)]
+    #[case::no_size(CHECKBOX, 0.0, 0.0)]
+    fn the_corner_radius_of_a_checkbox_is_at_most_half_its_side(
+        #[case] spec: ToggleSpec,
+        #[case] side: f32,
+        #[case] radius: f32,
+    ) {
+        assert_eq!(look(&spec, side).quads[0].radius, radius);
+    }
+
+    #[test]
+    fn no_quad_of_a_disabled_checkbox_has_a_corner_radius_beyond_half_its_side() {
+        let spec = ToggleSpec {
+            disabled: true,
+            ..CHECKBOX
+        };
+        let side = 3.0;
+
+        let beyond = look(&spec, side)
+            .quads
+            .iter()
+            .filter(|quad| quad.radius > (side - 2.0 * quad.inset).max(0.0) / 2.0)
+            .count();
+
+        assert_eq!(beyond, 0);
     }
 
     /// `bounds` in hundredths of a pixel.
