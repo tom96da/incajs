@@ -9,9 +9,9 @@ use cssparser::{
 };
 
 use crate::selector::Selectors;
-use crate::spec::style_warning;
+use crate::spec::{style_warning, unknown_key_warning};
 use inca_node::tree::AttributeValue;
-use inca_node::tree::style_key;
+use inca_node::tree::css_style_key;
 
 /// One qualified rule: its selectors and its declarations in source order.
 #[derive(Debug)]
@@ -75,11 +75,13 @@ impl<'i> DeclarationParser<'i> for Body {
         }
         let name = name.to_ascii_lowercase();
         let value = AttributeValue::String(text.to_owned());
+        let Some(key) = css_style_key(&name) else {
+            self.warnings.push(unknown_key_warning(&name));
+            return Ok(());
+        };
         match style_warning(&name, &value) {
             Some(warning) => self.warnings.push(warning),
-            None => self
-                .declarations
-                .push((style_key(&name).into_owned(), value)),
+            None => self.declarations.push((key.to_owned(), value)),
         }
         Ok(())
     }

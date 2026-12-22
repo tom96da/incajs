@@ -61,7 +61,7 @@ pub use style_key::{
     AlignSpec, AppearanceSpec, DisplaySpec, FlexDirectionSpec, OutlineStyleSpec, OverflowSpec,
     STYLE_KEYS, StyleKey, ValueKind, VisibilitySpec,
 };
-pub use style_key::{css_name, style_key};
+pub use style_key::{css_name, css_style_key, style_key};
 
 pub(crate) use name::COMMENT_TAG;
 #[cfg(test)]

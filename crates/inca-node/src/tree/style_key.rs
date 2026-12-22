@@ -306,6 +306,24 @@ pub fn style_key(key: &str) -> Cow<'_, str> {
     }
 }
 
+/// The style key that the CSS property `name` stands for, `None` for a name no CSS property has. A
+/// name ignores ASCII case, is written with hyphens and, when vendor-prefixed, starts with one.
+#[must_use]
+pub fn css_style_key(name: &str) -> Option<&'static str> {
+    if name.contains('_') {
+        return None;
+    }
+    let snake = name.to_ascii_lowercase().replace('-', "_");
+    STYLE_KEYS
+        .iter()
+        .find(|entry| {
+            entry.key == snake
+                || entry.aliases.contains(&snake.as_str())
+                || (snake.starts_with('_') && entry.legacy.contains(&snake.as_str()))
+        })
+        .map(|entry| entry.key)
+}
+
 /// The CSS name of the style key `key`: its first CSS alias, or the key itself, in `kebab-case`.
 #[must_use]
 pub fn css_name(key: &str) -> String {
@@ -375,6 +393,18 @@ mod tests {
     #[case::camel("webkitAppearance")]
     fn a_legacy_name_names_its_key(#[case] name: &str) {
         assert_eq!(style_key(name), "appearance");
+    }
+
+    #[rstest]
+    #[case::any_ascii_case("Flex-DIRECTION", Some("flex_direction"))]
+    #[case::alias("color", Some("text_color"))]
+    #[case::dashed_legacy_name("-webkit-appearance", Some("appearance"))]
+    #[case::legacy_name_without_its_dash("webkit-appearance", None)]
+    #[case::camel_legacy_name("webkitAppearance", None)]
+    #[case::underscore("flex_direction", None)]
+    #[case::unknown("foo", None)]
+    fn a_css_name_names_the_key_of_its_property(#[case] name: &str, #[case] want: Option<&str>) {
+        assert_eq!(css_style_key(name), want, "{name}");
     }
 
     #[rstest]

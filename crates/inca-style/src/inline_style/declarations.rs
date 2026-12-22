@@ -10,28 +10,15 @@ use super::attribute::{style_declarations, sync_style_entry};
 use crate::shorthand::apply;
 use crate::spec::{css_declaration, style_warning, unknown_key_warning};
 use inca_node::tree::{
-    AttributeValue, NodeId, STYLE_KEYS, TreeError, VirtualNode, VirtualTree, css_name, style_key,
+    AttributeValue, NodeId, STYLE_KEYS, TreeError, VirtualNode, VirtualTree, css_name,
+    css_style_key,
 };
-
-/// The style key that the CSS property `name` stands for. The name is read without ASCII case; a
-/// name with `_` and a camelCase name stand for no key.
-fn property_key(name: &str) -> Option<&'static str> {
-    let name = name.to_ascii_lowercase();
-    if name.contains('_') {
-        return None;
-    }
-    let key = style_key(&name);
-    STYLE_KEYS
-        .iter()
-        .find(|entry| entry.key == key)
-        .map(|entry| entry.key)
-}
 
 /// The canonical text of the declaration of the CSS property `name`. Empty when `name` is unknown
 /// or the node has no such declaration.
 #[must_use]
 pub fn style_property_value(node: &VirtualNode, name: &str) -> String {
-    let Some(key) = property_key(name) else {
+    let Some(key) = css_style_key(name) else {
         return String::new();
     };
     style_declarations(node)
@@ -67,7 +54,7 @@ pub fn set_style_property(
 ) -> Result<Vec<String>, TreeError> {
     let node = tree.node_mut(node_id)?;
     let text = text.trim_ascii();
-    let key = property_key(name);
+    let key = css_style_key(name);
     if text.is_empty() {
         if let Some(key) = key {
             node.style_props.shift_remove(key);
@@ -100,7 +87,7 @@ pub fn remove_style_property(
 ) -> Result<String, TreeError> {
     let node = tree.node_mut(node_id)?;
     let former = style_property_value(node, name);
-    if let Some(key) = property_key(name) {
+    if let Some(key) = css_style_key(name) {
         node.style_props.shift_remove(key);
         sync_style_entry(node, false);
     }
@@ -208,6 +195,27 @@ mod tests {
     }
 
     #[test]
+    fn a_legacy_name_without_its_dash_in_a_style_string_is_unknown() {
+        let (mut tree, id) = block(&[]);
+
+        let lines =
+            set_style_text(&mut tree, id, "appearance: none; webkit-appearance: auto").unwrap();
+
+        assert_eq!(lines, ["ignoring unknown style key `webkit-appearance`"]);
+        assert_eq!(css_text(tree.get(id).unwrap()), "appearance: none;");
+    }
+
+    #[test]
+    fn a_name_with_an_underscore_in_a_style_string_is_unknown() {
+        let (mut tree, id) = block(&[]);
+
+        let lines = set_style_text(&mut tree, id, "flex_direction: row").unwrap();
+
+        assert_eq!(lines, ["ignoring unknown style key `flex_direction`"]);
+        assert_eq!(css_text(tree.get(id).unwrap()), "");
+    }
+
+    #[test]
     fn property_names_lists_each_spelling_once() {
         let names = property_names();
 
@@ -302,6 +310,7 @@ mod tests {
     #[rstest]
     #[case::unknown("foo")]
     #[case::underscore("flex_direction")]
+    #[case::legacy_name_without_its_dash("webkit-appearance")]
     fn set_style_property_of_an_unknown_name_warns_and_keeps_the_block(#[case] name: &str) {
         let (mut tree, id) = block(&[("width", text("1px"))]);
 
