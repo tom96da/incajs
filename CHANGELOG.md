@@ -13,11 +13,14 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 ### Added
 
 - an `input` has `defaultValue`, and a checkbox or radio reads `on` without a `value` attribute ([df620501](https://github.com/tom96da/incajs/commit/df620501))
+- a checkbox and a radio button look like controls without a style ([f29c85fd](https://github.com/tom96da/incajs/commit/f29c85fd))
+- `appearance` and `accent-color` are available as styles ([4f68c10f](https://github.com/tom96da/incajs/commit/4f68c10f))
 
 ### Changed
 
 - style warnings start with what is ignored and name the place after it ([47d60ca3](https://github.com/tom96da/incajs/commit/47d60ca3))
 - an error message's second sentence says what to do ([47d60ca3](https://github.com/tom96da/incajs/commit/47d60ca3))
+
 ### Fixed
 
 - a radio button group has at most one `:checked` member ([72d2955e](https://github.com/tom96da/incajs/commit/72d2955e))
@@ -25,6 +28,8 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - a `textarea` keeps the selection direction when its text changes ([aa9faec7](https://github.com/tom96da/incajs/commit/aa9faec7))
 - `v-html` and `v-text` set the content of an element ([8dcd9ff3](https://github.com/tom96da/incajs/commit/8dcd9ff3))
 - a `:defaultValue` binding sets the default value of an `input` and a `textarea` ([8dcd9ff3](https://github.com/tom96da/incajs/commit/8dcd9ff3))
+- a square outline around a square box has square corners ([29235942](https://github.com/tom96da/incajs/commit/29235942))
+- a style sheet and a `style` attribute take a property name only with hyphens ([100e587b](https://github.com/tom96da/incajs/commit/100e587b))
 
 ## [0.0.39] - 2026-12-20
 
