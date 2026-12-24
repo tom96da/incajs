@@ -66,9 +66,10 @@ pub(crate) fn submit(
 }
 
 /// Fires `reset` at `form` and resets its controls unless a listener cancels it. Returns whether
-/// a listener ran.
+/// script ran, a listener or the hook of a node that the reset removed.
 pub(crate) fn reset(ctx: &Ctx<'_>, host: &Rc<Host>, form: NodeId) -> bool {
     let canceled = fire_trusted(ctx, host, "reset", form, &EventPayload::None);
+    let mut ran = canceled.is_some();
     if canceled != Some(true) {
         let removed = host.document.with_mut_viewing(
             &host.window,
@@ -79,9 +80,9 @@ pub(crate) fn reset(ctx: &Ctx<'_>, host: &Rc<Host>, form: NodeId) -> bool {
             form,
         );
         // Core frees a node at the next frame unless it hears that the node left.
-        notify_left(ctx, host, &removed);
+        ran |= notify_left(ctx, host, &removed);
     }
-    canceled.is_some()
+    ran
 }
 
 #[cfg(test)]
@@ -93,7 +94,7 @@ mod tests {
 
     use inca_node::NodeId;
 
-    use crate::tests::{dispatcher_with_engine, eval_json, focus_of};
+    use crate::tests::{dispatcher_with_engine, eval_json, focus_of, pointer_click};
 
     /// A `form` under the body holding the elements `tags`, as `form` and `nodes`. `ids` maps
     /// them to node ids. `submit`, `invalid` and `reset` are recorded into `out`.
@@ -311,6 +312,35 @@ mod tests {
 
         assert_eq!(focus_of(&host).0, serde_json::from_value(got).unwrap());
         assert_eq!(*lines.borrow(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_reset_that_nothing_hears_still_runs_the_jobs_of_its_hook_before_the_event_ends() {
+        let (dispatcher, _host, _reported) = dispatcher_with_engine();
+        let button = serde_json::from_value(eval_json(
+            &dispatcher,
+            r"
+            (() => {
+                const n = __inca_native__;
+                const create = (tag, parent) => {
+                    const id = n.createNode(tag)[0].__node_id;
+                    n.appendChild(parent, id);
+                    return id;
+                };
+                const form = create('form', n.bodyElement(n.documentNodeId()));
+                n.appendChild(create('output', form), n.createNode('span')[0].__node_id);
+                const button = create('button', form);
+                n.nodeHandle(button)[0].setAttribute('type', 'reset');
+                globalThis.__inca_left__ = () => Promise.resolve().then(() => out.push('job'));
+                return button;
+            })()
+            ",
+        ))
+        .unwrap();
+
+        dispatcher.fire(button, "click", &pointer_click());
+
+        assert_eq!(eval_json(&dispatcher, "out"), json!(["job"]));
     }
 
     #[test]

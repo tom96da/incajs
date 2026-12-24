@@ -132,18 +132,20 @@ impl JsScript {
 
 /// Calls the global `__inca_left__(removedSubtrees)` for the subtrees that a change took out of
 /// the tree with no result for the script to read, and files a throw in `JsState::failures`. No
-/// subtree makes no call, and a global that is not a function is skipped.
-pub(crate) fn notify_left(ctx: &rquickjs::Ctx<'_>, host: &Host, removed: &[Vec<NodeId>]) {
+/// subtree makes no call, and a global that is not a function is skipped. Returns whether it
+/// reached the global, so whether script ran or filed a failure.
+pub(crate) fn notify_left(ctx: &rquickjs::Ctx<'_>, host: &Host, removed: &[Vec<NodeId>]) -> bool {
     if removed.is_empty() {
-        return;
+        return false;
     }
     let Ok(hook) = ctx.globals().get::<_, rquickjs::Function>("__inca_left__") else {
-        return;
+        return false;
     };
     let called = removed_array(ctx, removed).and_then(|removed| hook.call::<_, ()>((removed,)));
     if let Err(err) = called {
         host.file_failure(EngineError::capture(ctx, &err));
     }
+    true
 }
 
 /// Calls the global `__inca_released__(nodeIds, callbackIds)` and files a throw in

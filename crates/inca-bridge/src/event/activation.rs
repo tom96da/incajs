@@ -33,7 +33,7 @@ pub(super) fn begin(host: &Host, walk: &Walk<'_>, mouse: bool) -> Option<Activat
 }
 
 /// Ends `activation` after the listeners of the `click` at `event_target`, whose event holds
-/// `payload`, and runs what follows it. Returns whether a listener ran.
+/// `payload`, and runs what follows it. Returns whether script ran, a listener or a hook.
 pub(super) fn finish(
     ctx: &Ctx<'_>,
     host: &Rc<Host>,
