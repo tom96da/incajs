@@ -6,8 +6,8 @@
 use icu_properties::CodePointMapData;
 use icu_properties::props::BidiClass;
 
-use crate::form::{InputKind, input_kind};
-use crate::tree::{NodeId, NodeKind, VirtualNode, VirtualTree};
+use crate::form::{InputKind, ValueMode, input_kind};
+use crate::tree::{AttributeValue, NodeId, NodeKind, VirtualNode, VirtualTree};
 
 /// The direction of an element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,7 +76,17 @@ fn auto(tree: &VirtualTree, id: NodeId, element: &VirtualNode) -> Direction {
                     | InputKind::Button
             ));
     let found = if by_value {
-        first_strong(tree.control_value(id))
+        // A control whose value is its `value` attribute holds no text of its own.
+        if element.is_html("input") && input_kind(element).value_mode() == ValueMode::Default {
+            first_strong(
+                &element
+                    .attributes()
+                    .get("value")
+                    .map_or_default(AttributeValue::text),
+            )
+        } else {
+            first_strong(tree.control_value(id))
+        }
     } else {
         contained_text(tree, element)
     };
@@ -167,5 +177,19 @@ mod tests {
         page.set("a", value, false);
 
         assert_eq!(directionality(&page.tree, page.id("a")), want);
+    }
+
+    #[rstest]
+    #[case::hidden("hidden")]
+    #[case::submit("submit")]
+    #[case::reset("reset")]
+    #[case::button("button")]
+    fn auto_directionality_of_a_button_kind_follows_its_value_attribute(#[case] kind: &str) {
+        let mut page = page(&format!(
+            "<input id=a type={kind} dir=auto value=\"\u{5d0}\">"
+        ));
+        page.set("a", "a", false);
+
+        assert_eq!(directionality(&page.tree, page.id("a")), Rtl);
     }
 }
