@@ -6,7 +6,7 @@
 use inca_node::{NodeId, VirtualTree};
 use inca_style::StyleCache;
 
-use super::model::{LastInput, takes_keyboard_input};
+use super::model::Visible;
 use super::{FocusModel, FocusPlan, FocusReveal, FocusStep, FocusTransition, PendingFocus, Start};
 
 /// A plan being built, with the platform focus it leaves after each step.
@@ -41,7 +41,7 @@ impl FocusModel {
         self.pending.push_back(PendingFocus::Focus {
             node: node_id,
             scroll,
-            visible: None,
+            visible: Visible::Unset,
         });
     }
 
@@ -51,20 +51,23 @@ impl FocusModel {
         self.pending.push_back(PendingFocus::Focus {
             node: node_id,
             scroll,
-            visible: Some(visible),
+            visible: Visible::Set(visible),
         });
     }
 
     /// Queues the focus a `label` asks for its `control`. A `trusted` click indicates it as a
-    /// pointer focus does, and any other one as `focus()` with no option does.
-    pub fn request_label_focus(&mut self, tree: &VirtualTree, control: NodeId, trusted: bool) {
-        if trusted {
-            let indicated =
-                self.last_input == LastInput::Keyboard || takes_keyboard_input(tree, control);
-            self.request_focus_visible(control, true, indicated);
-        } else {
-            self.request_focus(control, true);
-        }
+    /// pointer focus does, by the input up to the frame, and any other one as `focus()` with no
+    /// option does.
+    pub fn request_label_focus(&mut self, control: NodeId, trusted: bool) {
+        self.pending.push_back(PendingFocus::Focus {
+            node: control,
+            scroll: true,
+            visible: if trusted {
+                Visible::Pointer
+            } else {
+                Visible::Unset
+            },
+        });
     }
 
     /// Queues that the first of `nodes` that takes focus at the next frame should be focused, as
@@ -531,6 +534,22 @@ mod tests {
         }
 
         document.request_label_focus(ids["t"], trusted);
+
+        assert_eq!(after_frame(&mut document), (Some(ids["t"]), want));
+    }
+
+    #[rstest]
+    #[case::a_counting_key(true, true)]
+    #[case::a_key_that_does_not_count(false, false)]
+    fn a_key_between_a_label_click_and_its_frame_indicates_the_focus(
+        #[case] counts: bool,
+        #[case] want: bool,
+    ) {
+        let (mut document, ids) = page("<input id=t type=checkbox>");
+        let _ = document.plan_focus_frame();
+        document.request_label_focus(ids["t"], true);
+
+        document.key_pressed(counts);
 
         assert_eq!(after_frame(&mut document), (Some(ids["t"]), want));
     }

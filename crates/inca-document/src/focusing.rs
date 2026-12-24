@@ -60,7 +60,7 @@ impl DocumentState {
     /// Queues the focus a `label` asks for its `control`, `trusted` as the click on the label.
     /// See [`FocusModel::request_label_focus`].
     pub fn request_label_focus(&mut self, control: NodeId, trusted: bool) {
-        self.focus.request_label_focus(&self.tree, control, trusted);
+        self.focus.request_label_focus(control, trusted);
         self.changes += 1;
     }
 

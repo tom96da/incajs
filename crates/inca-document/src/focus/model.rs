@@ -46,12 +46,12 @@ impl FocusTransition {
 /// A focus or blur request left for the next frame to apply.
 #[derive(Debug, Clone)]
 pub(super) enum PendingFocus {
-    /// Focus the node, and scroll it into view when `scroll` is set. `visible` is the
-    /// `focusVisible` option of the request.
+    /// Focus the node, and scroll it into view when `scroll` is set. `visible` says how the focus
+    /// is indicated.
     Focus {
         node: NodeId,
         scroll: bool,
-        visible: Option<bool>,
+        visible: Visible,
     },
     /// Focus the first of `nodes` that takes focus at the frame.
     First {
@@ -60,6 +60,17 @@ pub(super) enum PendingFocus {
         visible: bool,
     },
     Blur(NodeId),
+}
+
+/// How a focus request has its focus indicated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Visible {
+    /// No option, so the indication follows the replay.
+    Unset,
+    /// By the last input at the frame, as a pointer focus does when the input is a key.
+    Pointer,
+    /// The option a script passed.
+    Set(bool),
 }
 
 /// The kind of the last user input that counts for the indication of a focus.
@@ -219,7 +230,7 @@ impl FocusModel {
                 ref nodes, visible, ..
             } => {
                 let node = nodes.iter().copied().find(|&node| takes_focus(node))?;
-                self.replay_focus(tree, replay, node, Some(visible));
+                self.replay_focus(tree, replay, node, Visible::Set(visible));
                 Some(node)
             }
             PendingFocus::Blur(id) => {
@@ -245,8 +256,15 @@ impl FocusModel {
         tree: &VirtualTree,
         replay: &mut Replay,
         node: NodeId,
-        visible: Option<bool>,
+        visible: Visible,
     ) {
+        let visible = match visible {
+            Visible::Unset => None,
+            Visible::Pointer => {
+                Some(self.last_input == LastInput::Keyboard || takes_keyboard_input(tree, node))
+            }
+            Visible::Set(visible) => Some(visible),
+        };
         if replay.node == Some(node) {
             if visible == Some(true) {
                 replay.indicated = true;
