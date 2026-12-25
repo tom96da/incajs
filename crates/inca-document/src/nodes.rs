@@ -240,6 +240,7 @@ impl DocumentState {
         let taking = self.taking(&[node_id]);
         let freed = self.tree.destroy_node(node_id);
         self.taken(&taking, &[]);
+        self.focus.recheck_radio_owners(&self.tree);
         let callbacks = free_ids(self, view, &freed);
         Released {
             nodes: freed,

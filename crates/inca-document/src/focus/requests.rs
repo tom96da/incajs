@@ -38,7 +38,7 @@ impl FocusModel {
     /// Queues that `node_id` should be focused next frame. With `scroll`,
     /// the node is then scrolled into view.
     pub fn request_focus(&mut self, node_id: NodeId, scroll: bool) {
-        self.queue_focus(PendingFocus::Focus {
+        self.pending.push_back(PendingFocus::Focus {
             node: node_id,
             scroll,
             visible: Visible::Unset,
@@ -48,7 +48,7 @@ impl FocusModel {
     /// Like [`Self::request_focus`], with the `focusVisible` option: `visible` true indicates the
     /// focus and false does not.
     pub fn request_focus_visible(&mut self, node_id: NodeId, scroll: bool, visible: bool) {
-        self.queue_focus(PendingFocus::Focus {
+        self.pending.push_back(PendingFocus::Focus {
             node: node_id,
             scroll,
             visible: Visible::Set(visible),
@@ -73,20 +73,11 @@ impl FocusModel {
     /// Queues that the first of `nodes` that takes focus at the next frame should be focused, as
     /// [`Self::request_focus_visible`] does. The nodes before it are kept as skipped.
     pub fn request_focus_first(&mut self, nodes: Vec<NodeId>, scroll: bool, visible: bool) {
-        self.queue_focus(PendingFocus::First {
+        self.pending.push_back(PendingFocus::First {
             nodes,
             scroll,
             visible,
         });
-    }
-
-    /// Queues a focus `request`. It comes after every change made so far, so its nodes can be
-    /// recorded again.
-    fn queue_focus(&mut self, request: PendingFocus) {
-        for node in request.targets() {
-            self.radio.unrecorded.remove(node);
-        }
-        self.pending.push_back(request);
     }
 
     /// Takes the nodes that the frames since the last call skipped.
@@ -108,12 +99,11 @@ impl FocusModel {
     /// The plan records the platform focus each step leaves: a focus of a node that takes focus
     /// moves it there, and a blur releases it. The window applies the steps in the same order.
     pub fn plan_frame(&mut self, tree: &VirtualTree, cache: &StyleCache) -> FocusPlan {
-        let before = self.focused;
-        let plan = self.plan_requests(tree, cache);
-        // A press moves the focus with no request to replay.
-        if let Some(node) = self.focused.filter(|&node| Some(node) != before) {
-            self.radio.record_moved(tree, node);
+        // A press moves the focus with no request to replay, and a request may move it off again.
+        if let Some(node) = self.observed.filter(|&node| Some(node) != self.focused) {
+            self.radio.record_moved(tree, node, usize::MAX);
         }
+        let plan = self.plan_requests(tree, cache);
         self.radio.planned = None;
         self.radio.unrecorded.clear();
         self.radio.queued_owners.clear();
@@ -167,7 +157,7 @@ impl FocusModel {
         }
         // One replay serves every request, since a node focused this frame has no indication yet.
         let mut replay = self.replay_from(tree, draft.platform);
-        for request in pending {
+        for (position, request) in pending.into_iter().enumerate() {
             let from = replay.node;
             // Only a node that takes focus gets it.
             let focused = self.replay_request(tree, &mut replay, &request, |node| {
@@ -175,7 +165,7 @@ impl FocusModel {
             });
             // A later request of this frame may move the focus off the node again.
             if let Some(node) = focused.filter(|&node| Some(node) != from) {
-                self.radio.record_moved(tree, node);
+                self.radio.record_moved(tree, node, position);
                 // Once the focus left the node a key recorded, a move back onto it records it.
                 if self.radio.planned != Some(node) {
                     self.radio.planned = None;

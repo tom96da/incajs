@@ -22,10 +22,16 @@ impl FocusModel {
         self.radio
             .radio_focused
             .retain(|key, &mut node| form_owner(tree, node) == key.0);
-        for (&node, &owner) in &self.radio.queued_owners {
-            if form_owner(tree, node) != owner {
-                self.radio.unrecorded.insert(node);
-            }
+        let queued = self.pending.len();
+        let moved: Vec<NodeId> = self
+            .radio
+            .queued_owners
+            .iter()
+            .filter(|&(&node, &owner)| form_owner(tree, node) != owner)
+            .map(|(&node, _)| node)
+            .collect();
+        for node in moved {
+            self.radio.invalidate(node, queued);
         }
     }
 
@@ -42,9 +48,14 @@ impl FocusModel {
     /// Drops `node` as a member focused last, and keeps a queued request from recording it.
     pub(super) fn drop_radio_member(&mut self, node: NodeId) {
         self.radio.drop_members(|member| member == node);
-        let mut queued = self.pending.iter().flat_map(PendingFocus::targets);
-        if queued.any(|&target| target == node) {
-            self.radio.unrecorded.insert(node);
+        let queued = self.pending.len();
+        if self
+            .pending
+            .iter()
+            .flat_map(PendingFocus::targets)
+            .any(|&target| target == node)
+        {
+            self.radio.invalidate(node, queued);
         }
     }
 }
@@ -101,6 +112,37 @@ mod tests {
             shown.focus("r2");
             shown.focus("z");
             leave(&mut shown);
+            shown
+        };
+
+        let [forward, backward] = stops(arrange);
+
+        assert_eq!((forward.as_str(), backward.as_str()), ("r1", "r3"));
+    }
+
+    #[test]
+    fn a_freed_element_that_changes_the_form_owner_of_a_member_drops_it() {
+        let arrange = || {
+            let markup =
+                radios(["form=f", "form=f", "form=f"]) + "<div id=f></div><form id=f></form>";
+            let mut shown = Shown::new(&markup);
+            shown.focus("r2");
+            shown.focus("z");
+            let tree = shown.document.tree();
+            let div = tree
+                .get(BODY)
+                .unwrap()
+                .children()
+                .iter()
+                .copied()
+                .find(|&child| tree.get(child).unwrap().is_html("div"))
+                .unwrap();
+            let form = shown.id("f");
+            for id in [div, form] {
+                let _ = shown
+                    .document
+                    .destroy_node(&mut RecordingView::default(), id);
+            }
             shown
         };
 

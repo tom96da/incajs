@@ -3,7 +3,7 @@
 
 //! The member focused last of each radio button group, and the checkedness changes that drop it.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::slice;
 
 use inca_node::form::{RadioKey, radio_key};
@@ -17,8 +17,9 @@ use super::{FocusModel, PendingFocus};
 pub(super) struct RadioMemory {
     /// The member focused last of each group, under the key of the group at that time.
     pub(super) radio_focused: HashMap<RadioKey, NodeId>,
-    /// The nodes of queued focus requests that a later change of checkedness or group made stale.
-    pub(super) unrecorded: HashSet<NodeId>,
+    /// For each node, how many requests were queued when a change of checkedness or group made
+    /// them stale for it. The requests before that position do not record the node.
+    pub(super) unrecorded: HashMap<NodeId, usize>,
     /// The form owner that each node of a queued focus request had when it was queued.
     pub(super) queued_owners: HashMap<NodeId, Option<NodeId>>,
     /// The node that a Tab or arrow key recorded since the last frame.
@@ -33,10 +34,20 @@ impl RadioMemory {
         }
     }
 
-    /// Records the node a frame moved the focus onto.
-    pub(super) fn record_moved(&mut self, tree: &VirtualTree, node: NodeId) {
+    /// Makes the `queued` requests so far stale for `node`.
+    pub(super) fn invalidate(&mut self, node: NodeId, queued: usize) {
+        let marker = self.unrecorded.entry(node).or_default();
+        *marker = (*marker).max(queued);
+    }
+
+    /// Records the node that the request at `position` of the frame moved the focus onto.
+    pub(super) fn record_moved(&mut self, tree: &VirtualTree, node: NodeId, position: usize) {
         // A Tab or arrow key recorded its member, and a change since may have dropped it.
-        if Some(node) != self.planned && !self.unrecorded.contains(&node) {
+        let stale = self
+            .unrecorded
+            .get(&node)
+            .is_some_and(|&marker| position < marker);
+        if Some(node) != self.planned && !stale {
             self.record(tree, node);
         }
     }
@@ -66,12 +77,12 @@ impl FocusModel {
     /// members from recording one.
     pub(crate) fn forget_radio_group(&mut self, tree: &VirtualTree, key: &RadioKey) {
         self.radio.radio_focused.remove(key);
-        let queued = self
-            .pending
-            .iter()
-            .flat_map(PendingFocus::targets)
-            .filter(|&&node| radio_key(tree, node).as_ref() == Some(key));
-        self.radio.unrecorded.extend(queued);
+        let queued = self.pending.len();
+        for &node in self.pending.iter().flat_map(PendingFocus::targets) {
+            if radio_key(tree, node).as_ref() == Some(key) {
+                self.radio.invalidate(node, queued);
+            }
+        }
     }
 
     /// Calls [`Self::forget_radio_group`] when `node` is the member focused last of the group
@@ -474,11 +485,11 @@ mod tests {
         s.document.request_blur(second);
         request(s, "r2");
     }, ["r2", "r2"])]
-    #[case::queued_again_after_a_drop(["", "", ""], |s: &mut Shown| {
+    #[case::queued_again_after_a_drop_stays_dropped(["", "", ""], |s: &mut Shown| {
         request(s, "r2");
         drop_member(s);
         request(s, "r2");
-    }, ["r2", "r2"])]
+    }, ["r1", "r3"])]
     #[case::first_of_a_list_before_a_drop(["", "", ""], |s: &mut Shown| {
         let second = s.id("r2");
         s.document.request_focus_first(vec![second], false, false);
@@ -509,6 +520,12 @@ mod tests {
         s.document.request_focus_first(nodes, false, false);
         check(s, "r2", false);
     }, ["r1", "r3"])]
+    #[case::a_press_focus_before_a_member_is_disabled_and_a_request(["", "", ""], |s: &mut Shown| {
+        s.window.focus = Some(s.id("r2"));
+        let first = s.id("r1");
+        s.document.set_attribute(first, "disabled", "").unwrap();
+        request(s, "z");
+    }, ["r2", "r2"])]
     fn the_queued_requests_of_a_turn_decide_the_member(
         #[case] extra: [&str; 3],
         #[case] turn: fn(&mut Shown),
