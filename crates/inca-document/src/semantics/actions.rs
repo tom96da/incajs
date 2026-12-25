@@ -129,9 +129,15 @@ impl DocumentState {
         allow(true, AccessibleAction::ShowContextMenu);
         let takes_text = element.takes_text();
         allow(takes_text, AccessibleAction::SetTextSelection);
-        let editable = takes_text && !states.disabled && !is_read_only_control(&self.tree, node);
-        allow(editable, AccessibleAction::SetValue);
-        allow(editable, AccessibleAction::ReplaceSelectedText);
+        let writable = !states.disabled && !is_read_only_control(&self.tree, node);
+        allow(
+            element.takes_value() && writable,
+            AccessibleAction::SetValue,
+        );
+        allow(
+            takes_text && writable,
+            AccessibleAction::ReplaceSelectedText,
+        );
         let steps = !text_control
             && !states.disabled
             && matches!(role, Some(Role::Slider | Role::Spinbutton));
@@ -413,7 +419,6 @@ mod tests {
     #[case::role_textbox_div(r#"<div id="t" role="textbox"></div>"#, false)]
     #[case::checkbox_input(r#"<input id="t" type="checkbox">"#, false)]
     #[case::submit_input(r#"<input id="t" type="submit">"#, false)]
-    #[case::range_input(r#"<input id="t" type="range">"#, false)]
     fn a_text_control_takes_a_value_unless_it_is_read_only_or_disabled(
         #[case] markup: &str,
         #[case] want: bool,
@@ -441,8 +446,15 @@ mod tests {
         assert_eq!(actions.contains(&Decrement), want);
     }
 
+    #[rstest]
+    #[case::number_input(r#"<input id="t" type="number">"#, true)]
+    #[case::range_input(r#"<input id="t" type="range">"#, true)]
+    fn a_native_number_or_range_input_takes_a_value(#[case] markup: &str, #[case] want: bool) {
+        assert_eq!(actions_of(markup).contains(&SetValue), want);
+    }
+
     #[test]
-    fn a_native_number_input_takes_a_value() {
-        assert!(actions_of(r#"<input id="t" type="number">"#).contains(&SetValue));
+    fn a_range_input_takes_no_replaced_selection() {
+        assert!(!actions_of(r#"<input id="t" type="range">"#).contains(&ReplaceSelectedText));
     }
 }

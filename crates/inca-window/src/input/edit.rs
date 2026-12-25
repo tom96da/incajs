@@ -26,6 +26,19 @@ impl EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) {
+        self.run_edit_into(node, edit, step, Self::editable, window, cx);
+    }
+
+    /// [`Self::run_edit`] with `takes` as the check after the `beforeinput` listeners ran.
+    pub(super) fn run_edit_into(
+        &self,
+        node: NodeId,
+        edit: &Edit,
+        step: Option<StepId>,
+        takes: fn(&Self, NodeId) -> bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
         let before = self.text_control_state(node).value().to_owned();
         let payload = EventPayload::Input(edit.payload(true));
         if self.fire(node, "beforeinput", &payload, window, cx) {
@@ -40,7 +53,7 @@ impl EventDispatcher {
             .with(|document, node| document.tree().is_connected(node), node);
         if !connected
             || self.text_control_state(node).value() != before
-            || (step.is_none() && !self.editable(node))
+            || (step.is_none() && !takes(self, node))
         {
             return;
         }

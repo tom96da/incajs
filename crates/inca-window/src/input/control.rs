@@ -123,6 +123,20 @@ impl EventDispatcher {
         self.takes_text(node) && matches!(self.input_flags(node), Some((Some(_), false, false)))
     }
 
+    /// Whether a value is set into `node` as a whole: [`Self::editable`], or a Range `input`.
+    pub(super) fn value_settable(&self, node: NodeId) -> bool {
+        let takes_value = self.cells.document.with(
+            |document, node| {
+                document
+                    .tree()
+                    .get(node)
+                    .is_some_and(VirtualNode::takes_value)
+            },
+            node,
+        );
+        takes_value && matches!(self.input_flags(node), Some((Some(_), false, false)))
+    }
+
     /// Whether the text state of `node` has a composition.
     pub(super) fn composing(&self, node: NodeId) -> bool {
         self.cells.document.with(
