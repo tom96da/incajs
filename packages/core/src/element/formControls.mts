@@ -282,7 +282,8 @@ export interface HTMLTextAreaElement extends HTMLElement {
 export interface HTMLFormElement extends HTMLElement {
   /**
    * Submits the form. It validates, fires `invalid` at each invalid control and, when there is
-   * none, `submit` at the form. Nothing else happens.
+   * none, `submit` at the form. A form with `novalidate`, or a `submitter` with `formnovalidate`,
+   * fires `submit` without validating. Nothing else happens.
    * @param submitter - A submit button of the form. `null` and `undefined` submit from the form.
    * @throws TypeError when `submitter` is no submit button.
    * @throws DOMException named `NotFoundError` when `submitter` belongs to another form.

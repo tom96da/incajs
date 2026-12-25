@@ -139,7 +139,9 @@ pub trait EventSink {
     /// Shift+Tab move focus; Control, Alt or Meta cancel the move. On a
     /// focused enabled button or input button, Enter clicks it on press. Space
     /// clicks it, or a checkbox or radio button, on release. Enter at any other
-    /// `input` submits its form. The arrows step through a radio button group.
+    /// `input` tries to submit its form. It clicks the default button of the form when there is
+    /// one, and else submits a form with one blocking field when the type is a text type. The
+    /// arrows step through a radio button group.
     /// A pending Space press ends at an Enter click, a Space key down, a Space
     /// key up or when the control loses focus. While a mouse press on the
     /// focused control is held, Space up also clicks it, once. A click, the
