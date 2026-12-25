@@ -58,7 +58,7 @@ const fn own_buttons(mut event: EventSpec) -> EventSpec {
 }
 
 /// Every event the document dispatches.
-pub const EVENTS: [EventSpec; 38] = [
+pub const EVENTS: [EventSpec; 40] = [
     own_buttons(spec("click", Flags::ALL)),
     own_buttons(spec("dblclick", Flags::ALL)),
     own_buttons(spec("auxclick", Flags::ALL)),
@@ -131,6 +131,20 @@ pub const EVENTS: [EventSpec; 38] = [
         Flags {
             bubbles: true,
             ..Flags::NONE
+        },
+    ),
+    spec(
+        "submit",
+        Flags {
+            composed: false,
+            ..Flags::ALL
+        },
+    ),
+    spec(
+        "reset",
+        Flags {
+            composed: false,
+            ..Flags::ALL
         },
     ),
     spec("compositionstart", Flags::ALL),

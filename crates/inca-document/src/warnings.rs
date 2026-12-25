@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The sink of the style warnings, the record of the lines each node has printed, and the
+//! The sink of the warning lines, the record of the lines each node has printed, and the
 //! operations of the document that report through them.
 
 use std::collections::{HashMap, HashSet};
@@ -11,7 +11,7 @@ use inca_node::{NodeId, VirtualNode, VirtualTree};
 
 use crate::DocumentState;
 
-/// Receives the style warning lines. A node prints each line once. The sink writes to stderr by
+/// Receives the warning lines. A node prints each style line once. The sink writes to stderr by
 /// default.
 pub(crate) struct StyleWarnings {
     sink: Rc<dyn Fn(&str)>,
@@ -34,9 +34,9 @@ impl StyleWarnings {
         self.sink = sink;
     }
 
-    /// Prints `line` as it is and records nothing.
+    /// Prints `line` and records nothing.
     pub(crate) fn report_line(&self, line: &str) {
-        (self.sink)(line);
+        (self.sink)(&one_line(line));
     }
 
     /// Prints the `warning` of a style of `node_id` as `<warning> on node <id> (<tag>)`, once for
@@ -49,7 +49,7 @@ impl StyleWarnings {
             .insert(warning.to_owned())
         {
             let tag = tree.get(node_id).map_or("", VirtualNode::local_name);
-            (self.sink)(&format!("{warning} on node {node_id} ({tag})"));
+            (self.sink)(&one_line(&format!("{warning} on node {node_id} ({tag})")));
         }
     }
 
@@ -65,8 +65,22 @@ impl StyleWarnings {
     }
 }
 
+/// `line` with each control character written as an escape, so that the text of a document never
+/// ends or reshapes a line.
+fn one_line(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    for c in line.chars() {
+        if c.is_control() {
+            out.extend(c.escape_default());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 impl DocumentState {
-    /// Replaces the sink that receives the style warning lines. The default sink writes to stderr.
+    /// Replaces the sink that receives the warning lines. The default sink writes to stderr.
     pub fn set_warning_sink(&mut self, sink: Rc<dyn Fn(&str)>) {
         self.warnings.set_sink(sink);
     }
@@ -78,7 +92,7 @@ impl DocumentState {
         }
     }
 
-    /// Sets a sink that keeps each style warning line in the returned list.
+    /// Sets a sink that keeps each warning line in the returned list.
     // State of one test.
     #[allow(clippy::disallowed_types)]
     #[cfg(any(test, feature = "test-support"))]
@@ -151,6 +165,26 @@ mod tests {
         warnings.report_line("y");
 
         assert_eq!(*lines.borrow(), ["y"]);
+    }
+
+    #[test]
+    fn a_reported_line_with_control_characters_reaches_the_sink_as_one_line() {
+        let (warnings, lines) = collecting();
+
+        warnings.report_line("a\nb\u{1b}[0m \u{5d0}");
+
+        assert_eq!(*lines.borrow(), ["a\\nb\\u{1b}[0m \u{5d0}"]);
+    }
+
+    #[test]
+    fn a_node_line_with_control_characters_reaches_the_sink_as_one_line() {
+        let mut tree = VirtualTree::new();
+        let a = tree.create_node("div").unwrap();
+        let (mut warnings, lines) = collecting();
+
+        warnings.report(&tree, a, "c\rd");
+
+        assert_eq!(*lines.borrow(), [format!("c\\rd on node {a} (div)")]);
     }
 
     #[test]

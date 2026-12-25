@@ -263,6 +263,21 @@ describe("splitText on a text node with no parent", () => {
   });
 });
 
+describe("__inca_left__", () => {
+  it("keeps a removed node whose handle is alive through the next frame", () => {
+    const parent = createElementNode("output");
+    const child = createElementNode("span");
+    parent.appendChild(child);
+
+    globalThis.__inca_left__(
+      globalThis.__inca_native__.removeChild(parent.__node_id, child.__node_id),
+    );
+    frame();
+
+    expect(isDestroyed(child)).toBe(false);
+  });
+});
+
 describe("__inca_released__", () => {
   it("releases the callbacks it is given", () => {
     const el = createElementNode("div");

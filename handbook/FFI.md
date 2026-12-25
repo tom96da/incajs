@@ -390,6 +390,14 @@ call, the focus reveal and the `scroll` events.
   returned as dropped never pass through it.
 - A throw is reported and the frame goes on.
 
+#### Left nodes
+
+`__inca_left__(removedSubtrees: number[][]) => void` is a global that core defines read-only on
+each load. The host calls it when a change of its own takes nodes out of
+the tree and no native returns them, which the reset of a form does to the children of an
+`output`. Core holds each subtree whose top has a handle, as after `removeChild`. A missing global
+is skipped. A change that removes no node makes no call.
+
 #### Event targets
 
 `__inca_targets__(ids: (number | "$window")[]) => unknown[]` is a

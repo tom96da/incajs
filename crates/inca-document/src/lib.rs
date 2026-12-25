@@ -1,6 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+pub mod activation;
 pub mod attributes;
 pub mod autofill;
 pub mod capture;
@@ -10,6 +11,7 @@ pub mod document;
 pub mod event;
 pub mod focus;
 pub mod focusing;
+pub mod form;
 pub mod geometry;
 pub mod inline_style;
 pub mod markup;
@@ -24,6 +26,7 @@ pub mod text_controls;
 pub mod view;
 mod warnings;
 
+pub use activation::{Activation, Behavior};
 pub use autofill::idl_exposed_autofill_value;
 pub use checkedness::PreActivation;
 pub use create::{NameError, is_element_local_name, validate_and_extract};

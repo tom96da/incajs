@@ -266,6 +266,7 @@ impl DocumentState {
     pub(crate) fn forget(&mut self, ids: &[NodeId]) -> Vec<u32> {
         for &id in ids {
             self.warnings.forget(id);
+            self.forms.forget(id);
             self.text_controls.remove(&id);
             self.history.forget(id);
             self.selection_events.forget(id);

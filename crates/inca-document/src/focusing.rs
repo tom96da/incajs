@@ -5,7 +5,7 @@
 //! re-checks a change queues, the plan of each frame and of a Tab move, and the reveals that wait
 //! for a box.
 
-use inca_node::{NodeId, VirtualNode};
+use inca_node::{AttributeValue, NodeId, VirtualNode};
 use inca_style::MatchFocus;
 
 use crate::document::focus_fallback;
@@ -54,6 +54,20 @@ impl DocumentState {
     /// focus and false does not, except that a node that is already indicated stays indicated.
     pub fn request_focus_visible(&mut self, node_id: NodeId, scroll: bool, visible: bool) {
         self.focus.request_focus_visible(node_id, scroll, visible);
+        self.changes += 1;
+    }
+
+    /// Queues the focus a `label` asks for its `control`, `trusted` as the click on the label.
+    /// See [`FocusModel::request_label_focus`].
+    pub fn request_label_focus(&mut self, control: NodeId, trusted: bool) {
+        self.focus.request_label_focus(control, trusted);
+        self.changes += 1;
+    }
+
+    /// Queues a focus of the first of `nodes` that takes focus. See
+    /// [`FocusModel::request_focus_first`].
+    pub fn request_focus_first(&mut self, nodes: Vec<NodeId>, scroll: bool, visible: bool) {
+        self.focus.request_focus_first(nodes, scroll, visible);
         self.changes += 1;
     }
 
@@ -152,12 +166,38 @@ impl DocumentState {
     }
 
     /// Plans the focus of this frame from the queued requests, queues the reveal it asks for and
-    /// publishes the drawn focus. See [`FocusModel::plan_frame`].
+    /// publishes the drawn focus. Each invalid form control that the frame skips, since it cannot
+    /// take focus, sends one warning line. See [`FocusModel::plan_frame`].
     pub fn plan_focus_frame(&mut self) -> FocusPlan {
         let plan = self.focus.plan_frame(&self.tree, &self.style);
+        let skipped = self.focus.take_skipped();
+        for (node, control) in skipped
+            .into_iter()
+            .filter_map(|node| Some((node, self.tree.get(node)?)))
+        {
+            self.report_skipped_control(node, control);
+        }
         self.reveals.follow_plan(&plan);
         self.publish_focus();
         plan
+    }
+
+    /// Sends the line of an invalid form control that interactive validation skips. Every
+    /// submission sends it again.
+    fn report_skipped_control(&self, node: NodeId, control: &VirtualNode) {
+        let name = control
+            .attributes()
+            .get("name")
+            .map_or_else(String::new, AttributeValue::text);
+        self.warnings.report_line(&format!(
+            concat!(
+                "ignoring the invalid form control `name='{}'` on node {} ({}): ",
+                "it cannot take focus"
+            ),
+            name,
+            node,
+            control.local_name()
+        ));
     }
 
     /// Plans a Tab move from the document, `backward` or forward, and drops the reveals of earlier
@@ -448,5 +488,87 @@ mod tests {
         state.drop_focus_in(ids["p"]);
 
         assert_eq!(nodes_of(state.take_reveals().retries), vec![ids["k"]]);
+    }
+
+    #[test]
+    fn a_skipped_control_with_no_name_is_reported_with_an_empty_name() {
+        let (mut state, ids) = page(r#"<input id=a style="display: none">"#);
+        let _ = state.plan_focus_frame();
+        let lines = state.record_warnings();
+
+        state.request_focus_first(vec![ids["a"]], true, true);
+        let _ = state.plan_focus_frame();
+
+        assert_eq!(
+            *lines.borrow(),
+            [format!(
+                concat!(
+                    "ignoring the invalid form control `name=''` on node {} (input): ",
+                    "it cannot take focus"
+                ),
+                ids["a"]
+            )]
+        );
+    }
+
+    #[test]
+    fn a_skipped_control_whose_name_has_a_line_break_is_reported_on_one_line() {
+        let (mut state, ids) = page(r#"<input id=a name="x&#10;y" style="display: none">"#);
+        let _ = state.plan_focus_frame();
+        let lines = state.record_warnings();
+
+        state.request_focus_first(vec![ids["a"]], true, true);
+        let _ = state.plan_focus_frame();
+
+        assert_eq!(lines.borrow().len(), 1);
+        assert!(lines.borrow()[0].contains(r"`name='x\ny'`"));
+    }
+
+    #[rstest]
+    #[case::the_first_is_hidden(&["display: none", "", ""], &["a"], "b")]
+    #[case::a_hidden_one_after_the_focused(&["", "display: none", ""], &[], "a")]
+    #[case::none_takes_focus(
+        &["display: none", "display: none", "display: none"],
+        &["a", "b", "c"],
+        ""
+    )]
+    #[case::all_take_focus(&["", "", ""], &[], "a")]
+    fn each_skipped_invalid_control_sends_one_line_on_every_request(
+        #[case] styles: &[&str; 3],
+        #[case] skipped: &[&str],
+        #[case] focused: &str,
+    ) {
+        let [a, b, c] = styles;
+        let (mut state, ids) = page(&format!(
+            r#"<input id=a name=a style="{a}"><input id=b name=b style="{b}">
+               <input id=c name=c style="{c}">"#
+        ));
+        let _ = state.plan_focus_frame();
+        let lines = state.record_warnings();
+        let nodes = ["a", "b", "c"].map(|id| ids[id]).to_vec();
+        let want: Vec<String> = skipped
+            .iter()
+            .map(|name| {
+                format!(
+                    concat!(
+                        "ignoring the invalid form control `name='{}'` on node {} (input): ",
+                        "it cannot take focus"
+                    ),
+                    name, ids[*name]
+                )
+            })
+            .collect();
+
+        for _ in 0..2 {
+            lines.borrow_mut().clear();
+            state.request_focus_first(nodes.clone(), true, true);
+            let _ = state.plan_focus_frame();
+            assert_eq!(*lines.borrow(), want);
+        }
+
+        assert_eq!(
+            state.focus().active_node(state.tree(), state.style()),
+            ids.get(focused).copied()
+        );
     }
 }

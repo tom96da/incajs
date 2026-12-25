@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { markFreed, nodeOf } from "./element/lifecycle.mts";
+import { leftSubtrees, markFreed, nodeOf } from "./element/lifecycle.mts";
 import { native } from "./ffi/native.mts";
 import { createIdTable } from "./idTable.mts";
 import type { Node } from "./element/nodeTypes.mts";
@@ -176,4 +176,5 @@ const released: typeof globalThis.__inca_released__ = (nodeIds, callbackIds) => 
 
 if (native() !== undefined) {
   Object.defineProperty(globalThis, "__inca_released__", { value: released, configurable: true });
+  Object.defineProperty(globalThis, "__inca_left__", { value: leftSubtrees, configurable: true });
 }

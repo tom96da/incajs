@@ -68,4 +68,5 @@ pub(crate) use name::COMMENT_TAG;
 pub(crate) use name::DOCUMENT_TAG;
 pub use name::{FRAGMENT_TAG, NodeKind, TEXT_TAG, TEXTAREA_DEFAULT_COLS, TEXTAREA_DEFAULT_ROWS};
 pub use node::{AttributeValue, ControlState, NodeId, StyleMap, VirtualNode, shortest_number_text};
+pub use state::CheckedChanges;
 pub use store::{TreeError, VirtualTree};

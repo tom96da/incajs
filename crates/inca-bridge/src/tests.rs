@@ -15,6 +15,7 @@ use inca_document::{
 use inca_jsenv::{Clock, Engine};
 use inca_jsfence::ScopedCell;
 use inca_node::NodeId;
+use inca_style::MatchFocus;
 use rquickjs::{Ctx, Function};
 
 pub(crate) use crate::test_support::RECORDER;
@@ -23,6 +24,17 @@ use crate::test_support::{
     engine_with_bindings, engine_with_view,
 };
 use crate::{Host, JsScript};
+
+/// The focused node and whether its focus is indicated, with the queued requests applied.
+pub(crate) fn focus_of(host: &Host) -> (Option<NodeId>, bool) {
+    let focus = host
+        .document
+        .with(|document, ()| document.query_focus(), ());
+    let MatchFocus::Given(node, indicated) = focus else {
+        unreachable!("the document always gives the focus")
+    };
+    (node, indicated)
+}
 
 /// What a window does to deliver an event to the engine, without a window: the walk, then the
 /// jobs and the failures it left. A test that fires an event through it reads what JS sees.

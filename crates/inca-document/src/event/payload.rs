@@ -76,6 +76,8 @@ pub enum EventPayload {
     Input(InputPayload),
     /// The text of a composition event.
     Composition { data: String },
+    /// The button of a `submit` event, `None` when the form submits from itself.
+    Submit { submitter: Option<NodeId> },
 }
 
 /// [`EventPayload::Mouse`]'s fields.

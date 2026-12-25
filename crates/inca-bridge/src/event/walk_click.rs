@@ -9,6 +9,8 @@ use inca_document::{EventPayload, MousePayload};
 use inca_node::NodeId;
 use rquickjs::Ctx;
 
+use super::activation;
+use super::payload::Payload;
 use super::walk::{listened, next_event_id, run, script_walk};
 use crate::bindings::Host;
 use inca_document::EventTargetId;
@@ -39,8 +41,11 @@ pub(crate) fn click(ctx: &Ctx<'_>, host: &Rc<Host>, target: NodeId) {
         EventTargetId::Node(target),
         &payload,
     );
-    if listened(host, &walk) {
-        run(ctx, host, &walk, next_event_id(host));
+    let activation = activation::begin(host, &walk, true);
+    let canceled = listened(host, &walk) && run(ctx, host, &walk, next_event_id(host)).canceled;
+    if let Some(activation) = activation {
+        let payload = Payload::from_host(walk.name, walk.payload);
+        activation::finish(ctx, host, activation, canceled, target, &payload, false);
     }
     host.js.with_mut(
         |js, target| {

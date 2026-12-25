@@ -44,16 +44,33 @@ impl FocusTransition {
 }
 
 /// A focus or blur request left for the next frame to apply.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(super) enum PendingFocus {
-    /// Focus the node, and scroll it into view when `scroll` is set. `visible` is the
-    /// `focusVisible` option of the request.
+    /// Focus the node, and scroll it into view when `scroll` is set. `visible` says how the focus
+    /// is indicated.
     Focus {
         node: NodeId,
         scroll: bool,
-        visible: Option<bool>,
+        visible: Visible,
+    },
+    /// Focus the first of `nodes` that takes focus at the frame.
+    First {
+        nodes: Vec<NodeId>,
+        scroll: bool,
+        visible: bool,
     },
     Blur(NodeId),
+}
+
+/// How a focus request has its focus indicated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Visible {
+    /// No option, so the indication follows the replay.
+    Unset,
+    /// By the last input at the frame, as a pointer focus does when the input is a key.
+    Pointer,
+    /// The option a script passed.
+    Set(bool),
 }
 
 /// The kind of the last user input that counts for the indication of a focus.
@@ -113,6 +130,9 @@ pub struct FocusModel {
     pub(super) tab_dirty: HashSet<NodeId>,
     /// Where the next Tab starts while no node is focused.
     pub(super) start: Option<Start>,
+    /// The nodes of a `First` request that the last frames passed over, since they could not take
+    /// focus.
+    pub(super) skipped: Vec<NodeId>,
 }
 
 impl FocusModel {
@@ -182,7 +202,7 @@ impl FocusModel {
             .held()
             .filter(|&id| self.focusable_after_frame(tree, cache, id));
         let mut replay = self.replay_from(tree, held);
-        for &request in &self.pending {
+        for request in &self.pending {
             self.replay_request(tree, &mut replay, request, |node| {
                 self.focusable_after_frame(tree, cache, node)
             });
@@ -197,15 +217,22 @@ impl FocusModel {
         &self,
         tree: &VirtualTree,
         replay: &mut Replay,
-        request: PendingFocus,
+        request: &PendingFocus,
         takes_focus: impl Fn(NodeId) -> bool,
     ) -> Option<NodeId> {
-        match request {
+        match *request {
             PendingFocus::Focus { node, visible, .. } if takes_focus(node) => {
                 self.replay_focus(tree, replay, node, visible);
                 Some(node)
             }
             PendingFocus::Focus { .. } => None,
+            PendingFocus::First {
+                ref nodes, visible, ..
+            } => {
+                let node = nodes.iter().copied().find(|&node| takes_focus(node))?;
+                self.replay_focus(tree, replay, node, Visible::Set(visible));
+                Some(node)
+            }
             PendingFocus::Blur(id) => {
                 replay.blur(id);
                 None
@@ -229,8 +256,15 @@ impl FocusModel {
         tree: &VirtualTree,
         replay: &mut Replay,
         node: NodeId,
-        visible: Option<bool>,
+        visible: Visible,
     ) {
+        let visible = match visible {
+            Visible::Unset => None,
+            Visible::Pointer => {
+                Some(self.last_input == LastInput::Keyboard || takes_keyboard_input(tree, node))
+            }
+            Visible::Set(visible) => Some(visible),
+        };
         if replay.node == Some(node) {
             if visible == Some(true) {
                 replay.indicated = true;
@@ -305,14 +339,25 @@ impl FocusModel {
         self.window_blurred = blurred;
     }
 
+    /// Drops the queued focus requests for the nodes that `gone` names. A `First` request loses
+    /// those nodes, and is dropped when none is left.
+    fn drop_requests(&mut self, gone: impl Fn(NodeId) -> bool) {
+        self.pending.retain_mut(|request| match request {
+            PendingFocus::Focus { node, .. } => !gone(*node),
+            PendingFocus::First { nodes, .. } => {
+                nodes.retain(|&node| !gone(node));
+                !nodes.is_empty()
+            }
+            PendingFocus::Blur(_) => true,
+        });
+    }
+
     /// Drops `node_id` from the nodes that take focus, and any queued request to focus it. Call it
     /// for every node a destroyed subtree freed.
     pub fn forget(&mut self, node_id: NodeId) {
         self.tracked.remove(&node_id);
         self.tab_dirty.remove(&node_id);
-        self.pending.retain(
-            |request| !matches!(request, PendingFocus::Focus { node, .. } if *node == node_id),
-        );
+        self.drop_requests(|node| node == node_id);
         if self.focused == Some(node_id) {
             // The node is gone: nothing left to dispatch a "blur" to.
             self.focused = None;
@@ -325,9 +370,7 @@ impl FocusModel {
     /// [`Self::plan_frame`].
     pub fn drop_focus_in(&mut self, tree: &VirtualTree, node_id: NodeId) {
         let inside = |id: NodeId| tree.ancestors(id).any(|ancestor| ancestor == node_id);
-        self.pending.retain(
-            |request| !matches!(request, PendingFocus::Focus { node, .. } if inside(*node)),
-        );
+        self.drop_requests(inside);
         if let Some(held) = self.held().filter(|&id| inside(id)) {
             self.blur_owed = Some(held);
         }

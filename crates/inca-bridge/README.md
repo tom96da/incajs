@@ -22,7 +22,8 @@ virtual tree (`inca-node`'s `VirtualTree`):
   the callback table of the engine, with one event object passed along the path of its target. It
   reads the objects that stand for the nodes of that path from `globalThis.__inca_targets__`. When
   nodes are freed, and when a signal aborts or is collected, it calls
-  `globalThis.__inca_released__` with their ids and the ids of their callbacks.
+  `globalThis.__inca_released__` with their ids and the ids of their callbacks. A form reset hands
+  the subtrees it removes to `globalThis.__inca_left__`.
 - `install` also defines `AbortController` and `AbortSignal`.
 - `install` also defines the timer functions and `requestAnimationFrame` of
   the global object, over the timers and frame callbacks of the `Host`. `JsScript` runs the due

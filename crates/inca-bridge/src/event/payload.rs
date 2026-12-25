@@ -11,7 +11,7 @@ use rquickjs::function::This;
 use rquickjs::{Array, Ctx, Function, IntoJs, Object, Result as JsResult, Value};
 
 use super::{
-    COMPOSITION, EVENT, FOCUS, INPUT, KEYBOARD, MOUSE, POINTER, WHEEL, child_of, constants,
+    COMPOSITION, EVENT, FOCUS, INPUT, KEYBOARD, MOUSE, POINTER, SUBMIT, WHEEL, child_of, constants,
     other_kind, with_event,
 };
 use crate::bindings::convert::or_null;
@@ -34,6 +34,8 @@ pub(super) enum Payload {
     Input(Ui, Input),
     /// The composition events, with their `data`.
     Composition(Ui, String),
+    /// A `SubmitEvent`, whose submitter the event holds with its JS values.
+    Submit,
 }
 
 /// The fields every UI event carries.
@@ -61,6 +63,7 @@ pub(super) struct Mouse {
 }
 
 /// The fields of a pointer event beyond the mouse ones.
+#[derive(Clone)]
 pub(super) struct Pointer {
     pub(super) id: i32,
     pub(super) width: f64,
@@ -197,6 +200,7 @@ impl Payload {
                 },
             ),
             EventPayload::Composition { data } => Self::Composition(Ui::default(), data.clone()),
+            EventPayload::Submit { .. } => Self::Submit,
         }
     }
 
@@ -211,6 +215,7 @@ impl Payload {
             EventPayload::Key(_) => KEYBOARD,
             EventPayload::Input(_) => INPUT,
             EventPayload::Composition { .. } => COMPOSITION,
+            EventPayload::Submit { .. } => SUBMIT,
         }
     }
 }
@@ -388,7 +393,7 @@ fn ui_of(payload: &Payload) -> Option<&Ui> {
         Payload::Mouse(mouse) | Payload::Pointer(mouse, _) | Payload::Wheel(mouse, _) => {
             Some(&mouse.ui)
         }
-        Payload::None => None,
+        Payload::None | Payload::Submit => None,
     }
 }
 

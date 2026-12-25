@@ -45,6 +45,7 @@ pub(super) const WHEEL: &str = "wheel";
 pub(super) const KEYBOARD: &str = "keyboard";
 /// The kind of `beforeinput` and `input`. Its prototype inherits from the [`UI`] one.
 pub(super) const INPUT: &str = "input";
+pub(super) const SUBMIT: &str = "submit";
 /// The kind of the composition events. Its prototype inherits from the [`UI`] one.
 pub(super) const COMPOSITION: &str = "composition";
 
@@ -118,6 +119,7 @@ pub(crate) fn install(ctx: &Ctx<'_>) -> JsResult<()> {
         payload::keyboard_prototype(ctx, &ui)?,
         payload::input_prototype(ctx, &ui)?,
         payload::composition_prototype(ctx, &ui)?,
+        super::submit_event::prototype(ctx, &event)?,
     ];
     construct::constructors(ctx, &prototypes)?;
     for ((kind, ..), proto) in construct::CLASSES.iter().zip(prototypes) {

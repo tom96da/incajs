@@ -39,7 +39,7 @@ pub(super) struct Held<'js> {
     /// What stands for each node of the path while a walk runs, target
     /// first. Empty outside a walk.
     pub(in crate::event) path: JsList<'js>,
-    /// What stands for the other node of a mouse or focus event.
+    /// What stands for the other node of a mouse, focus or submit event.
     pub(in crate::event) related: Option<Value<'js>>,
     /// The `detail` of a `CustomEvent`, `None` for any other event.
     pub(in crate::event) detail: JsSlot<'js>,

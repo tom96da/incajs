@@ -1,7 +1,8 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The form owner of a control, its radio button group and the default button of a form.
+//! The form owner of a control, its radio button group, the submit and reset buttons and the
+//! default button of a form.
 
 use std::rc::Rc;
 
@@ -100,15 +101,59 @@ pub(super) fn radio_group_shared(tree: &VirtualTree, id: NodeId) -> Rc<Vec<NodeI
     group
 }
 
-/// Whether `node` is a submit button: a `button` of the submit type, or an `input` in the Submit
-/// or Image state.
-pub(super) fn is_submit_button(node: &VirtualNode) -> bool {
-    if node.is_html("button") {
-        return node.attributes().get("type").is_none_or(|kind| {
-            !["reset", "button"].contains(&kind.text().to_ascii_lowercase().as_str())
-        });
+/// The group of a connected Radio with a name: its form owner and its `name`.
+pub type RadioKey = (Option<NodeId>, String);
+
+/// The key of the radio button group of `id`, `None` for any node but a connected Radio `input`
+/// with a non-empty `name`.
+#[must_use]
+pub fn radio_key(tree: &VirtualTree, id: NodeId) -> Option<RadioKey> {
+    let node = tree.get(id).filter(|node| is_radio(node))?;
+    let name = node.attributes().get("name").map(AttributeValue::text)?;
+    (!name.is_empty() && tree.is_connected(id)).then(|| (form_owner(tree, id), name))
+}
+
+/// Whether the `type` of the `button` `node` is the keyword `keyword`, in any ASCII case.
+fn button_type_is(node: &VirtualNode, keyword: &str) -> bool {
+    node.attributes()
+        .get("type")
+        .is_some_and(|kind| kind.text().eq_ignore_ascii_case(keyword))
+}
+
+/// Whether `id` is a submit button: an `input` in the Submit or Image state, or a `button` of the
+/// submit type. A `button` with no usable `type` is one when it has neither `command` nor
+/// `commandfor` and its parent is no `select`.
+#[must_use]
+pub fn is_submit_button(tree: &VirtualTree, id: NodeId) -> bool {
+    let Some(node) = tree.get(id) else {
+        return false;
+    };
+    if !node.is_html("button") {
+        return node.is_html("input")
+            && matches!(input_kind(node), InputKind::Submit | InputKind::Image);
     }
-    node.is_html("input") && matches!(input_kind(node), InputKind::Submit | InputKind::Image)
+    if button_type_is(node, "submit") {
+        return true;
+    }
+    let has = |name| node.attributes().contains_key(name);
+    !button_type_is(node, "reset")
+        && !button_type_is(node, "button")
+        && !has("command")
+        && !has("commandfor")
+        && !node
+            .parent()
+            .and_then(|parent| tree.get(parent))
+            .is_some_and(|parent| parent.is_html("select"))
+}
+
+/// Whether `node` is a reset button: a `button` of the reset type, or an `input` in the Reset
+/// state.
+#[must_use]
+pub fn is_reset_button(node: &VirtualNode) -> bool {
+    if node.is_html("button") {
+        return button_type_is(node, "reset");
+    }
+    node.is_html("input") && input_kind(node) == InputKind::Reset
 }
 
 /// The default button of the `form`: the first submit button in tree order whose form owner it is.
@@ -123,7 +168,7 @@ pub fn default_button(tree: &VirtualTree, form: NodeId) -> Option<NodeId> {
     }
     let button = tree.root_of(form).ok().and_then(|root| {
         tree.subtree(root).into_iter().find(|&button| {
-            tree.get(button).is_some_and(is_submit_button) && form_owner(tree, button) == Some(form)
+            is_submit_button(tree, button) && form_owner(tree, button) == Some(form)
         })
     });
     tree.validity
@@ -179,7 +224,7 @@ pub fn is_default(tree: &VirtualTree, id: NodeId) -> bool {
     if node.is_html("input") && input_kind(node).checkedness_applies() {
         return has("checked");
     }
-    is_submit_button(node)
+    is_submit_button(tree, id)
         && form_owner(tree, id).is_some_and(|form| default_button(tree, form) == Some(id))
 }
 
@@ -285,6 +330,78 @@ mod tests {
         page.tree.set_indeterminate(a, true);
 
         assert_eq!(is_indeterminate(&page.tree, a), want);
+    }
+
+    #[rstest]
+    #[case::no_type("<button id=a></button>", true)]
+    #[case::unknown_type("<button id=a type=bogus></button>", true)]
+    #[case::submit_in_capitals("<button id=a type=SUBMIT></button>", true)]
+    #[case::submit_with_command("<button id=a type=submit command=x></button>", true)]
+    #[case::reset("<button id=a type=reset></button>", false)]
+    #[case::button("<button id=a type=Button></button>", false)]
+    #[case::command("<button id=a command=x></button>", false)]
+    #[case::commandfor("<button id=a commandfor=x></button>", false)]
+    #[case::input_submit("<input id=a type=submit>", true)]
+    #[case::input_image("<input id=a type=image>", true)]
+    #[case::input_reset("<input id=a type=reset>", false)]
+    #[case::other_element("<div id=a></div>", false)]
+    fn is_submit_button_follows_the_type_and_the_command_attributes(
+        #[case] markup: &str,
+        #[case] want: bool,
+    ) {
+        let page = page(markup);
+
+        assert_eq!(is_submit_button(&page.tree, page.id("a")), want);
+    }
+
+    /// The parser drops a `button` out of a `select`, so the tree is built by hand.
+    #[test]
+    fn a_button_with_no_type_in_a_select_is_no_submit_button() {
+        let mut f = crate::tests::Fixture::new();
+        let select = f.add(f.root, "select", "s");
+        let button = f.add(select, "button", "a");
+
+        assert!(!is_submit_button(&f.tree, button));
+    }
+
+    #[rstest]
+    #[case::button("<button id=a type=RESET></button>", true)]
+    #[case::input("<input id=a type=reset>", true)]
+    #[case::submit_button("<button id=a></button>", false)]
+    #[case::input_submit("<input id=a type=submit>", false)]
+    fn is_reset_button_holds_for_the_reset_type(#[case] markup: &str, #[case] want: bool) {
+        let page = page(markup);
+
+        assert_eq!(is_reset_button(page.tree.get(page.id("a")).unwrap()), want);
+    }
+
+    #[rstest]
+    #[case::owned(
+        "<form id=f><input id=a type=radio name=g></form>",
+        Some((Some("f"), "g"))
+    )]
+    #[case::without_a_form("<input id=a type=radio name=g>", Some((None, "g")))]
+    #[case::no_name("<input id=a type=radio>", None)]
+    #[case::empty_name("<input id=a type=radio name=''>", None)]
+    #[case::checkbox("<input id=a type=checkbox name=g>", None)]
+    fn radio_key_names_the_owner_and_the_name_of_a_radio(
+        #[case] markup: &str,
+        #[case] want: Option<(Option<&str>, &str)>,
+    ) {
+        let page = page(markup);
+        let want = want.map(|(owner, name)| (owner.map(|id| page.id(id)), name.to_owned()));
+
+        assert_eq!(radio_key(&page.tree, page.id("a")), want);
+    }
+
+    #[test]
+    fn radio_key_of_a_radio_outside_the_document_is_none() {
+        let mut f = crate::tests::Fixture::new();
+        let radio = crate::tests::node(&mut f.tree, "input");
+        f.tree.set_attribute(radio, "type", "radio").unwrap();
+        f.tree.set_attribute(radio, "name", "g").unwrap();
+
+        assert_eq!(radio_key(&f.tree, radio), None);
     }
 
     #[test]

@@ -8,6 +8,7 @@ use std::borrow::Cow;
 use html5ever::{Namespace, ns};
 
 use super::{NodeId, TreeError, VirtualNode, VirtualTree, parse_non_negative_saturating};
+use crate::form::{InputKind, input_kind};
 use crate::input_text::LineBreaks;
 
 /// The tag of a comment.
@@ -108,6 +109,29 @@ impl VirtualNode {
         } else {
             None
         }
+    }
+
+    /// Whether a user types into the node: an HTML `textarea`, or an HTML `input` of a state that
+    /// takes keyboard input.
+    #[must_use]
+    pub fn takes_text(&self) -> bool {
+        self.is_html("textarea")
+            || (self.is_html("input") && input_kind(self).takes_keyboard_input())
+    }
+
+    /// Whether the node is interactive content.
+    #[must_use]
+    pub fn is_interactive_content(&self) -> bool {
+        let has = |name| self.attributes().contains_key(name);
+        [
+            "button", "details", "embed", "iframe", "label", "select", "textarea",
+        ]
+        .into_iter()
+        .any(|name| self.is_html(name))
+            || (self.is_html("a") && has("href"))
+            || ((self.is_html("audio") || self.is_html("video")) && has("controls"))
+            || (self.is_html("img") && has("usemap"))
+            || (self.is_html("input") && input_kind(self) != InputKind::Hidden)
     }
 
     /// The `(cols, rows)` of an HTML `textarea`, where a missing, unparsable or zero attribute
@@ -564,6 +588,72 @@ mod tests {
         let id = tree.create_element_ns(namespace, None, local_name).unwrap();
 
         assert_eq!(tree.get(id).unwrap().text_control(), expected);
+    }
+
+    #[rstest]
+    #[case::textarea("textarea", &[], true)]
+    #[case::text_input("input", &[], true)]
+    #[case::number_input("input", &[("type", "number")], true)]
+    #[case::date_input("input", &[("type", "date")], true)]
+    #[case::submit_input("input", &[("type", "submit")], false)]
+    #[case::checkbox("input", &[("type", "checkbox")], false)]
+    #[case::range_input("input", &[("type", "range")], false)]
+    #[case::color_input("input", &[("type", "color")], false)]
+    #[case::hidden_input("input", &[("type", "hidden")], false)]
+    #[case::div("div", &[], false)]
+    fn takes_text_holds_for_a_textarea_and_a_keyboard_input(
+        #[case] local_name: &str,
+        #[case] attributes: &[(&str, &str)],
+        #[case] expected: bool,
+    ) {
+        let mut tree = VirtualTree::new();
+        let id = tree.create_node(local_name).unwrap();
+        for (name, value) in attributes {
+            tree.set_attribute(id, *name, *value).unwrap();
+        }
+
+        assert_eq!(tree.get(id).unwrap().takes_text(), expected);
+    }
+
+    #[rstest]
+    #[case::a_with_href("a", &["href"], true)]
+    #[case::a_bare("a", &[], false)]
+    #[case::audio_with_controls("audio", &["controls"], true)]
+    #[case::audio_bare("audio", &[], false)]
+    #[case::video_with_controls("video", &["controls"], true)]
+    #[case::video_bare("video", &[], false)]
+    #[case::button("button", &[], true)]
+    #[case::details("details", &[], true)]
+    #[case::embed("embed", &[], true)]
+    #[case::iframe("iframe", &[], true)]
+    #[case::img_with_usemap("img", &["usemap"], true)]
+    #[case::img_bare("img", &[], false)]
+    #[case::input("input", &[], true)]
+    #[case::label("label", &[], true)]
+    #[case::select("select", &[], true)]
+    #[case::textarea("textarea", &[], true)]
+    #[case::div("div", &[], false)]
+    fn interactive_content_follows_the_element_and_its_attributes(
+        #[case] local_name: &str,
+        #[case] attributes: &[&str],
+        #[case] expected: bool,
+    ) {
+        let mut tree = VirtualTree::new();
+        let id = tree.create_node(local_name).unwrap();
+        for name in attributes {
+            tree.set_attribute(id, *name, "u").unwrap();
+        }
+
+        assert_eq!(tree.get(id).unwrap().is_interactive_content(), expected);
+    }
+
+    #[test]
+    fn a_hidden_input_is_not_interactive_content() {
+        let mut tree = VirtualTree::new();
+        let id = tree.create_node("input").unwrap();
+        tree.set_attribute(id, "type", "hidden").unwrap();
+
+        assert!(!tree.get(id).unwrap().is_interactive_content());
     }
 
     #[rstest]
