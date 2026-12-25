@@ -10,6 +10,8 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+## [0.0.40] - 2026-12-25
+
 ### Added
 
 - an `input` has `defaultValue`, and a checkbox or radio reads `on` without a `value` attribute ([df620501](https://github.com/tom96da/incajs/commit/df620501))
@@ -831,7 +833,8 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - prebuilt `inca-host` binaries for linux-x64, linux-arm64, and darwin-arm64, resolved automatically per platform
 - click event dispatch from the native tree back into JS
 
-[Unreleased]: https://github.com/tom96da/incajs/compare/v0.0.39...HEAD
+[Unreleased]: https://github.com/tom96da/incajs/compare/v0.0.40...HEAD
+[0.0.40]: https://github.com/tom96da/incajs/releases/tag/v0.0.40
 [0.0.39]: https://github.com/tom96da/incajs/releases/tag/v0.0.39
 [0.0.38]: https://github.com/tom96da/incajs/releases/tag/v0.0.38
 [0.0.37]: https://github.com/tom96da/incajs/releases/tag/v0.0.37
