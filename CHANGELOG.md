@@ -15,6 +15,8 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - an `input` has `defaultValue`, and a checkbox or radio reads `on` without a `value` attribute ([df620501](https://github.com/tom96da/incajs/commit/df620501))
 - a checkbox and a radio button look like controls without a style ([f29c85fd](https://github.com/tom96da/incajs/commit/f29c85fd))
 - `appearance` and `accent-color` are available as styles ([4f68c10f](https://github.com/tom96da/incajs/commit/4f68c10f))
+- checkboxes, radios, `label` and forms work, with `requestSubmit()` ([066c2f2d](https://github.com/tom96da/incajs/commit/066c2f2d))
+- an `input` element has `checked` and the other members of a checkbox or radio button ([066c2f2d](https://github.com/tom96da/incajs/commit/066c2f2d))
 
 ### Changed
 
