@@ -334,7 +334,7 @@ function patchEvent(
  * Boolean attributes: a truthy value or `""` sets the attribute to `""`, and any other falsy value
  * removes it. The host reads `checked`, `disabled`, `hidden`, `inert`, `multiple`, `required` and
  * `selected` by presence; the rest are Vue's special boolean attributes. A `checked` prop on an
- * element that has the property sets that property and no attribute.
+ * element that has the property sets that property and then the attribute.
  */
 const BOOLEAN_ATTRIBUTES = new Set([
   "checked",
@@ -382,7 +382,7 @@ function patchDomProp(core: RendererCore, el: Element, key: string, value: unkno
     if (value !== null && value !== undefined) Reflect.set(el, key, value);
     return;
   }
-  if (key === "value") {
+  if (key === "value" && el.tagName !== "PROGRESS" && !el.tagName.includes("-")) {
     const next =
       value === null || value === undefined
         ? Reflect.get(el, "type") === "checkbox"
@@ -392,7 +392,6 @@ function patchDomProp(core: RendererCore, el: Element, key: string, value: unkno
           // oxlint-disable-next-line typescript/no-base-to-string
           String(value);
     if (Reflect.get(el, key) !== next || !("_value" in el)) Reflect.set(el, key, next);
-    if (value === null || value === undefined) core.native().removeAttribute(el.__node_id, key);
     // A non-string value is lost in the property, so `v-model` reads it from here.
     Reflect.set(el, "_value", value);
     return;
@@ -423,6 +422,16 @@ function patchDomProp(core: RendererCore, el: Element, key: string, value: unkno
     }
   }
   if (needRemove) core.native().removeAttribute(el.__node_id, key);
+}
+
+/**
+ * Writes `value`, `checked` and `selected` as attributes after the property. The reset of an
+ * `input` reads them, and a custom element keeps them as properties.
+ */
+function patchFormState(core: RendererCore, el: Element, key: string, value: unknown): void {
+  if ((key === "value" || key === "checked" || key === "selected") && !el.tagName.includes("-")) {
+    patchAttribute(core, el, key, value);
+  }
 }
 
 /** Sets or removes the attribute `key` of `el`. */
@@ -517,9 +526,10 @@ function patchAttribute(core: RendererCore, el: Element, key: string, nextValue:
  *
  * On an element that has the property (an `<input>` or a `<textarea>`), `value` gives the string
  * of the value, and `null` and `undefined` give `"on"` on a checkbox and `""` elsewhere. The bound
- * value is kept for `v-model`, and `null` and `undefined` remove the `value` attribute. `checked`
- * takes `""` as `true` and `null` and `undefined` as `false`. This code sets no attribute for them, so
- * a form reset returns to the default value that the element has.
+ * value is kept for `v-model`. `checked` takes `""` as `true` and `null` and `undefined` as
+ * `false`. Each is then written as the attribute of the same name too, which the reset of an
+ * `<input>` reads, and `null` and `undefined` remove the attribute. The `.prop` modifier does the
+ * same, and an element whose tag has a hyphen keeps them as properties only.
  *
  * Each value of a checkbox bound with `v-model` sets its attribute and keeps the bound value.
  * - `true-value`
@@ -585,6 +595,7 @@ export function createPatchProp(
         patchEvent(core, el, key, nextValue, parentComponent ?? null);
     } else if (key.startsWith(".")) {
       patchDomProp(core, el, key.slice(1), nextValue);
+      patchFormState(core, el, key.slice(1), nextValue);
     } else if (key.startsWith("^")) {
       patchAttribute(core, el, key.slice(1), nextValue);
     } else if (isNativeOn(key) && key in el) {
@@ -617,6 +628,7 @@ export function createPatchProp(
       shouldSetAsProp(el, key, namespace)
     ) {
       patchDomProp(core, el, key, nextValue);
+      patchFormState(core, el, key, nextValue);
     } else {
       patchAttribute(core, el, key, nextValue);
     }

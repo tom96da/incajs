@@ -128,7 +128,7 @@ describe("everything else", () => {
 
 /** An element of node 1 that has the given properties. */
 const elWith = (properties: Record<string, unknown>): Element =>
-  ({ __node_id: 1, localName: "input", ...properties }) as unknown as Element;
+  ({ __node_id: 1, localName: "input", tagName: "INPUT", ...properties }) as unknown as Element;
 
 describe("checked", () => {
   it.each([
@@ -141,7 +141,6 @@ describe("checked", () => {
     patchProp(target, "checked", false, value, undefined, null);
 
     expect(Reflect.get(target, "checked")).toBe(property);
-    expect(fakes.setAttribute).not.toHaveBeenCalled();
   });
 
   it.each([false, null, undefined])("binds checked=%s as unchecked", (value) => {
@@ -150,7 +149,18 @@ describe("checked", () => {
     patchProp(target, "checked", true, value, undefined, null);
 
     expect(Reflect.get(target, "checked")).toBe(false);
-    expect(fakes.removeAttribute).not.toHaveBeenCalled();
+  });
+
+  it.each([true, "", 1])("writes the checked attribute for checked=%j", (value) => {
+    patchProp(elWith({ checked: false }), "checked", false, value, undefined, null);
+
+    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, "checked", "");
+  });
+
+  it.each([false, null, undefined])("removes the checked attribute for checked=%s", (value) => {
+    patchProp(elWith({ checked: true }), "checked", true, value, undefined, null);
+
+    expect(fakes.removeAttribute).toHaveBeenCalledExactlyOnceWith(1, "checked");
   });
 });
 
@@ -176,8 +186,40 @@ describe("value", () => {
     patchProp(target, "value", "old", "new", undefined, null);
 
     expect(Reflect.get(target, "value")).toBe("new");
-    expect(fakes.setAttribute).not.toHaveBeenCalled();
+  });
+
+  it("writes the value attribute of a bound string", () => {
+    patchProp(elWith({ value: "old" }), "value", "old", "new", undefined, null);
+
+    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, "value", "new");
     expect(fakes.removeAttribute).not.toHaveBeenCalled();
+  });
+
+  it("writes the value attribute of a textarea", () => {
+    const target = elWith({ localName: "textarea", tagName: "TEXTAREA", value: "old" });
+
+    patchProp(target, "value", "old", "new", undefined, null);
+
+    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, "value", "new");
+  });
+
+  it("writes no attribute for a custom element", () => {
+    const target = elWith({ localName: "my-input", tagName: "MY-INPUT", value: "old" });
+
+    patchProp(target, "value", "old", "new", undefined, null);
+
+    expect(Reflect.get(target, "value")).toBe("new");
+    expect(fakes.setAttribute).not.toHaveBeenCalled();
+  });
+
+  it("assigns an object to the value of a custom element as it is", () => {
+    const target = elWith({ localName: "my-input", tagName: "MY-INPUT", value: "old" });
+    const bound = { id: 1 };
+
+    patchProp(target, "value", "old", bound, undefined, null);
+
+    expect(Reflect.get(target, "value")).toBe(bound);
+    expect(Reflect.has(target, "_value")).toBe(false);
   });
 
   it("binds a number to value as its string", () => {
@@ -256,12 +298,14 @@ describe("the .prop and .attr modifiers", () => {
     expect(Reflect.get(target, "foo")).toBeUndefined();
   });
 
-  it.each(["value", "checked"])("sets no attribute for .%s", (key) => {
-    const target = elWith({ [key]: false });
+  it.each([
+    ["value", "new", "new"],
+    ["checked", true, ""],
+    ["selected", true, ""],
+  ])("writes the attribute for .%s", (key, value, written) => {
+    patchProp(elWith({ [key]: false }), `.${key}`, null, value, undefined, null);
 
-    patchProp(target, `.${key}`, null, true, undefined, null);
-
-    expect(fakes.setAttribute).not.toHaveBeenCalled();
+    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, key, written);
   });
 
   it.each([

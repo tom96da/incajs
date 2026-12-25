@@ -17,9 +17,9 @@ const name = ref(initial);
 const submits = ref(0);
 const field = ref();
 const shown = ref("");
-const pin = ref("1234");
-const pinField = ref();
-const shownPin = ref("");
+const bound = ref("1234");
+const boundField = ref();
+const shownBound = ref("");
 </script>
 
 <template>
@@ -38,14 +38,14 @@ const shownPin = ref("");
     <div id="dynamic-mirror">{{ JSON.stringify(dynamic) }}</div>
     <form @submit.prevent="submits++">
       <input id="name" ref="field" v-model="name" :defaultValue="initial" :style="{ width: 200 }" />
-      <input id="pin" ref="pinField" type="password" :value="pin" />
+      <input id="bound" ref="boundField" :value="bound" />
       <button id="send">send</button>
       <button id="reset" type="reset">reset</button>
     </form>
     <button id="read" @click="shown = field.value">read</button>
     <div id="shown">{{ shown }}</div>
-    <button id="read-pin" @click="shownPin = pinField.value">read pin</button>
-    <div id="shown-pin">{{ shownPin }}</div>
+    <button id="read-bound" @click="shownBound = boundField.value">read bound</button>
+    <div id="shown-bound">{{ shownBound }}</div>
     <div id="submits">{{ submits }}</div>
   </div>
 </template>
