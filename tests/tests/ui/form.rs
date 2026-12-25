@@ -60,6 +60,18 @@ fn enter_in_a_field_runs_the_submit_listener(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_reset_clears_a_bound_value_that_has_no_default(cx: &mut TestAppContext) {
+    let mut h = load(cx, "form");
+    click(&mut h, "read-pin");
+    assert_eq!(text_of(&mut h, "shown-pin"), "1234");
+
+    click(&mut h, "reset");
+    click(&mut h, "read-pin");
+
+    assert_eq!(text_of(&mut h, "shown-pin"), "");
+}
+
+#[gpui::test]
 fn a_reset_button_restores_the_bound_default_of_a_v_model_field(cx: &mut TestAppContext) {
     let mut h = load(cx, "form");
     click(&mut h, "name");

@@ -141,7 +141,7 @@ describe("checked", () => {
     patchProp(target, "checked", false, value, undefined, null);
 
     expect(Reflect.get(target, "checked")).toBe(property);
-    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, "checked", "");
+    expect(fakes.setAttribute).not.toHaveBeenCalled();
   });
 
   it.each([false, null, undefined])("binds checked=%s as unchecked", (value) => {
@@ -150,7 +150,7 @@ describe("checked", () => {
     patchProp(target, "checked", true, value, undefined, null);
 
     expect(Reflect.get(target, "checked")).toBe(false);
-    expect(fakes.removeAttribute).toHaveBeenCalledExactlyOnceWith(1, "checked");
+    expect(fakes.removeAttribute).not.toHaveBeenCalled();
   });
 });
 
@@ -176,17 +176,8 @@ describe("value", () => {
     patchProp(target, "value", "old", "new", undefined, null);
 
     expect(Reflect.get(target, "value")).toBe("new");
-    expect(fakes.setAttribute).toHaveBeenCalledExactlyOnceWith(1, "value", "new");
-    expect(fakes.removeAttribute).not.toHaveBeenCalled();
-  });
-
-  it("sets no attribute for a value bound to a textarea", () => {
-    const target = elWith({ localName: "textarea", value: "old" });
-
-    patchProp(target, "value", "old", "new", undefined, null);
-
-    expect(Reflect.get(target, "value")).toBe("new");
     expect(fakes.setAttribute).not.toHaveBeenCalled();
+    expect(fakes.removeAttribute).not.toHaveBeenCalled();
   });
 
   it("binds a number to value as its string", () => {

@@ -70,7 +70,7 @@ describe("patchProp on the value key", () => {
   it("binds value on an input", () => {
     patchProp(adoptElement(1, "input"), "value", undefined, "a");
     expect(inputValues().get(1)).toBe("a");
-    expect(setAttribute).toHaveBeenCalledExactlyOnceWith(1, "value", "a");
+    expect(setAttribute).not.toHaveBeenCalled();
   });
 
   it("sends value on other elements to setAttribute", () => {

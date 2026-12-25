@@ -334,7 +334,7 @@ function patchEvent(
  * Boolean attributes: a truthy value or `""` sets the attribute to `""`, and any other falsy value
  * removes it. The host reads `checked`, `disabled`, `hidden`, `inert`, `multiple`, `required` and
  * `selected` by presence; the rest are Vue's special boolean attributes. A `checked` prop on an
- * element that has the property sets that property too.
+ * element that has the property sets that property and no attribute.
  */
 const BOOLEAN_ATTRIBUTES = new Set([
   "checked",
@@ -392,6 +392,7 @@ function patchDomProp(core: RendererCore, el: Element, key: string, value: unkno
           // oxlint-disable-next-line typescript/no-base-to-string
           String(value);
     if (Reflect.get(el, key) !== next || !("_value" in el)) Reflect.set(el, key, next);
+    if (value === null || value === undefined) core.native().removeAttribute(el.__node_id, key);
     // A non-string value is lost in the property, so `v-model` reads it from here.
     Reflect.set(el, "_value", value);
     return;
@@ -516,9 +517,9 @@ function patchAttribute(core: RendererCore, el: Element, key: string, nextValue:
  *
  * On an element that has the property (an `<input>` or a `<textarea>`), `value` gives the string
  * of the value, and `null` and `undefined` give `"on"` on a checkbox and `""` elsewhere. The bound
- * value is kept for `v-model`. `checked` takes `""` as `true` and `null` and `undefined` as
- * `false`. On an `<input>`, each then sets the attribute of that name as well, so that a form
- * reset returns to it.
+ * value is kept for `v-model`, and `null` and `undefined` remove the `value` attribute. `checked`
+ * takes `""` as `true` and `null` and `undefined` as `false`. This code sets no attribute for them, so
+ * a form reset returns to the default value that the element has.
  *
  * Each value of a checkbox bound with `v-model` sets its attribute and keeps the bound value.
  * - `true-value`
@@ -616,10 +617,6 @@ export function createPatchProp(
       shouldSetAsProp(el, key, namespace)
     ) {
       patchDomProp(core, el, key, nextValue);
-      // A form reset returns to the attribute, which only an `input` has for these two.
-      if ((key === "value" || key === "checked") && Reflect.get(el, "localName") === "input") {
-        patchAttribute(core, el, key, nextValue);
-      }
     } else {
       patchAttribute(core, el, key, nextValue);
     }
