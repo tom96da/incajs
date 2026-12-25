@@ -130,18 +130,38 @@ impl JsScript {
     }
 }
 
+/// The global `name`, which reading may run an accessor of. `None` when no such global exists,
+/// and `Some(Ok(None))` when it is no function.
+fn hook<'js>(
+    ctx: &rquickjs::Ctx<'js>,
+    name: &str,
+) -> Option<rquickjs::Result<Option<rquickjs::Function<'js>>>> {
+    let globals = ctx.globals();
+    if !globals.contains_key(name).unwrap_or(false) {
+        return None;
+    }
+    Some(
+        globals
+            .get::<_, rquickjs::Value>(name)
+            .map(rquickjs::Value::into_function),
+    )
+}
+
 /// Calls the global `__inca_left__(removedSubtrees)` for the subtrees that a change took out of
 /// the tree with no result for the script to read, and files a throw in `JsState::failures`. No
-/// subtree makes no call, and a global that is not a function is skipped. Returns whether it
-/// reached the global, so whether script ran or filed a failure.
+/// subtree makes no call, and a global that is not a function is skipped. Returns whether the
+/// global exists, since reading it may run script.
 pub(crate) fn notify_left(ctx: &rquickjs::Ctx<'_>, host: &Host, removed: &[Vec<NodeId>]) -> bool {
     if removed.is_empty() {
         return false;
     }
-    let Ok(hook) = ctx.globals().get::<_, rquickjs::Function>("__inca_left__") else {
+    let Some(hook) = hook(ctx, "__inca_left__") else {
         return false;
     };
-    let called = removed_array(ctx, removed).and_then(|removed| hook.call::<_, ()>((removed,)));
+    let called = hook.and_then(|hook| match hook {
+        Some(hook) => removed_array(ctx, removed).and_then(|removed| hook.call((removed,))),
+        None => Ok(()),
+    });
     if let Err(err) = called {
         host.file_failure(EngineError::capture(ctx, &err));
     }
@@ -150,22 +170,22 @@ pub(crate) fn notify_left(ctx: &rquickjs::Ctx<'_>, host: &Host, removed: &[Vec<N
 
 /// Calls the global `__inca_released__(nodeIds, callbackIds)` and files a throw in
 /// `JsState::failures`. The global is looked up per call and skipped when it is not a function.
-/// Returns whether it was a function.
+/// Returns whether the global exists, since reading it may run script.
 pub(crate) fn notify_released(
     ctx: &rquickjs::Ctx<'_>,
     host: &Host,
     nodes: &[NodeId],
     callback_ids: &[u32],
 ) -> bool {
-    let Ok(hook) = ctx
-        .globals()
-        .get::<_, rquickjs::Function>("__inca_released__")
-    else {
+    let Some(hook) = hook(ctx, "__inca_released__") else {
         return false;
     };
-    let called = event::array_of(ctx, nodes.iter().copied()).and_then(|nodes| {
-        let callback_ids = event::array_of(ctx, callback_ids.iter().copied())?;
-        hook.call::<_, ()>((nodes, callback_ids))
+    let called = hook.and_then(|hook| match hook {
+        Some(hook) => event::array_of(ctx, nodes.iter().copied()).and_then(|nodes| {
+            let callback_ids = event::array_of(ctx, callback_ids.iter().copied())?;
+            hook.call::<_, ()>((nodes, callback_ids))
+        }),
+        None => Ok(()),
     });
     if let Err(err) = called {
         host.file_failure(EngineError::capture(ctx, &err));

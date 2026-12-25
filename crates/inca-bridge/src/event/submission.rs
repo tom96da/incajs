@@ -66,7 +66,7 @@ pub(crate) fn submit(
 }
 
 /// Fires `reset` at `form` and resets its controls unless a listener cancels it. Returns whether
-/// script ran, a listener or the hook of a node that the reset removed.
+/// a listener ran or the hook of the removed nodes exists.
 pub(crate) fn reset(ctx: &Ctx<'_>, host: &Rc<Host>, form: NodeId) -> bool {
     let canceled = fire_trusted(ctx, host, "reset", form, &EventPayload::None);
     let mut ran = canceled.is_some();
@@ -314,27 +314,42 @@ mod tests {
         assert_eq!(*lines.borrow(), Vec::<String>::new());
     }
 
-    #[test]
-    fn a_reset_that_nothing_hears_still_runs_the_jobs_of_its_hook_before_the_event_ends() {
+    #[rstest]
+    #[case::a_function("globalThis.__inca_left__ = () => queue();")]
+    #[case::a_getter(
+        "Object.defineProperty(globalThis, '__inca_left__', { get: queue, configurable: true });"
+    )]
+    #[case::a_getter_that_throws(
+        r"Object.defineProperty(globalThis, '__inca_left__', {
+            get() { queue(); throw new Error('boom'); },
+            configurable: true,
+        });"
+    )]
+    fn a_reset_that_nothing_hears_runs_the_jobs_its_hook_queues_before_the_event_ends(
+        #[case] hook: &str,
+    ) {
         let (dispatcher, _host, _reported) = dispatcher_with_engine();
         let button = serde_json::from_value(eval_json(
             &dispatcher,
-            r"
-            (() => {
-                const n = __inca_native__;
-                const create = (tag, parent) => {
-                    const id = n.createNode(tag)[0].__node_id;
-                    n.appendChild(parent, id);
-                    return id;
-                };
-                const form = create('form', n.bodyElement(n.documentNodeId()));
-                n.appendChild(create('output', form), n.createNode('span')[0].__node_id);
-                const button = create('button', form);
-                n.nodeHandle(button)[0].setAttribute('type', 'reset');
-                globalThis.__inca_left__ = () => Promise.resolve().then(() => out.push('job'));
-                return button;
-            })()
-            ",
+            &format!(
+                r"
+                (() => {{
+                    const n = __inca_native__;
+                    const create = (tag, parent) => {{
+                        const id = n.createNode(tag)[0].__node_id;
+                        n.appendChild(parent, id);
+                        return id;
+                    }};
+                    const form = create('form', n.bodyElement(n.documentNodeId()));
+                    n.appendChild(create('output', form), n.createNode('span')[0].__node_id);
+                    const button = create('button', form);
+                    n.nodeHandle(button)[0].setAttribute('type', 'reset');
+                    const queue = () => Promise.resolve().then(() => out.push('job'));
+                    {hook}
+                    return button;
+                }})()
+                "
+            ),
         ))
         .unwrap();
 
