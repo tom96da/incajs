@@ -121,6 +121,27 @@ mod tests {
     }
 
     #[test]
+    fn a_focused_member_that_is_removed_and_put_back_stays_forgotten() {
+        let arrange = || {
+            let mut shown = Shown::new(&radios(["", "", ""]));
+            shown.focus("r2");
+            let (second, third) = (shown.id("r2"), shown.id("r3"));
+            let view = RecordingView::default();
+            shown.document.remove_child(&view, BODY, second).unwrap();
+            shown
+                .document
+                .insert_before(&view, BODY, second, Some(third))
+                .unwrap();
+            shown.frame();
+            shown
+        };
+
+        let [forward, backward] = stops(arrange);
+
+        assert_eq!((forward.as_str(), backward.as_str()), ("r1", "r3"));
+    }
+
+    #[test]
     fn a_freed_element_that_changes_the_form_owner_of_a_member_drops_it() {
         let arrange = || {
             let markup =

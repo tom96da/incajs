@@ -520,12 +520,23 @@ mod tests {
         s.document.request_focus_first(nodes, false, false);
         check(s, "r2", false);
     }, ["r1", "r3"])]
-    #[case::a_press_focus_before_a_member_is_disabled_and_a_request(["", "", ""], |s: &mut Shown| {
-        s.window.focus = Some(s.id("r2"));
-        let first = s.id("r1");
-        s.document.set_attribute(first, "disabled", "").unwrap();
-        request(s, "z");
+    #[case::a_request_after_the_removal_of_an_older_one_records(["", "", ""], |s: &mut Shown| {
+        request(s, "r2");
+        let (second, third) = (s.id("r2"), s.id("r3"));
+        s.document.set_attribute(second, "name", "g").unwrap();
+        let view = RecordingView::default();
+        s.document.remove_child(&view, BODY, second).unwrap();
+        s.document
+            .insert_before(&view, BODY, second, Some(third))
+            .unwrap();
+        request(s, "r2");
     }, ["r2", "r2"])]
+    #[case::a_press_focus_before_a_drop_of_the_turn(["", "", ""], |s: &mut Shown| {
+        s.window.focus = Some(s.id("r2"));
+        s.document.observe_focus(s.window.focus);
+        drop_member(s);
+        request(s, "z");
+    }, ["r1", "r3"])]
     fn the_queued_requests_of_a_turn_decide_the_member(
         #[case] extra: [&str; 3],
         #[case] turn: fn(&mut Shown),

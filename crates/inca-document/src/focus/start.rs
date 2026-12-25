@@ -159,7 +159,7 @@ mod tests {
 
         registry.start_leaves(&tree, app, before);
         let start = registry.start_node();
-        registry.observe_node(surface.focus);
+        registry.observe_node(&tree, surface.focus);
         let (target, _) = registry.plan_tab(&tree, &StyleCache::new(), document, false);
 
         assert_eq!((start, target), (Some(BODY), Some(ids[0])));

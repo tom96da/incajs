@@ -99,10 +99,6 @@ impl FocusModel {
     /// The plan records the platform focus each step leaves: a focus of a node that takes focus
     /// moves it there, and a blur releases it. The window applies the steps in the same order.
     pub fn plan_frame(&mut self, tree: &VirtualTree, cache: &StyleCache) -> FocusPlan {
-        // A press moves the focus with no request to replay, and a request may move it off again.
-        if let Some(node) = self.observed.filter(|&node| Some(node) != self.focused) {
-            self.radio.record_moved(tree, node, usize::MAX);
-        }
         let plan = self.plan_requests(tree, cache);
         self.radio.planned = None;
         self.radio.unrecorded.clear();

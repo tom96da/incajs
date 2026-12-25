@@ -137,9 +137,10 @@ impl DocumentState {
         }
     }
 
-    /// Records the node the window focuses now. See [`FocusModel::observe_node`].
+    /// Records the node the window focuses now, and the radio member that a press focused. See
+    /// [`FocusModel::observe_node`].
     pub fn observe_focus(&mut self, platform: Option<NodeId>) {
-        self.focus.observe_node(platform);
+        self.focus.observe_node(&self.tree, platform);
     }
 
     /// Records that the window lost (`blurred`) or regained focus, and publishes the drawn focus.

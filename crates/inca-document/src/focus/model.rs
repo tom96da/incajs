@@ -164,9 +164,14 @@ impl FocusModel {
         path.iter().copied().find(|id| self.tracked.contains(id))
     }
 
-    /// Records the node the window focuses now. Call it before a read of [`Self::active_node`],
-    /// so the read starts from the focus the window applied itself.
-    pub fn observe_node(&mut self, window_focus: Option<NodeId>) {
+    /// Records the node the window focuses now, and the radio member of `tree` that a press
+    /// focused. Call it before a read of [`Self::active_node`], so the read starts from the focus
+    /// the window applied itself.
+    pub fn observe_node(&mut self, tree: &VirtualTree, window_focus: Option<NodeId>) {
+        // A change that a turn makes after the press can still drop the member.
+        if let Some(node) = window_focus.filter(|&node| Some(node) != self.observed) {
+            self.radio.record_moved(tree, node, usize::MAX);
+        }
         self.observed = window_focus;
     }
 
@@ -342,16 +347,27 @@ impl FocusModel {
     }
 
     /// Drops the queued focus requests for the nodes that `gone` names. A `First` request loses
-    /// those nodes, and is dropped when none is left.
+    /// those nodes, and is dropped when none is left. The positions that the stale marks count
+    /// follow the requests that stay.
     fn drop_requests(&mut self, gone: impl Fn(NodeId) -> bool) {
-        self.pending.retain_mut(|request| match request {
-            PendingFocus::Focus { node, .. } => !gone(*node),
-            PendingFocus::First { nodes, .. } => {
-                nodes.retain(|&node| !gone(node));
-                !nodes.is_empty()
+        let mut kept = Vec::with_capacity(self.pending.len());
+        for mut request in std::mem::take(&mut self.pending) {
+            let keep = match &mut request {
+                PendingFocus::Focus { node, .. } => !gone(*node),
+                PendingFocus::First { nodes, .. } => {
+                    nodes.retain(|&node| !gone(node));
+                    !nodes.is_empty()
+                }
+                PendingFocus::Blur(_) => true,
+            };
+            kept.push(keep);
+            if keep {
+                self.pending.push_back(request);
             }
-            PendingFocus::Blur(_) => true,
-        });
+        }
+        for marker in self.radio.unrecorded.values_mut() {
+            *marker = kept.iter().take(*marker).filter(|&&keep| keep).count();
+        }
     }
 
     /// Drops `node_id` from the nodes that take focus, and any queued request to focus it. Call it
@@ -714,7 +730,7 @@ mod tests {
         window.focus = Some(field);
         model.request_blur(field);
         model.request_focus(last, false);
-        model.observe_node(window.focus);
+        model.observe_node(&tree, window.focus);
         let asked = drawn(&model, &tree);
 
         let _ = apply_frame(&mut model, &tree, &mut window);

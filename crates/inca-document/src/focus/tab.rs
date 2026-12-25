@@ -413,7 +413,7 @@ mod tests {
         let (tree, ids, mut model, mut surface) = nodes(&[STOP, STOP]);
         model.request_focus(ids[1], false);
         let _ = apply_frame(&mut model, &tree, &mut surface);
-        model.observe_node(surface.focus);
+        model.observe_node(&tree, surface.focus);
 
         model.drop_focus_in(&tree, ids[1]);
 
@@ -425,7 +425,7 @@ mod tests {
         let (tree, ids, mut model, mut surface) = nodes(&[STOP, STOP, STOP]);
         model.request_focus(ids[1], false);
         let _ = apply_frame(&mut model, &tree, &mut surface);
-        model.observe_node(surface.focus);
+        model.observe_node(&tree, surface.focus);
         model.drop_focus_in(&tree, ids[1]);
 
         assert_eq!(

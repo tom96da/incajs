@@ -227,7 +227,7 @@ pub(crate) fn tab(
     window: &mut FakeWindow,
     backward: bool,
 ) -> Option<NodeId> {
-    model.observe_node(window.focus);
+    model.observe_node(tree, window.focus);
     let (target, plan) = model.plan_tab(tree, &StyleCache::new(), BODY, backward);
     window.apply(&plan);
     target
@@ -256,7 +256,7 @@ pub(crate) fn apply_frame(
     tree: &VirtualTree,
     window: &mut FakeWindow,
 ) -> Vec<FocusTransition> {
-    model.observe_node(window.focus);
+    model.observe_node(tree, window.focus);
     let plan = model.plan_frame(tree, &StyleCache::new());
     window.apply(&plan);
     plan.transitions
