@@ -307,7 +307,8 @@ impl EventDispatcher {
                         is_composing: false,
                     });
                     if self.fire(node, "beforeinput", &payload, window, cx) {
-                        return false;
+                        // The canceled Enter is consumed, whatever type a listener left the field.
+                        return true;
                     }
                 }
                 if kind.is_some() {

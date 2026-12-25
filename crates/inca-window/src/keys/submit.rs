@@ -160,6 +160,22 @@ mod tests {
         assert_eq!(s.fake.take_submits(), Vec::<NodeId>::new());
     }
 
+    #[gpui::test]
+    fn a_canceled_enter_that_retypes_the_field_submits_nothing(cx: &mut TestAppContext) {
+        let (s, _) = form_scene(cx, true);
+        let input = s.input;
+        s.focus(cx, input);
+        act_at(&s, input, "beforeinput", move |cells| {
+            cells.document.with_mut(
+                |document, input| document.set_attribute(input, "type", "checkbox").unwrap(),
+                input,
+            );
+        });
+        cancel(&s, input, "beforeinput");
+        s.key(cx, "enter");
+        assert_eq!(clicks_of_button(&s), 0);
+    }
+
     #[gpui_cases]
     #[gpui::test]
     #[case::keydown("keydown")]
