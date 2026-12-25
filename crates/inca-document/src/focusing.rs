@@ -511,6 +511,19 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_skipped_control_whose_name_has_a_line_break_is_reported_on_one_line() {
+        let (mut state, ids) = page(r#"<input id=a name="x&#10;y" style="display: none">"#);
+        let _ = state.plan_focus_frame();
+        let lines = state.record_warnings();
+
+        state.request_focus_first(vec![ids["a"]], true, true);
+        let _ = state.plan_focus_frame();
+
+        assert_eq!(lines.borrow().len(), 1);
+        assert!(lines.borrow()[0].contains(r"`name='x\ny'`"));
+    }
+
     #[rstest]
     #[case::the_first_is_hidden(&["display: none", "", ""], &["a"], "b")]
     #[case::a_hidden_one_after_the_focused(&["", "display: none", ""], &[], "a")]
