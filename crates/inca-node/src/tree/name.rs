@@ -119,6 +119,12 @@ impl VirtualNode {
             || (self.is_html("input") && input_kind(self).takes_keyboard_input())
     }
 
+    /// Whether a value is set into the node as a whole: [`Self::takes_text`], or a Range `input`.
+    #[must_use]
+    pub fn takes_value(&self) -> bool {
+        self.takes_text() || (self.is_html("input") && input_kind(self) == InputKind::Range)
+    }
+
     /// Whether the node is interactive content.
     #[must_use]
     pub fn is_interactive_content(&self) -> bool {
@@ -613,6 +619,24 @@ mod tests {
         }
 
         assert_eq!(tree.get(id).unwrap().takes_text(), expected);
+    }
+
+    #[rstest]
+    #[case::number_input("input", &[("type", "number")], true)]
+    #[case::range_input("input", &[("type", "range")], true)]
+    #[case::checkbox_input("input", &[("type", "checkbox")], false)]
+    fn takes_value_adds_the_range_state_to_takes_text(
+        #[case] local_name: &str,
+        #[case] attributes: &[(&str, &str)],
+        #[case] expected: bool,
+    ) {
+        let mut tree = VirtualTree::new();
+        let id = tree.create_node(local_name).unwrap();
+        for (name, value) in attributes {
+            tree.set_attribute(id, *name, *value).unwrap();
+        }
+
+        assert_eq!(tree.get(id).unwrap().takes_value(), expected);
     }
 
     #[rstest]

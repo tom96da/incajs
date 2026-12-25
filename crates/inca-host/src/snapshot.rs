@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use gpui::{Pixels, Point, point, px};
 use inca_document::{Current, DocumentState, Invalid, States, Toggle};
+use inca_node::form::{input_kind, is_checked};
 use inca_node::{AttributeValue, NodeId};
 use inca_style::{ElementSpec, ElementTag, build_spec, is_drawn_kind};
 use inca_window::WindowState;
@@ -146,6 +147,9 @@ pub struct Node {
     pub description: Option<String>,
     /// The states of an element that are set. `None` for a text node.
     pub states: Option<SnapshotStates>,
+    /// The checkedness of a checkbox or radio button `input`. `None` for every other node.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checked: Option<bool>,
     /// The attributes the app set, keyed by name.
     pub attributes: BTreeMap<String, Value>,
     /// Where the node was laid out. `None` for a node the last frame did not draw.
@@ -230,6 +234,8 @@ fn node(
         name,
         description,
         states,
+        checked: (source.is_html("input") && input_kind(source).checkedness_applies())
+            .then(|| is_checked(document.tree(), spec.id)),
         attributes: source
             .attributes()
             .iter()
@@ -407,6 +413,30 @@ mod tests {
         );
 
         assert_eq!(snap.role.as_deref(), Some("checkbox"));
+    }
+
+    #[rstest]
+    #[case::checked_checkbox("input", &[("type", "checkbox"), ("checked", "")], Some(true))]
+    #[case::unchecked_radio("input", &[("type", "radio")], Some(false))]
+    #[case::text_input("input", &[], None)]
+    #[case::div("div", &[("type", "checkbox")], None)]
+    fn only_a_checkbox_or_radio_snapshot_holds_checked(
+        #[case] tag: &str,
+        #[case] attributes: &[(&str, &str)],
+        #[case] expected: Option<bool>,
+    ) {
+        let (_, snap) = snapshot_of_one(
+            tag,
+            |tree, id| {
+                for (name, value) in attributes {
+                    tree.set_attribute(id, *name, *value).unwrap();
+                }
+            },
+            &mut no_bounds,
+        );
+
+        let json = serde_json::to_value(&snap).unwrap();
+        assert_eq!(json.get("checked").and_then(Value::as_bool), expected);
     }
 
     #[test]

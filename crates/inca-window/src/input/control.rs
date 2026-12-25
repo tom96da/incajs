@@ -7,9 +7,9 @@ use gpui::{App, ClipboardItem, Keystroke, Window};
 use inca_document::{
     EventPayload, InputPayload, InputType, Motion, TextControlState, Unit, platform,
 };
-use inca_gpui::{Reveal, TextControlLayout, TextInputHandler};
+use inca_gpui::{Reveal, TextControlLayout, TextInputHandler, modifiers_of};
 use inca_node::form::{InputKind, input_kind, is_disabled, is_read_only_control};
-use inca_node::{LineBreaks, NodeId};
+use inca_node::{LineBreaks, NodeId, VirtualNode};
 
 use crate::dispatch::EventDispatcher;
 
@@ -41,8 +41,30 @@ impl EventDispatcher {
         lines.unwrap_or(LineBreaks::Strip)
     }
 
+    /// Whether a user types into `node`: a `textarea` or an `input` edited as text.
+    pub(crate) fn takes_text(&self, node: NodeId) -> bool {
+        self.cells.document.with(
+            |document, node| {
+                let element = document.tree().get(node);
+                element.is_some_and(VirtualNode::takes_text)
+            },
+            node,
+        )
+    }
+
+    /// The kind of `node` when it is an HTML `input`.
+    pub(crate) fn input_kind_of(&self, node: NodeId) -> Option<InputKind> {
+        self.cells.document.with(
+            |document, node| {
+                let element = document.tree().get(node);
+                element.filter(|node| node.is_html("input")).map(input_kind)
+            },
+            node,
+        )
+    }
+
     /// The input handler of the focused node and whether that node takes edits, `None` when the
-    /// focus is not on a text control.
+    /// focus is not on a `textarea` or an `input` edited as text.
     #[must_use]
     pub fn focused_text_handler(
         &self,
@@ -50,6 +72,9 @@ impl EventDispatcher {
         cx: &App,
     ) -> Option<(TextInputHandler<Self>, bool)> {
         let node = self.cells.focused_node(window, cx)?;
+        if !self.takes_text(node) {
+            return None;
+        }
         let (Some(_), read_only, _) = self.input_flags(node)? else {
             return None;
         };
@@ -78,20 +103,38 @@ impl EventDispatcher {
         )
     }
 
-    /// Whether `node` is a text control that is not disabled, `readonly` or not.
+    /// Whether `node` is a `textarea` or an `input` edited as text that is not disabled, `readonly`
+    /// or not.
     pub(super) fn selectable(&self, node: NodeId) -> bool {
-        matches!(self.input_flags(node), Some((Some(_), _, false)))
+        self.takes_text(node) && matches!(self.input_flags(node), Some((Some(_), _, false)))
     }
 
-    /// Whether `node` is a `readonly` text control, not disabled and with no composition.
+    /// Whether `node` is a `readonly` `textarea` or `input` edited as text, not disabled and with
+    /// no composition.
     pub(super) fn readonly_idle(&self, node: NodeId) -> bool {
-        let readonly = matches!(self.input_flags(node), Some((Some(_), true, false)));
+        let readonly =
+            self.takes_text(node) && matches!(self.input_flags(node), Some((Some(_), true, false)));
         readonly && !self.composing(node)
     }
 
-    /// Whether `node` is a text control that takes edits: neither `readonly` nor disabled.
+    /// Whether `node` is a `textarea` or an `input` edited as text that takes edits: neither
+    /// `readonly` nor disabled.
     pub(super) fn editable(&self, node: NodeId) -> bool {
-        matches!(self.input_flags(node), Some((Some(_), false, false)))
+        self.takes_text(node) && matches!(self.input_flags(node), Some((Some(_), false, false)))
+    }
+
+    /// Whether a value is set into `node` as a whole: [`Self::editable`], or a Range `input`.
+    pub(super) fn value_settable(&self, node: NodeId) -> bool {
+        let takes_value = self.cells.document.with(
+            |document, node| {
+                document
+                    .tree()
+                    .get(node)
+                    .is_some_and(VirtualNode::takes_value)
+            },
+            node,
+        );
+        takes_value && matches!(self.input_flags(node), Some((Some(_), false, false)))
     }
 
     /// Whether the text state of `node` has a composition.
@@ -175,8 +218,9 @@ impl EventDispatcher {
         focused.is_some_and(|node| self.composing(node))
     }
 
-    /// Runs the default action of a key press at the focused text control. Returns whether the
-    /// key was handled. A composition leaves every key to the platform's input method.
+    /// Runs the default action of a key press at the focused `textarea` or `input` edited as text.
+    /// Returns whether the key was handled. A composition leaves every key to the platform's input
+    /// method.
     pub(crate) fn input_key(
         &self,
         keystroke: &Keystroke,
@@ -184,8 +228,7 @@ impl EventDispatcher {
         cx: &mut App,
     ) -> bool {
         let focused = self.cells.focused_node(window, cx);
-        let Some(node) =
-            focused.filter(|&node| self.is_text_control(node) && !self.composing(node))
+        let Some(node) = focused.filter(|&node| self.takes_text(node) && !self.composing(node))
         else {
             return false;
         };
@@ -256,14 +299,24 @@ impl EventDispatcher {
                 }
             }
             "enter" if plain => {
-                let payload = EventPayload::Input(InputPayload {
-                    data: None,
-                    input_type: InputType::InsertLineBreak,
-                    is_composing: false,
-                });
-                self.fire(node, "beforeinput", &payload, window, cx);
-                if self.is_input(node) && self.commit_control(node, false) {
-                    self.fire_change(node, window, cx);
+                let kind = self.input_kind_of(node);
+                if kind.is_none_or(InputKind::fires_line_break) {
+                    let payload = EventPayload::Input(InputPayload {
+                        data: None,
+                        input_type: InputType::InsertLineBreak,
+                        is_composing: false,
+                    });
+                    if self.fire(node, "beforeinput", &payload, window, cx) {
+                        // The canceled Enter is consumed, whatever type a listener left the field.
+                        return true;
+                    }
+                }
+                if kind.is_some() {
+                    if self.commit_control(node, false) {
+                        self.fire_change(node, window, cx);
+                    }
+                    self.submit_implicitly(node, modifiers_of(modifiers), window, cx);
+                    return true;
                 }
                 return false;
             }
@@ -274,14 +327,7 @@ impl EventDispatcher {
 
     /// Whether `node` is an `input` whose text must not reach the clipboard.
     fn is_password(&self, node: NodeId) -> bool {
-        self.cells.document.with(
-            |document, node| {
-                document.tree().get(node).is_some_and(|node| {
-                    node.is_html("input") && input_kind(node) == InputKind::Password
-                })
-            },
-            node,
-        )
+        self.input_kind_of(node) == Some(InputKind::Password)
     }
 
     /// Writes the selected text of `node` to the clipboard. An empty selection leaves it.
@@ -307,9 +353,9 @@ impl EventDispatcher {
         }
     }
 
-    /// Selects all the text of `node` when it is an `input`.
+    /// Selects all the text of `node` when it is an `input` edited as text.
     pub(crate) fn select_input(&self, node: NodeId) {
-        if self.is_input(node) {
+        if self.is_input(node) && self.takes_text(node) {
             self.cells.document.with_mut(
                 |document, node| {
                     document.select_all_text_control(node);
@@ -577,5 +623,111 @@ mod tests {
         s.key(cx, "x");
         s.focus(cx, s.button);
         assert_eq!(crate::tests::input::types(&s), ["change"]);
+    }
+
+    /// The selection of the text state of the input, `0..0` without one.
+    fn selection_of(s: &InputScene) -> std::ops::Range<usize> {
+        s.dispatcher.text_control_state(s.input).selection()
+    }
+
+    /// An [`input_scene`] whose input holds `value` and is of `kind`, focused.
+    fn focused_control(cx: &mut TestAppContext, kind: &str) -> InputScene {
+        let s = input_scene(cx, "ab");
+        s.set_valued(cx, "type", kind);
+        s.focus(cx, s.input);
+        forget(&s);
+        s
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::checkbox_backspace("checkbox", "backspace")]
+    #[case::checkbox_delete("checkbox", "delete")]
+    #[case::checkbox_paste("checkbox", "secondary-v")]
+    #[case::checkbox_cut("checkbox", "secondary-x")]
+    #[case::submit_backspace("submit", "backspace")]
+    #[case::submit_delete("submit", "delete")]
+    #[case::submit_paste("submit", "secondary-v")]
+    #[case::submit_cut("submit", "secondary-x")]
+    #[case::submit_space("submit", "space")]
+    fn an_edit_key_at_an_input_that_takes_no_text_edits_nothing(
+        cx: &mut TestAppContext,
+        kind: &str,
+        key: &str,
+    ) {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string("xyz".to_owned()));
+        let s = focused_control(cx, kind);
+        s.select(0, 2);
+        let before = s.dispatcher.text_control_state(s.input);
+        s.key(cx, key);
+        let edits: Vec<_> = walked(&s)
+            .into_iter()
+            .filter(|walk| walk.starts_with("beforeinput@") || walk.starts_with("input@"))
+            .collect();
+        assert_eq!(edits, Vec::<String>::new());
+        assert_eq!(s.dispatcher.text_control_state(s.input), before);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::plain(|_: &InputScene| {})]
+    #[case::readonly(|s: &InputScene| s.set_attribute("readonly"))]
+    fn a_text_request_at_a_submit_input_changes_nothing(
+        cx: &mut TestAppContext,
+        prepare: fn(&InputScene),
+    ) {
+        let s = focused_control(cx, "submit");
+        prepare(&s);
+        let before = s.dispatcher.text_control_state(s.input);
+        s.request(cx, replace("x"));
+        assert!(!walked(&s).contains(&format!("beforeinput@{}", s.input)));
+        assert_eq!(s.dispatcher.text_control_state(s.input), before);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::checkbox("checkbox")]
+    #[case::submit("submit")]
+    fn a_select_request_at_an_input_that_takes_no_text_selects_nothing(
+        cx: &mut TestAppContext,
+        kind: &str,
+    ) {
+        let s = focused_control(cx, kind);
+        let before = selection_of(&s);
+        s.request(cx, InputRequest::Select(0..1));
+        assert_eq!(selection_of(&s), before);
+    }
+
+    #[gpui::test]
+    fn a_submit_input_has_no_text_handler(cx: &mut TestAppContext) {
+        let s = focused_control(cx, "submit");
+        let handler = s.in_window(cx, |s, window, cx| {
+            s.dispatcher.focused_text_handler(window, cx).is_some()
+        });
+        assert!(!handler);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::submit("submit")]
+    #[case::checkbox("checkbox")]
+    #[case::range("range")]
+    fn tab_into_an_input_that_takes_no_text_selects_nothing(cx: &mut TestAppContext, kind: &str) {
+        let s = input_scene(cx, "abcd");
+        s.set_valued(cx, "type", kind);
+        s.focus(cx, s.button);
+        let before = selection_of(&s);
+        s.key(cx, "shift-tab");
+        assert_eq!(s.focused(cx), Some(s.input));
+        assert_eq!(selection_of(&s), before);
+    }
+
+    #[gpui::test]
+    fn a_press_on_a_submit_input_places_no_caret(cx: &mut TestAppContext) {
+        let s = focused_control(cx, "submit");
+        let before = selection_of(&s);
+        s.press(cx, 1.0, false);
+        s.release(cx, 1.0);
+        assert_eq!(selection_of(&s), before);
     }
 }

@@ -4,7 +4,7 @@
 //! The focus re-check: the nodes whose focusability a change may have altered, and the tab index
 //! that decides whether a node can take focus.
 
-use inca_node::form::is_actually_disabled;
+use inca_node::form::{is_actually_disabled, radio_key};
 use inca_node::{NodeId, VirtualTree};
 use inca_style::StyleCache;
 
@@ -13,11 +13,21 @@ use crate::TabIndex;
 use crate::semantics::{hidden_from_rendering, takes_focus_by_default};
 
 impl FocusModel {
-    /// Queues the focus re-check the change of the attribute `key` of `node_id` needs.
+    /// Queues the focus re-check the change of the attribute `key` of `node_id` needs. A change of
+    /// `name`, `type`, `id` or `form` that moves a radio button, and any write of `name`, also
+    /// drops it as the one its group remembers as focused last.
     pub fn mark_attribute_dirty(&mut self, tree: &VirtualTree, node_id: NodeId, key: &str) {
         match key {
-            "tabindex" | "href" | "xlink:href" | "type" => self.mark_tab_dirty(node_id),
+            "tabindex" | "href" | "xlink:href" => self.mark_tab_dirty(node_id),
+            "type" => {
+                self.mark_tab_dirty(node_id);
+                if radio_key(tree, node_id).is_none() {
+                    self.drop_radio_member(node_id);
+                }
+            }
             "disabled" | "hidden" | "inert" | "style" => self.mark_subtree_dirty(tree, node_id),
+            "name" => self.drop_radio_member(node_id),
+            "id" | "form" => self.recheck_radio_owners(tree),
             _ => {}
         }
     }

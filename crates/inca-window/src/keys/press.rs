@@ -81,7 +81,6 @@ impl EventDispatcher {
             cx.stop_propagation();
             return;
         }
-        let focused_button = || self.focused_enabled_button(window, cx);
         let menu = inca_gpui::is_menu_key(key);
         let plain = !(modifiers.control || modifiers.alt || modifiers.platform);
         let click = match (key, up) {
@@ -96,16 +95,32 @@ impl EventDispatcher {
                 None
             }
             ("enter", false) if plain => {
-                let button = focused_button();
-                if button.is_some() {
+                let clickable = self.focused_clickable(key, window, cx);
+                if clickable.is_some() {
                     self.state.space_down.set(None);
                 }
-                button.or_else(|| self.focused_link(window, cx))
+                let click = clickable.or_else(|| self.focused_link(window, cx));
+                // A field that takes text submits from the Enter arm of `input_key`.
+                if click.is_none()
+                    && let Some(field) = self.cells.focused_node(window, cx)
+                    && !self.takes_text(field)
+                {
+                    self.submit_implicitly(field, modifiers_of(modifiers), window, cx);
+                }
+                click
+            }
+            ("down" | "up" | "right" | "left", false) if plain => {
+                if self.radio_arrow(key, modifiers_of(modifiers), window, cx) {
+                    window.prevent_default();
+                    cx.stop_propagation();
+                }
+                None
             }
             ("space", false) => {
+                let clickable = self.focused_clickable(key, window, cx);
                 self.state
                     .space_down
-                    .set(focused_button().map(|button| (window_id, button)));
+                    .set(clickable.map(|node| (window_id, node)));
                 None
             }
             // Menu fires alone and F10 with Shift.
@@ -116,17 +131,17 @@ impl EventDispatcher {
                 self.fire_context_menu(None, modifiers, window, cx);
                 None
             }
-            ("space", true) => focused_button().filter(|b| {
+            ("space", true) => self.focused_clickable(key, window, cx).filter(|node| {
                 let held = self.state.mouse_held.get();
-                pending == Some((window_id, *b)) || held == Some((window_id, *b))
+                pending == Some((window_id, *node)) || held == Some((window_id, *node))
             }),
             _ => None,
         };
-        if let Some(button) = click {
+        if let Some(node) = click {
             self.state.mouse_held.set(None);
             let payload =
                 EventPayload::Mouse(MousePayload::keyboard_click(modifiers_of(modifiers)));
-            self.fire(button, "click", &payload, window, cx);
+            self.fire(node, "click", &payload, window, cx);
         }
     }
 }

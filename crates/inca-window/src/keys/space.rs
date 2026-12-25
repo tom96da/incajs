@@ -1,35 +1,19 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The clicks that Space and Enter make on a button, and the mouse press they wait on.
+//! The mouse press the click of Space waits on.
 
 use gpui::{App, Window};
 use inca_node::NodeId;
-use inca_node::form::is_disabled;
 
 use crate::dispatch::EventDispatcher;
 
 impl EventDispatcher {
-    pub(super) fn focused_enabled_button(&self, window: &Window, cx: &App) -> Option<NodeId> {
-        let platform = self.cells.platform_focus(window, cx);
-        self.cells.document.with(
-            |document, platform| {
-                let focused = document.focus().held_node(platform);
-                focused.filter(|id| {
-                    document.tree().get(*id).is_some_and(|node| {
-                        node.is_html("button") && !is_disabled(document.tree(), *id)
-                    })
-                })
-            },
-            platform,
-        )
-    }
-
-    /// Records the focused enabled button a mouse press landed on.
+    /// Records the focused node Space clicks when a mouse press lands on it.
     pub(crate) fn hold_button(&self, target: NodeId, window: &Window, cx: &App) {
         let window_id = window.window_handle().window_id();
         let held = self
-            .focused_enabled_button(window, cx)
+            .focused_clickable("space", window, cx)
             .filter(|button| self.path_from(target).contains(button));
         self.state
             .mouse_held
@@ -40,8 +24,6 @@ impl EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
-    use crate::test_support::{append, create};
-    use crate::tests::SVG;
     use crate::tests::keys::{Scene, scene};
     use crate::tests::{at, mouse_at};
     use gpui::{TestAppContext, WindowId};
@@ -157,44 +139,6 @@ mod tests {
         s.focus(cx, s.first);
         s.key(cx, "space", false, false);
         s.disable(s.first);
-        s.key(cx, "space", true, false);
-        assert_eq!(s.clicks(), Vec::<u32>::new());
-    }
-
-    #[gpui_cases]
-    #[gpui::test]
-    #[case::enter("enter")]
-    #[case::space("space")]
-    fn a_focused_non_button_does_not_click(cx: &mut TestAppContext, key: &str) {
-        let s = scene(cx);
-        s.focus(cx, s.field);
-        s.key(cx, key, false, false);
-        s.key(cx, key, true, false);
-        assert_eq!(s.clicks(), Vec::<u32>::new());
-    }
-
-    #[gpui::test]
-    fn space_on_a_focused_svg_button_clicks_nothing(cx: &mut TestAppContext) {
-        let s = scene(cx);
-        let button = s.cells.document.with_mut(
-            |document, ()| {
-                document
-                    .create_element_ns(Some(SVG), None, "button")
-                    .unwrap()
-            },
-            (),
-        );
-        {
-            s.cells.document.with_mut(
-                |document, button| document.set_attribute(button, "tabindex", "0").unwrap(),
-                button,
-            );
-            append(&s.cells, s.parent, button);
-        }
-        s.watch(button);
-        s.focus(cx, button);
-        assert_eq!(s.focused(cx), Some(button));
-        s.key(cx, "space", false, false);
         s.key(cx, "space", true, false);
         assert_eq!(s.clicks(), Vec::<u32>::new());
     }
@@ -614,28 +558,6 @@ mod tests {
         assert_eq!(clicks.len(), 1);
         assert_eq!(clicks[0].target, EventTargetId::Node(s.second));
         assert!(clicks[0].bubbles);
-    }
-
-    #[gpui_cases]
-    #[gpui::test]
-    #[case::enter("enter")]
-    #[case::space("space")]
-    fn a_focused_descendant_of_a_button_does_not_click_it(cx: &mut TestAppContext, key: &str) {
-        let s = scene(cx);
-        let inner = {
-            let inner = create(&s.cells, "div");
-            s.cells.document.with_mut(
-                |document, inner| document.set_attribute(inner, "tabindex", "-1").unwrap(),
-                inner,
-            );
-            append(&s.cells, s.first, inner);
-            inner
-        };
-        s.focus(cx, inner);
-        assert_eq!(s.focused(cx), Some(inner));
-        s.key(cx, key, false, false);
-        s.key(cx, key, true, false);
-        assert_eq!(s.clicks(), Vec::<u32>::new());
     }
 
     #[gpui::test]

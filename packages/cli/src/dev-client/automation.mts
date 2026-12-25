@@ -43,6 +43,8 @@ export interface SnapshotNode {
   description: string | null;
   /** The states of an element that are set, `null` for a text node. */
   states: SnapshotStates | null;
+  /** The checkedness of a checkbox or radio button, absent for every other node. */
+  checked?: boolean;
   /** The node's attributes. */
   attributes: Record<string, string | number | boolean>;
   /**

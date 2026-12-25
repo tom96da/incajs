@@ -277,3 +277,34 @@ export interface HTMLTextAreaElement extends HTMLElement {
    */
   setCustomValidity(error: string): void;
 }
+
+/** The handle of a `<form>`. */
+export interface HTMLFormElement extends HTMLElement {
+  /**
+   * Submits the form. It validates, fires `invalid` at each invalid control and, when there is
+   * none, `submit` at the form. A form with `novalidate`, or a `submitter` with `formnovalidate`,
+   * fires `submit` without validating. Nothing else happens.
+   * @param submitter - A submit button of the form. `null` and `undefined` submit from the form.
+   * @throws TypeError when `submitter` is no submit button.
+   * @throws DOMException named `NotFoundError` when `submitter` belongs to another form.
+   */
+  requestSubmit(submitter?: HTMLElement | null): void;
+  /** Does nothing. */
+  submit(): void;
+  /**
+   * Fires `reset` at the form and, when it is not canceled, returns each control of the form to its
+   * default.
+   */
+  reset(): void;
+  /**
+   * Fires `invalid` at each control of the form that breaks a constraint.
+   * @returns `true` when no control breaks a constraint.
+   */
+  checkValidity(): boolean;
+  /**
+   * Checks as `checkValidity()` does, then focuses the first control whose `invalid` was not
+   * canceled. It draws no message bubble.
+   * @returns What `checkValidity()` returns.
+   */
+  reportValidity(): boolean;
+}

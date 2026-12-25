@@ -282,6 +282,11 @@ impl Scene {
         )
     }
 
+    /// The forms submitted since the last call.
+    pub(crate) fn take_submits(&self) -> Vec<NodeId> {
+        self.fake.take_submits()
+    }
+
     /// Drops the walks so far.
     pub(crate) fn forget(&self) {
         self.walks();

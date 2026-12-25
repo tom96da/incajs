@@ -240,6 +240,7 @@ impl DocumentState {
         let taking = self.taking(&[node_id]);
         let freed = self.tree.destroy_node(node_id);
         self.taken(&taking, &[]);
+        self.focus.recheck_radio_owners(&self.tree);
         let callbacks = free_ids(self, view, &freed);
         Released {
             nodes: freed,
@@ -293,6 +294,8 @@ pub(crate) fn settle(state: &mut DocumentState, view: &dyn View, removals: &[Rem
         state.mark_focus_dirty(removal.id);
         view.reset_scroll(&state.tree, removal.id);
     }
+    // A move out and back in one turn leaves the owner equal again, so each change checks it.
+    state.focus.recheck_radio_owners(&state.tree);
 }
 
 /// Drops the per-node state of the freed nodes `ids` in `view` and in `state`. Returns the callback

@@ -14,6 +14,7 @@ import type {
 } from "./nodeTypes.mts";
 
 export type {
+  HTMLFormElement,
   HTMLInputElement,
   HTMLTextAreaElement,
   SelectionMode,

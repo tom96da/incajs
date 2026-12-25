@@ -3,4 +3,11 @@
 
 // The Vue runtime for apps that import `incajs/vue/runtime`.
 export * from "@vue/runtime-core";
-export { vModelText, withKeys, withModifiers } from "@vue/runtime-dom";
+export {
+  vModelCheckbox,
+  vModelDynamic,
+  vModelRadio,
+  vModelText,
+  withKeys,
+  withModifiers,
+} from "@vue/runtime-dom";

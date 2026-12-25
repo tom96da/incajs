@@ -651,3 +651,68 @@ fn an_enter_key_click_reaches_the_ancestors_as_a_trusted_event(cx: &mut TestAppC
         )
     );
 }
+
+#[gpui_cases]
+#[gpui::test]
+#[case::onto_an_unchecked_member(true, false, "", r#"["click","input","change"]"#, [false, true])]
+#[case::onto_a_checked_member(false, true, "", r#"["click"]"#, [false, true])]
+#[case::canceled_click(true, false, "e.preventDefault()", r#"["click"]"#, [true, false])]
+fn an_arrow_key_runs_the_activation_of_the_next_radio(
+    cx: &mut TestAppContext,
+    #[case] first_checked: bool,
+    #[case] second_checked: bool,
+    #[case] on_click: &str,
+    #[case] events: &str,
+    #[case] checked: [bool; 2],
+) {
+    let rig = Rig::default();
+    let parent = wiring::create(&rig.cells, "div");
+    wiring::append(&rig.cells, wiring::body_of(&rig.cells), parent);
+    let radios = [first_checked, second_checked].map(|checked| {
+        let radio = wiring::create(&rig.cells, "input");
+        rig.cells.document.with_mut(
+            |document, (radio, checked)| {
+                document.set_attribute(radio, "type", "radio").unwrap();
+                document.set_attribute(radio, "name", "g").unwrap();
+                if checked {
+                    document.set_attribute(radio, "checked", "").unwrap();
+                }
+            },
+            (radio, checked),
+        );
+        wiring::append(&rig.cells, parent, radio);
+        radio
+    });
+    let engine = wiring::engine_for(&rig);
+    engine.eval::<()>("globalThis.seen = [];").unwrap();
+    wiring::listen_each(
+        &engine,
+        &radios[1..],
+        &["click", "input", "change"],
+        &format!("(e) => {{ seen.push(e.type); if (e.type === 'click') {{ {on_click} }} }}"),
+        false,
+    );
+    let window = wiring::mount_active(cx, &rig, &engine, parent);
+    cx.update_window(window.into(), |_root, window, cx| {
+        wiring::request_focus(&rig, radios[0]);
+        window.draw(cx).clear(cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    platform_result(cx, window.into(), false, "down");
+
+    assert_eq!(seen(&engine), events);
+    let focused = cx
+        .update_window(window.into(), |_, window, cx| {
+            rig.cells.focused_node(window, cx)
+        })
+        .unwrap();
+    assert_eq!(focused, Some(radios[1]));
+    let got = radios.map(|radio| {
+        rig.cells
+            .document
+            .with(|document, radio| document.tree().checkedness(radio), radio)
+    });
+    assert_eq!(got, checked);
+}

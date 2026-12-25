@@ -83,9 +83,17 @@ describe("the event types", () => {
     expectTypeOf(listen).returns.toBeVoid();
   });
 
-  it.each(["beforeinput", "input"] as const)("infer the input event of %s", (name) => {
+  it("infer the input event of beforeinput", () => {
     const listen = (target: EventTarget) =>
-      target.addEventListener(name, (event) => expectTypeOf(event).toEqualTypeOf<InputEvent>());
+      target.addEventListener("beforeinput", (event) =>
+        expectTypeOf(event).toEqualTypeOf<InputEvent>(),
+      );
+    expectTypeOf(listen).returns.toBeVoid();
+  });
+
+  it("infer the base event of input", () => {
+    const listen = (target: EventTarget) =>
+      target.addEventListener("input", (event) => expectTypeOf(event).toEqualTypeOf<Event>());
     expectTypeOf(listen).returns.toBeVoid();
   });
 

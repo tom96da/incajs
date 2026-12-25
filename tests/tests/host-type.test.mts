@@ -1,8 +1,8 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-// Drives the real `inca-host` binary and a real Vite dev server: `type` into a field of a Vue app
-// with `v-model`.
+// Drives the real `inca-host` binary and a real Vite dev server: `type` and `click` on the fields of
+// a Vue app.
 
 import { access, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -11,7 +11,7 @@ import { Writable } from "node:stream";
 import { dedent } from "ts-dedent";
 import { afterAll, beforeAll, expect, it, onTestFailed, vi } from "vitest";
 
-import { snapshot, type, waitIdle } from "../../packages/cli/src/dev-client/automation.mts";
+import { click, snapshot, type, waitIdle } from "../../packages/cli/src/dev-client/automation.mts";
 import { HostClient } from "../../packages/cli/src/dev-client/client.mts";
 import { resolveTestHostBin } from "../support/hostBin.mts";
 import { find } from "../support/snapshot.mts";
@@ -36,12 +36,19 @@ const APP_VUE = dedent`
   import { ref } from "vue";
 
   const text = ref("");
+  const submitted = ref(false);
   </script>
 
   <template>
     <div>
       <input v-model="text" />
       <p>{{ "value:" + text }}</p>
+      <input type="checkbox" />
+      <input type="radio" />
+      <form @submit="submitted = true">
+        <input aria-label="query" />
+      </form>
+      <span>{{ "submitted:" + submitted }}</span>
     </div>
   </template>
 `;
@@ -142,6 +149,66 @@ it(
       REQUEST_TIMEOUT_MS,
     );
     expect(await echo()).toBe("value:Hi!化");
+  },
+  WAIT_TIMEOUT_MS + 10_000,
+);
+
+/** The first node that `predicate` accepts, waited for until the app has mounted it. */
+async function mounted(predicate: (node: SnapshotNode) => boolean): Promise<SnapshotNode> {
+  return vi.waitFor(
+    async () => {
+      const hit = find((await snapshot(hostClient!, REQUEST_TIMEOUT_MS))!, predicate);
+      expect(hit).toBeDefined();
+      return hit!;
+    },
+    { timeout: WAIT_TIMEOUT_MS },
+  );
+}
+
+const ofType = (kind: string) => (node: SnapshotNode) => node.attributes["type"] === kind;
+
+it(
+  "click checks a checkbox",
+  async () => {
+    const client = hostClient!;
+    onTestFailed(() => console.error(`--- host stderr ---\n${stderrText}`));
+    const checkbox = await mounted(ofType("checkbox"));
+
+    await click(client, checkbox.id, REQUEST_TIMEOUT_MS);
+    await waitIdle(client, REQUEST_TIMEOUT_MS);
+
+    expect((await mounted(ofType("checkbox"))).checked).toBe(true);
+  },
+  WAIT_TIMEOUT_MS + 10_000,
+);
+
+it(
+  "a typed space checks a radio button",
+  async () => {
+    const client = hostClient!;
+    onTestFailed(() => console.error(`--- host stderr ---\n${stderrText}`));
+    const radio = await mounted(ofType("radio"));
+
+    await type(client, [{ kind: "text", text: " " }], radio.id, REQUEST_TIMEOUT_MS);
+    await waitIdle(client, REQUEST_TIMEOUT_MS);
+
+    expect((await mounted(ofType("radio"))).checked).toBe(true);
+  },
+  WAIT_TIMEOUT_MS + 10_000,
+);
+
+it(
+  "a typed newline in a form field submits the form",
+  async () => {
+    const client = hostClient!;
+    onTestFailed(() => console.error(`--- host stderr ---\n${stderrText}`));
+    const field = await mounted((node) => node.attributes["aria-label"] === "query");
+
+    await type(client, [{ kind: "text", text: "\n" }], field.id, REQUEST_TIMEOUT_MS);
+    await waitIdle(client, REQUEST_TIMEOUT_MS);
+
+    const marker = await mounted((node) => node.tag === "span");
+    expect(marker.children[0]?.text).toBe("submitted:true");
   },
   WAIT_TIMEOUT_MS + 10_000,
 );

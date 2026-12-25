@@ -71,7 +71,7 @@ impl EventDispatcher {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::tests::input::{InputScene, input_scene, log, record, types};
-    use crate::tests::input::{act_at, cancel_beforeinput, line_break_rows, record_window_blur};
+    use crate::tests::input::{act_at, record_window_blur};
     use gpui::TestAppContext;
     use std::cell::Cell;
     use std::rc::Rc;
@@ -144,17 +144,6 @@ mod tests {
         s.write_value("z");
         s.focus(cx, s.button);
         assert_eq!(types(&s), Vec::<String>::new());
-    }
-
-    #[gpui::test]
-    fn enter_fires_change_after_a_canceled_line_break(cx: &mut TestAppContext) {
-        let s = input_scene(cx, "");
-        s.focus(cx, s.input);
-        s.key(cx, "x");
-        record(&s, s.input, &["beforeinput", "change"]);
-        cancel_beforeinput(&s);
-        s.key(cx, "enter");
-        assert_eq!(log(&s), line_break_rows());
     }
 
     /// Types in the input and deactivates the window, recording the events of the input and the

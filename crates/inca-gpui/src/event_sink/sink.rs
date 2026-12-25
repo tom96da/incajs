@@ -137,14 +137,18 @@ pub trait EventSink {
     /// character, to the focused node, or to the root when none is focused,
     /// then runs the default action unless a listener prevented it. Tab and
     /// Shift+Tab move focus; Control, Alt or Meta cancel the move. On a
-    /// focused enabled button, Enter clicks it on press and Space clicks it
-    /// on release. A pending Space press ends at an Enter click, a Space key
-    /// down, a Space key up or when the button loses focus. While a mouse
-    /// press on the focused button is held, Space up also clicks it, once. A
-    /// click, the mouse release or the button losing focus ends the hold.
-    /// When a listener prevented the default, the sink calls
-    /// `Window::prevent_default` and `App::stop_propagation`. At a focused
-    /// `input` the default action edits it, and an edit key counts as
+    /// focused enabled button or input button, Enter clicks it on press. Space
+    /// clicks it, or a checkbox or radio button, on release. Enter at any other
+    /// `input` tries to submit its form. It clicks the default button of the form when there is
+    /// one, and else submits a form with one blocking field when the type is a text type. The
+    /// arrows step through a radio button group.
+    /// A pending Space press ends at an Enter click, a Space key down, a Space
+    /// key up or when the control loses focus. While a mouse press on the
+    /// focused control is held, Space up also clicks it, once. A click, the
+    /// mouse release or the control losing focus ends the hold. When a
+    /// listener prevented the default, the sink calls `Window::prevent_default`
+    /// and `App::stop_propagation`. At a focused `textarea` or an `input` that
+    /// takes text the default action edits it, and an edit key counts as
     /// handled.
     fn key_input(
         &self,

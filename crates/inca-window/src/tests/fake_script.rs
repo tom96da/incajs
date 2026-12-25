@@ -76,6 +76,7 @@ type FramesWait = Rc<dyn Fn() -> bool>;
 #[allow(clippy::disallowed_types)]
 pub(crate) struct FakeScript {
     walks: ScopedCell<Vec<Walked>>,
+    submits: ScopedCell<Vec<NodeId>>,
     handler: std::cell::RefCell<Handler>,
     jobs: std::cell::RefCell<Vec<Box<dyn FnOnce()>>>,
     timers: std::cell::RefCell<Turn>,
@@ -93,6 +94,7 @@ impl Default for FakeScript {
     fn default() -> Self {
         Self {
             walks: ScopedCell::new(Vec::new()),
+            submits: ScopedCell::new(Vec::new()),
             handler: std::cell::RefCell::new(Rc::new(|_| false)),
             jobs: std::cell::RefCell::new(Vec::new()),
             timers: std::cell::RefCell::new(Rc::new(|| 0)),
@@ -168,6 +170,12 @@ impl FakeScript {
         (timers, frames)
     }
 
+    /// The forms submitted since the last call.
+    pub(crate) fn take_submits(&self) -> Vec<NodeId> {
+        self.submits
+            .with_mut(|submits, ()| std::mem::take(submits), ())
+    }
+
     /// The walks recorded since the last call.
     pub(crate) fn take(&self) -> Vec<Walked> {
         self.walks.with_mut(|walks, ()| std::mem::take(walks), ())
@@ -189,6 +197,11 @@ impl Script for FakeScript {
             canceled: handler(&walked),
             entered: self.reaches.get(),
         }
+    }
+
+    fn submit(&self, form: NodeId) -> bool {
+        self.submits.with_mut(std::vec::Vec::push, form);
+        self.reaches.get()
     }
 
     fn run_timers(&self) -> usize {

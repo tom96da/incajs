@@ -10,6 +10,7 @@ use inca_bridge::{Host, JsScript, JsState};
 use inca_document::{DocumentState, Outcome, Released, View, Walk};
 use inca_jsenv::{Clock, Frames, Timers};
 use inca_jsfence::ScopedCell;
+use inca_node::NodeId;
 use inca_window::{Cells, Script, WindowState};
 
 /// The host of the bindings and the cells of the dispatch over one document, one window state and
@@ -38,6 +39,10 @@ pub struct BridgeScript(pub JsScript);
 impl Script for BridgeScript {
     fn walk(&self, walk: &Walk<'_>) -> Outcome {
         self.0.walk(walk)
+    }
+
+    fn submit(&self, form: NodeId) -> bool {
+        self.0.submit(form)
     }
 
     fn run_timers(&self) -> usize {

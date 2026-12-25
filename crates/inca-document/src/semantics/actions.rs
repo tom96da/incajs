@@ -100,7 +100,8 @@ pub(crate) type Controllers = Vec<(NodeId, Vec<NodeId>)>;
 impl DocumentState {
     /// The actions that assistive technology may take on `node`. Empty for a node that is not an
     /// element and an unknown id. A disabled element takes no click, no value change and no
-    /// step, and a `readonly` text control takes no value change.
+    /// step, and a `readonly` text control takes no value change. An `input` that takes no text
+    /// takes no selection and no value change.
     #[must_use]
     pub fn accessible_actions(&self, node: NodeId) -> AccessibleActions {
         let mut actions = AccessibleActions::default();
@@ -126,10 +127,17 @@ impl DocumentState {
         allow(self.focus_target(node).is_some(), AccessibleAction::Focus);
         allow(true, AccessibleAction::ScrollIntoView);
         allow(true, AccessibleAction::ShowContextMenu);
-        allow(text_control, AccessibleAction::SetTextSelection);
-        let editable = text_control && !states.disabled && !is_read_only_control(&self.tree, node);
-        allow(editable, AccessibleAction::SetValue);
-        allow(editable, AccessibleAction::ReplaceSelectedText);
+        let takes_text = element.takes_text();
+        allow(takes_text, AccessibleAction::SetTextSelection);
+        let writable = !states.disabled && !is_read_only_control(&self.tree, node);
+        allow(
+            element.takes_value() && writable,
+            AccessibleAction::SetValue,
+        );
+        allow(
+            takes_text && writable,
+            AccessibleAction::ReplaceSelectedText,
+        );
         let steps = !text_control
             && !states.disabled
             && matches!(role, Some(Role::Slider | Role::Spinbutton));
@@ -394,6 +402,9 @@ mod tests {
     #[case::readonly_input(r#"<input id="t" readonly>"#, true)]
     #[case::disabled_input(r#"<input id="t" disabled>"#, true)]
     #[case::role_textbox_div(r#"<div id="t" role="textbox"></div>"#, false)]
+    #[case::checkbox_input(r#"<input id="t" type="checkbox">"#, false)]
+    #[case::submit_input(r#"<input id="t" type="submit">"#, false)]
+    #[case::range_input(r#"<input id="t" type="range">"#, false)]
     fn a_text_control_takes_a_selection(#[case] markup: &str, #[case] want: bool) {
         assert_eq!(actions_of(markup).contains(&SetTextSelection), want);
     }
@@ -406,6 +417,8 @@ mod tests {
     #[case::readonly_input_as_a_button(r#"<input id="t" role="button" readonly>"#, false)]
     #[case::aria_readonly_keeps_the_native_value(r#"<input id="t" aria-readonly="true">"#, true)]
     #[case::role_textbox_div(r#"<div id="t" role="textbox"></div>"#, false)]
+    #[case::checkbox_input(r#"<input id="t" type="checkbox">"#, false)]
+    #[case::submit_input(r#"<input id="t" type="submit">"#, false)]
     fn a_text_control_takes_a_value_unless_it_is_read_only_or_disabled(
         #[case] markup: &str,
         #[case] want: bool,
@@ -434,9 +447,14 @@ mod tests {
     }
 
     #[rstest]
-    #[case::range_input(r#"<input id="t" type="range">"#)]
-    #[case::number_input(r#"<input id="t" type="number">"#)]
-    fn a_native_range_or_number_input_takes_a_value(#[case] markup: &str) {
-        assert!(actions_of(markup).contains(&SetValue));
+    #[case::number_input(r#"<input id="t" type="number">"#, true)]
+    #[case::range_input(r#"<input id="t" type="range">"#, true)]
+    fn a_native_number_or_range_input_takes_a_value(#[case] markup: &str, #[case] want: bool) {
+        assert_eq!(actions_of(markup).contains(&SetValue), want);
+    }
+
+    #[test]
+    fn a_range_input_takes_no_replaced_selection() {
+        assert!(!actions_of(r#"<input id="t" type="range">"#).contains(&ReplaceSelectedText));
     }
 }

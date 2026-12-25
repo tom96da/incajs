@@ -63,6 +63,10 @@ impl FocusModel {
         self.last_input = LastInput::Pointer;
         if let Some(node) = focusing {
             self.indicate(node, takes_keyboard_input(tree, node));
+            // The window still holds the node, so the press takes the owed blur back.
+            if self.blur_owed.take_if(|owed| *owed == node).is_some() {
+                self.radio.record_moved(tree, node, usize::MAX);
+            }
         }
     }
 
@@ -159,7 +163,7 @@ mod tests {
 
         registry.start_leaves(&tree, app, before);
         let start = registry.start_node();
-        registry.observe_node(surface.focus);
+        registry.observe_node(&tree, surface.focus);
         let (target, _) = registry.plan_tab(&tree, &StyleCache::new(), document, false);
 
         assert_eq!((start, target), (Some(BODY), Some(ids[0])));

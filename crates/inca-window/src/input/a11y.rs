@@ -56,12 +56,15 @@ impl EventDispatcher {
         if text.is_empty() {
             // The typed path of `apply_input_request` returns without an edit for no text.
             if let Some(edit) = state.delete_range(range) {
-                self.run_edit(node, &edit, None, window, cx);
+                self.run_edit_into(node, &edit, None, Self::value_settable, window, cx);
             }
-        } else {
+        } else if self.editable(node) {
             let range = Some(state.range_to_utf16(&range));
             let request = InputRequest::Replace { range, text };
             self.apply_input_request(node, request, window, cx);
+        } else if let Some(edit) = state.replace(Some(state.range_to_utf16(&range)), &text) {
+            // No key types into this control, so `apply_input_request` refuses it.
+            self.run_edit_into(node, &edit, None, Self::value_settable, window, cx);
         }
         if focused {
             return;
@@ -148,6 +151,32 @@ mod tests {
         set_value(&s, cx, "cdefgh");
 
         assert_eq!(s.state().value(), "cdef");
+    }
+
+    #[gpui::test]
+    fn an_empty_set_value_of_assistive_technology_reaches_a_range_input(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "10");
+        s.cells.document.with_mut(
+            |document, input| document.set_attribute(input, "type", "range").unwrap(),
+            s.input,
+        );
+
+        set_value(&s, cx, "");
+
+        assert_eq!(s.state().value(), "");
+    }
+
+    #[gpui::test]
+    fn a_set_value_of_assistive_technology_reaches_a_range_input(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "10");
+        s.cells.document.with_mut(
+            |document, input| document.set_attribute(input, "type", "range").unwrap(),
+            s.input,
+        );
+
+        set_value(&s, cx, "30");
+
+        assert_eq!(s.state().value(), "30");
     }
 
     #[gpui_cases]

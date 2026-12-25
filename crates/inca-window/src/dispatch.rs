@@ -65,12 +65,12 @@ pub(crate) struct State {
     /// container.
     pub(crate) hover_settled: Cell<bool>,
     /// The Space press waiting for its release: the window and the focused
-    /// button. An Enter click, a Space key down, a Space key up or the button
-    /// losing focus ends it.
+    /// node that Space clicks. An Enter click, a Space key down, a Space key up
+    /// or the node losing focus ends it.
     pub(crate) space_down: Cell<Option<(gpui::WindowId, NodeId)>>,
-    /// The focused enabled button under a held mouse press: the window and
-    /// the button. A Space key up clicks it. A click, the mouse release or the
-    /// button losing focus ends it, and the next mouse press replaces it.
+    /// The node that Space clicks under a held mouse press: the window and the
+    /// node. A Space key up clicks it. A click, the mouse release or the node
+    /// losing focus ends it, and the next mouse press replaces it.
     pub(crate) mouse_held: Cell<Option<(gpui::WindowId, NodeId)>>,
     /// The text control a held left press selects in, until its release.
     pub(crate) input_drag: Cell<Option<NodeId>>,
