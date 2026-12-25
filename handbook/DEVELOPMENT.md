@@ -24,6 +24,8 @@ History is in [PLAN.md](./PLAN.md) and [CHANGELOG.md](../CHANGELOG.md).
 - **Constraint validation**: a form control reports its validity, fires `invalid` and takes a custom
   message.
 - **Visibility**: `visibility` leaves an element out of painting, focus and the accessibility tree.
+- **Form controls**: a checkbox, a radio button, a `label` and a form take clicks and keys, submit and
+  reset, and `v-model` binds them.
 
 ### In progress
 
@@ -31,8 +33,6 @@ None at the moment.
 
 ### Not started
 
-- Checkbox and radio button toggling, and `label` activating its control.
-- Form submission and reset.
 - `position` and `z-index`.
 - React and other frontends. Vue 3 has to be stable first.
 
