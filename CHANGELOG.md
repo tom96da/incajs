@@ -17,11 +17,16 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 - `appearance` and `accent-color` are available as styles ([4f68c10f](https://github.com/tom96da/incajs/commit/4f68c10f))
 - checkboxes, radios, `label` and forms work, with `requestSubmit()` ([066c2f2d](https://github.com/tom96da/incajs/commit/066c2f2d))
 - an `input` element has `checked` and the other members of a checkbox or radio button ([066c2f2d](https://github.com/tom96da/incajs/commit/066c2f2d))
+- arrow keys move through a radio button group, which has one Tab stop ([15c87700](https://github.com/tom96da/incajs/commit/15c87700))
+- `v-model` works on a checkbox and a radio button ([15c87700](https://github.com/tom96da/incajs/commit/15c87700))
+- the automation snapshot has `checked` ([15c87700](https://github.com/tom96da/incajs/commit/15c87700))
 
 ### Changed
 
 - style warnings start with what is ignored and name the place after it ([47d60ca3](https://github.com/tom96da/incajs/commit/47d60ca3))
 - an error message's second sentence says what to do ([47d60ca3](https://github.com/tom96da/incajs/commit/47d60ca3))
+- only a text `input` takes typing ([15c87700](https://github.com/tom96da/incajs/commit/15c87700))
+- the `input` event is typed as `Event` ([15c87700](https://github.com/tom96da/incajs/commit/15c87700))
 
 ### Fixed
 
