@@ -142,6 +142,33 @@ mod tests {
     }
 
     #[test]
+    fn a_press_on_a_member_whose_focus_a_tree_change_released_focuses_and_records_it() {
+        let arrange = || {
+            let mut shown = Shown::new(&radios(["", "", ""]));
+            shown.focus("r2");
+            let (second, third) = (shown.id("r2"), shown.id("r3"));
+            let view = RecordingView::default();
+            shown.document.remove_child(&view, BODY, second).unwrap();
+            shown
+                .document
+                .insert_before(&view, BODY, second, Some(third))
+                .unwrap();
+            shown
+                .document
+                .press_start(second, BODY, Some(second), false);
+            shown.frame();
+            shown
+        };
+
+        let shown = arrange();
+        assert_eq!(shown.window.focus, Some(shown.id("r2")));
+
+        let [forward, backward] = stops(arrange);
+
+        assert_eq!((forward.as_str(), backward.as_str()), ("r2", "r2"));
+    }
+
+    #[test]
     fn a_freed_element_that_changes_the_form_owner_of_a_member_drops_it() {
         let arrange = || {
             let markup =

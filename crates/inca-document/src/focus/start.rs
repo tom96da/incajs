@@ -63,6 +63,10 @@ impl FocusModel {
         self.last_input = LastInput::Pointer;
         if let Some(node) = focusing {
             self.indicate(node, takes_keyboard_input(tree, node));
+            // The window still holds the node, so the press takes the owed blur back.
+            if self.blur_owed.take_if(|owed| *owed == node).is_some() {
+                self.radio.record_moved(tree, node, usize::MAX);
+            }
         }
     }
 
