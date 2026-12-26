@@ -48,7 +48,7 @@
     "oxlint": "catalog:",
     "oxlint-tsgolint": "^7.1.2000",
     "publint": "0.3.25",
-    "tsdown": "0.23.11",
+    "tsdown": "0.23.12",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vite": "catalog:",
     "vitest": "catalog:"
