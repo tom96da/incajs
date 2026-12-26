@@ -1,8 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! Reports the hovered container and fires the hover events, and redraws the window when a
-//! pointer or focus state change reaches a style rule.
+//! Reports the hovered container and fires the hover events.
 
 use gpui::{App, Window};
 use inca_document::{EventPayload, MousePayload, NO_BUTTON};
@@ -103,7 +102,7 @@ impl EventDispatcher {
             |document, path: Vec<NodeId>| document.set_hover_path(&path),
             path,
         );
-        self.restyle(changed, true, window);
+        self.restyle_path(changed, physical, &self.state.hovered_deepest, window);
         let mouse = mouse_at(window.mouse_position(), window.modifiers());
         self.process_capture(&EventPayload::Mouse(mouse), button, window, cx);
         let next = self.hover_target(physical);
@@ -173,23 +172,6 @@ impl EventDispatcher {
     }
 }
 
-impl EventDispatcher {
-    /// Redraws the window when `changed`, and for the pointer state (`pointer`) only when a
-    /// connected rule names it. Returns whether it requested the redraw.
-    pub(crate) fn restyle(&self, changed: bool, pointer: bool, window: &mut Window) -> bool {
-        let redraw = changed
-            && (!pointer
-                || self.cells.document.with(
-                    |document, ()| document.style().uses_pointer_state(document.tree()),
-                    (),
-                ));
-        if redraw {
-            window.refresh();
-        }
-        redraw
-    }
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -199,7 +181,7 @@ mod tests {
     use super::hover_path_difference;
     use crate::EventDispatcher;
     use crate::tests::{
-        FakeScript, Walked, add_sheet, fake_dispatcher, node_under_body, state, tree_of_three,
+        FakeScript, Walked, fake_dispatcher, node_under_body, state, tree_of_three,
     };
     use gpui::TestAppContext;
     use inca_document::{EventPayload, MousePayload};
@@ -717,31 +699,6 @@ mod tests {
                 "{old:?} -> {new:?}"
             );
         }
-    }
-
-    const FOCUS_RULE: &str = "input:focus { width: 60px }";
-    const HOVER_RULE: &str = "div:hover { width: 60px }";
-
-    #[gpui_cases]
-    #[gpui::test]
-    #[case::focus_changed_without_an_author_rule(true, false, "", true)]
-    #[case::focus_unchanged_with_a_focus_rule(false, false, FOCUS_RULE, false)]
-    #[case::pointer_changed_with_a_hover_rule(true, true, HOVER_RULE, true)]
-    #[case::pointer_changed_with_only_a_focus_rule(true, true, FOCUS_RULE, false)]
-    fn restyle_redraws_only_for_a_changed_value_a_rule_reads(
-        cx: &mut TestAppContext,
-        #[case] changed: bool,
-        #[case] pointer: bool,
-        #[case] css: &str,
-        #[case] expected: bool,
-    ) {
-        let (dispatcher, cells, _fake) = fake_dispatcher();
-        add_sheet(&cells, css);
-        let cx = cx.add_empty_window();
-
-        let redrawn = cx.update(|window, _| dispatcher.restyle(changed, pointer, window));
-
-        assert_eq!(redrawn, expected);
     }
 
     #[gpui::test]

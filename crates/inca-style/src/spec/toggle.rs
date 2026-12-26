@@ -63,24 +63,32 @@ pub(super) fn tag(
     }))
 }
 
-/// Turns the `style` of a node into that of a native control under a parent of `parent_display`:
-/// no box decoration, and a size and minimum size of its own.
-pub(super) fn native_style(style: &mut StyleSpec, parent_display: Option<DisplaySpec>) {
+/// Drops the box decoration of the `style` of a native control.
+pub(super) fn drop_decoration(style: &mut StyleSpec) {
     style.background = None;
     style.border_width = None;
     style.border_color = None;
     style.corner_radius = None;
     style.padding = EdgesSpec::default();
+}
 
-    let min_width = min_side(style.min_width, style.width, style.max_width);
-    let min_height = min_side(style.min_height, style.height, style.max_height);
+/// Gives the `style` of a native control under a parent of `parent_display` the size `width` by
+/// `height` px and the minimum size that goes with it.
+pub(super) fn native_size(
+    style: &mut StyleSpec,
+    parent_display: Option<DisplaySpec>,
+    width: f32,
+    height: f32,
+) {
+    let min_width = min_side(style.min_width, style.width, style.max_width, width);
+    let min_height = min_side(style.min_height, style.height, style.max_height, height);
     style.min_width = min_width;
     style.min_height = min_height;
     // A flex or grid parent gives an `auto` width its own size, a block parent would fill it.
     if matches!(style.width, None | Some(LengthSpec::Auto))
         && !matches!(parent_display, Some(DisplaySpec::Flex | DisplaySpec::Grid))
     {
-        style.width = Some(LengthSpec::Px(f64::from(CONTROL_PX)));
+        style.width = Some(LengthSpec::Px(f64::from(width)));
     }
 }
 
@@ -90,6 +98,7 @@ fn min_side(
     min: Option<LengthSpec>,
     size: Option<LengthSpec>,
     max: Option<LengthSpec>,
+    content: f32,
 ) -> Option<LengthSpec> {
     if let Some(LengthSpec::Px(_)) = min {
         return min;
@@ -100,7 +109,7 @@ fn min_side(
             Some(LengthSpec::Px(px)) => Some(px),
             _ => None,
         })
-        .fold(f64::from(CONTROL_PX), f64::min);
+        .fold(f64::from(content), f64::min);
     Some(LengthSpec::Px(px))
 }
 

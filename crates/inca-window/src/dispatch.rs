@@ -65,6 +65,10 @@ pub(crate) struct State {
     /// Whether the update being handled already reported its deepest
     /// container.
     pub(crate) hover_settled: Cell<bool>,
+    /// The deepest node of the hover path, which may be a range `input`.
+    pub(crate) hovered_deepest: Cell<Option<NodeId>>,
+    /// The deepest node of the pressed path, which may be a range `input`.
+    pub(crate) pressed_deepest: Cell<Option<NodeId>>,
     /// The Space press waiting for its release: the window and the focused
     /// node that Space clicks. An Enter click, a Space key down, a Space key up
     /// or the node losing focus ends it.

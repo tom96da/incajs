@@ -7,7 +7,10 @@
 mod target;
 mod tracker;
 
-pub use target::{clear_presses, mouse_target, opens_context_menu, pressed_target};
+pub use target::{
+    clear_presses, mouse_target, opens_context_menu, pressed_target, primary_press_canceled,
+    set_primary_press_canceled,
+};
 pub(crate) use target::{
     mark_mouse_target, mark_target, move_over, report_hover, restored_down, restored_up, root_keys,
     wire_focus, wire_hover, wire_modifier_keys,

@@ -88,7 +88,7 @@ impl EventDispatcher {
             let down = simulated(mouse_down_payload(&down));
             self.pointer_down(select, 0, &down, window, cx);
             let up = simulated(mouse_up_payload(&up));
-            self.pointer_up(select, 0, true, &up, window, cx);
+            self.pointer_up(select, 0, &up, window, cx);
         } else {
             self.open_popup_on_press(select, 0, window, cx);
         }

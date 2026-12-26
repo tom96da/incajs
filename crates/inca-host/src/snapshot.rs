@@ -222,6 +222,7 @@ fn node(
         ElementTag::Container
         | ElementTag::TextControl { .. }
         | ElementTag::Toggle(_)
+        | ElementTag::Range(_)
         | ElementTag::Select(_) => (
             None,
             document.role(spec.id).map(|role| role.as_str().to_owned()),
@@ -441,6 +442,28 @@ mod tests {
         );
 
         assert_eq!(snap.role.as_deref(), Some("checkbox"));
+    }
+
+    #[test]
+    fn a_range_snapshots_as_a_named_disabled_slider() {
+        let (_, snap) = snapshot_of_one(
+            "input",
+            |tree, id| {
+                tree.set_attribute(id, "type", "range").unwrap();
+                tree.set_attribute(id, "aria-label", "volume").unwrap();
+                tree.set_attribute(id, "disabled", "").unwrap();
+            },
+            &mut no_bounds,
+        );
+
+        assert_eq!(
+            (snap.role.as_deref(), snap.name.as_deref()),
+            (Some("slider"), Some("volume"))
+        );
+        assert_eq!(
+            serde_json::to_string(&snap.states).unwrap(),
+            r#"{"disabled":true}"#
+        );
     }
 
     #[rstest]

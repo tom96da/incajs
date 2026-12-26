@@ -12,6 +12,7 @@ mod input_handler;
 mod outline;
 mod popup;
 mod popup_rows;
+mod range;
 mod select;
 mod style;
 mod textarea;

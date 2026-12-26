@@ -694,8 +694,8 @@ A fixed entry is deleted and its ID is never reused.
 - **B-129 The host draws no default look for interactive states**
   `Units: gpui,core · Size: L · Impact: Low`
 
-  The host adds no look for `:hover` and `:active`, on a checkbox and a radio button too. Fix: a
-  preset stylesheet (hover and press looks) that an app switches on and off.
+  Only a range has a look for `:hover` and `:active`. A checkbox and a radio button have none.
+  Fix: a preset stylesheet (hover and press looks) that an app switches on and off.
 
 - **B-141 `hidden="until-found"` renders and focuses as an unhidden node**
   `Units: gpui,bridge · Size: M · Impact: Low`
@@ -1028,7 +1028,7 @@ A fixed entry is deleted and its ID is never reused.
   `number` and the date and time types edit as plain text: no type-specific editor refuses a key, so
   text a Number or date type cannot parse can be typed. It reads as an empty `value` and is bad
   input. `maxLength` and `size` are missing.
-  Fix: a type-specific editor for the Number, Range, Color, date and time types.
+  Fix: a type-specific editor for the Number, Color, date and time types.
 
 - **B-229 `copy`, `cut` and `paste` are never dispatched**
   `Units: gpui,bridge,core,docs · Size: M · Impact: Low`
@@ -2502,6 +2502,13 @@ A fixed entry is deleted and its ID is never reused.
   `select` without options can be frozen, and a freeze that throws has already made the `select`
   non-extensible and frozen its expando properties. Fix: an upstream change in QuickJS that lets an
   exotic class order its keys and refuse the call.
+
+- **B-474 A press on a scrollbar alone does not make the scroll container `:active`**
+  `Units: window · Size: S · Impact: Low`
+
+  A press on a scrollbar leaves the pressed state as it is, so an `:active` rule of the scroll
+  container does not apply while its bar is held. Fix: mark the path of the container as pressed
+  at a press on its bar.
 
 - **B-476 `input` has no `valueAsNumber` or `valueAsDate`**
   `Units: bridge,node · Size: M · Impact: Med`

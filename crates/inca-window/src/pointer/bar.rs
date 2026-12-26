@@ -1,8 +1,8 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The pointer events of a press on a scrollbar. They go to the scroll container and change
-//! nothing else: no focus, no pressed state and no `click`.
+//! The pointer events of a press on a scrollbar. They go to the scroll container, move no focus
+//! and fire no `click`. A press leaves the pressed state as it is, and a release ends it.
 
 use gpui::{App, Window};
 use inca_document::{EventPayload, NO_BUTTON};
@@ -51,7 +51,7 @@ impl EventDispatcher {
     }
 
     /// Fires `pointerup` for the last button released and `pointermove` for another one, then
-    /// `mouseup`, at the container `target` of a bar.
+    /// `mouseup`, at the container `target` of a bar. Every release ends the pressed state.
     pub(crate) fn bar_release(
         &self,
         target: NodeId,
@@ -61,6 +61,7 @@ impl EventDispatcher {
         cx: &mut App,
     ) {
         let last = self.update_held_buttons("mouseup", button) == 0;
+        self.clear_press(window);
         self.begin_pointer(payload, button, window, cx);
         let target = self.captured_or(target);
         let pointer = pointer_payload(payload, button);

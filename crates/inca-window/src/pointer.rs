@@ -8,5 +8,6 @@ mod capture;
 mod click;
 mod mouse;
 mod popup;
+mod press;
 
 pub(crate) use mouse::pointer_payload;
