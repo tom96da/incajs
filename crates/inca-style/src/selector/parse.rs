@@ -13,7 +13,7 @@ use selectors::parser::{
     NonTSPseudoClass, ParseRelative, Parser, SelectorImpl, SelectorList, SelectorParseErrorKind,
 };
 
-use super::{MatchFocus, matching};
+use super::{Key, MatchFocus, key, matching};
 use inca_node::tree::{NodeId, VirtualTree};
 
 /// The interaction state classes a selector list names, nested positions included.
@@ -472,6 +472,12 @@ impl Selectors {
     /// selector matches and for a node that is not an element.
     pub(crate) fn specificity_of_match(&self, tree: &VirtualTree, id: NodeId) -> Option<u32> {
         matching::specificity_of_match(&self.0, tree, id)
+    }
+
+    /// Keys of which an element that the list matches carries at least one. `None` when one
+    /// selector of the list has none.
+    pub(crate) fn keys(&self) -> Option<Vec<Key>> {
+        key::list_keys(&self.0)
     }
 }
 

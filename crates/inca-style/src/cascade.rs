@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::selector::StateFlags;
+use crate::selector::{NodeKeys, StateFlags};
 use crate::shorthand::{apply, shorthands_first};
 use crate::spec::{ElementSpec, build_spec};
 use crate::stylesheet::{Rule, StyleSheet};
@@ -168,7 +168,11 @@ impl StyleCache {
             return Cow::Owned(StyleMap::new());
         };
         self.refresh(tree);
+        let Some(keys) = NodeKeys::of(tree, id) else {
+            return Cow::Borrowed(node.style_props());
+        };
         let sheets = self.collected.borrow().sheets.clone();
+        let mut candidates = Vec::new();
         let mut matched: Vec<(bool, u32, usize, usize, &Rule)> = Vec::new();
         let user_agent = std::iter::once((false, 0, &self.user_agent));
         for (author, sheet_index, sheet) in user_agent.chain(
@@ -177,7 +181,9 @@ impl StyleCache {
                 .enumerate()
                 .map(|(i, sheet)| (true, i, &**sheet)),
         ) {
-            for (rule_index, rule) in sheet.rules.iter().enumerate() {
+            sheet.index.candidates(&keys, &mut candidates);
+            for &rule_index in &candidates {
+                let rule = &sheet.rules[rule_index];
                 if let Some(specificity) = rule.selectors.specificity_of_match(tree, id) {
                     matched.push((author, specificity, sheet_index, rule_index, rule));
                 }
@@ -342,12 +348,12 @@ mod tests {
     #[test]
     fn editing_the_sheet_text_changes_the_next_read() {
         let mut f = Fixture::new();
-        let (_, text_node) = f.sheet(".a { width: 1px }");
+        let (_, text_node) = f.sheet(".b { width: 1px }");
         let a = f.boxed("a");
         let before = f.computed(a, "width");
         f.tree.set_data(text_node, ".a { width: 2px }").unwrap();
 
-        assert_eq!(before, Some(text("1px")));
+        assert_eq!(before, None);
         assert_eq!(f.computed(a, "width"), Some(text("2px")));
     }
 
@@ -570,6 +576,92 @@ mod tests {
         let target = f.boxed("target");
 
         assert_eq!(f.computed(target, "width"), Some(text("9px")));
+    }
+
+    #[test]
+    fn a_text_node_borrows_its_own_map() {
+        let mut f = Fixture::new();
+        f.sheet("* { width: 1px }");
+        let leaf = f.add(f.root, TEXT_TAG, "t");
+
+        assert!(matches!(
+            f.cache.computed_style(&f.tree, leaf),
+            Cow::Borrowed(map) if map.is_empty()
+        ));
+    }
+
+    #[test]
+    fn an_unknown_id_gets_an_empty_map_of_its_own() {
+        let f = Fixture::new();
+
+        assert!(matches!(
+            f.cache.computed_style(&f.tree, 999),
+            Cow::Owned(map) if map.is_empty()
+        ));
+    }
+
+    #[test]
+    fn a_node_gets_the_declarations_of_exactly_the_rules_that_match_it() {
+        // Each rule declares a property of its own, so a property names its rule.
+        const RULES: &[(&str, &str)] = &[
+            ("#a", "width"),
+            (".b", "height"),
+            ("span", "min-width"),
+            (":is(.b, #a)", "max-width"),
+            (":where(span)", "min-height"),
+            (":is(:where(.c))", "max-height"),
+            (".b:hover", "padding-left"),
+            ("section .b", "margin-top"),
+            ("*", "font-size"),
+            ("#a, .c, [data-k]", "padding-top"),
+            (".C", "margin-left"),
+        ];
+        let mut f = Fixture::new();
+        let css: String = RULES
+            .iter()
+            .map(|(selector, name)| format!("{selector} {{ {name}: 1px }}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let (sheet, warnings) = StyleSheet::parse(&css);
+        assert_eq!((sheet.rules.len(), warnings), (RULES.len(), Vec::new()));
+        f.sheet(&css);
+        let section = f.add(f.root, "section", "s");
+        let a = f.add(section, "div", "a");
+        let b = f.add(section, "span", "n");
+        f.attr(b, "class", " b\t c ");
+        f.tree.set_hover_path(&[b, section, f.root]);
+
+        for id in [f.root, section, a, b] {
+            let computed = f.cache.computed_style(&f.tree, id);
+            for rule in &sheet.rules {
+                let matches = rule.selectors.specificity_of_match(&f.tree, id).is_some();
+                for (key, _) in &rule.declarations {
+                    assert_eq!(computed.contains_key(key), matches, "{id} {key}");
+                }
+            }
+        }
+    }
+
+    #[rstest]
+    #[case::unkeyed_later(".a { width: 1px } [class] { width: 2px }")]
+    #[case::keyed_later("[class] { width: 1px } .a { width: 2px }")]
+    #[case::higher_specificity_earlier("[class][id] { width: 2px } .a { width: 1px }")]
+    fn keyed_rules_and_unkeyed_rules_share_one_cascade_order(#[case] css: &str) {
+        let mut f = Fixture::new();
+        f.sheet(css);
+        let a = f.boxed("a");
+
+        assert_eq!(f.computed(a, "width"), Some(text("2px")));
+    }
+
+    #[test]
+    fn an_author_rule_beats_a_user_agent_rule_of_equal_specificity() {
+        let mut f = Fixture::new();
+        f.sheet("input[type=checkbox i] { margin-top: 1px }");
+        let c = f.add(f.root, "input", "c");
+        f.attr(c, "type", "checkbox");
+
+        assert_eq!(f.computed(c, "margin_top"), Some(text("1px")));
     }
 
     #[test]
