@@ -8,8 +8,8 @@ use std::rc::Rc;
 
 use gpui::prelude::*;
 use gpui::{
-    Axis, Bounds, Context, ElementId, Hitbox, HitboxBehavior, Hsla, Pixels, ScrollHandle, canvas,
-    fill, px, rgb,
+    Axis, Bounds, Canvas, Context, ElementId, Hitbox, HitboxBehavior, Hsla, Pixels, ScrollHandle,
+    Size, canvas, fill, px, rgb,
 };
 
 use super::bar::{
@@ -20,7 +20,7 @@ use super::press::{Ctx, listen};
 use crate::element::wheel::{WheelScrolled, anchor_insets};
 use crate::event_sink::EventSink;
 use inca_node::NodeId;
-use inca_style::spec::ElementSpec;
+use inca_style::spec::{ElementSpec, WheelAxes};
 
 /// What a container keeps between frames about its bars.
 // Four independent flags; a state enum would need a variant per combination.
@@ -70,6 +70,33 @@ impl ScrollbarState {
         state
     }
 
+    /// Ends a drag that lost its thumb or its pointer. Returns whether it did.
+    fn end_stranded_drag(
+        &mut self,
+        parts: &Parts,
+        passes_pointer: bool,
+        mode: Scrollbars,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let ended = self.drag.is_some_and(|drag| {
+            let bar = match drag.bar.axis {
+                Axis::Horizontal => parts.x,
+                Axis::Vertical => parts.y,
+            };
+            passes_pointer || bar.is_none_or(|bar| bar.thumb.is_none())
+        });
+        if passes_pointer {
+            self.pressed_on_bar = false;
+        }
+        if ended {
+            self.drag = None;
+            if mode == Scrollbars::Overlay {
+                self.show(cx);
+            }
+        }
+        ended
+    }
+
     /// Shows the thumb and hides it again after `HIDE_DELAY`, unless a later showing replaced
     /// this one.
     pub(super) fn show(&mut self, cx: &mut Context<Self>) {
@@ -90,9 +117,9 @@ impl ScrollbarState {
     }
 }
 
-/// The key of the state of the container `id`.
-fn state_key(id: NodeId) -> ElementId {
-    ElementId::NamedInteger("scrollbar".into(), u64::from(id))
+/// The key of the state that the bars named `name` of the node `id` keep.
+fn state_key(name: &'static str, id: NodeId) -> ElementId {
+    ElementId::NamedInteger(name.into(), u64::from(id))
 }
 
 /// The quads to paint, in paint order: the tracks, the corner, then the thumbs. A thumb with no
@@ -140,24 +167,89 @@ pub(crate) fn scrollbar<E: EventSink + Clone + 'static>(
     track: bool,
     viewport: bool,
 ) -> impl IntoElement {
-    let id = spec.id;
     let hidden = !spec.visible && !viewport;
     let passes_pointer = spec.inert || hidden;
-    let axes = spec.style.scroll_axes();
-    let gutter = gutter_of(spec.style.scroll_keyword_axes(), mode);
-    let border = px(spec.style.border_width.unwrap_or(0.0) as f32);
-    // The end of a drag is reported through this sink, also when the container stops taking the
-    // pointer and its own sink and listener are left out.
-    let drag_sink = track.then(|| sink.clone());
-    let sink = (track && !passes_pointer).then_some(sink);
     let (top, left) = anchor_insets(&spec.style);
+    bars(Container {
+        name: "scrollbar",
+        id: spec.id,
+        handle,
+        mode,
+        axes: spec.style.scroll_axes(),
+        gutter: gutter_of(spec.style.scroll_keyword_axes(), mode),
+        border: px(spec.style.border_width.unwrap_or(0.0) as f32),
+        hidden,
+        passes_pointer,
+        // The end of a drag is reported through this sink, also when the container stops
+        // taking the pointer and its own sink and listener are left out.
+        drag_sink: track.then(|| sink.clone()),
+        sink: (track && !passes_pointer).then_some(sink),
+    })
+    .top(top)
+    .left(left)
+}
+
+/// The vertical bar of the popup of `select`, whose rows `handle` scrolls. It reports nothing.
+pub(crate) fn popup_scrollbar<E: EventSink + Clone + 'static>(
+    select: NodeId,
+    handle: ScrollHandle,
+    mode: Scrollbars,
+) -> impl IntoElement {
+    let axes = WheelAxes { x: false, y: true };
+    bars::<E>(Container {
+        name: "popup-scrollbar",
+        id: select,
+        handle,
+        mode,
+        axes,
+        gutter: gutter_of(axes, mode),
+        border: Pixels::ZERO,
+        hidden: false,
+        passes_pointer: false,
+        drag_sink: None,
+        sink: None,
+    })
+    .top_0()
+    .left_0()
+}
+
+/// What the bars of one box are drawn from.
+struct Container<E> {
+    name: &'static str,
+    id: NodeId,
+    handle: ScrollHandle,
+    mode: Scrollbars,
+    axes: WheelAxes,
+    gutter: Size<Pixels>,
+    border: Pixels,
+    hidden: bool,
+    passes_pointer: bool,
+    drag_sink: Option<E>,
+    sink: Option<E>,
+}
+
+/// A zero-size absolute element that draws the bars of `container`.
+fn bars<E: EventSink + Clone + 'static>(container: Container<E>) -> Canvas<Frame<E>> {
+    let Container {
+        name,
+        id,
+        handle,
+        mode,
+        axes,
+        gutter,
+        border,
+        hidden,
+        passes_pointer,
+        drag_sink,
+        sink,
+    } = container;
     canvas(
         move |_, window, cx| {
             let frame = handle.bounds();
             let max = handle.max_offset();
             let parts = parts(frame, border, gutter, axes, max, handle.offset());
             let overflow = (axes.x && max.x > px(0.)) || (axes.y && max.y > px(0.));
-            let state = window.use_keyed_state(state_key(id), cx, |_, cx| {
+            let state = window.use_keyed_state(state_key(name, id), cx, |_, cx| {
                 ScrollbarState::new(mode, overflow, cx)
             });
             let wheel = cx.default_global::<WheelScrolled>().0.remove(&id);
@@ -172,23 +264,7 @@ pub(crate) fn scrollbar<E: EventSink + Clone + 'static>(
                 state.overflowed = overflow;
             });
             let drag_ended = state.update(cx, |state, cx| {
-                let ended = state.drag.is_some_and(|drag| {
-                    let bar = match drag.bar.axis {
-                        Axis::Horizontal => parts.x,
-                        Axis::Vertical => parts.y,
-                    };
-                    passes_pointer || bar.is_none_or(|bar| bar.thumb.is_none())
-                });
-                if passes_pointer {
-                    state.pressed_on_bar = false;
-                }
-                if ended {
-                    state.drag = None;
-                    if mode == Scrollbars::Overlay {
-                        state.show(cx);
-                    }
-                }
-                ended
+                state.end_stranded_drag(&parts, passes_pointer, mode, cx)
             });
             // The sink restyles and fires events, which a prepaint must not run.
             if drag_ended && let Some(sink) = drag_sink.clone() {
@@ -239,8 +315,6 @@ pub(crate) fn scrollbar<E: EventSink + Clone + 'static>(
         },
     )
     .absolute()
-    .top(top)
-    .left(left)
     .size_0()
 }
 
@@ -251,8 +325,7 @@ mod tests {
     use std::rc::Rc;
     use std::time::Duration;
 
-    use gpui::{Entity, Size, TestAppContext, point, px, size};
-    use inca_style::spec::WheelAxes;
+    use gpui::{Entity, TestAppContext, point, px, size};
     use rstest::rstest;
 
     use super::*;

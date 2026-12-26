@@ -10,6 +10,8 @@ mod children;
 mod input;
 mod input_handler;
 mod outline;
+mod popup;
+mod select;
 mod style;
 mod textarea;
 mod textarea_size;

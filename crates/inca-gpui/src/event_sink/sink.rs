@@ -217,6 +217,24 @@ pub trait EventSink {
     ) {
     }
 
+    /// Reports that the pointer moved over the row of the enabled `option` in the popup of
+    /// `select`.
+    fn popup_highlight(
+        &self,
+        _select: NodeId,
+        _option: NodeId,
+        _window: &mut Window,
+        _cx: &mut App,
+    ) {
+    }
+
+    /// Reports a release of the primary button over the row of the enabled `option` in the popup
+    /// of `select`.
+    fn popup_choose(&self, _select: NodeId, _option: NodeId, _window: &mut Window, _cx: &mut App) {}
+
+    /// Reports how many rows of the popup of `select` its height shows. Called in prepaint.
+    fn popup_rows(&self, _select: NodeId, _shown: usize) {}
+
     /// Reports an action that assistive technology asked `node_id` to take.
     fn a11y_action(
         &self,

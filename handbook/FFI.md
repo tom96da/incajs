@@ -100,7 +100,7 @@ The host keeps a retained tree of nodes. JS names each node by a `u32` id.
 
 ### Tag vocabulary
 
-The host knows nine kinds of node:
+The host knows ten kinds of node:
 
 | Tag | Maps to |
 | --- | --- |
@@ -108,6 +108,7 @@ The host knows nine kinds of node:
 | `"button"` | A styled container. The host reads its `tabindex` with a default of 0. [Elements](../docs/reference/elements.md#button) covers its key clicks. |
 | `"input"` | A one-line text field in a styled container, or for `type` `checkbox` and `radio` a drawn control (box, check mark, dot) unless `appearance` is `"none"`. The host keeps its text, which `value` of `HTMLInputElement` reads and writes in the types of the value mode and which the selection members of `HTMLInputElement` select. In Hidden, Submit, Image, Reset, Button, Checkbox and Radio `value` reads and writes the `value` attribute, and in File it reads `""`. Its children are not rendered. [Elements](../docs/reference/elements.md#input) covers the rest. |
 | `"textarea"` | Rows of editable text in a styled container. The host keeps its text behind `value` of `HTMLTextAreaElement`, which also holds the selection members. Its children are not rendered. [Elements](../docs/reference/elements.md#textarea) covers the rest. |
+| `"select"` | A box with the shown label and an arrow unless `appearance` is `"none"`, with a popup of its options. Its children are not laid out in the page. [Elements](../docs/reference/elements.md#select) covers the rest. |
 | `"#document"` | The top of the tree. The host starts it as `#document > html > (head, body)`. It has no parent and holds at most one element and any number of comments. It is never laid out, painted or matched. |
 | `"#comment"` | A node that holds data, has no children and is never laid out, painted or matched. |
 | `"#fragment"` | A node that holds children and never has a parent. It is never connected, so layout, paint and focus skip it. Selector matching treats it as no element. The content of a template is a fragment that the template owns. |
@@ -167,7 +168,7 @@ value:
 | `margin` (+ the same suffixes) | px value (negatives allowed) or `"auto"` | The sides and precedence of `padding`. |
 | `flex_grow` / `flex_shrink` | decimal value `>= 0` | |
 | `opacity` | decimal value or percentage, clamped to `0..=1` (`NaN` ignored) | |
-| `appearance` | `"none"`\|`"auto"`\|`"base"`\|`"base-select"`\|`"textfield"`\|`"menulist-button"`\|a compat-auto keyword | `_webkit_appearance` and `webkit_appearance` name it too. Read by a checkbox and a radio button only. |
+| `appearance` | `"none"`\|`"auto"`\|`"base"`\|`"base-select"`\|`"textfield"`\|`"menulist-button"`\|a compat-auto keyword | `_webkit_appearance` and `webkit_appearance` name it too. Read by a checkbox, a radio button and a `select`. |
 | `accent_color` | `"auto"` or a color as `background` takes it | Inherited. |
 | `min_width` / `min_height` / `max_width` / `max_height` | px value (`>= 0`) or `"auto"` | |
 | `outline_style` | `"none"`\|`"auto"`\|`"solid"`\|`"dashed"` | |

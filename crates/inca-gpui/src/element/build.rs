@@ -7,6 +7,7 @@ use gpui::{AnyElement, Bounds, ElementId, Pixels, Point, ScrollHandle, SharedStr
 use super::children::{has_bar, record_children, rendered_children};
 use super::input::InputElement;
 use super::outline::outlined;
+use super::select;
 use super::style::{apply_style, clip_scroll_axes, content_max_of, padding_of, reserve_gutter};
 use super::textarea::TextAreaElement;
 use super::textarea_size::TextAreaSizer;
@@ -85,7 +86,10 @@ fn build_element_inner<E: EventSink + Clone + 'static>(
                 None => painted_if_visible(spec, content),
             }
         }
-        ElementTag::Container | ElementTag::TextControl { .. } | ElementTag::Toggle(_) => {
+        ElementTag::Container
+        | ElementTag::TextControl { .. }
+        | ElementTag::Toggle(_)
+        | ElementTag::Select(_) => {
             let id = spec.id;
             let handle = spec
                 .style
@@ -224,13 +228,19 @@ where
             .child(sizer())
             .child(painted_if_visible(spec, ToggleElement::new(toggle)));
     }
+    if let ElementTag::Select(select) = &spec.tag {
+        element = select::contents(element, spec, select, dispatch, mode);
+    }
     for child in rendered_children(spec) {
         element = element.child(build_element_inner(child, dispatch, false, walk));
     }
     if let Some(handle) = handle.filter(|_| bar) {
         element = element.child(scrollbar(spec, handle, mode, dispatch.clone(), track, root));
     }
-    element.into_any_element()
+    match &spec.tag {
+        ElementTag::Select(select) if select.fit_width => select::fitted(element, spec, select),
+        _ => element.into_any_element(),
+    }
 }
 
 /// The laid-out box of a node, as the last drawn frame placed it.

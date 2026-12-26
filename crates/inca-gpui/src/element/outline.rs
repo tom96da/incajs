@@ -23,8 +23,9 @@ pub(super) fn outlined(spec: &ElementSpec, element: AnyElement) -> AnyElement {
                 child: element,
                 outline,
                 radius: spec.style.corner_radius.unwrap_or(0.0),
-                ring: match spec.tag {
-                    ElementTag::Toggle(toggle) => Some(toggle.kind),
+                ring: match &spec.tag {
+                    ElementTag::Toggle(toggle) => Some(Ring::Toggle(toggle.kind)),
+                    ElementTag::Select(select) if select.native => Some(Ring::Select),
                     _ => None,
                 },
                 text_color: spec.style.text_color.map(color_from_spec),
@@ -37,6 +38,13 @@ pub(super) fn outlined(spec: &ElementSpec, element: AnyElement) -> AnyElement {
     }
 }
 
+/// A native control with an automatic outline of its own.
+#[derive(Clone, Copy)]
+enum Ring {
+    Toggle(ToggleKind),
+    Select,
+}
+
 /// An element that paints its child and then the outline of the child's border box. It adds no
 /// layout node and no hitbox, so the outline takes no space and no pointer input.
 struct Outlined {
@@ -44,9 +52,8 @@ struct Outlined {
     outline: OutlineSpec,
     /// The corner radius of the child's border box, before the offset and the width are added.
     radius: f64,
-    /// The kind of the child when it is a native checkbox or radio button, whose automatic
-    /// outline follows the drawn control.
-    ring: Option<ToggleKind>,
+    /// The child when it is a native control, whose automatic outline follows the drawn control.
+    ring: Option<Ring>,
     /// The text color of the child, the color of an outline that sets none.
     text_color: Option<Hsla>,
     /// The opacity of the child, which its own paint scope applies and this wrapper has to repeat.
@@ -139,9 +146,13 @@ impl Element for Outlined {
         let half_side = f64::from(f32::from(bounds.size.width.min(bounds.size.height))) / 2.0;
         let base = self.radius.min(half_side);
         match style {
+            OutlineStyleSpec::Auto if matches!(self.ring, Some(Ring::Select)) => {
+                let outer = bounds.dilate(px(offset as f32));
+                self.paint_band(window, outer, 0.0, 2.0, color, BorderStyle::Solid);
+            }
             OutlineStyleSpec::Auto => {
                 // The radii of the halo and of the dark band, fitted to Chromium 153.
-                let (halo, dark) = if let Some(kind) = self.ring {
+                let (halo, dark) = if let Some(Ring::Toggle(kind)) = self.ring {
                     let long_side = bounds.size.width.max(bounds.size.height);
                     let control = match kind {
                         ToggleKind::Checkbox => 2.0,
@@ -269,6 +280,59 @@ mod tests {
         let mut scene = scene_of(cx, tree_of(&props));
 
         assert_eq!(bands(&mut scene)[0].radius, 0.);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::at_the_box("0px", 0.)]
+    #[case::offset("3px", 3.)]
+    fn the_automatic_ring_of_a_native_select_is_a_2px_square_band(
+        cx: &mut TestAppContext,
+        offset: &str,
+        grow: f32,
+    ) {
+        let mut tree = VirtualTree::new();
+        let root = boxed(&mut tree, None, 200., 200.);
+        let select = tree.create_node("select").unwrap();
+        tree.append_child(root, select).unwrap();
+        for (key, value) in [
+            ("outline_style", "auto"),
+            ("outline_color", "#ff0000"),
+            ("outline_offset", offset),
+        ] {
+            set_style(&mut tree, select, key, value).unwrap();
+        }
+
+        let mut scene = scene_of(cx, tree);
+
+        let frame = scene.probe.layouts.borrow()[&select].bounds;
+        let ring = bands(&mut scene).pop().unwrap();
+        assert_eq!(
+            ring,
+            Band {
+                bounds: (
+                    -grow,
+                    -grow,
+                    f32::from(frame.size.width) + 2. * grow,
+                    f32::from(frame.size.height) + 2. * grow
+                ),
+                width: 2.,
+                radius: 0.,
+                dashed: false,
+                color: color(0xff0000),
+            }
+        );
+    }
+
+    #[gpui::test]
+    fn a_select_without_appearance_takes_the_generic_auto_ring(cx: &mut TestAppContext) {
+        let props = [("appearance", "none"), ("outline_style", "auto")];
+        let tree = select_page(&[], &props, &LABELS);
+
+        let mut scene = scene_of(cx, tree);
+
+        let widths: Vec<f32> = bands(&mut scene).iter().map(|band| band.width).collect();
+        assert_eq!(widths, [1., 2.]);
     }
 
     #[gpui_cases]

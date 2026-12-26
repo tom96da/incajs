@@ -218,7 +218,10 @@ fn node(
     let source = document.tree().get(spec.id)?;
     let (text, role, name, description, states) = match &spec.tag {
         ElementTag::Text(content) => (Some(content.to_string()), None, None, None, None),
-        ElementTag::Container | ElementTag::TextControl { .. } | ElementTag::Toggle(_) => (
+        ElementTag::Container
+        | ElementTag::TextControl { .. }
+        | ElementTag::Toggle(_)
+        | ElementTag::Select(_) => (
             None,
             document.role(spec.id).map(|role| role.as_str().to_owned()),
             Some(document.accessible_name(spec.id)),
@@ -400,6 +403,30 @@ mod tests {
 
         assert_eq!(snap.bounds, unit(input));
         assert_eq!(snap.text, None);
+    }
+
+    #[test]
+    fn a_select_snapshots_as_a_combobox_without_option_nodes() {
+        let (_, node) = snapshot_of_one(
+            "select",
+            |tree, id| {
+                tree.set_attribute(id, "aria-label", "fruit").unwrap();
+                tree.set_attribute(id, "required", "").unwrap();
+                add(tree, id, "option");
+            },
+            &mut no_bounds,
+        );
+
+        assert_eq!(
+            (node.tag.as_str(), node.role.as_deref()),
+            ("select", Some("combobox"))
+        );
+        assert_eq!(node.name.as_deref(), Some("fruit"));
+        assert_eq!(
+            serde_json::to_string(&node.states).unwrap(),
+            r#"{"required":true}"#
+        );
+        assert_eq!(node.children, []);
     }
 
     #[test]
