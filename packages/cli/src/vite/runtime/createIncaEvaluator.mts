@@ -12,6 +12,20 @@ import {
 } from "vite/module-runner";
 import type { EvaluatedModuleNode, ModuleEvaluator, ModuleRunnerContext } from "vite/module-runner";
 
+/**
+ * Gives a module an `import.meta` that ignores a write to `hot`, so the runner's context stays.
+ * Import analysis prepends `import.meta.hot = createHotContext(url)`, which the shim cannot honor.
+ * @param context - the context the runner evaluates a module with
+ * @returns `context` with that `import.meta`
+ */
+export function withRunnerHot(context: ModuleRunnerContext): ModuleRunnerContext {
+  const meta = new Proxy(context[ssrImportMetaKey], {
+    set: (target, key, value, receiver) =>
+      key === "hot" || Reflect.set(target, key, value, receiver),
+  });
+  return { ...context, [ssrImportMetaKey]: meta };
+}
+
 // The cast gives the base class the `ModuleEvaluator` signature, which carries the module.
 /** Runs each module through `__inca_dev__.compile`. */
 class IncaEvaluator extends (ESModulesEvaluator as new () => ModuleEvaluator) {
@@ -48,7 +62,8 @@ class IncaEvaluator extends (ESModulesEvaluator as new () => ModuleEvaluator) {
       module.id.replaceAll("\0", "\\u0000"),
     );
 
-    await initModule(...keys.map((key) => context[key]));
+    const own = withRunnerHot(context);
+    await initModule(...keys.map((key) => own[key]));
 
     Object.seal(context[ssrModuleExportsKey]);
   }

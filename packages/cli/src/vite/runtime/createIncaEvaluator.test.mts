@@ -12,7 +12,7 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import type { EvaluatedModuleNode, ModuleRunnerContext } from "vite/module-runner";
 
-import { createIncaEvaluator } from "./createIncaEvaluator.mts";
+import { createIncaEvaluator, withRunnerHot } from "./createIncaEvaluator.mts";
 
 const KEYS = [
   ssrModuleExportsKey,
@@ -28,10 +28,13 @@ const module = {
   url: "/src/App.vue?t=1",
 } as unknown as Readonly<EvaluatedModuleNode>;
 
-/** A context whose values are their own key names, except the exports object. */
+/** A context whose values are their own key names, except the exports object and `import.meta`. */
 function contextWith(exports: object): ModuleRunnerContext {
   return Object.fromEntries(
-    KEYS.map((key) => [key, key === ssrModuleExportsKey ? exports : key]),
+    KEYS.map((key) => [
+      key,
+      key === ssrModuleExportsKey ? exports : key === ssrImportMetaKey ? {} : key,
+    ]),
   ) as unknown as ModuleRunnerContext;
 }
 
@@ -91,7 +94,9 @@ describe("createIncaEvaluator", () => {
 
     await createIncaEvaluator().runInlinedModule(contextWith({}), "", module);
 
-    expect(args).toEqual(KEYS.map((key) => (key === ssrModuleExportsKey ? {} : key)));
+    expect(args).toEqual(
+      KEYS.map((key) => (key === ssrModuleExportsKey || key === ssrImportMetaKey ? {} : key)),
+    );
   });
 
   it("seals the exports object once the module has run", async () => {
@@ -118,5 +123,54 @@ describe("createIncaEvaluator", () => {
         "this code needs a host that compiles modules for the development protocol. start the app with `inca dev`",
       ),
     );
+  });
+});
+
+describe("withRunnerHot", () => {
+  /** An `import.meta` like the runner's: `hot` is an accessor that keeps what is assigned. */
+  function runnerMeta(): { url: string; hot?: unknown } {
+    let stored: unknown = "runner context";
+    return Object.defineProperty({ url: "/a.mts" }, "hot", {
+      enumerable: true,
+      get: () => stored,
+      set: (value) => {
+        stored = value;
+      },
+    });
+  }
+
+  function metaOf(meta: object): { url: string; hot?: unknown; extra?: unknown } {
+    const context = { [ssrImportMetaKey]: meta } as unknown as ModuleRunnerContext;
+    return withRunnerHot(context)[ssrImportMetaKey] as ReturnType<typeof metaOf>;
+  }
+
+  it("keeps the runner's hot context when a module assigns hot", () => {
+    const meta = runnerMeta();
+    const own = metaOf(meta);
+
+    own.hot = undefined;
+
+    expect(own.hot).toBe("runner context");
+    expect(meta.hot).toBe("runner context");
+  });
+
+  it("reads, sets and lists the other members as the runner's import.meta does", () => {
+    const meta = runnerMeta();
+    const own = metaOf(meta);
+
+    own.extra = 1;
+
+    expect(own.url).toBe("/a.mts");
+    expect((meta as { extra?: unknown }).extra).toBe(1);
+    expect(Object.keys(own)).toEqual(["url", "hot", "extra"]);
+  });
+
+  it("leaves the other context values as they are", () => {
+    const exports = {};
+    const context = { [ssrModuleExportsKey]: exports, [ssrImportMetaKey]: {} };
+
+    const own = withRunnerHot(context as unknown as ModuleRunnerContext);
+
+    expect(own[ssrModuleExportsKey]).toBe(exports);
   });
 });

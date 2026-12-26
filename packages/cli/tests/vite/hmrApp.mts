@@ -9,10 +9,16 @@ import { build } from "tsdown";
 import { ESModulesEvaluator, ModuleRunner } from "vite/module-runner";
 import { afterAll, afterEach, beforeAll } from "vitest";
 import type { HotPayload } from "vite";
-import type { ModuleRunnerTransport } from "vite/module-runner";
+import type {
+  EvaluatedModuleNode,
+  ModuleEvaluator,
+  ModuleRunnerContext,
+  ModuleRunnerTransport,
+} from "vite/module-runner";
 
 import * as adapterCore from "../../src/adapterCore.mts";
 import { createViteBundler } from "../../src/vite/createBundler.mts";
+import { withRunnerHot } from "../../src/vite/runtime/createIncaEvaluator.mts";
 import tsdownConfig from "../../tsdown.config.mts";
 import { scratchApp, TEST_FRONTEND, TEST_PLUGINS } from "./scratchApp.mts";
 import type { HmrChannel, HmrOptions } from "../../src/types.mts";
@@ -24,6 +30,17 @@ const runtimeEntry = (tsdownConfig.entry as Record<string, string>)["vite-runtim
 /** A stream that drops what it is given. */
 export function discard(): Writable {
   return new Writable({ write: (_chunk, _encoding, callback) => callback() });
+}
+
+/** The stock evaluator, with the `import.meta` that the production evaluator gives a module. */
+class RunnerHotEvaluator extends (ESModulesEvaluator as new () => ModuleEvaluator) {
+  override runInlinedModule(
+    context: ModuleRunnerContext,
+    code: string,
+    module: Readonly<EvaluatedModuleNode>,
+  ): Promise<void> {
+    return super.runInlinedModule(withRunnerHot(context), code, module);
+  }
 }
 
 /**
@@ -43,7 +60,7 @@ export function connectRunner(dispatch: HmrChannel["dispatch"]): {
     },
     send: (data) => dispatch(data),
   };
-  const runner = new ModuleRunner({ transport, hmr: { logger: false } }, new ESModulesEvaluator());
+  const runner = new ModuleRunner({ transport, hmr: { logger: false } }, new RunnerHotEvaluator());
   return { runner, notify: (payload) => onMessage?.(payload) };
 }
 

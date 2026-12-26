@@ -231,7 +231,8 @@ function createIncaHotChannel(
 /**
  * Stubs out `/@vite/client` (the browser HMR client import analysis
  * injects wherever `import.meta.hot` appears). The module runner's own
- * `hot` getter creates the real context instead. The module also re-exports the style helpers
+ * `hot` getter creates the real context, and `withRunnerHot` drops the assignment of this
+ * module's `undefined`. The module also re-exports the style helpers
  * that the development output of a stylesheet imports from it.
  *
  * Vite's built-in `resolve.alias` entry for `/@vite/client` runs before any
