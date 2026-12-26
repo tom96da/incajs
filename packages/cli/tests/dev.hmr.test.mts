@@ -512,6 +512,29 @@ describe("dev with HMR", () => {
     });
   });
 
+  it("passes the abort of dev() to the hmr channel", async () => {
+    const bundler = makeFakeHmrBundler("/unused/entry.js");
+    const hmr = vi.spyOn(bundler, "hmr");
+    const controller = new AbortController();
+    const cwd = await scratch.makeApp({});
+
+    const running = devWithFrontend({
+      cwd,
+      entry: path.join(cwd, "node_modules/.inca/entry.mts"),
+      bundler,
+      hostBin: hmrMockHost,
+      stdout: makeSink().stream,
+      stderr: makeSink().stream,
+      signal: controller.signal,
+    });
+
+    await waitFor(() => expect(hmr).toHaveBeenCalled());
+    controller.abort();
+    await running;
+
+    expect(hmr.mock.calls[0]![0].signal?.aborted).toBe(true);
+  });
+
   /** An app whose `src/App.vue` is the only entry candidate. */
   async function makeAppVue(): Promise<string> {
     const cwd = await scratch.makeApp({});

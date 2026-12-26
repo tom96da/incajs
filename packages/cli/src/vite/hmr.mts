@@ -166,6 +166,48 @@ function isFetchModuleSuccess(payload: HotPayload): boolean {
 }
 
 /**
+ * What names a failure that two transforms of one module share.
+ * @param error - a failed transform's detail
+ * @returns the key
+ */
+function failureKey(error: UpdateError): string {
+  return `${error.id}\0${error.message}`;
+}
+
+/**
+ * Transforms the entry and every local module it imports, directly or through other modules, so
+ * a failure shows before the host asks. A module of a dependency is left to the host's fetch.
+ * @param environment - the environment the host fetches from
+ * @param entryUrl - the url of the app's entry
+ * @param onFailure - receives each failed transform
+ * @param signal - stops the walk before its next module once aborted
+ */
+async function pretransform(
+  environment: DevEnvironment,
+  entryUrl: string,
+  onFailure: (error: UpdateError) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const urls = new Set([entryUrl]);
+  // A set also visits what is added during the loop, once each, so an import cycle ends.
+  for (const url of urls) {
+    if (signal?.aborted) return;
+    try {
+      const result = await environment.transformRequest(url);
+      // The graph's `importedModules` also holds the files a plugin only watches.
+      for (const dep of [...(result?.deps ?? []), ...(result?.dynamicDeps ?? [])]) {
+        const module = await environment.moduleGraph.getModuleByUrl(dep);
+        if (module?.id && path.isAbsolute(module.id) && !module.id.includes("/node_modules/")) {
+          urls.add(module.url);
+        }
+      }
+    } catch (error) {
+      onFailure(error as UpdateError);
+    }
+  }
+}
+
+/**
  * A minimal server-side {@link HotChannel}. `send` relays to `notify`.
  * A `full-reload` payload calls `reload` instead: that needs a fresh
  * `Engine`/`Host`, which only the host's `reload` RPC gives it.
@@ -174,7 +216,8 @@ function isFetchModuleSuccess(payload: HotPayload): boolean {
  * one waiting. It is gated on the module runner's own `fetchModule` response,
  * so a broken edit never reports success ahead of its own failure. Either
  * way the payload is still relayed to the app afterward, since its own
- * pending call may be waiting on it. `dispatch` feeds a payload the app
+ * pending call may be waiting on it. A failure whose key is in `reported` is not passed to
+ * `onError` a second time, and its key leaves the set. `dispatch` feeds a payload the app
  * sent back into `DevEnvironment`'s own `fetchModule`/HMR machinery.
  */
 function createIncaHotChannel(
@@ -183,6 +226,7 @@ function createIncaHotChannel(
   onError: (error: UpdateError) => void,
   onUpdate: (info: { file: string; took: number }) => void,
   changed: { current: { file: string; at: number } | undefined },
+  reported: Set<string>,
 ): { channel: HotChannel; dispatch: (payload: unknown) => void } {
   const listeners = new Map<string, Set<(data: unknown, client: HotChannelClient) => void>>();
   const client: HotChannelClient = { send: outbound };
@@ -197,7 +241,7 @@ function createIncaHotChannel(
     }
     const error = updateErrorOf(payload);
     if (error) {
-      onError(error);
+      if (!reported.delete(failureKey(error))) onError(error);
       changed.current = undefined;
     } else if (isFetchModuleSuccess(payload) && changed.current) {
       onUpdate({ file: changed.current.file, took: Date.now() - changed.current.at });
@@ -289,16 +333,17 @@ const dependencyFiles = new Set([
  * Forwards every other changed file as the `file-changed` event that the HMR support of a
  * frontend plugin expects over the server-wide WebSocket client, which this custom environment
  * doesn't have. Also records when this happened, for `createIncaHotChannel`'s own `onUpdate`
- * timing.
+ * timing, and empties `reported`, since a failure after an edit is a new one.
  *
  * Two plugins share the state. The first runs before every other `hotUpdate`, so the baseline
  * moves even when a plugin's update throws, and each event keeps its own verdict while events
  * of one file overlap. The second runs last, so that emptying the modules cancels the update the
  * other plugins prepared.
  */
-function fileChangedPlugins(changed: {
-  current: { file: string; at: number } | undefined;
-}): Plugin[] {
+function fileChangedPlugins(
+  changed: { current: { file: string; at: number } | undefined },
+  reported: Set<string>,
+): Plugin[] {
   // One hash per file the server has loaded or seen change.
   const hashes = new Map<string, string>();
   // What each event did to its file's hash. The event's options object is the key.
@@ -344,6 +389,7 @@ function fileChangedPlugins(changed: {
           if (verdict === "same" || (verdict === "unseen" && !options.modules.length)) return [];
 
           changed.current = { file: options.file, at: Date.now() };
+          reported.clear();
           this.environment.hot.send({
             type: "custom",
             event: "file-changed",
@@ -359,7 +405,9 @@ function fileChangedPlugins(changed: {
  * Starts a Vite dev server driving the app over its dev channel instead of
  * a browser: a `"client"` environment with a custom {@link HotChannel}
  * standing in for the WebSocket server `server.ws: false` disables. Resolves once the
- * entry has been transformed, so the module graph holds it when the host asks.
+ * entry and the local modules it imports have been transformed or have failed, so the module
+ * graph holds them when the host asks and each failure is already reported. An abort of `signal`
+ * leaves the modules that are still to be transformed.
  */
 export async function hmr(
   core: AdapterCore,
@@ -380,6 +428,7 @@ export async function hmr(
     reload,
     onError,
     onUpdate = () => {},
+    signal,
   }: HmrOptions,
 ): Promise<HmrChannel> {
   const dir = core.workDirOf(cwd, "hmr");
@@ -389,12 +438,15 @@ export async function hmr(
   await writeFile(path.join(dir, CONFIG_FILE_NAME), `${JSON.stringify(config, undefined, 2)}\n`);
 
   const changed: { current: { file: string; at: number } | undefined } = { current: undefined };
+  const reported = new Set<string>();
+  const report = (error: UpdateError): void => onError(faultOfUpdate(core, error));
   const { channel, dispatch } = createIncaHotChannel(
     notify,
     reload,
-    (error) => onError(faultOfUpdate(core, error)),
+    report,
     onUpdate,
     changed,
+    reported,
   );
 
   const server: ViteDevServer = await createServer({
@@ -427,13 +479,14 @@ export async function hmr(
     plugins: [
       ...integrationPlugins(core, plugins, frontend, root),
       shimViteClient(frontend.styleModule),
-      ...fileChangedPlugins(changed),
+      ...fileChangedPlugins(changed, reported),
     ],
   });
   // A retry of a failed start reads every file from disk, also one whose save the watcher missed.
-  server.environments.client.hot.on("inca:retry", () =>
-    server.environments.client.moduleGraph.invalidateAll(),
-  );
+  server.environments.client.hot.on("inca:retry", () => {
+    reported.clear();
+    server.environments.client.moduleGraph.invalidateAll();
+  });
 
   let entryFile: string;
   try {
@@ -448,11 +501,11 @@ export async function hmr(
     throw error;
   }
 
-  try {
-    await server.environments.client.transformRequest(entryIdOf(entry));
-  } catch {
-    // The host's own fetch of the entry reports the failure.
-  }
+  const onFailure = (error: UpdateError): void => {
+    reported.add(failureKey(error));
+    report(error);
+  };
+  await pretransform(server.environments.client, entryIdOf(entry), onFailure, signal);
 
   return {
     entryFile,
