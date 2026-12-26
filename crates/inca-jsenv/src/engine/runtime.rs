@@ -11,6 +11,7 @@ use std::rc::Rc;
 use inca_jsfence::ScopedCell;
 use rquickjs::{Coerced, Context, Ctx, FromJs, Function, Object, Runtime, Value};
 
+use crate::inspect::settled;
 use crate::limits::{Limits, Watchdog, interrupted, null_under_memory_limit, record_limits};
 use crate::loader::{DiskLoader, DiskResolver};
 use crate::sourcemap::{StackPaths, remap_stack};
@@ -67,27 +68,23 @@ impl EngineError {
                 .flatten();
             return Self {
                 message: named.unwrap_or_else(|| {
-                    thrown
-                        .get::<Coerced<String>>()
-                        .map_or_else(|_| "uncaught, unreadable value".to_owned(), |text| text.0)
+                    settled(thrown.ctx(), thrown.get::<Coerced<String>>())
+                        .map_or_else(|| "uncaught, unreadable value".to_owned(), |text| text.0)
                 }),
                 stack: None,
             };
         };
 
-        let name = object
-            .get::<_, Option<String>>("name")
-            .ok()
+        let name = settled(thrown.ctx(), object.get::<_, Option<String>>("name"))
             .flatten()
             .unwrap_or_else(|| "Error".to_owned());
-        let message = match object.get::<_, Option<String>>("message").ok().flatten() {
-            Some(message) if !message.is_empty() => interrupted(thrown.ctx(), &name, &message)
-                .unwrap_or_else(|| format!("{name}: {message}")),
-            _ => name,
-        };
-        let stack = object
-            .get::<_, Option<String>>("stack")
-            .ok()
+        let message =
+            match settled(thrown.ctx(), object.get::<_, Option<String>>("message")).flatten() {
+                Some(message) if !message.is_empty() => interrupted(thrown.ctx(), &name, &message)
+                    .unwrap_or_else(|| format!("{name}: {message}")),
+                _ => name,
+            };
+        let stack = settled(thrown.ctx(), object.get::<_, Option<String>>("stack"))
             .flatten()
             .filter(|stack| !stack.trim().is_empty())
             .map(|stack| remap_stack(thrown.ctx(), stack.trim_end()));
@@ -386,6 +383,8 @@ mod tests {
 
     use std::fs;
 
+    use rstest::rstest;
+
     use super::*;
     use crate::tests::ScratchDir;
 
@@ -522,6 +521,73 @@ mod tests {
 
         assert_eq!(first.message(), "Error: first");
         assert_eq!(second.message(), "Error: second");
+    }
+
+    #[rstest]
+    #[case::message(
+        r"
+            const error = new TypeError();
+            Object.defineProperty(error, 'message', {
+                get() {
+                    throw 1;
+                },
+            });
+            throw error;
+        ",
+        "TypeError"
+    )]
+    #[case::name(
+        r"
+            const error = new Error('x');
+            Object.defineProperty(error, 'name', {
+                get() {
+                    throw 1;
+                },
+            });
+            throw error;
+        ",
+        "Error: x"
+    )]
+    #[case::to_string(
+        r"
+            throw {
+                toString() {
+                    throw 1;
+                },
+            };
+        ",
+        "uncaught, unreadable value"
+    )]
+    fn a_failed_read_of_a_thrown_value_leaves_nothing_pending(
+        #[case] source: &str,
+        #[case] message: &str,
+    ) {
+        let engine = Engine::new().unwrap();
+        let err = engine.eval::<()>(source).unwrap_err();
+
+        assert_eq!(err.message(), message);
+        assert!(!engine.with(|ctx| ctx.has_exception()));
+    }
+
+    #[test]
+    fn a_stack_that_cannot_be_read_is_no_stack() {
+        let engine = Engine::new().unwrap();
+        let err = engine
+            .eval::<()>(
+                r"
+                    const error = new Error('x');
+                    Object.defineProperty(error, 'stack', {
+                        get() {
+                            throw 1;
+                        },
+                    });
+                    throw error;
+                ",
+            )
+            .unwrap_err();
+
+        assert_eq!(err.stack(), None);
+        assert!(!engine.with(|ctx| ctx.has_exception()));
     }
 
     #[test]
