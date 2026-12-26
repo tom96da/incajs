@@ -9,6 +9,7 @@ use std::iter::successors;
 use std::rc::Rc;
 
 use inca_node::tree::{NodeId, VirtualTree};
+use inca_style::MatchFocus;
 
 use super::hidden::Exclusion;
 use super::{AriaReferences, hidden_from_rendering};
@@ -109,7 +110,7 @@ impl DocumentState {
                     // `aria-hidden` above the element does not count, as it leaves that place.
                     || tree
                         .ancestors(element)
-                        .any(|id| hidden_from_rendering(tree, &self.style, id))
+                        .any(|id| hidden_from_rendering(tree, &self.style, id, MatchFocus::Drawn))
                 {
                     continue;
                 }

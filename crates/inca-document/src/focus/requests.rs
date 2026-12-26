@@ -115,11 +115,13 @@ impl FocusModel {
             },
             platform: self.observed,
         };
+        // The focus before any move of this frame.
+        let focus = self.held_match_focus(tree);
         if let Some(owed) = self.blur_owed.take() {
             draft.blur_if(owed);
         }
         for node_id in std::mem::take(&mut self.tab_dirty) {
-            match Self::tab_index_of(tree, cache, node_id) {
+            match Self::tab_index_of(tree, cache, node_id, focus) {
                 Some(_) => {
                     self.tracked.insert(node_id);
                     draft.plan.gained.push(node_id);
@@ -156,9 +158,14 @@ impl FocusModel {
         for (position, request) in pending.into_iter().enumerate() {
             let from = replay.node;
             // Only a node that takes focus gets it.
-            let focused = self.replay_request(tree, &mut replay, &request, |node| {
-                self.tracked.contains(&node)
-            });
+            let focused = self.replay_request(tree, cache, &mut replay, &request);
+            // A change of state can let a node take focus before a re-check gave it a handle.
+            if let Some(node) = focused
+                && self.tracked.insert(node)
+            {
+                draft.plan.gained.push(node);
+                draft.plan.lost.retain(|&lost| lost != node);
+            }
             // A later request of this frame may move the focus off the node again.
             if let Some(node) = focused.filter(|&node| Some(node) != from) {
                 self.radio.record_moved(tree, node, position);
@@ -463,7 +470,7 @@ mod tests {
         model.request_focus(first, false);
         let _ = applied(&mut model, &tree, &mut surface);
         set_style(&mut tree, first, "visibility", "hidden").unwrap();
-        model.mark_style_dirty(&tree, first, "visibility");
+        model.mark_tab_dirty(first);
 
         assert_eq!(
             applied(&mut model, &tree, &mut surface),
@@ -472,7 +479,7 @@ mod tests {
         assert!(!surface.handles.contains(&first));
 
         set_style(&mut tree, first, "visibility", "visible").unwrap();
-        model.mark_style_dirty(&tree, first, "visibility");
+        model.mark_tab_dirty(first);
         model.request_focus(first, false);
 
         assert_eq!(
@@ -634,7 +641,7 @@ mod tests {
 
         let _released = document.destroy_node(&mut RecordingView::default(), ids["a"]);
 
-        assert!(!document.focus.has_queued_work());
+        assert!(document.focus.pending.is_empty());
         assert_eq!(after_frame(&mut document).0, None);
         assert_eq!(*lines.borrow(), Vec::<String>::new());
     }

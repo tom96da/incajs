@@ -9,6 +9,7 @@ use std::iter::successors;
 
 use inca_node::form::is_actually_disabled;
 use inca_node::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree};
+use inca_style::MatchFocus;
 
 use super::TabIndex;
 use super::hidden_from_rendering;
@@ -229,7 +230,8 @@ pub(crate) fn first_child_named(
 pub(super) fn is_focusable(state: &DocumentState, id: NodeId, element: &VirtualNode) -> bool {
     let tree = state.tree();
     let kind = tree.explicit_tab_index(id).is_some() || takes_focus_by_default(tree, id, element);
-    kind && !hidden_from_rendering(tree, state.style(), id) && !is_actually_disabled(tree, id)
+    kind && !hidden_from_rendering(tree, state.style(), id, MatchFocus::Drawn)
+        && !is_actually_disabled(tree, id)
 }
 
 /// Whether `element` keeps a role that a presentational role or ancestor would take away. It does

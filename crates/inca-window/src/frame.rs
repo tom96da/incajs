@@ -39,7 +39,7 @@ impl EventDispatcher {
         if self
             .cells
             .document
-            .with(|document, ()| document.focus().has_queued_work(), ())
+            .with(|document, ()| document.has_queued_focus_work(), ())
         {
             window.request_animation_frame();
         }

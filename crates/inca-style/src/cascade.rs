@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::selector::{NodeKeys, StateFlags};
+use crate::selector::{MatchFocus, NodeKeys, StateFlags};
 use crate::shorthand::{apply, shorthands_first};
 use crate::spec::{ElementSpec, build_spec};
 use crate::stylesheet::{Rule, StyleSheet};
@@ -47,10 +47,14 @@ impl Default for StyleCache {
 struct Collected {
     /// The generation of the tree the cache was built for.
     generation: Option<u64>,
+    /// Grows when the sheets change.
+    revision: u64,
     /// The sheets in tree order.
     sheets: Vec<Rc<StyleSheet>>,
     /// The state flags of the rules of every sheet.
     flags: StateFlags,
+    /// Whether a rule with a pseudo-class declares `display` or `visibility`.
+    hides_by_state: bool,
     /// The text each `<style>` element had when its sheet was parsed.
     parsed: HashMap<NodeId, (String, Rc<StyleSheet>)>,
     /// The warning lines of the parses nobody has taken yet.
@@ -119,6 +123,25 @@ impl StyleCache {
             .fold(StateFlags::default(), |all, rule| {
                 all.merge(rule.selectors.flags())
             });
+        cache.hides_by_state = std::iter::once(&self.user_agent)
+            .chain(sheets.iter().map(|sheet| &**sheet))
+            .flat_map(|sheet| &sheet.rules)
+            .any(|rule| {
+                rule.selectors.flags().state
+                    && rule
+                        .declarations
+                        .iter()
+                        .any(|(key, _)| matches!(key.as_str(), "display" | "visibility"))
+            });
+        // A kept parse is the same `Rc`, so this compares the elements and their texts.
+        let as_ptr = |sheet: &Rc<StyleSheet>| Rc::as_ptr(sheet);
+        if !sheets
+            .iter()
+            .map(as_ptr)
+            .eq(cache.sheets.iter().map(as_ptr))
+        {
+            cache.revision += 1;
+        }
         cache.sheets = sheets;
         cache.parsed = parsed;
     }
@@ -138,10 +161,25 @@ impl StyleCache {
         spec
     }
 
+    /// A number that grows when the connected `<style>` elements or their text change.
+    #[must_use]
+    pub fn sheet_revision(&self, tree: &VirtualTree) -> u64 {
+        self.refresh(tree);
+        self.collected.borrow().revision
+    }
+
     /// Whether a connected `<style>` rule names `:hover` or `:active`.
     #[must_use]
     pub fn uses_pointer_state(&self, tree: &VirtualTree) -> bool {
         self.sheet_flags(tree).pointer
+    }
+
+    /// Whether a rule that names a pseudo-class declares `display` or `visibility`, so a change of
+    /// state can show or hide a node.
+    #[must_use]
+    pub fn hides_by_state(&self, tree: &VirtualTree) -> bool {
+        self.refresh(tree);
+        self.collected.borrow().hides_by_state
     }
 
     /// The state flags of the user agent sheet and the connected sheets.
@@ -164,6 +202,16 @@ impl StyleCache {
     /// node's own map.
     #[must_use]
     pub fn computed_style<'a>(&self, tree: &'a VirtualTree, id: NodeId) -> Cow<'a, StyleMap> {
+        self.computed_style_with(tree, id, MatchFocus::Drawn)
+    }
+
+    /// [`Self::computed_style`] with `focus` for `:focus`, `:focus-visible` and `:focus-within`.
+    pub(crate) fn computed_style_with<'a>(
+        &self,
+        tree: &'a VirtualTree,
+        id: NodeId,
+        focus: MatchFocus,
+    ) -> Cow<'a, StyleMap> {
         let Some(node) = tree.get(id) else {
             return Cow::Owned(StyleMap::new());
         };
@@ -184,7 +232,7 @@ impl StyleCache {
             sheet.index.candidates(&keys, &mut candidates);
             for &rule_index in &candidates {
                 let rule = &sheet.rules[rule_index];
-                if let Some(specificity) = rule.selectors.specificity_of_match(tree, id) {
+                if let Some(specificity) = rule.selectors.specificity_of_match(tree, id, focus) {
                     matched.push((author, specificity, sheet_index, rule_index, rule));
                 }
             }
@@ -246,6 +294,17 @@ mod tests {
         f.sheet(css);
 
         assert!(!f.cache.uses_pointer_state(&f.tree));
+    }
+
+    #[rstest]
+    #[case::own(".a:empty + b")]
+    #[case::negated(":not(:empty)")]
+    #[case::nested_in_has("div:has(:empty)")]
+    fn a_rule_that_names_empty_can_hide_by_state(#[case] selector: &str) {
+        let mut f = Fixture::new();
+        f.sheet(&format!("{selector} {{ display: none }}"));
+
+        assert!(f.cache.hides_by_state(&f.tree));
     }
 
     #[rstest]
@@ -355,6 +414,19 @@ mod tests {
 
         assert_eq!(before, None);
         assert_eq!(f.computed(a, "width"), Some(text("2px")));
+    }
+
+    #[test]
+    fn the_sheet_revision_grows_only_when_the_sheet_text_changes() {
+        let mut f = Fixture::new();
+        let (_, text_node) = f.sheet(".a { width: 1px }");
+        let first = f.cache.sheet_revision(&f.tree);
+        f.tree.set_data(text_node, ".a { width: 1px }").unwrap();
+        let same = f.cache.sheet_revision(&f.tree);
+        f.tree.set_data(text_node, ".a { width: 2px }").unwrap();
+
+        assert_eq!(same, first);
+        assert!(f.cache.sheet_revision(&f.tree) > first);
     }
 
     #[test]
@@ -634,7 +706,10 @@ mod tests {
         for id in [f.root, section, a, b] {
             let computed = f.cache.computed_style(&f.tree, id);
             for rule in &sheet.rules {
-                let matches = rule.selectors.specificity_of_match(&f.tree, id).is_some();
+                let matches = rule
+                    .selectors
+                    .specificity_of_match(&f.tree, id, MatchFocus::Drawn)
+                    .is_some();
                 for (key, _) in &rule.declarations {
                     assert_eq!(computed.contains_key(key), matches, "{id} {key}");
                 }

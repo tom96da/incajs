@@ -276,10 +276,11 @@ pub(super) fn specificity_of_match(
     list: &SelectorList<Impl>,
     tree: &VirtualTree,
     id: NodeId,
+    focus: MatchFocus,
 ) -> Option<u32> {
     let element = Node::of(tree, id)?;
     let mut caches = SelectorCaches::default();
-    let mut context = matching_context(&mut caches, Some(element.opaque()), MatchFocus::Drawn);
+    let mut context = matching_context(&mut caches, Some(element.opaque()), focus);
     list.slice()
         .iter()
         .filter(|selector| matches_selector_one(selector, 0, None, element, &mut context))

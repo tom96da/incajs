@@ -15,11 +15,11 @@ impl FocusModel {
     /// [`Self::press_start`]). Past the last stop nothing holds focus, and the next Tab starts over
     /// at the first. A move that finds no stop forgets where it started. The transition is
     /// reported by the next [`Self::plan_frame`]. Returns the node that takes focus and a plan that
-    /// changes no handle. The move also drops the scroll requests of earlier focus calls. From a
-    /// node that no longer takes focus, the move goes to the nearest stop after its place in tree
-    /// order (before it when `backward`), or forward with none after it to the first stop. A radio
-    /// button group has one stop, its checked member or else the one focused last, and every member
-    /// is a stop while it has neither.
+    /// gains its handle when it has none yet. The move also drops the scroll requests of earlier
+    /// focus calls. From a node that no longer takes focus, the move goes to the nearest stop after
+    /// its place in tree order (before it when `backward`), or forward with none after it to the
+    /// first stop. A radio button group has one stop, its checked member or else the one focused
+    /// last, and every member is a stop while it has neither.
     pub fn plan_tab(
         &mut self,
         tree: &VirtualTree,
@@ -28,6 +28,7 @@ impl FocusModel {
         backward: bool,
     ) -> (Option<NodeId>, FocusPlan) {
         let focused = self.held();
+        let focus = self.held_match_focus(tree);
         let start = if focused.is_none() { self.start } else { None };
         let mut stops = Vec::new();
         let from = start.map(Start::node).or(focused);
@@ -38,8 +39,8 @@ impl FocusModel {
             if from == Some(id) {
                 from_at = Some(stops.len());
             }
-            if self.tracked.contains(&id)
-                && let Some(index) = Self::tab_index_of(tree, cache, id)
+            if self.focusable_after_frame(tree, cache, id, focus)
+                && let Some(index) = Self::tab_index_of(tree, cache, id, focus)
             {
                 stops.push((id, index));
             }
@@ -65,11 +66,21 @@ impl FocusModel {
         }
         self.record_planned(tree, target);
         let plan = FocusPlan {
+            gained: self.track(target),
             steps: vec![target.map_or(FocusStep::Blur, FocusStep::Focus)],
             reveal: FocusReveal::Replace(None),
             ..FocusPlan::default()
         };
         (target, plan)
+    }
+
+    /// Tracks `target`, so that a later re-check can take its handle back. Returns it when it had
+    /// none, for the plan that focuses it to gain one.
+    pub(super) fn track(&mut self, target: Option<NodeId>) -> Vec<NodeId> {
+        target
+            .into_iter()
+            .filter(|&id| self.tracked.insert(id))
+            .collect()
     }
 }
 
@@ -142,7 +153,9 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use crate::tests::{BODY, DOCUMENT_ELEMENT, FakeWindow, apply_frame, rooted_tree, tracked};
+    use crate::tests::{
+        BODY, DOCUMENT_ELEMENT, FakeWindow, Shown, apply_frame, rooted_tree, tracked,
+    };
     use rstest::rstest;
 
     // Nodes 1 to 6 have tabindex 3, 1, 0, 0, -1 and the largest value.
@@ -503,5 +516,59 @@ mod tests {
             crate::tests::tab(&mut model, &tree, &mut surface, false),
             Some(ids[2])
         );
+    }
+
+    /// A shown page with the focused `a`, then `b`, which the class `h` hides, and `c`.
+    fn three_with_a_hidden_b() -> Shown {
+        let mut shown = Shown::new(concat!(
+            "<style>.h { display: none }</style>",
+            "<button id=a></button><button id=b class=h></button><button id=c></button>"
+        ));
+        shown.focus("a");
+        shown
+    }
+
+    #[rstest]
+    #[case::shown("b", "", "b")]
+    #[case::hidden("c", "h", "none")]
+    fn tab_after_a_class_write_and_before_a_frame_sees_it(
+        #[case] id: &str,
+        #[case] class: &str,
+        #[case] want: &str,
+    ) {
+        let mut shown = three_with_a_hidden_b();
+        let node = shown.id(id);
+        shown.document.set_attribute(node, "class", class).unwrap();
+
+        assert_eq!(shown.tab(false), want);
+    }
+
+    #[rstest]
+    #[case::untracked("", &["b"])]
+    #[case::tracked("h", &[])]
+    fn a_tab_plan_gains_the_target_without_a_handle(#[case] class: &str, #[case] gained: &[&str]) {
+        let mut shown = three_with_a_hidden_b();
+        let b = shown.id("b");
+        shown.document.set_attribute(b, "class", class).unwrap();
+        shown.document.observe_focus(shown.window.focus);
+
+        let (_, plan) = shown.document.plan_tab(false);
+
+        let want: Vec<NodeId> = gained.iter().map(|name| shown.id(name)).collect();
+        assert_eq!(plan.gained, want);
+        assert!(shown.document.focus().has_queued_work());
+    }
+
+    #[test]
+    fn a_tab_target_that_is_hidden_again_before_the_frame_loses_focus() {
+        let mut shown = three_with_a_hidden_b();
+        let b = shown.id("b");
+        shown.document.set_attribute(b, "class", "").unwrap();
+        shown.tab(false);
+
+        shown.document.set_attribute(b, "class", "h").unwrap();
+        shown.frame();
+
+        assert_eq!(shown.window.focus, None);
     }
 }

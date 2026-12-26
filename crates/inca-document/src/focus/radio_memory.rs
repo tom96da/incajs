@@ -94,18 +94,13 @@ impl FocusModel {
         key: &RadioKey,
         node: NodeId,
     ) {
+        let mut replay = self.replay_from(tree, self.held());
         let queued = self
             .pending
             .iter()
-            .rev()
-            .filter_map(|request| {
-                request
-                    .targets()
-                    .iter()
-                    .copied()
-                    .find(|&target| Self::tab_index_of(tree, cache, target).is_some())
-            })
-            .find(|&target| radio_key(tree, target).as_ref() == Some(key));
+            .filter_map(|request| self.replay_request(tree, cache, &mut replay, request))
+            .filter(|&target| radio_key(tree, target).as_ref() == Some(key))
+            .last();
         if queued.or_else(|| self.radio.radio_focused.get(key).copied()) == Some(node) {
             self.forget_radio_group(tree, key);
         }

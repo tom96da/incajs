@@ -8,7 +8,9 @@ use std::iter::successors;
 
 use crate::DocumentState;
 use inca_node::tree::{NodeId, VirtualNode, VirtualTree};
-use inca_style::{StyleCache, is_display_none, is_drawn_kind, is_invisible};
+use inca_style::{
+    MatchFocus, StyleCache, is_display_none_with, is_drawn_kind, is_invisible, is_invisible_with,
+};
 
 /// Why a node is left out of the accessibility tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,7 +58,7 @@ impl DocumentState {
         let document = self.document();
         let exempt = [tree.html_element(document), tree.body_element(document)];
         let test_aria = focused != Some(node);
-        if hidden_in_chain(tree, &self.style, node)
+        if hidden_in_chain(tree, &self.style, node, MatchFocus::Drawn)
             || (test_aria
                 && successors(Some(node), |&id| parent(id))
                     .any(|id| tree.get(id).is_some_and(aria_hidden) && !exempt.contains(&Some(id))))
@@ -72,16 +74,26 @@ impl DocumentState {
 
 /// Whether `node` or an ancestor is not drawn, is `inert` or has `display: none`, or `node`
 /// itself is invisible.
-pub(crate) fn hidden_from_rendering(tree: &VirtualTree, style: &StyleCache, node: NodeId) -> bool {
-    hidden_in_chain(tree, style, node) || is_invisible(tree, style, node)
+pub(crate) fn hidden_from_rendering(
+    tree: &VirtualTree,
+    style: &StyleCache,
+    node: NodeId,
+    focus: MatchFocus,
+) -> bool {
+    hidden_in_chain(tree, style, node, focus) || is_invisible_with(tree, style, node, focus)
 }
 
 /// The part of [`hidden_from_rendering`] that hides a whole subtree.
-fn hidden_in_chain(tree: &VirtualTree, style: &StyleCache, node: NodeId) -> bool {
+fn hidden_in_chain(
+    tree: &VirtualTree,
+    style: &StyleCache,
+    node: NodeId,
+    focus: MatchFocus,
+) -> bool {
     tree.ancestors(node).any(|id| {
         tree.get(id).is_some_and(|element| {
             !is_drawn_kind(element) || element.attributes().contains_key("inert")
-        }) || is_display_none(tree, style, id)
+        }) || is_display_none_with(tree, style, id, focus)
     })
 }
 

@@ -27,6 +27,7 @@ impl FocusModel {
     ) -> (Option<NodeId>, FocusPlan) {
         let members = radio_group(tree, node);
         let len = members.len();
+        let focus = self.held_match_focus(tree);
         let target = members
             .iter()
             .position(|&member| member == node)
@@ -34,8 +35,8 @@ impl FocusModel {
                 (1..len)
                     .map(|step| members[(at + if forward { step } else { len - step }) % len])
                     .find(|&member| {
-                        self.tracked.contains(&member)
-                            && Self::tab_index_of(tree, cache, member).is_some()
+                        self.focusable_after_frame(tree, cache, member, focus)
+                            && Self::tab_index_of(tree, cache, member, focus).is_some()
                     })
             });
         self.record_planned(tree, target);
@@ -45,6 +46,7 @@ impl FocusModel {
         self.last_input = LastInput::Keyboard;
         self.indicate(target, true);
         let plan = FocusPlan {
+            gained: self.track(Some(target)),
             steps: vec![FocusStep::Focus(target)],
             reveal: FocusReveal::Replace(None),
             ..FocusPlan::default()
@@ -238,5 +240,45 @@ mod tests {
         assert_eq!(shown.tab(false), first);
         shown.frame();
         assert_eq!(shown.tab(false), "r2");
+    }
+
+    #[rstest]
+    #[case::shown(["", "class=h", ""], "", "r2", true)]
+    #[case::hidden(["", "class=x", ""], "h", "r3", false)]
+    fn a_radio_step_after_a_class_write_and_before_a_frame_sees_it(
+        #[case] extra: [&str; 3],
+        #[case] class: &str,
+        #[case] want: &str,
+        #[case] gains: bool,
+    ) {
+        let markup = format!("<style>.h {{ display: none }}</style>{}", radios(extra));
+        let mut shown = Shown::new(&markup);
+        shown.focus("r1");
+        let r2 = shown.id("r2");
+        shown.document.set_attribute(r2, "class", class).unwrap();
+
+        let (target, plan) = shown.document.plan_radio_step(shown.id("r1"), true);
+
+        assert_eq!(shown.name(target), want);
+        assert_eq!(plan.gained, if gains { vec![r2] } else { vec![] });
+    }
+
+    #[test]
+    fn a_radio_step_before_a_frame_sees_a_sheet_change() {
+        let markup = format!(
+            "<style id=s>#r2 {{ display: none }}</style>{}",
+            radios(["", "", ""])
+        );
+        let mut shown = Shown::new(&markup);
+        shown.focus("r1");
+        let style = shown.id("s");
+        shown
+            .document
+            .set_data(shown.document.tree().get(style).unwrap().children()[0], "")
+            .unwrap();
+
+        let (target, _) = shown.document.plan_radio_step(shown.id("r1"), true);
+
+        assert_eq!(shown.name(target), "r2");
     }
 }

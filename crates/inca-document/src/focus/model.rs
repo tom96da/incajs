@@ -9,6 +9,7 @@ use std::collections::{HashSet, VecDeque};
 use inca_node::{NodeId, VirtualTree};
 use inca_style::StyleCache;
 
+use super::follow::Checked;
 use super::{RadioMemory, Start};
 use inca_node::form::input_kind;
 
@@ -128,6 +129,10 @@ pub struct FocusModel {
     pub(super) window_blurred: bool,
     /// Nodes whose `tabindex` changed and wait for the next re-check.
     pub(super) tab_dirty: HashSet<NodeId>,
+    /// Roots of subtrees that wait to be marked in `tab_dirty`.
+    pub(crate) subtree_roots: HashSet<NodeId>,
+    /// What the last re-check saw.
+    pub(super) checked: Checked,
     /// Where the next Tab starts while no node is focused.
     pub(super) start: Option<Start>,
     /// The nodes of a `First` request that the last frames passed over, since they could not take
@@ -138,11 +143,14 @@ pub struct FocusModel {
 }
 
 impl FocusModel {
-    /// Whether a request, a changed `tabindex` or a blur owed by a tree change waits for
-    /// [`Self::plan_frame`].
+    /// Whether a request, a changed `tabindex` or attribute or a blur owed by a tree change waits
+    /// for [`Self::plan_frame`].
     #[must_use]
     pub fn has_queued_work(&self) -> bool {
-        !self.pending.is_empty() || !self.tab_dirty.is_empty() || self.blur_owed.is_some()
+        !self.pending.is_empty()
+            || !self.tab_dirty.is_empty()
+            || !self.subtree_roots.is_empty()
+            || self.blur_owed.is_some()
     }
 
     /// The node holding focus when the window focuses `window_focus`. A node whose focus a tree
@@ -205,28 +213,29 @@ impl FocusModel {
     }
 
     fn replay(&self, tree: &VirtualTree, cache: &StyleCache) -> Replay {
+        let focus = self.held_match_focus(tree);
         let held = self
             .held()
-            .filter(|&id| self.focusable_after_frame(tree, cache, id));
+            .filter(|&id| self.focusable_after_frame(tree, cache, id, focus));
         let mut replay = self.replay_from(tree, held);
         for request in &self.pending {
-            self.replay_request(tree, &mut replay, request, |node| {
-                self.focusable_after_frame(tree, cache, node)
-            });
+            self.replay_request(tree, cache, &mut replay, request);
         }
         replay
     }
 
-    /// Replays `request` on `replay`, a focus only when `takes_focus` holds for its node. Gives
-    /// the node a focus request focused. The query before the frame and the plan of the frame both
-    /// replay the queue with it, so they agree.
+    /// Replays `request` on `replay`, a focus only when its node takes focus with the focus of
+    /// `replay`. Gives the node a focus request focused. The query before the frame and the plan of
+    /// the frame both replay the queue with it, so they agree.
     pub(super) fn replay_request(
         &self,
         tree: &VirtualTree,
+        cache: &StyleCache,
         replay: &mut Replay,
         request: &PendingFocus,
-        takes_focus: impl Fn(NodeId) -> bool,
     ) -> Option<NodeId> {
+        let focus = self.match_focus(replay.node, replay.indicated);
+        let takes_focus = |node| Self::tab_index_of(tree, cache, node, focus).is_some();
         match *request {
             PendingFocus::Focus { node, visible, .. } if takes_focus(node) => {
                 self.replay_focus(tree, replay, node, visible);

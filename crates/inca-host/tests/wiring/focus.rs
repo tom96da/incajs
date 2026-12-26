@@ -7,6 +7,7 @@
 
 #![allow(clippy::unwrap_used)]
 
+use super::support::js_scene;
 use crate::support::rig::{self as wiring, Rig};
 use gpui::{TestAppContext, prelude::*};
 use inca_document::DocumentState;
@@ -480,4 +481,73 @@ fn focusing_a_node_that_takes_no_focus_reaches_no_listener(cx: &mut TestAppConte
     cx.run_until_parked();
 
     assert_eq!(engine.eval::<String>("JSON.stringify(seen)").unwrap(), "[]");
+}
+
+#[gpui::test]
+fn a_tab_right_after_a_class_write_reaches_the_control_it_shows(cx: &mut TestAppContext) {
+    let s = js_scene(cx);
+    s.dispatcher
+        .engine
+        .eval::<()>(&format!(
+            r"
+            const style = __inca_native__.createNode('style')[0].__node_id;
+            const css = __inca_native__.createNode('#text')[0].__node_id;
+            __inca_native__.setCharacterData(css, '.h {{ display: none }}');
+            __inca_native__.appendChild(style, css);
+            __inca_native__.appendChild({parent}, style);
+            __inca_native__.setAttribute({second}, 'class', 'h');
+            ",
+            parent = s.parent,
+            second = s.second,
+        ))
+        .unwrap();
+    s.in_window(cx, |_, window, cx| window.draw(cx).clear(cx));
+    s.focus(cx, s.first);
+
+    s.dispatcher
+        .engine
+        .eval::<()>(&format!(
+            "__inca_native__.setAttribute({}, 'class', '');",
+            s.second
+        ))
+        .unwrap();
+    s.key(cx, "tab", false, false);
+
+    assert_eq!(s.focused(cx), Some(s.second));
+}
+
+#[gpui::test]
+fn a_tab_right_after_space_on_a_checkbox_reaches_the_control_it_shows(cx: &mut TestAppContext) {
+    let s = js_scene(cx);
+    let checkbox = s
+        .dispatcher
+        .engine
+        .eval::<NodeId>(&format!(
+            r"
+            const style = __inca_native__.createNode('style')[0].__node_id;
+            const css = __inca_native__.createNode('#text')[0].__node_id;
+            __inca_native__.setCharacterData(
+                css,
+                '.h {{ display: none }} input:checked ~ .h {{ display: block }}'
+            );
+            __inca_native__.appendChild(style, css);
+            __inca_native__.appendChild({parent}, style);
+            const box = __inca_native__.createNode('input')[0].__node_id;
+            __inca_native__.setAttribute(box, 'type', 'checkbox');
+            __inca_native__.insertBefore({parent}, box, {second});
+            __inca_native__.setAttribute({second}, 'class', 'h');
+            box;
+            ",
+            parent = s.parent,
+            second = s.second,
+        ))
+        .unwrap();
+    s.in_window(cx, |_, window, cx| window.draw(cx).clear(cx));
+    s.focus(cx, checkbox);
+
+    s.key(cx, "space", false, false);
+    s.key(cx, "space", true, false);
+    s.key(cx, "tab", false, false);
+
+    assert_eq!(s.focused(cx), Some(s.second));
 }
