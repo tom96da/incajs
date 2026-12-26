@@ -396,6 +396,22 @@ mod tests {
 
     #[rstest]
     #[case::div_aria_label(r#"<div id="t" aria-label="x"></div>"#)]
+    #[case::tooltip_content(r#"<div id="t" role="tooltip">hello</div>"#)]
+    #[case::tooltip_aria_label(r#"<div id="t" role="tooltip" aria-label="x"></div>"#)]
+    #[case::tooltip_labelledby(
+        r#"<p id="l">x</p><div id="t" role="tooltip" aria-labelledby="l"></div>"#
+    )]
+    #[case::dt_content(r#"<dt id="t">hello</dt>"#)]
+    #[case::dfn_content(r#"<dfn id="t">hello</dfn>"#)]
+    #[case::term_content(r#"<div id="t" role="term">hello</div>"#)]
+    #[case::term_aria_label(r#"<div id="t" role="term" aria-label="x"></div>"#)]
+    #[case::term_labelledby(r#"<p id="l">x</p><div id="t" role="term" aria-labelledby="l"></div>"#)]
+    #[case::dd_content(r#"<dd id="t">hello</dd>"#)]
+    #[case::definition_content(r#"<div id="t" role="definition">hello</div>"#)]
+    #[case::definition_aria_label(r#"<div id="t" role="definition" aria-label="x"></div>"#)]
+    #[case::definition_labelledby(
+        r#"<p id="l">x</p><div id="t" role="definition" aria-labelledby="l"></div>"#
+    )]
     fn a_root_whose_role_prohibits_naming_has_no_name(#[case] markup: &str) {
         assert_eq!(name_of(markup), "");
     }

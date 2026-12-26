@@ -203,16 +203,6 @@ A fixed entry is deleted and its ID is never reused.
   Fix: one helper that defines an own data property and one that builds an array of own elements,
   used by every place.
 
-- **B-434 `tooltip`, `term` and `definition` never have an accessible name**
-  `Units: document · Size: S · Impact: Medium`
-
-  `<div role="tooltip">hello</div>` and `<dt>hello</dt>` get the name `""`, and so do they with
-  `aria-label`. Chromium names a `tooltip` and a `term` (`dt`, `dfn`) from their contents and from
-  `aria-label`, and a `definition` (`dd`) from `aria-label`. The three roles are marked as
-  prohibiting a name (`crates/inca-document/src/semantics/roles.rs`), and the name is `""` before
-  `aria-label` is read. Fix: name `tooltip` and `term` from contents and author, and `definition`
-  from author.
-
 - **B-435 The wiring tests pass when a JS listener throws**
   `Units: host · Size: S · Impact: Medium`
 
