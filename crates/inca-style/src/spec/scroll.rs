@@ -166,10 +166,15 @@ impl StyleSpec {
 
 /// Whether script can scroll `id`: either axis of its used overflow is `hidden`, `scroll` or
 /// `auto`. The document element takes the overflow of the viewport, and a `body` whose overflow
-/// goes to the viewport scrolls nothing.
+/// goes to the viewport scrolls nothing. A node other than the document element scrolls nothing
+/// while it or an ancestor has `display: none` or a hiding `hidden` attribute.
 #[must_use]
 pub fn is_scroll_container(tree: &VirtualTree, cache: &StyleCache, id: NodeId) -> bool {
-    used_style(tree, cache, id).is_scroll_container()
+    let hidden = tree.document_element() != Some(id)
+        && tree
+            .ancestors(id)
+            .any(|id| is_display_none(tree, cache, id));
+    !hidden && used_style(tree, cache, id).is_scroll_container()
 }
 
 #[cfg(test)]
@@ -370,6 +375,28 @@ mod tests {
         for (key, value) in styles {
             set_style(tree, node, *key, *value).unwrap();
         }
+    }
+
+    #[rstest]
+    #[case::own_display_none(2, display_none)]
+    #[case::own_hidden_attribute(2, hidden)]
+    #[case::ancestor_display_none(1, display_none)]
+    #[case::ancestor_hidden_attribute(1, hidden)]
+    fn a_node_that_is_not_displayed_is_no_scroll_container(
+        #[case] at: usize,
+        #[case] hide: fn(&mut VirtualTree, NodeId),
+    ) {
+        let (mut tree, nodes) = chain();
+        set_style(&mut tree, nodes[2], "overflow", "scroll").unwrap();
+        hide(&mut tree, nodes[at]);
+        assert!(!is_scroll_container(&tree, &StyleCache::new(), nodes[2]));
+    }
+
+    #[test]
+    fn the_document_element_stays_a_scroll_container_while_not_displayed() {
+        let (mut tree, [root, ..]) = chain();
+        display_none(&mut tree, root);
+        assert!(is_scroll_container(&tree, &StyleCache::new(), root));
     }
 
     fn source(tree: &VirtualTree) -> Option<NodeId> {

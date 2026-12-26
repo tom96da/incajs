@@ -5,7 +5,9 @@ use gpui::{
     AnyElement, App, BorderStyle, Bounds, Corners, Element, ElementId, GlobalElementId, Hsla,
     InspectorElementId, IntoElement, LayoutId, Pixels, Window, px, quad, transparent_black, white,
 };
-use inca_style::spec::{ElementSpec, ElementTag, OutlineSpec, OutlineStyleSpec, ToggleKind};
+use inca_style::spec::{
+    DisplaySpec, ElementSpec, ElementTag, OutlineSpec, OutlineStyleSpec, ToggleKind,
+};
 
 use super::style::color_from_spec;
 
@@ -13,7 +15,9 @@ use super::style::color_from_spec;
 pub(super) fn outlined(spec: &ElementSpec, element: AnyElement) -> AnyElement {
     match spec.style.outline {
         Some(outline)
-            if spec.visible && (outline.style == OutlineStyleSpec::Auto || outline.width > 0.0) =>
+            if spec.visible
+                && spec.style.display != Some(DisplaySpec::None)
+                && (outline.style == OutlineStyleSpec::Auto || outline.width > 0.0) =>
         {
             Outlined {
                 child: element,
@@ -192,7 +196,7 @@ mod tests {
     use super::*;
     use crate::tests::*;
     use gpui::{Quad, TestAppContext, rgba};
-    use inca_node::tree::VirtualTree;
+    use inca_node::tree::{NodeId, VirtualTree};
     use inca_style::set_style;
     use inca_test_macros::gpui_cases;
 
@@ -560,6 +564,26 @@ mod tests {
         });
 
         assert!(before < left.unwrap().0);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::solid_on_the_top_element(0, "solid")]
+    #[case::auto_on_the_top_element(0, "auto")]
+    #[case::solid_on_a_child(1, "solid")]
+    fn an_element_with_display_none_paints_no_outline(
+        cx: &mut TestAppContext,
+        node: NodeId,
+        style: &str,
+    ) {
+        let mut tree = tree_of(&[]);
+        set_style(&mut tree, node, "outline_style", style).unwrap();
+        set_style(&mut tree, node, "outline_width", "2px").unwrap();
+        set_style(&mut tree, node, "display", "none").unwrap();
+
+        let mut scene = scene_of(cx, tree);
+
+        assert_eq!(bands(&mut scene), []);
     }
 
     /// A root with padding 20 that holds an `input` of `input_type` (node 1) styled `props`.
