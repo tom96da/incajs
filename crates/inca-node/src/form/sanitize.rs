@@ -3,12 +3,11 @@
 
 //! The value sanitization algorithm of each state of an `input`.
 
+use super::decimal::Decimal;
 use super::kind::{InputKind, input_kind};
-use super::value_parse::{
-    Limits, normalize_local_date_time, parse_float, parse_number, step_grid, step_mismatch,
-};
+use super::value_parse::{normalize_local_date_time, parse_number, step_grid};
 use crate::input_text::sanitized;
-use crate::tree::{VirtualNode, shortest_number_text};
+use crate::tree::VirtualNode;
 
 /// The value of `node` that the sanitization algorithm of its `type` state makes of `value`. A node
 /// that is no HTML `input` gets `value` back. `color` turns a text into the value of a Color
@@ -52,33 +51,45 @@ fn trimmed(text: &str) -> String {
 /// The value of a Range `input` for `value`: the default halfway between the minimum and the
 /// maximum for a text that is no number, held between them and on the step grid.
 fn range_value(node: &VirtualNode, value: &str) -> String {
-    let limits = Limits::of(node, InputKind::Range);
-    let (min, max) = (limits.min.unwrap_or(0.0), limits.max.unwrap_or(100.0));
-    let parsed = parse_float(value);
-    let held = parsed.unwrap_or(min + (max - min) / 2.0).clamp(min, max);
-    let mut number = held;
-    if let Some((base, width)) = step_grid(node, InputKind::Range)
-        && step_mismatch(node, InputKind::Range, held)
+    let read = |name| {
+        node.attributes()
+            .get(name)
+            .and_then(|value| Decimal::parse(&value.text()))
+    };
+    let min = read("min").unwrap_or_default();
+    let max = read("max")
+        .unwrap_or_else(|| Decimal::from(100))
+        .max(min.clone());
+    let parsed = Decimal::parse(value);
+    let held = parsed
+        .clone()
+        .unwrap_or_else(|| min.add(&max.sub(&min).half()).rounded())
+        .clamp(min.clone(), max.clone());
+    let mut number = held.clone();
+    if let Some(grid) = step_grid(node, InputKind::Range)
+        && !held.steps_from(&grid.base, &grid.width).1
     {
-        // `round` sends a halfway value away from zero, and it has to go toward positive infinity.
-        let near = base + (((held - base) / width) + 0.5).floor() * width;
+        // The floor of half a width further on sends a halfway value toward positive infinity.
+        let steps = held
+            .add(&grid.width.half())
+            .steps_from(&grid.base, &grid.width)
+            .0;
+        let near = grid.base.add(&grid.width.times(&steps));
         let on_grid = if near < min {
-            near + width
+            near.add(&grid.width)
         } else if near > max {
-            near - width
+            near.sub(&grid.width)
         } else {
             near
         };
-        number = if (min..=max).contains(&on_grid) {
-            on_grid
-        } else {
-            held
-        };
+        if on_grid >= min && on_grid <= max {
+            number = on_grid.rounded();
+        }
     }
-    if parsed == Some(number) {
+    if parsed.as_ref() == Some(&number) {
         value.to_owned()
     } else {
-        shortest_number_text(number)
+        number.text()
     }
 }
 
@@ -199,6 +210,13 @@ mod tests {
     #[case::default_off_the_step("x", &[("step", "30")], "60")]
     #[case::any_step_keeps_the_fraction("2.5", &[("step", "any")], "2.5")]
     #[case::on_the_step_keeps_its_text("2.50", &[("step", "0.5")], "2.50")]
+    #[case::the_same_number_keeps_its_text("50.0", &[], "50.0")]
+    #[case::halfway_of_a_decimal_step_goes_up("0.35", &[("step", "0.1")], "0.4")]
+    #[case::the_float_above_a_step_goes_to_it("0.30000000000000004", &[("step", "0.1")], "0.3")]
+    #[case::default_between_fraction_limits("x", &[("max", "1"), ("step", "any")], "0.5")]
+    #[case::no_step_within_the_limits(
+        "0.5", &[("max", "0.2"), ("step", "1"), ("value", "0.5")], "0.2"
+    )]
     fn a_range_value_is_held_between_its_limits_and_on_its_step(
         #[case] value: &str,
         #[case] attributes: &[(&str, &str)],

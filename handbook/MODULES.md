@@ -52,7 +52,7 @@ The duty of each crate and package, the layers they form and the edges allowed b
 
 | Module | May depend on | Main external dependencies it adds |
 | --- | --- | --- |
-| `inca-node` | none | `html5ever` (markup parsing), `icu_properties` (directionality), `regress` (the `pattern` attribute), `url` (absolute URLs) |
+| `inca-node` | none | `html5ever` (markup parsing), `icu_properties` (directionality), `regress` (the `pattern` attribute), `url` (absolute URLs), `num-bigint` (decimal step arithmetic) |
 | `inca-style` | `inca-node` | `cssparser`, `selectors` |
 | `inca-document` | `inca-node`, `inca-style` | `icu_segmenter`, `unicode-segmentation` |
 | `inca-jsenv` | `inca-jsfence` | `rquickjs` |

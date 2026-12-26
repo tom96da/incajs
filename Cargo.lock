@@ -2908,6 +2908,7 @@ dependencies = [
  "html5ever",
  "icu_properties",
  "indexmap",
+ "num-bigint",
  "regress",
  "rstest",
  "url",

@@ -5,6 +5,7 @@
 
 mod candidate;
 mod checkedness;
+mod decimal;
 mod disabled;
 mod grammar;
 mod kind;
@@ -20,6 +21,7 @@ mod value_parse;
 
 pub use candidate::will_validate;
 pub(crate) use checkedness::{SettledGroup, Touched};
+pub use decimal::Decimal;
 pub use disabled::{
     is_actually_disabled, is_disabled, is_enabled, is_option_disabled, is_read_only_control,
 };
@@ -48,4 +50,6 @@ pub use validity::{
     is_placeholder_shown, is_required, is_user_invalid, is_user_valid, is_valid, validity,
     validity_states,
 };
-pub use value_parse::{Limits, normalize_local_date_time, parse_float, parse_number, step_grid};
+pub use value_parse::{
+    Limits, StepGrid, normalize_local_date_time, parse_float, parse_number, step_grid,
+};

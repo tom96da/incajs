@@ -3,6 +3,7 @@
 
 //! The text of a value: the fixed `en-US` text of a date or time, and the text of a number.
 
+use super::decimal::Decimal;
 use super::kind::InputKind;
 use super::value_parse::{DAY_MS, parse_float, step_grid};
 use crate::tree::{AttributeValue, VirtualNode};
@@ -100,7 +101,8 @@ fn format_week(milliseconds: f64) -> String {
 
 /// Whether the `step` of `node` is no whole number of minutes, which makes a time show seconds.
 pub(super) fn step_shows_seconds(node: &VirtualNode, kind: InputKind) -> bool {
-    step_grid(node, kind).is_some_and(|(_, width)| width % 60_000.0 != 0.0)
+    let (zero, minute) = (Decimal::default(), Decimal::from(60_000));
+    step_grid(node, kind).is_some_and(|grid| !grid.width.steps_from(&zero, &minute).1)
 }
 
 /// A date or time value of `node` in the fixed `en-US` form of its state.

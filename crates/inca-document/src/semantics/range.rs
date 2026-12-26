@@ -49,7 +49,7 @@ impl DocumentState {
                 now: parse_number(kind, &self.text_control_value(node)),
                 min: limits.min,
                 max: limits.max,
-                step: step_grid(element, kind).map(|(_, width)| width),
+                step: step_grid(element, kind).map(|grid| grid.width.to_f64()),
                 text: None,
             }
         } else if element.is_html("progress") {

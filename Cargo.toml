@@ -33,6 +33,7 @@ indexmap = "2.14"
 regress = "0.12.0"
 rquickjs = { version = "0.14.0", default-features = false, features = ["std", "loader", "macro"] }
 log = "0.4"
+num-bigint = "0.4"
 percent-encoding = { version = "2.3", default-features = false, features = ["alloc"] }
 async-channel = "2.5"
 serde = { version = "1", features = ["derive"] }

@@ -24,6 +24,7 @@ name = "inca_node"
 html5ever.workspace = true
 icu_properties.workspace = true
 indexmap.workspace = true
+num-bigint.workspace = true
 regress.workspace = true
 url.workspace = true
 
