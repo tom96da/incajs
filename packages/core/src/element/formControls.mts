@@ -150,6 +150,20 @@ export interface HTMLInputElement extends HTMLElement {
    * @param error - The message, or `""` to clear it.
    */
   setCustomValidity(error: string): void;
+  /**
+   * Raises the value of a number, range, date or time input to a higher step. It fires no event.
+   * @param n - The number of steps. Defaults to `1`.
+   * @throws DOMException named `InvalidStateError` when the `type` of the input has no step, or
+   *   `step` is `any`.
+   */
+  stepUp(n?: number): void;
+  /**
+   * Lowers the value of a number, range, date or time input to a lower step. It fires no event.
+   * @param n - The number of steps. Defaults to `1`.
+   * @throws DOMException named `InvalidStateError` when the `type` of the input has no step, or
+   *   `step` is `any`.
+   */
+  stepDown(n?: number): void;
 }
 
 /** What `setRangeText` selects after it replaces the text. */

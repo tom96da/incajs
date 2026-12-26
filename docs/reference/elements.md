@@ -64,6 +64,7 @@ An `input` is a one-line text field, or for `type` `checkbox` and `radio` a draw
   colors and borders.
 - An arrow key that moves to another radio button fires the `blur` and `focus` of the move after
   the `click` of that button.
+- `valueAsNumber` and `valueAsDate` are missing. Read and write `value`.
 - The caret is a 1px bar in the text color and does not blink. The selection
   is a fixed light blue, and the `placeholder` shows in the text color at half
   opacity.

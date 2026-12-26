@@ -2512,3 +2512,10 @@ A fixed entry is deleted and its ID is never reused.
   `select` without options can be frozen, and a freeze that throws has already made the `select`
   non-extensible and frozen its expando properties. Fix: an upstream change in QuickJS that lets an
   exotic class order its keys and refuse the call.
+
+- **B-476 `input` has no `valueAsNumber` or `valueAsDate`**
+  `Units: bridge,node · Size: M · Impact: Med`
+
+  A script reads `undefined` from both, so `v-model` written from `valueAsNumber` after `stepUp()`
+  clears the field. Fix: add both members to `HTMLInputElement` over the value parsing that the step
+  operations use.

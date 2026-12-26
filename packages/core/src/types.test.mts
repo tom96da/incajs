@@ -146,6 +146,11 @@ describe("the event types", () => {
     }>();
   });
 
+  it("type the step methods of an input element", () => {
+    expectTypeOf<HTMLInputElement["stepUp"]>().toEqualTypeOf<(n?: number) => void>();
+    expectTypeOf<HTMLInputElement["stepDown"]>().toEqualTypeOf<(n?: number) => void>();
+  });
+
   it("type the members of a textarea element", () => {
     expectTypeOf<HTMLTextAreaElement["value"]>().toEqualTypeOf<string>();
     expectTypeOf<HTMLTextAreaElement["rows"]>().toEqualTypeOf<number>();

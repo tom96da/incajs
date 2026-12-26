@@ -2,22 +2,22 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The members of `HTMLInputElement`: `value`, `defaultValue`, `type`, the checkedness members, the
-//! selection members and the validation members.
+//! selection members, the validation members and the step methods.
 
 use std::rc::Rc;
 
-use rquickjs::{Coerced, Ctx, Exception, FromJs, Object, Result as JsResult};
+use rquickjs::{Coerced, Ctx, Exception, FromJs, Object, Result as JsResult, Value};
 
 use inca_document::{DocumentState, ValueModeError};
 use inca_jsenv::class::text_or_empty;
 use inca_jsenv::required_prototype;
 use inca_node::NodeId;
-use inca_node::form::{InputKind, input_kind};
+use inca_node::form::{InputKind, StepCall, StepError, input_kind};
 
 use super::selection::{SelectionTarget, install_selection_members};
 use super::validation::{ValidationTarget, install_validation_members};
 use crate::bindings::Host;
-use crate::bindings::members::accessor;
+use crate::bindings::members::{accessor, method};
 use crate::node::handle::HTML_ELEMENT;
 
 /// The input types that the selection members apply to.
@@ -29,8 +29,8 @@ static INPUT_SELECTION: SelectionTarget = SelectionTarget {
 
 static INPUT_VALIDATION: ValidationTarget = ValidationTarget { tag: "input" };
 
-/// Defines `value`, `defaultValue`, `type`, the checkedness members, the selection members and the
-/// validation members on the prototype of `HTMLInputElement`.
+/// Defines `value`, `defaultValue`, `type`, the checkedness, selection, validation and step members
+/// on the prototype of `HTMLInputElement`.
 pub(crate) fn install_input_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
     let proto = required_prototype(ctx, "HTMLInputElement")?;
     accessor(
@@ -106,6 +106,7 @@ pub(crate) fn install_input_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<
     install_checkedness_members(ctx, host, &proto)?;
     install_type_member(ctx, host, &proto)?;
     install_selection_members(ctx, host, &proto, &INPUT_SELECTION)?;
+    install_step_members(ctx, host, &proto)?;
     install_validation_members(ctx, host, &proto, &INPUT_VALIDATION)
 }
 
@@ -263,6 +264,55 @@ fn install_type_member<'js>(ctx: &Ctx<'js>, host: &Rc<Host>, proto: &Object<'js>
     )
 }
 
+/// Defines `stepUp` and `stepDown`. Neither fires an event.
+fn install_step_members<'js>(ctx: &Ctx<'js>, host: &Rc<Host>, proto: &Object<'js>) -> JsResult<()> {
+    for (name, up) in [("stepUp", true), ("stepDown", false)] {
+        method(
+            ctx,
+            proto,
+            host,
+            name,
+            0,
+            &HTML_ELEMENT,
+            move |ctx, host, node, _, args| {
+                let Some(input) = is_input(host, node) else {
+                    return Ok(());
+                };
+                input_only(ctx, input, node)?;
+                // `n` wraps to 32 bits, and a fraction is cut.
+                let n = match args.first().filter(|value| !value.is_undefined()) {
+                    Some(value) => Coerced::<i32>::from_js(ctx, Value::clone(value))?.0,
+                    None => 1,
+                };
+                let call = StepCall {
+                    up,
+                    n,
+                    by_key: false,
+                };
+                host.document
+                    .with_mut(
+                        |document, (node, call)| document.step_input(node, call, false),
+                        (node, call),
+                    )
+                    .map(drop)
+                    .map_err(|error| step_error(ctx, error))
+            },
+        )?;
+    }
+    Ok(())
+}
+
+/// The `InvalidStateError` of a step that `error` refuses.
+fn step_error(ctx: &Ctx<'_>, error: StepError) -> rquickjs::Error {
+    let message = match error {
+        StepError::NotApplicable => {
+            "this type of input has no step. set a number, range, date or time type"
+        }
+        StepError::NoStep => "a step of any allows no step. set step to a number",
+    };
+    Exception::throw_dom(ctx, "InvalidStateError", message)
+}
+
 /// Whether the node `node` is an `input`, `None` for a freed node.
 fn is_input(host: &Host, node: NodeId) -> Option<bool> {
     host.document.with(
@@ -288,7 +338,7 @@ mod tests {
 
     use rstest::rstest;
 
-    use crate::test_support::member_json;
+    use crate::test_support::{member_error, member_json};
 
     #[test]
     fn value_reads_what_it_wrote_without_line_breaks() {
@@ -536,5 +586,96 @@ mod tests {
         );
 
         assert_eq!(got, json!([false, false, false, ""]));
+    }
+
+    #[rstest]
+    #[case::step_any("number", "any")]
+    #[case::text_input("text", "1")]
+    fn a_step_that_the_input_does_not_allow_throws(#[case] kind: &str, #[case] step: &str) {
+        let got = member_error(&format!(
+            r"
+            const input = mk('input');
+            input.setAttribute('type', '{kind}');
+            input.setAttribute('step', '{step}');
+            input.stepUp();
+            "
+        ));
+
+        assert_eq!(got, "InvalidStateError");
+    }
+
+    #[test]
+    fn a_step_method_on_another_element_throws_a_type_error() {
+        let got = member_error("n.interfacePrototypes().HTMLInputElement.stepUp.call(mk('div'));");
+
+        assert_eq!(got, "TypeError");
+    }
+
+    #[rstest]
+    #[case::missing_is_one("stepUp()", "11")]
+    #[case::undefined_is_one("stepUp(undefined)", "11")]
+    #[case::fraction_is_cut("stepUp(2.9)", "12")]
+    #[case::wraps_at_32_bits("stepUp(2 ** 32 + 1)", "11")]
+    fn a_step_count_converts_as_a_long(#[case] call: &str, #[case] want: &str) {
+        let (got, _host) = member_json(&format!(
+            r"
+            const input = mk('input');
+            input.setAttribute('type', 'number');
+            input.value = '10';
+            input.{call};
+            return input.value;
+            "
+        ));
+
+        assert_eq!(got, json!(want));
+    }
+
+    #[test]
+    fn step_down_subtracts_its_count_of_steps() {
+        let (got, _host) = member_json(
+            r"
+            const input = mk('input');
+            input.setAttribute('type', 'number');
+            input.value = '10';
+            input.stepDown(3);
+            return input.value;
+            ",
+        );
+
+        assert_eq!(got, json!("7"));
+    }
+
+    #[test]
+    fn a_step_of_a_freed_input_does_not_throw() {
+        let (got, _host) = member_json(
+            r"
+            const input = mk('input');
+            input.setAttribute('type', 'number');
+            free(input);
+            input.stepUp();
+            input.stepDown();
+            return 'returned';
+            ",
+        );
+
+        assert_eq!(got, json!("returned"));
+    }
+
+    #[test]
+    fn a_script_step_fires_no_event() {
+        let (got, _host) = member_json(
+            r"
+            const input = mk('input');
+            input.setAttribute('type', 'number');
+            const seen = [];
+            for (const type of ['beforeinput', 'input', 'change']) {
+                __inca_test_listen__(input.__node_id, type, () => seen.push(type));
+            }
+            input.stepUp();
+            return [input.value, seen];
+            ",
+        );
+
+        assert_eq!(got, json!(["1", []]));
     }
 }
