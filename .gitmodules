@@ -98,3 +98,7 @@
 	path = specs/whatwg/webidl
 	url = https://github.com/whatwg/webidl.git
 	shallow = true
+[submodule "specs/w3c/aria-practices"]
+	path = specs/w3c/aria-practices
+	url = https://github.com/w3c/aria-practices.git
+	shallow = true

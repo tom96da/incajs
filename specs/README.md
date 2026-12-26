@@ -11,6 +11,7 @@ material, registered shallow.
 | Path | Upstream | Pinned at | Covers |
 |---|---|---|---|
 | `specs/w3c/aria` | [w3c/aria](https://github.com/w3c/aria) | `90cf7d9` (2026-11-17) | `role` and the `ARIAMixin` properties. The text is `index.html`. |
+| `specs/w3c/aria-practices` | [w3c/aria-practices](https://github.com/w3c/aria-practices) | `cd214bd` (2026-12-16) | The keyboard patterns of `combobox` and `listbox`. Informative, not a standard. The text is under `content/patterns`. |
 | `specs/w3c/clipboard-apis` | [w3c/clipboard-apis](https://github.com/w3c/clipboard-apis) | `6201fd1` (2026-06-24) | `copy`, `cut` and `paste`. |
 | `specs/w3c/csswg-drafts` | [w3c/csswg-drafts](https://github.com/w3c/csswg-drafts) | `dddf78d` (2026-10-03) | `display`, `visibility`, `overflow`, `:focus`, scrolling. One folder per spec. |
 | `specs/w3c/FileAPI` | [w3c/FileAPI](https://github.com/w3c/FileAPI) | `67f1749` (2026-12-04) | `Blob`, and the Blob URL store with `URL.createObjectURL()`. The text is `index.bs`. |
