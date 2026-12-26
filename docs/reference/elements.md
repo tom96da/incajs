@@ -347,7 +347,6 @@ with the differences below.
   - `:fullscreen` and `:-webkit-full-screen`
   - `:modal`
   - `:popover-open`
-  - `:open`
   - `:picture-in-picture`
 
   `:lang()` and `:state()` never match. `:dir(ltr)` matches every
