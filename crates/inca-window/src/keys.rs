@@ -9,5 +9,6 @@ mod link;
 mod modifiers;
 mod press;
 mod radio;
+mod select;
 mod space;
 mod submit;

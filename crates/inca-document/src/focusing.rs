@@ -10,7 +10,8 @@ use inca_style::MatchFocus;
 
 use crate::document::focus_fallback;
 use crate::geometry::Align;
-use crate::{DocumentState, FocusModel, FocusPlan, Reveal, RevealOrigin, Reveals};
+use crate::semantics::not_laid_out;
+use crate::{Close, DocumentState, FocusModel, FocusPlan, Reveal, RevealOrigin, Reveals};
 
 impl DocumentState {
     /// Moves where Tab starts off `node_id`'s subtree to `before`, the node right before its
@@ -182,6 +183,13 @@ impl DocumentState {
             self.report_skipped_control(node, control);
         }
         self.reveals.follow_plan(&plan);
+        // A `select` that stopped being laid out closes before the window fires its `blur`. One
+        // that only lost its tab index keeps its popup, which the `blur` closes with a choice.
+        if self.tree.popup().is_some_and(|popup| {
+            plan.lost.contains(&popup.select) && not_laid_out(&self.tree, &self.style, popup.select)
+        }) {
+            self.close_popup(Close::Nothing);
+        }
         self.publish_focus();
         plan
     }

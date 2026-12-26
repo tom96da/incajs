@@ -20,7 +20,9 @@ mod value_parse;
 
 pub use candidate::will_validate;
 pub(crate) use checkedness::{SettledGroup, Touched};
-pub use disabled::{is_actually_disabled, is_disabled, is_enabled, is_read_only_control};
+pub use disabled::{
+    is_actually_disabled, is_disabled, is_enabled, is_option_disabled, is_read_only_control,
+};
 pub use grammar::{PatternCache, is_absolute_url, is_email, is_email_list, pattern_matches};
 pub use kind::{InputKind, Trigger, ValueMode, input_kind};
 pub use message::validation_message;

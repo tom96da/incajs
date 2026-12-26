@@ -197,6 +197,13 @@ impl EventSink for Probe {
         self.popups.borrow_mut().push(("choose", option));
     }
 
+    fn popup_pressed(&self, payload: &EventPayload, _: &mut Window, _: &mut App) {
+        if let EventPayload::Mouse(mouse) = payload {
+            let button = u32::from(mouse.button);
+            self.popups.borrow_mut().push(("pressed", button));
+        }
+    }
+
     fn popup_rows(&self, _: NodeId, shown: usize) {
         let shown = u32::try_from(shown).unwrap();
         self.popups.borrow_mut().push(("rows", shown));

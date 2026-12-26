@@ -87,21 +87,23 @@ impl EventDispatcher {
         self.hold_button(target, window, cx);
         if let (false, EventPayload::Mouse(mouse)) = (prevented, payload) {
             self.input_press(target, mouse, window, cx);
+            self.open_popup_on_press(target, mouse.button, window);
         }
     }
 
     /// Fires `pointerup` for the last button released and `pointermove` for another one, then
-    /// `mouseup`. The last release ends the capture.
+    /// `mouseup`. The last release ends the capture, and the pressed path when `ends_press` is set.
     pub(crate) fn pointer_up(
         &self,
         target: NodeId,
         button: u8,
+        ends_press: bool,
         payload: &EventPayload,
         window: &mut Window,
         cx: &mut App,
     ) {
         let last = self.update_held_buttons("mouseup", button) == 0;
-        if last {
+        if last && ends_press {
             self.clear_press(window);
         }
         self.begin_pointer(payload, button, window, cx);

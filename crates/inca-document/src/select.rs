@@ -4,9 +4,35 @@
 //! The operations of the document on its `select`s and their `option`s. None of them fires or
 //! queues an event.
 
-use inca_node::NodeId;
+use inca_node::form::{is_actually_disabled, is_option_disabled, options, selected_options};
+use inca_node::{NodeId, SelectPopup};
+use inca_style::is_display_none;
 
 use crate::DocumentState;
+use crate::semantics::not_laid_out;
+
+/// The option that closing a popup chooses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Close {
+    /// The highlighted option, as Enter and Tab do.
+    Highlighted,
+    /// The pending option, when a key moved to one.
+    Pending,
+    /// No option.
+    Nothing,
+}
+
+/// What closing a popup chose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Closed {
+    /// The selection stayed.
+    Unchanged,
+    /// The selection changed.
+    Chosen,
+    /// The selection changed to a highlight that was not the pending option, since the pointer
+    /// moved it last.
+    ChosenByPointer,
+}
 
 impl DocumentState {
     /// Sets the selectedness of the `option` `node` for a script write, and its dirtiness. A
@@ -23,5 +49,261 @@ impl DocumentState {
     /// Selects the first option of `select` whose value is `value` alone, or none without one.
     pub fn set_select_value(&mut self, select: NodeId, value: &str) {
         self.tree.set_select_value(select, value);
+    }
+
+    /// The options of `select` that are displayed and enabled, in list order.
+    #[must_use]
+    pub fn choosable_options(&self, select: NodeId) -> Vec<NodeId> {
+        options(&self.tree, select)
+            .into_iter()
+            .filter(|&option| {
+                !is_actually_disabled(&self.tree, option) && self.is_displayed_in(select, option)
+            })
+            .collect()
+    }
+
+    /// Whether no node from `option` up to `select` has `display: none`.
+    fn is_displayed_in(&self, select: NodeId, option: NodeId) -> bool {
+        !self
+            .tree
+            .ancestors(option)
+            .take_while(|&ancestor| ancestor != select)
+            .any(|ancestor| is_display_none(&self.tree, &self.style, ancestor))
+    }
+
+    /// Opens the popup of `select`, highlighting its selected option, else the first choosable
+    /// one. Returns false for any other node, and for a `select` that is disabled, not in the
+    /// document or has no box.
+    pub fn open_popup(&mut self, select: NodeId) -> bool {
+        let usable = self
+            .tree
+            .get(select)
+            .is_some_and(|node| node.is_html("select"))
+            && !is_actually_disabled(&self.tree, select)
+            && self.tree.is_connected(select)
+            && !not_laid_out(&self.tree, &self.style, select);
+        if !usable {
+            return false;
+        }
+        let highlighted = selected_options(&self.tree, select)
+            .first()
+            .copied()
+            .or_else(|| self.choosable_options(select).first().copied());
+        self.set_popup(Some(SelectPopup {
+            select,
+            highlighted,
+            pending: None,
+        }));
+        true
+    }
+
+    /// Highlights `option` in the open popup, and makes it the pending option when `by_key`.
+    /// Returns whether the popup changed.
+    pub fn highlight(&mut self, option: NodeId, by_key: bool) -> bool {
+        let Some(popup) = self
+            .tree
+            .popup()
+            .filter(|popup| self.choosable_options(popup.select).contains(&option))
+        else {
+            return false;
+        };
+        self.set_popup(Some(SelectPopup {
+            highlighted: Some(option),
+            pending: if by_key { Some(option) } else { popup.pending },
+            ..popup
+        }))
+    }
+
+    /// Closes the open popup and chooses the option that `choice` names, if it is still
+    /// choosable.
+    pub fn close_popup(&mut self, choice: Close) -> Closed {
+        let Some(popup) = self.tree.popup() else {
+            return Closed::Unchanged;
+        };
+        self.set_popup(None);
+        let option = match choice {
+            Close::Highlighted => popup.highlighted,
+            Close::Pending => popup.pending,
+            Close::Nothing => None,
+        };
+        // A script can disable or hide the option while the popup is open.
+        // Not `choosable_options`: a `select` that was disabled still takes its pending option.
+        let option = option.filter(|&option| {
+            !is_option_disabled(&self.tree, option) && self.is_displayed_in(popup.select, option)
+        });
+        match option {
+            Some(option) if self.choose_option(popup.select, option) => {
+                if popup.pending == Some(option) {
+                    Closed::Chosen
+                } else {
+                    Closed::ChosenByPointer
+                }
+            }
+            _ => Closed::Unchanged,
+        }
+    }
+
+    /// Selects `option` of `select` alone, whatever `multiple` is, for a choice of the user, who
+    /// then has validity on the `select` when the selection changed. Returns whether it changed.
+    pub fn choose_option(&mut self, select: NodeId, option: NodeId) -> bool {
+        let Some(index) = options(&self.tree, select)
+            .into_iter()
+            .position(|listed| listed == option)
+        else {
+            return false;
+        };
+        let changed = self.tree.set_selected_index(select, Some(index));
+        if changed {
+            self.tree.set_user_validity(select, true);
+        }
+        changed
+    }
+
+    /// Closes the popup of a `select` in the subtree of the removed `root`, choosing nothing.
+    pub(crate) fn drop_popup_in(&mut self, root: NodeId) {
+        let removed = self
+            .tree
+            .popup()
+            .is_some_and(|popup| self.tree.ancestors(popup.select).any(|id| id == root));
+        if removed {
+            self.set_popup(None);
+        }
+    }
+
+    fn set_popup(&mut self, popup: Option<SelectPopup>) -> bool {
+        let changed = self.tree.set_popup(popup);
+        self.changes += u64::from(changed);
+        changed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use inca_node::NodeId;
+    use inca_node::form::selected_options;
+    use rstest::rstest;
+
+    use super::{Close, Closed};
+    use crate::DocumentState;
+    use crate::tests::{BODY, RecordingView};
+
+    /// A `select` under `body` with the options `a`, `b` and `c`, and its ids.
+    fn page() -> (DocumentState, NodeId, [NodeId; 3]) {
+        let mut state = DocumentState::default();
+        let view = RecordingView::default();
+        let select = state.create_node("select").unwrap();
+        state.append_child(&view, BODY, select).unwrap();
+        let listed = ["a", "b", "c"].map(|value| {
+            let option = state.create_node("option").unwrap();
+            state.set_attribute(option, "value", value).unwrap();
+            state.append_child(&view, select, option).unwrap();
+            option
+        });
+        (state, select, listed)
+    }
+
+    #[rstest]
+    #[case::highlighted(Close::Highlighted, false, Closed::ChosenByPointer, 2)]
+    #[case::highlighted_by_a_key(Close::Highlighted, true, Closed::Chosen, 2)]
+    #[case::pending_of_a_key(Close::Pending, true, Closed::Chosen, 2)]
+    #[case::pending_without_a_key(Close::Pending, false, Closed::Unchanged, 0)]
+    #[case::nothing(Close::Nothing, true, Closed::Unchanged, 0)]
+    fn closing_a_popup_chooses_by_its_choice(
+        #[case] choice: Close,
+        #[case] by_key: bool,
+        #[case] want: Closed,
+        #[case] selected: usize,
+    ) {
+        let (mut state, select, listed) = page();
+        state.open_popup(select);
+        state.highlight(listed[2], by_key);
+
+        assert_eq!(state.close_popup(choice), want);
+        assert_eq!(selected_options(state.tree(), select), [listed[selected]]);
+        assert_eq!(state.tree().popup(), None);
+    }
+
+    #[rstest]
+    #[case::the_selected_one(Some(1), 1)]
+    #[case::the_first_enabled_one(None, 1)]
+    fn a_popup_opens_on_the_selected_option_else_the_first_enabled_one(
+        #[case] selected: Option<usize>,
+        #[case] want: usize,
+    ) {
+        let (mut state, select, listed) = page();
+        state.set_attribute(listed[0], "disabled", "").unwrap();
+        state.set_selected_index(select, selected);
+
+        assert!(state.open_popup(select));
+
+        let popup = state.tree().popup().unwrap();
+        assert_eq!(
+            (popup.highlighted, popup.pending),
+            (Some(listed[want]), None)
+        );
+    }
+
+    #[test]
+    fn a_disabled_option_is_not_highlighted() {
+        let (mut state, select, listed) = page();
+        state.set_attribute(listed[2], "disabled", "").unwrap();
+        state.open_popup(select);
+
+        assert!(!state.highlight(listed[2], false));
+    }
+
+    #[rstest]
+    #[case::disabled("disabled", "")]
+    #[case::not_displayed("style", "display: none")]
+    fn an_unusable_select_opens_no_popup(#[case] name: &str, #[case] value: &str) {
+        let (mut state, select, _) = page();
+        state.set_attribute(select, name, value).unwrap();
+
+        assert!(!state.open_popup(select));
+    }
+
+    #[test]
+    fn a_removed_select_opens_no_popup() {
+        let (mut state, select, _) = page();
+        state
+            .remove_child(&RecordingView::default(), BODY, select)
+            .unwrap();
+
+        assert!(!state.open_popup(select));
+    }
+
+    #[rstest]
+    #[case::disabled("disabled", "", Close::Highlighted)]
+    #[case::not_displayed("style", "display: none", Close::Pending)]
+    fn closing_a_popup_chooses_no_option_that_stopped_being_choosable(
+        #[case] name: &str,
+        #[case] value: &str,
+        #[case] choice: Close,
+    ) {
+        let (mut state, select, listed) = page();
+        state.open_popup(select);
+        state.highlight(listed[2], true);
+        state.set_attribute(listed[2], name, value).unwrap();
+
+        assert_eq!(state.close_popup(choice), Closed::Unchanged);
+        assert_eq!(selected_options(state.tree(), select), [listed[0]]);
+    }
+
+    #[test]
+    fn removing_an_ancestor_of_the_select_closes_the_popup() {
+        let (mut state, select, listed) = page();
+        let view = RecordingView::default();
+        let wrapper = state.create_node("div").unwrap();
+        state.append_child(&view, BODY, wrapper).unwrap();
+        state.append_child(&view, wrapper, select).unwrap();
+        state.open_popup(select);
+        state.highlight(listed[2], true);
+
+        state.remove_child(&view, BODY, wrapper).unwrap();
+
+        assert_eq!(state.tree().popup(), None);
+        assert_eq!(selected_options(state.tree(), select), [listed[0]]);
     }
 }

@@ -85,6 +85,19 @@ pub(crate) struct State {
     pub(crate) frame_requested: Cell<bool>,
     /// Whether a task that fires the selection events is waiting to run.
     pub(crate) selection_scheduled: Cell<bool>,
+    /// Whether the hover of the page is still held after a popup, until the next frames report it.
+    pub(crate) hover_held: Cell<bool>,
+    /// The buttons whose release completes no click, as a `buttons` bitmask: those whose press
+    /// closed a popup and reached no node, and those held when another button chose an option.
+    pub(crate) swallowed_buttons: Cell<u8>,
+    /// The buttons pressed over a popup and not yet released, as a `buttons` bitmask.
+    pub(crate) popup_buttons: Cell<u8>,
+    /// Whether the release being handled ends such a press, so it completes no click.
+    pub(crate) release_swallowed: Cell<bool>,
+    /// The rows the popup of a `select` shows, which `PageUp` and `PageDown` step by.
+    pub(crate) popup_rows: Cell<usize>,
+    /// The key that closed a popup, whose `keyup` reaches no node.
+    pub(crate) popup_closing_key: ScopedCell<Option<String>>,
 }
 
 impl EventDispatcher {

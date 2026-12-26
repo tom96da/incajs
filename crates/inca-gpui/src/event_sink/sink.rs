@@ -228,9 +228,16 @@ pub trait EventSink {
     ) {
     }
 
-    /// Reports a release of the primary button over the row of the enabled `option` in the popup
-    /// of `select`.
+    /// Reports a release of the primary or the secondary button over the row of the enabled
+    /// `option` in the popup of `select`.
     fn popup_choose(&self, _select: NodeId, _option: NodeId, _window: &mut Window, _cx: &mut App) {}
+
+    /// Reports a press of any button over a popup. The press reaches no node.
+    fn popup_pressed(&self, _payload: &EventPayload, _window: &mut Window, _cx: &mut App) {}
+
+    /// Reports a release of any button over a popup, before [`Self::popup_choose`]. The release
+    /// reaches no node.
+    fn popup_released(&self, _payload: &EventPayload, _window: &mut Window, _cx: &mut App) {}
 
     /// Reports how many rows of the popup of `select` its height shows. Called in prepaint.
     fn popup_rows(&self, _select: NodeId, _shown: usize) {}

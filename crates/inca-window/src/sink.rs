@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use gpui::{App, MouseUpEvent, ScrollHandle, Window};
-use inca_document::EventPayload;
 use inca_document::TextControlState;
+use inca_document::{Close, EventPayload, buttons_mask};
 use inca_gpui::{A11yRequest, EventSink, InputRequest, Reveal, TextControlLayout};
 use inca_node::NodeId;
 
@@ -45,6 +45,12 @@ impl EventSink for EventDispatcher {
                     slot.set(None);
                 }
             }
+        }
+        // A press that closed a popup reaches no node, its `contextmenu` included.
+        if let ("contextmenu", EventPayload::Mouse(mouse)) = (event, payload)
+            && self.state.swallowed_buttons.get() & buttons_mask(mouse.button) != 0
+        {
+            return false;
         }
         // The `contextmenu` of a press goes to the target of its `pointerdown`.
         let start = self
@@ -128,7 +134,9 @@ impl EventSink for EventDispatcher {
     ) {
         let captured = self.state.captured_release.take();
         let target = captured.map(|(target, _)| target);
-        self.fire_clicks(event, pressed, released, target, window, cx);
+        if !self.state.release_swallowed.take() {
+            self.fire_clicks(event, pressed, released, target, window, cx);
+        }
         if let Some((_, button)) = captured {
             self.report_hover_with(self.deepest_hovered(), button, window, cx);
         }
@@ -143,12 +151,26 @@ impl EventSink for EventDispatcher {
         cx: &mut App,
     ) {
         match (event, payload) {
+            ("mousemove", _) if self.hover_held() => {}
             ("mousemove", _) => self.pointer_move(target, payload, window, cx),
             ("mousedown", EventPayload::Mouse(mouse)) => {
-                self.pointer_down(target, mouse.button, payload, window, cx);
+                if !self.popup_press(mouse.button, window, cx) {
+                    self.pointer_down(target, mouse.button, payload, window, cx);
+                }
             }
             ("mouseup", EventPayload::Mouse(mouse)) => {
-                self.pointer_up(target, mouse.button, payload, window, cx);
+                if self.take_press_in_popup(mouse.button) {
+                    return;
+                }
+                self.popup_release(mouse.button);
+                self.pointer_up(target, mouse.button, true, payload, window, cx);
+            }
+            // The page sees no wheel input while a popup is open. A zero delta is no wheel step.
+            ("wheel", EventPayload::Wheel(wheel)) if self.popup().is_some() => {
+                if wheel.delta_x != 0.0 || wheel.delta_y != 0.0 {
+                    self.close_popup_and_fire(Close::Pending, window, cx);
+                }
+                window.prevent_default();
             }
             // The wheel step reads `Window::default_prevented`.
             _ => {
@@ -180,7 +202,9 @@ impl EventSink for EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if let EventPayload::Mouse(mouse) = payload {
+        if let EventPayload::Mouse(mouse) = payload
+            && !self.popup_press(mouse.button, window, cx)
+        {
             self.bar_press(node_id, mouse.button, payload, window, cx);
         }
     }
@@ -192,7 +216,9 @@ impl EventSink for EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if let EventPayload::Mouse(mouse) = payload {
+        if let EventPayload::Mouse(mouse) = payload
+            && !self.take_press_in_popup(mouse.button)
+        {
             self.bar_release(node_id, mouse.button, payload, window, cx);
         }
     }
@@ -217,6 +243,11 @@ impl EventSink for EventDispatcher {
             if let (false, EventPayload::Key(key)) = (up, payload) {
                 let held = key.modifiers;
                 self.key_pressed(!(held.control() || held.alt() || held.platform()), window);
+            }
+            if self.popup_takes_key(keystroke, up, window, cx) {
+                window.prevent_default();
+                cx.stop_propagation();
+                return;
             }
             let Some(target) = self.key_target(window, cx) else {
                 return;
@@ -277,6 +308,30 @@ impl EventSink for EventDispatcher {
         cx: &mut App,
     ) {
         EventDispatcher::a11y_action(self, node_id, request, window, cx);
+    }
+
+    fn popup_highlight(&self, _: NodeId, option: NodeId, window: &mut Window, _: &mut App) {
+        self.highlight_row(option, window);
+    }
+
+    fn popup_choose(&self, select: NodeId, option: NodeId, window: &mut Window, cx: &mut App) {
+        self.release_on_row(select, option, window, cx);
+    }
+
+    fn popup_pressed(&self, payload: &EventPayload, _: &mut Window, _: &mut App) {
+        if let EventPayload::Mouse(mouse) = payload {
+            self.press_in_popup(mouse.button);
+        }
+    }
+
+    fn popup_released(&self, payload: &EventPayload, window: &mut Window, _: &mut App) {
+        if let EventPayload::Mouse(mouse) = payload {
+            self.release_in_popup(mouse.button, window);
+        }
+    }
+
+    fn popup_rows(&self, _select: NodeId, shown: usize) {
+        self.state.popup_rows.set(shown);
     }
 
     fn take_caret_reveal(&self, node_id: NodeId) -> Option<Reveal> {

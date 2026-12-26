@@ -287,6 +287,7 @@ pub(crate) fn settle(state: &mut DocumentState, view: &dyn View, removals: &[Rem
         if removal.attached {
             state.drop_focus_in(removal.id);
             state.move_tab_start(removal.id, removal.before);
+            state.drop_popup_in(removal.id);
             for node in state.tree.subtree_with_content(removal.id) {
                 state.history.forget(node);
             }

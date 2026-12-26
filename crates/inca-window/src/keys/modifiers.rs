@@ -26,6 +26,10 @@ impl EventDispatcher {
             let counts = !(modifiers.control || modifiers.alt || modifiers.platform);
             self.key_pressed(counts, window);
         }
+        // The popup of a `select` takes the keyboard. The held flags above are still recorded.
+        if self.popup().is_some() {
+            return;
+        }
         let Some(start) = self.key_target(window, cx) else {
             return;
         };

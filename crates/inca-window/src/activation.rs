@@ -5,7 +5,7 @@
 //! it resets.
 
 use gpui::{App, Window};
-use inca_document::{EventPayload, NO_BUTTON};
+use inca_document::{Close, EventPayload, NO_BUTTON};
 use inca_gpui::mouse_at;
 
 use crate::dispatch::EventDispatcher;
@@ -56,10 +56,11 @@ impl EventDispatcher {
         }
     }
 
-    /// Ends the pointer capture with `lostpointercapture`, then forgets the held buttons, the
-    /// press state and a canceled `pointerdown`. The release of a button the window never sees
-    /// would leave them set.
+    /// Closes a popup, ends the pointer capture with `lostpointercapture`, then forgets the held
+    /// buttons, the press state and a canceled `pointerdown`. The release of a button the window
+    /// never sees would leave them set.
     fn reset_pointer(&self, window: &mut Window, cx: &mut App) {
+        self.close_popup_and_fire(Close::Pending, window, cx);
         self.cells
             .document
             .with_mut(|document, ()| document.cancel_capture_request(), ());
