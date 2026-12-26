@@ -53,7 +53,8 @@ impl DocumentState {
     }
 
     /// Keeps `ids` as the elements the ARIA attribute `attribute` of `node_id` refers to, or
-    /// removes the attribute for `None`. See [`AriaReferences::set_aria_elements`].
+    /// removes the attribute for `None`, and queues the focus re-check of that write. See
+    /// [`AriaReferences::set_aria_elements`].
     ///
     /// # Errors
     ///
@@ -64,7 +65,9 @@ impl DocumentState {
         attribute: &str,
         ids: Option<Vec<NodeId>>,
     ) -> Result<(), TreeError> {
-        self.tree.set_aria_elements(node_id, attribute, ids)
+        self.tree.set_aria_elements(node_id, attribute, ids)?;
+        self.mark_attribute_dirty(node_id, attribute);
+        Ok(())
     }
 
     /// Adds each of `tokens` that the class list of `node_id` lacks.
@@ -73,7 +76,9 @@ impl DocumentState {
     ///
     /// The error of [`VirtualTree::add_classes`](inca_node::VirtualTree::add_classes).
     pub fn add_classes(&mut self, node_id: NodeId, tokens: &[&str]) -> Result<(), ClassListError> {
-        self.tree.add_classes(node_id, tokens)
+        self.tree.add_classes(node_id, tokens)?;
+        self.mark_attribute_dirty(node_id, "class");
+        Ok(())
     }
 
     /// Removes each of `tokens` from the class list of `node_id`.
@@ -86,7 +91,9 @@ impl DocumentState {
         node_id: NodeId,
         tokens: &[&str],
     ) -> Result<(), ClassListError> {
-        self.tree.remove_classes(node_id, tokens)
+        self.tree.remove_classes(node_id, tokens)?;
+        self.mark_attribute_dirty(node_id, "class");
+        Ok(())
     }
 
     /// Toggles `token` in the class list of `node_id`, or adds it for `force` true and removes it
@@ -101,7 +108,9 @@ impl DocumentState {
         token: &str,
         force: Option<bool>,
     ) -> Result<bool, ClassListError> {
-        self.tree.toggle_class(node_id, token, force)
+        let present = self.tree.toggle_class(node_id, token, force)?;
+        self.mark_attribute_dirty(node_id, "class");
+        Ok(present)
     }
 
     /// Replaces `token` with `new_token` in the class list of `node_id`. Returns whether the list
@@ -116,7 +125,9 @@ impl DocumentState {
         token: &str,
         new_token: &str,
     ) -> Result<bool, ClassListError> {
-        self.tree.replace_class(node_id, token, new_token)
+        let replaced = self.tree.replace_class(node_id, token, new_token)?;
+        self.mark_attribute_dirty(node_id, "class");
+        Ok(replaced)
     }
 }
 
@@ -255,7 +266,7 @@ mod tests {
 
     use super::*;
     use crate::Direction;
-    use crate::tests::type_into;
+    use crate::tests::{Shown, type_into};
 
     /// A document over a tree of one `div`, whose style warnings go to the returned list.
     // State of one test.
@@ -524,5 +535,115 @@ mod tests {
 
         assert_eq!(state.input_value(id), "Send");
         assert_eq!(state.text_control(id).unwrap().value(), "Send");
+    }
+
+    type ClassWrite = fn(&mut DocumentState, NodeId);
+
+    /// The `button` `b` after its first frame, with `class="a"`.
+    fn framed_button() -> Shown {
+        Shown::new("<button id=b class=a></button>")
+    }
+
+    #[rstest]
+    #[case::set_attribute(|s: &mut DocumentState, id| s.set_attribute(id, "class", "x").unwrap())]
+    #[case::remove_attribute(|s: &mut DocumentState, id| s.remove_attribute(id, "class").unwrap())]
+    #[case::add(|s: &mut DocumentState, id| s.add_classes(id, &["x"]).unwrap())]
+    #[case::remove(|s: &mut DocumentState, id| s.remove_classes(id, &["a"]).unwrap())]
+    #[case::toggle(|s: &mut DocumentState, id| {
+        s.toggle_class(id, "x", None).unwrap();
+    })]
+    #[case::toggle_with_force(|s: &mut DocumentState, id| {
+        s.toggle_class(id, "x", Some(true)).unwrap();
+    })]
+    #[case::replace(|s: &mut DocumentState, id| {
+        s.replace_class(id, "a", "x").unwrap();
+    })]
+    fn a_class_write_queues_a_focus_recheck(#[case] write: ClassWrite) {
+        let mut shown = framed_button();
+        let id = shown.id("b");
+
+        write(&mut shown.document, id);
+
+        assert!(shown.document.focus().has_queued_work());
+    }
+
+    #[rstest]
+    #[case::add(|s: &mut DocumentState, id| assert!(s.add_classes(id, &[""]).is_err()))]
+    #[case::remove(|s: &mut DocumentState, id| assert!(s.remove_classes(id, &[""]).is_err()))]
+    #[case::toggle(|s: &mut DocumentState, id| assert!(s.toggle_class(id, "a b", None).is_err()))]
+    #[case::replace(|s: &mut DocumentState, id| {
+        assert!(s.replace_class(id, "a", "b c").is_err());
+    })]
+    fn a_refused_class_write_queues_nothing(#[case] write: ClassWrite) {
+        let mut shown = framed_button();
+        let id = shown.id("b");
+
+        write(&mut shown.document, id);
+
+        assert!(!shown.document.focus().has_queued_work());
+    }
+
+    #[rstest]
+    #[case::class("class=h", "class")]
+    #[case::data("data-h", "data-h")]
+    fn a_write_that_lets_a_rule_show_a_control_gives_it_a_tab_stop(
+        #[case] hidden: &str,
+        #[case] name: &str,
+    ) {
+        let mut shown = Shown::new(&format!(
+            "<style>.h, [data-h] {{ display: none }}</style><button id=b {hidden}></button>"
+        ));
+        let id = shown.id("b");
+
+        shown.document.remove_attribute(id, name).unwrap();
+        shown.frame();
+
+        assert_eq!(shown.tab(false), "b");
+    }
+
+    #[rstest]
+    #[case::display("display: none")]
+    #[case::visibility("visibility: hidden")]
+    fn a_class_that_hides_the_focused_control_blurs_it_at_the_frame(#[case] css: &str) {
+        let mut shown = Shown::new(&format!(
+            "<style>.h {{ {css} }}</style><button id=b></button>"
+        ));
+        shown.focus("b");
+        let id = shown.id("b");
+
+        shown.document.add_classes(id, &["h"]).unwrap();
+        shown.frame();
+        let hidden = shown.window.focus;
+        shown.document.remove_classes(id, &["h"]).unwrap();
+        let plan = shown.document.plan_focus_frame();
+
+        assert_eq!(hidden, None);
+        assert_eq!(plan.gained, [id]);
+    }
+
+    #[test]
+    fn a_class_write_that_changes_no_focusability_reports_no_transition() {
+        let mut shown = framed_button();
+        shown.focus("b");
+        let id = shown.id("b");
+
+        shown.document.add_classes(id, &["x"]).unwrap();
+        shown.document.observe_focus(shown.window.focus);
+        let plan = shown.document.plan_focus_frame();
+
+        assert!(plan.transitions.is_empty());
+    }
+
+    #[test]
+    fn a_write_of_aria_elements_queues_a_recheck_of_a_sibling() {
+        let mut shown = Shown::new("<div id=a></div><button id=b></button>");
+        let (a, b) = (shown.id("a"), shown.id("b"));
+
+        shown
+            .document
+            .set_aria_elements(a, "aria-controls", Some(vec![b]))
+            .unwrap();
+
+        assert!(shown.document.take_tab_dirty().contains(&b));
     }
 }

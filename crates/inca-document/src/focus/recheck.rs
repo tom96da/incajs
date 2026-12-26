@@ -5,17 +5,19 @@
 //! that decides whether a node can take focus.
 
 use inca_node::form::{is_actually_disabled, radio_key};
-use inca_node::{NodeId, VirtualTree};
-use inca_style::StyleCache;
+use inca_node::{NodeId, VirtualNode, VirtualTree};
+use inca_style::{MatchFocus, StyleCache};
 
 use super::FocusModel;
 use crate::TabIndex;
 use crate::semantics::{hidden_from_rendering, takes_focus_by_default};
 
 impl FocusModel {
-    /// Queues the focus re-check the change of the attribute `key` of `node_id` needs. A change of
-    /// `name`, `type`, `id` or `form` that moves a radio button, and any write of `name`, also
-    /// drops it as the one its group remembers as focused last.
+    /// Queues the focus re-check the change of the attribute `key` of `node_id` needs. A rule can
+    /// select on any attribute, so every write queues the subtree of the parent of `node_id`, or of
+    /// `node_id` when it has none. A change of `name`, `type`, `id` or `form` that moves a radio
+    /// button, and any write of `name`, also drops it as the one its group remembers as focused
+    /// last.
     pub fn mark_attribute_dirty(&mut self, tree: &VirtualTree, node_id: NodeId, key: &str) {
         match key {
             "tabindex" | "href" | "xlink:href" => self.mark_tab_dirty(node_id),
@@ -25,38 +27,31 @@ impl FocusModel {
                     self.drop_radio_member(node_id);
                 }
             }
-            "disabled" | "hidden" | "inert" | "style" => self.mark_subtree_dirty(tree, node_id),
             "name" => self.drop_radio_member(node_id),
             "id" | "form" => self.recheck_radio_owners(tree),
             _ => {}
         }
-    }
-
-    /// Queues the focus re-check the write of the style prop `key` of `node_id` needs. A write of
-    /// `display` or `visibility` can show or hide the subtree. `key` matches exactly.
-    pub fn mark_style_dirty(&mut self, tree: &VirtualTree, node_id: NodeId, key: &str) {
-        if matches!(key, "display" | "visibility") {
-            self.mark_subtree_dirty(tree, node_id);
-        }
-    }
-
-    /// Like [`Self::mark_style_dirty`] for the CSS property `name` of a declaration block, which
-    /// matches ASCII case-insensitively.
-    pub fn mark_property_dirty(&mut self, tree: &VirtualTree, node_id: NodeId, name: &str) {
-        self.mark_style_dirty(tree, node_id, &name.to_ascii_lowercase());
+        // The parent, so that a sibling combinator is followed too.
+        let parent = tree.get(node_id).and_then(VirtualNode::parent);
+        self.subtree_roots.insert(parent.unwrap_or(node_id));
     }
 
     /// Whether `node_id` can hold focus once this frame's tab check has run.
-    /// A node in `tab_dirty` holds it when it has a tab index, and any other
-    /// node holds it when it has a handle.
+    /// A node in `tab_dirty` or under a queued root, and every node while the check is stale,
+    /// holds it when it has a tab index with `focus`. Any other node holds it when it has a
+    /// handle.
     pub(super) fn focusable_after_frame(
         &self,
         tree: &VirtualTree,
         cache: &StyleCache,
         node_id: NodeId,
+        focus: MatchFocus,
     ) -> bool {
-        if self.tab_dirty.contains(&node_id) {
-            Self::tab_index_of(tree, cache, node_id).is_some()
+        if self.tab_dirty.contains(&node_id)
+            || self.under_root(tree, node_id)
+            || self.check_is_stale(tree, cache)
+        {
+            Self::tab_index_of(tree, cache, node_id, focus).is_some()
         } else {
             self.tracked.contains(&node_id)
         }
@@ -75,7 +70,7 @@ impl FocusModel {
     }
 
     /// Like [`Self::mark_tab_dirty`] for `node_id` and its descendants that
-    /// have, or could take, a handle.
+    /// have, or could take, a handle. A queued root and a stale check end here.
     pub fn mark_subtree_dirty(&mut self, tree: &VirtualTree, node_id: NodeId) {
         let mut stack = vec![node_id];
         while let Some(id) = stack.pop() {
@@ -93,16 +88,18 @@ impl FocusModel {
     /// The `tabindex` of `node_id`. A node not connected to the tree's document, a text node, a
     /// node that has an ancestor (or itself) that is not drawn or has `display: none`, `inert` or
     /// a hiding `hidden`, an invisible node, and an actually disabled element have none. A node of
-    /// a kind that takes focus by default whose `tabindex` is missing or unparsable has 0.
+    /// a kind that takes focus by default whose `tabindex` is missing or unparsable has 0. The
+    /// rules match the focus pseudo-classes against `focus`.
     pub(super) fn tab_index_of(
         tree: &VirtualTree,
         cache: &StyleCache,
         node_id: NodeId,
+        focus: MatchFocus,
     ) -> Option<i32> {
         let node = tree.get(node_id)?;
         if !tree.is_connected(node_id)
             || !node.is_element()
-            || hidden_from_rendering(tree, cache, node_id)
+            || hidden_from_rendering(tree, cache, node_id, focus)
             || is_actually_disabled(tree, node_id)
         {
             return None;
@@ -151,19 +148,19 @@ mod tests {
     }
 
     #[rstest::rstest]
-    #[case::tabindex("tabindex", true, false)]
-    #[case::disabled("disabled", false, true)]
-    #[case::href("href", true, false)]
-    #[case::xlink_href("xlink:href", true, false)]
-    #[case::type_("type", true, false)]
-    #[case::hidden("hidden", false, true)]
-    #[case::inert("inert", false, true)]
-    #[case::style("style", false, true)]
-    #[case::other("label", false, false)]
-    fn an_attribute_change_queues_a_recheck_for_the_focus_attributes(
+    #[case::tabindex("tabindex", true)]
+    #[case::disabled("disabled", false)]
+    #[case::href("href", true)]
+    #[case::xlink_href("xlink:href", true)]
+    #[case::type_("type", true)]
+    #[case::hidden("hidden", false)]
+    #[case::inert("inert", false)]
+    #[case::style("style", false)]
+    #[case::class("class", false)]
+    #[case::other("label", false)]
+    fn an_attribute_change_queues_a_recheck_of_the_subtree(
         #[case] key: &str,
         #[case] node_queued: bool,
-        #[case] child_queued: bool,
     ) {
         let (mut tree, id) = tree_with("div", None);
         let child = tree.create_node("button").unwrap();
@@ -171,52 +168,44 @@ mod tests {
         let mut registry = FocusModel::default();
 
         registry.mark_attribute_dirty(&tree, id, key);
+        registry.expand_roots(&tree);
 
         let queued = registry.take_tab_dirty();
         assert_eq!(queued.contains(&id), node_queued);
-        assert_eq!(queued.contains(&child), child_queued);
+        assert!(queued.contains(&child));
     }
 
     #[rstest::rstest]
-    #[case::display("display", true)]
-    #[case::display_in_capitals("Display", false)]
-    #[case::visibility("visibility", true)]
-    #[case::other("color", false)]
-    fn a_style_write_queues_a_recheck_of_the_subtree_that_it_can_hide(
-        #[case] key: &str,
-        #[case] queued: bool,
-    ) {
-        let (mut tree, id) = tree_with("div", None);
-        let child = tree.create_node("button").unwrap();
-        tree.append_child(id, child).unwrap();
+    #[case::class("class")]
+    #[case::id("id")]
+    #[case::type_("type")]
+    #[case::name("name")]
+    #[case::tabindex("tabindex")]
+    fn an_attribute_change_queues_a_recheck_of_a_sibling(#[case] key: &str) {
+        let (mut tree, parent) = tree_with("div", None);
+        let written = tree.create_node("div").unwrap();
+        let sibling = tree.create_node("button").unwrap();
+        tree.append_child(parent, written).unwrap();
+        tree.append_child(parent, sibling).unwrap();
         let mut registry = FocusModel::default();
 
-        registry.mark_style_dirty(&tree, id, key);
+        registry.mark_attribute_dirty(&tree, written, key);
+        registry.expand_roots(&tree);
 
-        let dirty = registry.take_tab_dirty();
-        assert!(!dirty.contains(&id));
-        assert_eq!(dirty.contains(&child), queued);
+        assert!(registry.take_tab_dirty().contains(&sibling));
     }
 
-    #[rstest::rstest]
-    #[case::display("display", true)]
-    #[case::display_in_capitals("Display", true)]
-    #[case::visibility_in_capitals("Visibility", true)]
-    #[case::other("color", false)]
-    fn a_property_write_queues_a_recheck_of_the_subtree_for_any_case_of_its_name(
-        #[case] name: &str,
-        #[case] queued: bool,
-    ) {
-        let (mut tree, id) = tree_with("div", None);
-        let child = tree.create_node("button").unwrap();
-        tree.append_child(id, child).unwrap();
+    #[test]
+    fn a_write_with_no_focusable_node_around_it_queues_no_node() {
+        let (mut tree, parent) = tree_with("div", None);
+        let written = tree.create_node("div").unwrap();
+        tree.append_child(parent, written).unwrap();
         let mut registry = FocusModel::default();
 
-        registry.mark_property_dirty(&tree, id, name);
+        registry.mark_attribute_dirty(&tree, written, "class");
+        registry.expand_roots(&tree);
 
-        let dirty = registry.take_tab_dirty();
-        assert!(!dirty.contains(&id));
-        assert_eq!(dirty.contains(&child), queued);
+        assert!(registry.take_tab_dirty().is_empty());
     }
 
     /// A rooted tree with one `button`, disabled when `disabled`.
@@ -238,7 +227,7 @@ mod tests {
         tree.append_child(template, button).unwrap();
 
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), button),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), button, MatchFocus::Drawn),
             None
         );
     }
@@ -251,7 +240,7 @@ mod tests {
         tree.append_child(style, button).unwrap();
 
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), button),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), button, MatchFocus::Drawn),
             None
         );
     }
@@ -285,7 +274,7 @@ mod tests {
     ) {
         let (tree, id) = node_in_head(tag, wrapped, tabindex);
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), id),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), id, MatchFocus::Drawn),
             None
         );
     }
@@ -310,18 +299,18 @@ mod tests {
     fn a_text_node_and_a_display_none_node_have_no_tab_index() {
         let (tree, id) = tree_with("#text", Some(AttributeValue::from("0")));
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), id),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), id, MatchFocus::Drawn),
             None
         );
         let (mut tree, id) = tree_with("div", Some(AttributeValue::from("0")));
         set_style(&mut tree, id, "display", "none").unwrap();
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), id),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), id, MatchFocus::Drawn),
             None
         );
         set_style(&mut tree, id, "display", "flex").unwrap();
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), id),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), id, MatchFocus::Drawn),
             Some(0)
         );
     }
@@ -330,7 +319,7 @@ mod tests {
     fn a_comment_with_a_tabindex_has_no_tab_index() {
         let (tree, id) = tree_with("#comment", Some(AttributeValue::from("0")));
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), id),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), id, MatchFocus::Drawn),
             None
         );
     }
@@ -340,7 +329,7 @@ mod tests {
         let (mut tree, id) = tree_with("div", Some(AttributeValue::from("0")));
         set_style(&mut tree, id, "display", "NONE").unwrap();
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), id),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), id, MatchFocus::Drawn),
             None
         );
     }
@@ -360,7 +349,9 @@ mod tests {
             } else {
                 tree.set_attribute(target, hide, true).unwrap();
             }
-            if FocusModel::tab_index_of(&tree, &StyleCache::new(), child).is_some() {
+            if FocusModel::tab_index_of(&tree, &StyleCache::new(), child, MatchFocus::Drawn)
+                .is_some()
+            {
                 mismatches.push(format!("{hide} on {name} keeps the tab index"));
             }
             if hide == "display" {
@@ -368,7 +359,9 @@ mod tests {
             } else {
                 tree.remove_attribute(target, hide).unwrap();
             }
-            if FocusModel::tab_index_of(&tree, &StyleCache::new(), child) != Some(0) {
+            if FocusModel::tab_index_of(&tree, &StyleCache::new(), child, MatchFocus::Drawn)
+                != Some(0)
+            {
                 mismatches.push(format!("removing {hide} on {name} loses the tab index"));
             }
         }
@@ -396,7 +389,7 @@ mod tests {
         tree.set_attribute(child, "tabindex", "0").unwrap();
 
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), child),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), child, MatchFocus::Drawn),
             None
         );
     }
@@ -411,7 +404,7 @@ mod tests {
         tree.set_attribute(node, "tabindex", "0").unwrap();
 
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), node),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), node, MatchFocus::Drawn),
             None
         );
     }
@@ -421,18 +414,18 @@ mod tests {
         let (mut tree, id) = tree_with("div", Some(AttributeValue::from("0")));
         tree.set_attribute(id, "hidden", "").unwrap();
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), id),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), id, MatchFocus::Drawn),
             None
         );
         set_style(&mut tree, id, "display", "flex").unwrap();
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), id),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), id, MatchFocus::Drawn),
             Some(0)
         );
         remove_style(&mut tree, id, "display").unwrap();
         tree.set_attribute(id, "hidden", "until-found").unwrap();
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), id),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), id, MatchFocus::Drawn),
             Some(0)
         );
     }
@@ -457,7 +450,7 @@ mod tests {
         set_style(&mut tree, node, "visibility", own).unwrap();
 
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), node),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), node, MatchFocus::Drawn),
             want
         );
     }
@@ -472,7 +465,7 @@ mod tests {
         let id = tree.create_element_ns(Some(SVG), None, tag).unwrap();
         tree.append_child(BODY, id).unwrap();
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), id),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), id, MatchFocus::Drawn),
             None,
             "{tag}"
         );
@@ -485,7 +478,7 @@ mod tests {
         tree.append_child(BODY, template).unwrap();
         tree.append_child(template, button).unwrap();
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), button),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), button, MatchFocus::Drawn),
             Some(0)
         );
     }
@@ -502,7 +495,7 @@ mod tests {
     ) {
         let (tree, id) = tree_with("button", value.clone());
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), id),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), id, MatchFocus::Drawn),
             want,
             "{value:?}"
         );
@@ -520,7 +513,7 @@ mod tests {
             tree.set_attribute(id, "type", kind).unwrap();
         }
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), id),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), id, MatchFocus::Drawn),
             want
         );
     }
@@ -534,7 +527,7 @@ mod tests {
         tree.append_child(fieldset, button).unwrap();
         tree.set_attribute(fieldset, "disabled", true).unwrap();
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), button),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), button, MatchFocus::Drawn),
             None
         );
     }
@@ -555,7 +548,7 @@ mod tests {
         tree.set_attribute(outer, "disabled", true).unwrap();
 
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), inner),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), inner, MatchFocus::Drawn),
             None
         );
     }
@@ -566,7 +559,7 @@ mod tests {
         let (_, inner) = option_in_select(&mut tree);
 
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), inner),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), inner, MatchFocus::Drawn),
             Some(0)
         );
     }
@@ -584,13 +577,13 @@ mod tests {
         let (mut tree, id) = tree_with(tag, Some(AttributeValue::from("2")));
         tree.set_attribute(id, "disabled", true).unwrap();
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), id),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), id, MatchFocus::Drawn),
             want,
             "{tag}"
         );
         tree.remove_attribute(id, "disabled").unwrap();
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), id),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), id, MatchFocus::Drawn),
             Some(2),
             "{tag}"
         );
@@ -605,11 +598,11 @@ mod tests {
         tree.append_child(BODY, without).unwrap();
         tree.set_attribute(with_href, "href", "u").unwrap();
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), with_href),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), with_href, MatchFocus::Drawn),
             Some(0)
         );
         assert_eq!(
-            FocusModel::tab_index_of(&tree, &StyleCache::new(), without),
+            FocusModel::tab_index_of(&tree, &StyleCache::new(), without, MatchFocus::Drawn),
             None
         );
     }

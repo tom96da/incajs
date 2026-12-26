@@ -255,7 +255,7 @@ mod tests {
         );
 
         assert_eq!(got, json!(-1));
-        assert!(!host.has_queued_focus_work());
+        assert!(host.take_tab_dirty().is_empty());
     }
 
     #[test]

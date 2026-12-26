@@ -1981,16 +1981,6 @@ A fixed entry is deleted and its ID is never reused.
   The `blur` of the deactivation clears the Space press, so the `keyup` fires no `click`. Chromium
   fires one `click` at the `keyup`. Fix: keep the Space press across the `blur` of a deactivation.
 
-- **B-379 A `class` write that shows a focusable control does not put it in the Tab order**
-  `Units: document,bridge · Size: S · Impact: Medium`
-
-  A `class` change that removes `display: none` or `visibility: hidden` from a focusable control
-  queues no focus re-check. The control stays untracked, so Tab skips it and `focus()` is dropped
-  until another write queues the check. A `class` change that adds either leaves a focused control
-  focused. `hidden`, `inert` and `style` queue the check, and so do `style.display`,
-  `style.visibility` and tree changes. Chromium makes the control focusable at once. Fix: queue
-  the subtree re-check for a `class` write, for `classList` writes and for a style sheet change.
-
 - **B-380 A Tab that reselects the node whose blur a tree change owes loses the focus**
   `Units: document · Size: S · Impact: Low`
 

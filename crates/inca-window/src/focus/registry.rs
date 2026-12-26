@@ -105,7 +105,7 @@ impl FocusRegistry {
         for (step, handle) in plan.steps.iter().zip(targets) {
             match *step {
                 FocusStep::Focus(node) => {
-                    // A plan focuses only a node it tracks, and each tracked node has a handle.
+                    // An earlier plan or the `gained` of this one gave every focused node a handle.
                     debug_assert!(
                         handle.is_some(),
                         "the focus plan names {node}, which has no handle"
@@ -439,5 +439,27 @@ mod tests {
 
         assert_ne!(before, after);
         assert!(after.is_some());
+    }
+
+    #[gpui::test]
+    fn a_tab_onto_a_node_shown_since_the_last_frame_focuses_its_new_handle(
+        cx: &mut TestAppContext,
+    ) {
+        let cx = cx.add_empty_window();
+        let (cells, ids) = stops(1);
+        cells.document.with_mut(
+            |document, id| document.set_attribute(id, "hidden", "").unwrap(),
+            ids[0],
+        );
+        frame(cx, &cells);
+        cells.document.with_mut(
+            |document, id| document.remove_attribute(id, "hidden").unwrap(),
+            ids[0],
+        );
+
+        let target = tab(cx, &cells, false);
+
+        assert_eq!(target, Some(ids[0]));
+        assert!(handle_focused(cx, &cells, ids[0]));
     }
 }

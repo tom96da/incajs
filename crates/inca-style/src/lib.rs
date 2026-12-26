@@ -21,7 +21,8 @@ pub use selector::{
 pub use spec::{
     AutoColorSpec, ColorSpec, EdgesSpec, ElementSpec, ElementTag, LengthSpec, StyleSpec, WheelAxes,
     build_spec, color_input_value, computed_display, declared_window_size, is_display_none,
-    is_drawn_kind, is_invisible, is_scroll_container, style_warning, wheel_axes,
+    is_display_none_with, is_drawn_kind, is_invisible, is_invisible_with, is_scroll_container,
+    style_warning, wheel_axes,
 };
 
 #[cfg(test)]

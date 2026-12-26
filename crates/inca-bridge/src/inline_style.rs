@@ -692,17 +692,13 @@ mod tests {
     }
 
     #[rstest]
-    #[case::property_write("style.display = 'none'", true)]
-    #[case::set_property("style.setProperty('display', 'none')", true)]
-    #[case::remove_property("style.removeProperty('display')", true)]
-    #[case::css_text("style.cssText = 'width: 1px'", true)]
-    #[case::set_attribute("n.setAttribute(id, 'style', 'width: 1px')", true)]
-    #[case::remove_attribute("n.removeAttribute(id, 'style')", true)]
-    #[case::other_property("style.width = '1px'", false)]
-    fn a_style_write_queues_the_focus_check_when_it_can_change_display(
-        #[case] write: &str,
-        #[case] queued: bool,
-    ) {
+    #[case::property_write("style.width = '1px'")]
+    #[case::set_property("style.setProperty('width', '1px')")]
+    #[case::remove_property("style.removeProperty('width')")]
+    #[case::css_text("style.cssText = 'width: 1px'")]
+    #[case::set_attribute("n.setAttribute(id, 'style', 'width: 1px')")]
+    #[case::remove_attribute("n.removeAttribute(id, 'style')")]
+    fn a_style_write_queues_the_focus_check(#[case] write: &str) {
         let (engine, host) = engine_with_bindings();
         let node: u32 = engine
             .eval(
@@ -719,7 +715,6 @@ mod tests {
 
         engine.eval::<()>(write).unwrap();
 
-        let dirty = host.take_tab_dirty();
-        assert_eq!(dirty.contains(&node), queued);
+        assert!(host.take_tab_dirty().contains(&node));
     }
 }

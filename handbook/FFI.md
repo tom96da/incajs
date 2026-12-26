@@ -657,10 +657,12 @@ its number, or `null` for a value that is no signal.
 - `focus()` and `blur()` queue and apply in order on the next frame. A request queued by a listener
   of a focus change applies on the next frame. A focus change dispatches `blur`, `focusout`,
   `focus`, `focusin` in that order, and the `focusin`/`focusout` walk has `target` the node. A
-  change of `tabindex` (key compared case-insensitively), `type`, `href` or `xlink:href` re-checks
-  the node. A change of `disabled`, `hidden`, `inert`, `display` or `visibility`, moving or
-  removing a node and a change of the children of a `details` or a `fieldset` re-check the subtree.
-  Both run before that frame's queued focus requests.
+  write of an attribute or of the class list re-checks the subtree of the node's parent. A change of
+  `display` or `visibility` and moving or removing a node re-check the node's subtree, and a change
+  of the children of a node re-checks that node's subtree. A change of the connected `<style>`
+  elements or their text re-checks the document, and so does a change of the tree or of the
+  interaction state while a rule with a pseudo-class sets `display` or `visibility`. All run before
+  that frame's queued focus requests.
 - An uncanceled `mousedown` focuses the nearest node on the target's path that can take focus, and
   blurs the window when there is none. A press on a scrollbar focuses nothing.
 - A window activation change dispatches `blur` and `focusout`, or `focus` and

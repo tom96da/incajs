@@ -11,6 +11,7 @@ use super::parse::{AutoColorSpec, style_spec_from_props};
 use super::scroll::apply_used_overflow;
 use super::toggle::{self, ToggleSpec};
 use super::{DisplaySpec, StyleSpec, VisibilitySpec};
+use crate::MatchFocus;
 use crate::StyleCache;
 use inca_node::form::{InputKind, input_kind, is_read_only_control};
 use inca_node::tree::{AttributeValue, NodeId, NodeKind, StyleMap, VirtualNode, VirtualTree};
@@ -105,8 +106,19 @@ pub fn computed_display(tree: &VirtualTree, cache: &StyleCache, id: NodeId) -> O
 /// hides it. `false` for an unknown id.
 #[must_use]
 pub fn is_display_none(tree: &VirtualTree, cache: &StyleCache, id: NodeId) -> bool {
+    is_display_none_with(tree, cache, id, MatchFocus::Drawn)
+}
+
+/// [`is_display_none`] with `focus` for the focus pseudo-classes.
+#[must_use]
+pub fn is_display_none_with(
+    tree: &VirtualTree,
+    cache: &StyleCache,
+    id: NodeId,
+    focus: MatchFocus,
+) -> bool {
     tree.get(id).is_some_and(|node| {
-        let computed = cache.computed_style(tree, id);
+        let computed = cache.computed_style_with(tree, id, focus);
         style_spec_from_props(&computed).display == Some(DisplaySpec::None)
             || hidden_with(node, &computed)
     })

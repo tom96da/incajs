@@ -25,6 +25,13 @@ impl DocumentState {
         &self.focus
     }
 
+    /// Whether a frame has focus work: a queued request or check, or a change that makes the
+    /// focus check due.
+    #[must_use]
+    pub fn has_queued_focus_work(&self) -> bool {
+        self.focus.has_queued_work() || self.focus.check_is_stale(&self.tree, &self.style)
+    }
+
     /// The getter steps of `activeElement` for `document`, any document node of the tree: the
     /// focused node of the live document, else the body element, else the document element. A
     /// copy has no focused node. `None` for an id that names no document node.
@@ -90,15 +97,10 @@ impl DocumentState {
         self.focus.mark_subtree_dirty(&self.tree, node_id);
     }
 
-    /// Queues the focus re-check of each `details` and `fieldset` of `parents`, whose children
-    /// changed. Their first `summary` or `legend` decides the focus of the nodes below them.
+    /// Queues the focus re-check of the subtree of each of `parents`, whose children changed. A
+    /// selector of a sibling reads them, and so does the first `summary` or `legend`.
     pub(crate) fn mark_children_dirty(&mut self, parents: &[NodeId]) {
-        for &parent in parents {
-            let node = self.tree.get(parent);
-            if node.is_some_and(|n| n.is_html("details") || n.is_html("fieldset")) {
-                self.mark_focus_dirty(parent);
-            }
-        }
+        self.focus.subtree_roots.extend(parents);
     }
 
     /// Queues the focus re-check the change of the attribute `key` of `node_id` needs.
@@ -106,19 +108,10 @@ impl DocumentState {
         self.focus.mark_attribute_dirty(&self.tree, node_id, key);
     }
 
-    /// Queues the focus re-check the write of the style prop `key` of `node_id` needs.
-    pub(crate) fn mark_style_dirty(&mut self, node_id: NodeId, key: &str) {
-        self.focus.mark_style_dirty(&self.tree, node_id, key);
-    }
-
-    /// Queues the focus re-check the write of the CSS property `name` of `node_id` needs.
-    pub(crate) fn mark_property_dirty(&mut self, node_id: NodeId, name: &str) {
-        self.focus.mark_property_dirty(&self.tree, node_id, name);
-    }
-
     /// Takes the nodes that wait for a re-check of their tab index.
     #[cfg(any(test, feature = "test-support"))]
     pub fn take_tab_dirty(&mut self) -> std::collections::HashSet<NodeId> {
+        self.focus.expand_roots(&self.tree);
         self.focus.take_tab_dirty()
     }
 
@@ -179,6 +172,7 @@ impl DocumentState {
     /// take focus, sends one warning line. See [`FocusModel::plan_frame`].
     pub fn plan_focus_frame(&mut self) -> FocusPlan {
         self.forget_checked_groups();
+        self.focus.follow_sheets(&self.tree, &self.style);
         let plan = self.focus.plan_frame(&self.tree, &self.style);
         let skipped = self.focus.take_skipped();
         for (node, control) in skipped
@@ -214,6 +208,7 @@ impl DocumentState {
     /// focus calls. Returns the node that takes focus. See [`FocusModel::plan_tab`].
     pub fn plan_tab(&mut self, backward: bool) -> (Option<NodeId>, FocusPlan) {
         self.forget_checked_groups();
+        self.focus.follow_sheets(&self.tree, &self.style);
         let root = self.document();
         let (target, plan) = self.focus.plan_tab(&self.tree, &self.style, root, backward);
         self.reveals.follow_plan(&plan);
@@ -225,6 +220,7 @@ impl DocumentState {
     /// [`FocusModel::plan_radio_step`].
     pub fn plan_radio_step(&mut self, node: NodeId, forward: bool) -> (Option<NodeId>, FocusPlan) {
         self.forget_checked_groups();
+        self.focus.follow_sheets(&self.tree, &self.style);
         let (target, plan) = self
             .focus
             .plan_radio_step(&self.tree, &self.style, node, forward);

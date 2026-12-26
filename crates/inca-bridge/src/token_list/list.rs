@@ -485,6 +485,22 @@ mod tests {
         assert_eq!(list_run(None, &after(action, "list.value")), expected);
     }
 
+    #[test]
+    fn the_value_setter_queues_a_focus_recheck() {
+        let (engine, host) = engine_with_bindings();
+
+        engine
+            .eval::<()>(
+                r"
+                const id = __inca_native__.createNode('div')[0].__node_id;
+                __inca_native__.classList(id).value = 'x';
+                ",
+            )
+            .unwrap();
+
+        assert!(host.has_queued_focus_work());
+    }
+
     #[rstest]
     #[case::length_after_set("n.setAttribute(id, 'class', 'a b c')", "list.length", json!(3))]
     #[case::item_after_set("n.setAttribute(id, 'class', 'a b c')", "list.item(1)", json!("b"))]

@@ -230,7 +230,7 @@ impl Host {
     /// Whether a focus or blur request waits.
     pub(crate) fn has_queued_focus_work(&self) -> bool {
         self.document
-            .with(|document, ()| document.focus().has_queued_work(), ())
+            .with(|document, ()| document.has_queued_focus_work(), ())
     }
 
     /// Appends `child` to `parent`.

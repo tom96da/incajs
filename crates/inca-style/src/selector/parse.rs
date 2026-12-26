@@ -10,8 +10,10 @@ use std::fmt;
 use cssparser::{ParseError, ParseErrorKind, Parser as CssParser, ToCss, Token};
 use precomputed_hash::PrecomputedHash;
 use selectors::parser::{
-    NonTSPseudoClass, ParseRelative, Parser, SelectorImpl, SelectorList, SelectorParseErrorKind,
+    Component, NonTSPseudoClass, ParseRelative, Parser, SelectorImpl, SelectorList,
+    SelectorParseErrorKind,
 };
+use selectors::visitor::SelectorVisitor;
 
 use super::{Key, MatchFocus, key, matching};
 use inca_node::tree::{NodeId, VirtualTree};
@@ -21,12 +23,15 @@ use inca_node::tree::{NodeId, VirtualTree};
 pub(crate) struct StateFlags {
     /// `:hover` or `:active`.
     pub(crate) pointer: bool,
+    /// Any pseudo-class that is evaluated, `:empty` and `:has()` included.
+    pub(crate) state: bool,
 }
 
 impl StateFlags {
     pub(crate) fn merge(self, other: Self) -> Self {
         Self {
             pointer: self.pointer || other.pointer,
+            state: self.state || other.state,
         }
     }
 }
@@ -38,10 +43,8 @@ struct Tracker(Cell<StateFlags>);
 impl Tracker {
     fn note(&self, class: &PseudoClass) {
         let mut flags = self.0.get();
-        match class {
-            PseudoClass::Hover | PseudoClass::Active => flags.pointer = true,
-            _ => {}
-        }
+        flags.pointer |= matches!(class, PseudoClass::Hover | PseudoClass::Active);
+        flags.state |= !matches!(class, PseudoClass::Never(_));
         self.0.set(flags);
     }
 
@@ -56,6 +59,17 @@ impl Tracker {
         let result = parse();
         self.0.set(saved);
         result
+    }
+}
+
+/// Stops a visit at `:empty` and `:has()`.
+struct NoTreeState;
+
+impl SelectorVisitor for NoTreeState {
+    type Impl = Impl;
+
+    fn visit_simple_selector(&mut self, component: &Component<Impl>) -> bool {
+        !matches!(component, Component::Empty | Component::Has(_))
     }
 }
 
@@ -447,7 +461,12 @@ pub(super) fn parse(selector: &str) -> Result<(SelectorList<Impl>, StateFlags), 
     let parser = SelectorParser::default();
     let mut input = CssParser::new(selector);
     SelectorList::parse(&parser, &mut input, ParseRelative::No)
-        .map(|list| (list, parser.0.flags()))
+        .map(|list| {
+            let mut flags = parser.0.flags();
+            // A change in the tree flips `:empty` and `:has()`, and a rule reads them from outside.
+            flags.state |= list.slice().iter().any(|s| !s.visit(&mut NoTreeState));
+            (list, flags)
+        })
         .map_err(|error| SelectorError {
             reason: reason(&error),
         })
@@ -470,8 +489,13 @@ impl Selectors {
 
     /// The highest specificity among the selectors that match the element `id`. `None` when no
     /// selector matches and for a node that is not an element.
-    pub(crate) fn specificity_of_match(&self, tree: &VirtualTree, id: NodeId) -> Option<u32> {
-        matching::specificity_of_match(&self.0, tree, id)
+    pub(crate) fn specificity_of_match(
+        &self,
+        tree: &VirtualTree,
+        id: NodeId,
+        focus: MatchFocus,
+    ) -> Option<u32> {
+        matching::specificity_of_match(&self.0, tree, id, focus)
     }
 
     /// Keys of which an element that the list matches carries at least one. `None` when one

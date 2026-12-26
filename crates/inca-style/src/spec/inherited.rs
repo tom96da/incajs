@@ -5,6 +5,7 @@
 
 use super::VisibilitySpec;
 use super::parse::{AutoColorSpec, ColorSpec, auto_color_from};
+use crate::MatchFocus;
 use crate::StyleCache;
 use inca_node::tree::{AttributeValue, NodeId, VirtualTree};
 
@@ -42,12 +43,23 @@ impl Inherited {
 /// id.
 #[must_use]
 pub fn is_invisible(tree: &VirtualTree, cache: &StyleCache, id: NodeId) -> bool {
+    is_invisible_with(tree, cache, id, MatchFocus::Drawn)
+}
+
+/// [`is_invisible`] with `focus` for the focus pseudo-classes.
+#[must_use]
+pub fn is_invisible_with(
+    tree: &VirtualTree,
+    cache: &StyleCache,
+    id: NodeId,
+    focus: MatchFocus,
+) -> bool {
     tree.get(id).is_some()
         && tree
             .ancestors(id)
             .find_map(|id| {
                 cache
-                    .computed_style(tree, id)
+                    .computed_style_with(tree, id, focus)
                     .get("visibility")
                     .and_then(AttributeValue::as_str)
                     .and_then(VisibilitySpec::from_name)

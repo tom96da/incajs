@@ -11,6 +11,7 @@
 //! Transitions come from comparing the node focused now with the node focused last frame. A
 //! per-frame comparison sees a focus that moves in the same frame a listener is registered.
 
+mod follow;
 mod model;
 mod plan;
 mod radio;

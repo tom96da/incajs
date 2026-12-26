@@ -23,10 +23,11 @@ mod scroll;
 mod toggle;
 
 pub use build::{
-    ElementSpec, ElementTag, build_spec, computed_display, is_display_none, is_drawn_kind,
+    ElementSpec, ElementTag, build_spec, computed_display, is_display_none, is_display_none_with,
+    is_drawn_kind,
 };
 pub use color::color_input_value;
-pub use inherited::is_invisible;
+pub use inherited::{is_invisible, is_invisible_with};
 pub use keys::style_warning;
 pub(crate) use keys::{css_declaration, unknown_key_warning};
 pub use outline::OutlineSpec;
