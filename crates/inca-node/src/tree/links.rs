@@ -66,6 +66,7 @@ impl VirtualTree {
         let moving = self.nodes_to_move(node_id);
         let position = self.place(parent_id, moving.clone(), reference);
         self.settle_radio_groups_in(moving);
+        self.settle_selects();
         Ok(position)
     }
 
@@ -91,11 +92,14 @@ impl VirtualTree {
         if let Some(parent) = self.nodes.get_mut(&parent_id) {
             parent.children.splice(index..index, nodes.iter().copied());
         }
-        for id in nodes {
+        for &id in &nodes {
             if let Some(node) = self.nodes.get_mut(&id) {
                 node.parent = Some(parent_id);
             }
             self.orphans.remove(&id);
+        }
+        for id in nodes {
+            self.note_select_of(id);
         }
         index
     }
@@ -114,6 +118,7 @@ impl VirtualTree {
             .map_or_default(|node| node.children.clone());
         self.place(to, nodes.clone(), None);
         self.settle_radio_groups_in(nodes);
+        self.settle_selects();
         Ok(())
     }
 
@@ -124,6 +129,9 @@ impl VirtualTree {
         let Some(parent_id) = first.and_then(|node| node.parent) else {
             return;
         };
+        for &id in ids {
+            self.note_select_of(id);
+        }
         let moving: HashSet<NodeId> = ids.iter().copied().collect();
         self.generation += 1;
         if let Some(parent) = self.nodes.get_mut(&parent_id) {
@@ -142,6 +150,7 @@ impl VirtualTree {
         let Some(parent_id) = self.nodes.get(&id).and_then(|node| node.parent) else {
             return;
         };
+        self.note_select_of(id);
         self.generation += 1;
         if let Some(parent) = self.nodes.get_mut(&parent_id) {
             parent.children.retain(|&child| child != id);
@@ -181,6 +190,7 @@ impl VirtualTree {
         self.detach(child_id);
         self.orphan_if_free(child_id);
         self.settle_radio_groups_in(vec![child_id]);
+        self.settle_selects();
         Ok(removals)
     }
 
@@ -213,6 +223,7 @@ impl VirtualTree {
         let position = self.place(parent_id, self.nodes_to_move(node_id), reference);
         // The subtree of `child_id` left and the nodes of `leaving` after it arrived.
         self.settle_radio_groups_in(leaving);
+        self.settle_selects();
         Ok((position, removals))
     }
 }

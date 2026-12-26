@@ -3,7 +3,7 @@
 
 //! The value that an embedded control gives the name of the element that holds it.
 
-use inca_node::form::{display_size, selected_options};
+use inca_node::form::selected_options;
 use inca_node::tree::{AttributeValue, NodeId, NodeKind, VirtualNode};
 
 use super::AriaReferences;
@@ -79,7 +79,7 @@ impl Walk<'_> {
             return self.input_value(id, node);
         }
         if node.is_html("select") {
-            let chosen = selected_options(tree, id, display_size(node) == 1);
+            let chosen = selected_options(tree, id);
             return chosen
                 .into_iter()
                 .map(|option| self.option_text(option, cx))

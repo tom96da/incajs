@@ -1,14 +1,10 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The options of a `select` and the ones it has selected.
+//! The options of a `select`, the ones it has selected and the text they show.
 
-use std::collections::HashSet;
-use std::rc::Rc;
-
-use super::disabled::is_option_disabled;
 use super::kind::input_kind;
-use crate::tree::{NodeId, VirtualNode, VirtualTree, parse_wide_integer};
+use crate::tree::{AttributeValue, NodeId, NodeKind, VirtualNode, VirtualTree, parse_wide_integer};
 
 /// The options of the `select` `id` in tree order. An option inside a `select`, `hr`, `option`,
 /// `datalist` or nested `optgroup` is not one of them.
@@ -43,34 +39,12 @@ fn collect(tree: &VirtualTree, id: NodeId, in_optgroup: bool, list: &mut Vec<Nod
     }
 }
 
-/// The selected options of the `select` `id`. With `multiple`, every option with `selected`.
-/// Otherwise the last option with `selected`, else the first enabled option when
-/// `displayed_alone` (a display size of 1), else none.
+/// The options of the `select` `id` whose selectedness is true, in tree order.
 #[must_use]
-pub fn selected_options(tree: &VirtualTree, id: NodeId, displayed_alone: bool) -> Vec<NodeId> {
-    let Some(select) = tree.get(id) else {
-        return Vec::new();
-    };
-    let list = options(tree, id);
-    let has = |option: NodeId, name| {
-        tree.get(option)
-            .is_some_and(|node| node.attributes().contains_key(name))
-    };
-    let mut selected = list.iter().filter(|&&option| has(option, "selected"));
-    if select.attributes().contains_key("multiple") {
-        selected.copied().collect()
-    } else {
-        selected
-            .next_back()
-            .or_else(|| {
-                list.iter()
-                    .find(|&&option| !is_option_disabled(tree, option))
-                    .filter(|_| displayed_alone)
-            })
-            .into_iter()
-            .copied()
-            .collect()
-    }
+pub fn selected_options(tree: &VirtualTree, id: NodeId) -> Vec<NodeId> {
+    let mut list = options(tree, id);
+    list.retain(|&option| tree.selectedness(option));
+    list
 }
 
 /// The display size of a `select`: its `size` parsed as a non-negative integer, else 4 with
@@ -89,23 +63,72 @@ pub fn display_size(select: &VirtualNode) -> i64 {
         })
 }
 
-/// Whether `select` shows one option: it has no `multiple` and its display size is 1.
-pub(super) fn displayed_alone(select: &VirtualNode) -> bool {
-    !select.attributes().contains_key("multiple") && display_size(select) == 1
-}
-
-/// Whether the `option` `id` is selected. Inside a `select` that is its selectedness by the
-/// rules of [`selected_options`], else the presence of `selected`.
+/// Whether `id` is an `option` whose selectedness is true.
 #[must_use]
 pub fn is_selected(tree: &VirtualTree, id: NodeId) -> bool {
-    let has_selected = || {
-        tree.get(id).is_some_and(|node| {
-            node.is_html("option") && node.attributes().contains_key("selected")
+    tree.get(id).is_some_and(|node| node.is_html("option")) && tree.selectedness(id)
+}
+
+/// The text of the `option` `id`: the text below it without that of a `script`, with ASCII white
+/// space stripped and collapsed.
+#[must_use]
+pub fn option_text(tree: &VirtualTree, id: NodeId) -> String {
+    let mut text = String::new();
+    let mut pending: Vec<NodeId> = tree.get(id).map_or_else(Vec::new, |node| {
+        node.children().iter().rev().copied().collect()
+    });
+    while let Some(next) = pending.pop() {
+        let Some(node) = tree.get(next) else {
+            continue;
+        };
+        if node.kind() == NodeKind::Text {
+            text.push_str(node.data());
+        } else if !(node.is_element() && node.local_name() == "script") {
+            pending.extend(node.children().iter().rev());
+        }
+    }
+    text.split_ascii_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The label of the `option` `id`: its `label` attribute when that is not empty, else its text.
+#[must_use]
+pub fn option_label(tree: &VirtualTree, id: NodeId) -> String {
+    tree.get(id)
+        .and_then(|node| node.attributes().get("label"))
+        .map(AttributeValue::text)
+        .filter(|label| !label.is_empty())
+        .unwrap_or_else(|| option_text(tree, id))
+}
+
+/// The value of the `option` `id`: its `value` attribute when present, else its text.
+#[must_use]
+pub fn option_value(tree: &VirtualTree, id: NodeId) -> String {
+    tree.get(id)
+        .and_then(|node| node.attributes().get("value"))
+        .map_or_else(|| option_text(tree, id), AttributeValue::text)
+}
+
+/// The position of the `option` `id` among the options of its `select`, 0 without one.
+#[must_use]
+pub fn option_index(tree: &VirtualTree, id: NodeId) -> usize {
+    nearest_ancestor_select(tree, id)
+        .and_then(|select| {
+            options(tree, select)
+                .into_iter()
+                .position(|option| option == id)
         })
-    };
-    nearest_ancestor_select(tree, id).map_or_else(has_selected, |select| {
-        selected_set(tree, select).contains(&id)
-    })
+        .unwrap_or(0)
+}
+
+/// The label a `select` shows: that of its pending option while its popup is open and has one,
+/// else that of its first selected option, else empty.
+#[must_use]
+pub fn shown_label(tree: &VirtualTree, select: NodeId) -> String {
+    tree.popup()
+        .filter(|popup| popup.select == select)
+        .and_then(|popup| popup.pending)
+        .or_else(|| selected_options(tree, select).first().copied())
+        .map_or_else(String::new, |option| option_label(tree, option))
 }
 
 /// The nearest `select` above `id`, when no `hr`, `option`, `datalist` or second `optgroup` lies
@@ -126,24 +149,6 @@ pub(crate) fn nearest_ancestor_select(tree: &VirtualTree, id: NodeId) -> Option<
     None
 }
 
-/// The selected options of the `select` `id`, shared by its options until the tree changes.
-fn selected_set(tree: &VirtualTree, id: NodeId) -> Rc<HashSet<NodeId>> {
-    {
-        let mut memo = tree.validity.borrow_mut();
-        memo.sync(tree.generation());
-        if let Some(set) = memo.selected.get(&id) {
-            return Rc::clone(set);
-        }
-    }
-    let alone = tree.get(id).is_some_and(displayed_alone);
-    let set: Rc<HashSet<NodeId>> = Rc::new(selected_options(tree, id, alone).into_iter().collect());
-    tree.validity
-        .borrow_mut()
-        .selected
-        .insert(id, Rc::clone(&set));
-    set
-}
-
 /// Whether `id` is checked: an `input` in the Checkbox or Radio state with its checkedness true,
 /// or a selected `option`.
 #[must_use]
@@ -161,8 +166,12 @@ pub fn is_checked(tree: &VirtualTree, id: NodeId) -> bool {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use super::{display_size, is_checked, is_selected, options, selected_options};
+    use super::{
+        display_size, is_checked, is_selected, option_index, option_label, option_text,
+        option_value, options, selected_options, shown_label,
+    };
     use crate::tests::{Fixture, children, page, parsed};
+    use crate::tree::SelectPopup;
     use rstest::rstest;
 
     #[rstest]
@@ -229,24 +238,17 @@ mod tests {
         "b"
     )]
     #[case::first_enabled_in_a_disabled_select("<select disabled><option value=a></select>", "a")]
+    #[case::none_when_all_are_disabled("<select><option value=a disabled></select>", "")]
+    #[case::none_with_a_size_above_one("<select size=4><option value=a></select>", "")]
+    #[case::last_selected_with_a_size_above_one(
+        "<select size=4><option value=a selected><option value=b selected></select>",
+        "b"
+    )]
     fn the_selected_options_follow_the_selectedness_rules(
         #[case] markup: &str,
         #[case] want: &str,
     ) {
-        assert_eq!(
-            values(markup, |tree, id| selected_options(tree, id, true)),
-            want
-        );
-    }
-
-    #[test]
-    fn no_option_is_selected_when_not_displayed_alone_and_none_has_selected() {
-        let markup = "<select size=4><option value=a></select>";
-
-        assert_eq!(
-            values(markup, |tree, id| selected_options(tree, id, false)),
-            ""
-        );
+        assert_eq!(values(markup, selected_options), want);
     }
 
     #[test]
@@ -306,35 +308,79 @@ mod tests {
         assert!(!is_selected(&tree, children(&tree, html.fragment)[0]));
     }
 
-    /// The memo is the only trace of the shared read, so the test counts it.
-    #[test]
-    fn the_options_of_a_select_read_one_selection() {
-        let list = "<option>".repeat(50);
-        let (tree, html) = parsed(Some("div"), &format!("<select multiple>{list}</select>"));
-        let select = children(&tree, html.fragment)[0];
+    #[rstest]
+    #[case::script_left_out(
+        "<select><option id=x>a<script type='application/json'>b</script>c</select>",
+        "ac"
+    )]
+    #[case::collapsed("<select><option id=x>  a   b </select>", "a b")]
+    fn the_text_of_an_option_is_its_collapsed_text_without_scripts(
+        #[case] markup: &str,
+        #[case] want: &str,
+    ) {
+        let page = page(markup);
 
-        for option in options(&tree, select) {
-            assert!(!is_selected(&tree, option));
-        }
-
-        assert_eq!(tree.validity.borrow().selected.len(), 1);
+        assert_eq!(option_text(&page.tree, page.id("x")), want);
     }
 
-    #[test]
-    fn a_selection_written_after_a_read_is_seen() {
-        let (mut tree, html) = parsed(Some("div"), "<select multiple><option><option></select>");
-        let select = children(&tree, html.fragment)[0];
-        let [first, second] = options(&tree, select)[..] else {
-            panic!("two options");
-        };
-        assert!(!is_selected(&tree, first));
-
-        tree.set_attribute(second, "selected", "").unwrap();
+    #[rstest]
+    #[case::label_attribute("<option id=x label=l value=v>t", "l", "v")]
+    #[case::empty_label("<option id=x label=''>t", "t", "t")]
+    #[case::empty_value("<option id=x value=''>t", "t", "")]
+    fn the_label_and_the_value_of_an_option_prefer_their_attributes(
+        #[case] markup: &str,
+        #[case] label: &str,
+        #[case] value: &str,
+    ) {
+        let page = page(markup);
+        let option = page.id("x");
 
         assert_eq!(
-            (is_selected(&tree, first), is_selected(&tree, second)),
-            (false, true)
+            (
+                option_label(&page.tree, option),
+                option_value(&page.tree, option)
+            ),
+            (label.to_owned(), value.to_owned())
         );
+    }
+
+    #[rstest]
+    #[case::in_an_optgroup(
+        "<select><option><optgroup><option><option id=x></optgroup></select>",
+        2
+    )]
+    #[case::outside_a_select("<div><option></option><option id=x></option></div>", 0)]
+    fn the_index_of_an_option_is_its_position_in_its_select(
+        #[case] markup: &str,
+        #[case] want: usize,
+    ) {
+        let page = page(markup);
+
+        assert_eq!(option_index(&page.tree, page.id("x")), want);
+    }
+
+    #[rstest]
+    #[case::selected("<select id=s><option>a<option selected>b</select>", None, "b")]
+    #[case::none("<select id=s size=4><option>a</select>", None, "")]
+    #[case::pending("<select id=s><option>a<option id=p>b</select>", Some((true, "p")), "b")]
+    #[case::only_highlighted("<select id=s><option>a<option id=p>b</select>", Some((false, "p")), "a")]
+    fn a_select_shows_the_pending_option_else_the_first_selected(
+        #[case] markup: &str,
+        #[case] popup: Option<(bool, &str)>,
+        #[case] want: &str,
+    ) {
+        let mut page = page(markup);
+        let select = page.id("s");
+        if let Some((by_key, option)) = popup {
+            let option = Some(page.id(option));
+            page.tree.set_popup(Some(SelectPopup {
+                select,
+                highlighted: option,
+                pending: option.filter(|_| by_key),
+            }));
+        }
+
+        assert_eq!(shown_label(&page.tree, select), want);
     }
 
     #[test]
@@ -348,6 +394,6 @@ mod tests {
         let option = children(&tree, datalist)[0];
 
         assert!(is_selected(&tree, option));
-        assert!(!selected_options(&tree, select, true).contains(&option));
+        assert!(!selected_options(&tree, select).contains(&option));
     }
 }

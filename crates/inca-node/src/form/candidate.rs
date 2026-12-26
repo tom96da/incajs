@@ -5,10 +5,10 @@
 
 use super::disabled::is_disabled;
 use super::kind::{InputKind, input_kind};
-use super::options::{display_size, displayed_alone, is_checked, options, selected_options};
+use super::options::{display_size, is_checked, option_value, options, selected_options};
 use super::owner::{is_submit_button, radio_group_shared};
 use super::validity::validity;
-use crate::tree::{AttributeValue, ControlState, NodeId, NodeKind, VirtualNode, VirtualTree};
+use crate::tree::{AttributeValue, ControlState, NodeId, VirtualNode, VirtualTree};
 
 /// The value of the control `id`, the state it is in and the node itself.
 pub(super) struct Control<'a> {
@@ -110,53 +110,20 @@ pub(super) fn value_missing(tree: &VirtualTree, id: NodeId, control: &Control) -
 /// Whether the `required` `select` `id` has no selected option, or only its placeholder label
 /// option.
 fn select_value_missing(tree: &VirtualTree, id: NodeId, select: &VirtualNode) -> bool {
-    let selected = selected_options(tree, id, displayed_alone(select));
+    let selected = selected_options(tree, id);
     let placeholder = options(tree, id).first().copied().filter(|&first| {
         display_size(select) == 1
-            && tree.get(first).is_some_and(|option| {
-                option_value(tree, first, option).is_empty()
-                    && !tree
-                        .ancestors(first)
-                        .skip(1)
-                        .take_while(|&ancestor| ancestor != id)
-                        .any(|ancestor| {
-                            tree.get(ancestor)
-                                .is_some_and(|node| node.is_html("optgroup"))
-                        })
-            })
+            && option_value(tree, first).is_empty()
+            && !tree
+                .ancestors(first)
+                .skip(1)
+                .take_while(|&ancestor| ancestor != id)
+                .any(|ancestor| {
+                    tree.get(ancestor)
+                        .is_some_and(|node| node.is_html("optgroup"))
+                })
     });
     selected.is_empty() || (selected.len() == 1 && selected.first().copied() == placeholder)
-}
-
-/// The value of an `option`: its `value` attribute, else its text with the white space stripped and
-/// collapsed.
-fn option_value(tree: &VirtualTree, id: NodeId, option: &VirtualNode) -> String {
-    option.attributes().get("value").map_or_else(
-        || {
-            let text = option_text(tree, id);
-            text.split_ascii_whitespace().collect::<Vec<_>>().join(" ")
-        },
-        AttributeValue::text,
-    )
-}
-
-/// The text below the `option` `id`, without the text of a `script`.
-fn option_text(tree: &VirtualTree, id: NodeId) -> String {
-    let mut text = String::new();
-    let mut pending: Vec<NodeId> = tree.get(id).map_or_else(Vec::new, |node| {
-        node.children().iter().rev().copied().collect()
-    });
-    while let Some(next) = pending.pop() {
-        let Some(node) = tree.get(next) else {
-            continue;
-        };
-        if node.kind() == NodeKind::Text {
-            text.push_str(node.data());
-        } else if !(node.is_element() && node.local_name() == "script") {
-            pending.extend(node.children().iter().rev());
-        }
-    }
-    text
 }
 
 #[cfg(test)]
@@ -235,6 +202,7 @@ mod tests {
         page.tree
             .insert_before(select, wrapper, Some(first))
             .unwrap();
+        page.tree.set_selected_index(select, Some(0));
 
         assert_eq!(page.valid("x"), Some(false));
     }
@@ -287,12 +255,30 @@ mod tests {
         "<select id=x multiple required><option value='' selected></select>",
         Some(true)
     )]
+    #[case::required_select_with_a_size_above_one_and_nothing_selected(
+        "<select id=x required size=3><option>a</select>",
+        Some(false)
+    )]
+    #[case::required_multiple_select_with_nothing_selected(
+        "<select id=x required multiple><option>a</select>",
+        Some(false)
+    )]
     #[case::select_not_required("<select id=x></select>", Some(true))]
     fn a_missing_choice_makes_a_required_control_invalid(
         #[case] markup: &str,
         #[case] want: Option<bool>,
     ) {
         assert_eq!(page(markup).valid("x"), want);
+    }
+
+    #[test]
+    fn a_required_select_left_without_a_selection_is_invalid() {
+        let mut page = page("<select id=x required><option>a</select>");
+        let select = page.id("x");
+
+        page.tree.set_selected_index(select, None);
+
+        assert_eq!(page.valid("x"), Some(false));
     }
 
     #[rstest]

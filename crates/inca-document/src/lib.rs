@@ -20,6 +20,7 @@ pub mod platform;
 pub mod reflect;
 pub mod registration;
 pub mod reveal;
+pub mod select;
 pub mod semantics;
 pub mod text;
 pub mod text_controls;

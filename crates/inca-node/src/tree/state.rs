@@ -19,6 +19,16 @@ pub struct CheckedChanges {
     pub unchecked: HashSet<(RadioKey, NodeId)>,
 }
 
+/// The open popup of a `select`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SelectPopup {
+    pub select: NodeId,
+    /// The option whose row is highlighted.
+    pub highlighted: Option<NodeId>,
+    /// The option a key moved to, which the `select` shows and a close can choose.
+    pub pending: Option<NodeId>,
+}
+
 /// The state a script or the user puts on nodes. The tree reads it and never prunes it.
 #[derive(Debug, Default)]
 pub(super) struct InteractionState {
@@ -29,6 +39,7 @@ pub(super) struct InteractionState {
     hover: HashSet<NodeId>,
     /// The ids on the pressed path.
     active: HashSet<NodeId>,
+    popup: Option<SelectPopup>,
     /// The number of changes of the fields above.
     changes: u64,
 }
@@ -58,10 +69,40 @@ impl VirtualTree {
     }
 
     /// The change counter of the interaction state. It grows with every change of the hover path,
-    /// the pressed path, the focused node and its indication. [`Self::generation`] leaves them out.
+    /// the pressed path, the focused node, its indication and the popup.
+    /// [`Self::generation`] leaves them out.
     #[must_use]
     pub fn interaction_generation(&self) -> u64 {
         self.interaction.changes
+    }
+
+    /// Sets the open popup of a `select`, or none. Returns whether the value changed.
+    pub fn set_popup(&mut self, popup: Option<SelectPopup>) -> bool {
+        let changed = self.interaction.popup != popup;
+        self.interaction.popup = popup;
+        self.interaction.changes += u64::from(changed);
+        changed
+    }
+
+    /// The open popup of a `select`, if any.
+    #[must_use]
+    pub fn popup(&self) -> Option<SelectPopup> {
+        self.interaction.popup
+    }
+
+    /// Whether `id` is a `select` with its popup open, or a `details` or `dialog` with `open`.
+    #[must_use]
+    pub fn is_open(&self, id: NodeId) -> bool {
+        self.get(id).is_some_and(|node| {
+            if node.is_html("select") {
+                self.interaction
+                    .popup
+                    .is_some_and(|popup| popup.select == id)
+            } else {
+                (node.is_html("details") || node.is_html("dialog"))
+                    && node.attributes.contains_key("open")
+            }
+        })
     }
 
     /// Whether `id` is on the hover path and is connected.
@@ -197,9 +238,19 @@ impl VirtualTree {
     /// Clears the dirty checkedness flag of `id` and sets its checkedness to the presence of
     /// `checked`.
     pub fn reset_checkedness(&mut self, id: NodeId) {
+        self.reset_to_attribute(id, "checked");
+    }
+
+    /// [`reset_checkedness`](Self::reset_checkedness) for an `option`, whose attribute is
+    /// `selected`.
+    pub(crate) fn reset_selectedness(&mut self, id: NodeId) {
+        self.reset_to_attribute(id, "selected");
+    }
+
+    fn reset_to_attribute(&mut self, id: NodeId, attribute: &str) {
         let checked = self
             .get(id)
-            .is_some_and(|node| node.attributes.contains_key("checked"));
+            .is_some_and(|node| node.attributes.contains_key(attribute));
         if let Some(state) = self.nodes.get_mut(&id).and_then(|n| n.control.as_mut()) {
             state.check.dirty = false;
         }
@@ -295,6 +346,33 @@ mod tests {
 
     fn key(owner: Option<NodeId>) -> RadioKey {
         (owner, "g".to_owned())
+    }
+
+    #[rstest]
+    #[case::a_select_with_its_popup("select", &[], true, true)]
+    #[case::a_select_without_its_popup("select", &["open"], false, false)]
+    #[case::an_open_details("details", &["open"], false, true)]
+    #[case::an_open_dialog("dialog", &["open"], false, true)]
+    #[case::a_closed_details("details", &[], false, false)]
+    #[case::another_element_with_open("div", &["open"], false, false)]
+    fn a_node_is_open_by_its_popup_or_its_open_attribute(
+        #[case] tag: &str,
+        #[case] attributes: &[&str],
+        #[case] popup: bool,
+        #[case] want: bool,
+    ) {
+        let mut tree = VirtualTree::new();
+        let id = tree.create_node(tag).unwrap();
+        for &name in attributes {
+            tree.set_attribute(id, name, "").unwrap();
+        }
+        tree.set_popup(popup.then_some(SelectPopup {
+            select: id,
+            highlighted: None,
+            pending: None,
+        }));
+
+        assert_eq!(tree.is_open(id), want);
     }
 
     #[rstest]
@@ -643,6 +721,15 @@ mod tests {
     #[case::the_same_focus(|tree: &mut VirtualTree| tree.set_focus(Some(7)), false)]
     #[case::an_indication(|tree: &mut VirtualTree| tree.set_focus_indicated(true), true)]
     #[case::the_same_indication(|tree: &mut VirtualTree| tree.set_focus_indicated(false), false)]
+    #[case::a_popup(
+        |tree: &mut VirtualTree| tree.set_popup(Some(SelectPopup {
+            select: 1,
+            highlighted: None,
+            pending: None,
+        })),
+        true
+    )]
+    #[case::the_same_popup(|tree: &mut VirtualTree| tree.set_popup(None), false)]
     fn the_interaction_generation_grows_only_with_a_change(
         #[case] write: fn(&mut VirtualTree) -> bool,
         #[case] grows: bool,

@@ -7,10 +7,11 @@ use super::class_list::{CLASS, token_set};
 use super::{AttributeValue, NodeId, TreeError, VirtualTree};
 use crate::form::{InputKind, Touched, input_kind};
 
-/// The attributes whose writes can change a checkedness or a radio button group.
-const RADIO_KEYS: [&str; 5] = ["checked", "name", "type", "form", "id"];
+/// The attributes whose writes can change a checkedness, the selectedness of an option or a radio
+/// button group.
+const WATCHED_KEYS: [&str; 6] = ["checked", "name", "type", "form", "id", "selected"];
 
-/// What a write of one of [`RADIO_KEYS`] reads before the write.
+/// What a write of one of [`WATCHED_KEYS`] reads before the write.
 #[derive(Clone)]
 struct Before {
     key: &'static str,
@@ -69,7 +70,7 @@ impl VirtualTree {
     }
 
     fn before_write(&self, node_id: NodeId, key: &str) -> Option<Before> {
-        let key = RADIO_KEYS.into_iter().find(|&known| known == key)?;
+        let key = WATCHED_KEYS.into_iter().find(|&known| known == key)?;
         let node = self.get(node_id)?;
         Some(Before {
             key,
@@ -83,7 +84,7 @@ impl VirtualTree {
         })
     }
 
-    /// The radio button group steps of an attribute write or removal.
+    /// The selectedness and radio button group steps of an attribute write or removal.
     fn after_write(&mut self, node_id: NodeId, before: Option<Before>) {
         let Some(Before {
             key,
@@ -107,6 +108,14 @@ impl VirtualTree {
                     .and_then(|node| node.attributes.get("id"))
                     .map(AttributeValue::text);
                 self.settle_radio_groups_touching(&Touched::ids(old_id, new_id));
+                return;
+            }
+            "selected" => {
+                if let Some(node) = self.get(node_id).filter(|node| node.is_html("option"))
+                    && node.attributes.contains_key(key) != present
+                {
+                    self.selected_attribute_changed(node_id, !present);
+                }
                 return;
             }
             _ => {}
@@ -317,6 +326,18 @@ mod tests {
         tree.remove_attribute(radios[1], "name").unwrap();
 
         assert_eq!(radios.map(|id| tree.checkedness(id)), [true, true]);
+    }
+
+    #[rstest]
+    #[case::a_div("div")]
+    #[case::an_input("input")]
+    fn selected_on_another_element_sets_no_selectedness(#[case] tag: &str) {
+        let mut tree = VirtualTree::new();
+        let node = tree.create_node(tag).unwrap();
+
+        tree.set_attribute(node, "selected", "").unwrap();
+
+        assert!(!tree.selectedness(node));
     }
 
     #[rstest]

@@ -112,11 +112,13 @@ impl VirtualTree {
                 self.held.remove(&current);
                 self.orphans.remove(&current);
                 self.checked_radios.remove(&current);
+                self.settled_selects.remove(&current);
                 freed.push(current);
             }
         }
         touched.merge(Touched::subtrees(self, kept));
         self.settle_radio_groups_touching(&touched);
+        self.settle_selects();
         freed
     }
 }

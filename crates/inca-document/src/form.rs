@@ -95,6 +95,7 @@ impl DocumentState {
                 }
                 Some("select") => {
                     self.tree.set_user_validity(id, false);
+                    self.tree.reset_select(id);
                 }
                 Some("output") => removed.extend(self.reset_output(view, id)),
                 _ => {}
@@ -250,6 +251,18 @@ mod tests {
         assert_eq!(state.stored_direction(), Direction::Backward);
         assert!(!state.dirty());
         assert_eq!(document.take_selection_events(), vec![]);
+    }
+
+    #[test]
+    fn a_reset_gives_a_select_the_options_of_its_selected_attributes() {
+        let (mut document, ids) =
+            page("<form id=f><select id=s><option id=a><option id=b selected></select></form>");
+        document.set_select_value(ids["s"], "none");
+
+        let _removed = document.reset_controls(&RecordingView::default(), ids["f"]);
+
+        assert!(document.tree().selectedness(ids["b"]));
+        assert!(!document.tree().has_dirty_checkedness(ids["b"]));
     }
 
     #[test]

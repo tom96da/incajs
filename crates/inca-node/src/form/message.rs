@@ -13,6 +13,7 @@ use crate::tree::{ControlState, NodeId, VirtualTree, parse_non_negative_saturati
 const VALUE_MISSING: &str = "Please fill out this field.";
 const VALUE_MISSING_CHECKBOX: &str = "Please check this box if you want to proceed.";
 const VALUE_MISSING_RADIO: &str = "Please select one of these options.";
+const VALUE_MISSING_SELECT: &str = "Please select an item in the list.";
 const EMAIL_MISSING_AT: &str =
     "Please include an '@' in the email address. '{}' is missing an '@'.";
 const EMAIL_NOTHING_AFTER: &str = "Please enter a part following '@'. '{}' is incomplete.";
@@ -84,6 +85,7 @@ pub fn validation_message(tree: &VirtualTree, id: NodeId) -> String {
             Constraint::ValueMissing => match control.kind {
                 Some(InputKind::Checkbox) => VALUE_MISSING_CHECKBOX,
                 Some(InputKind::Radio) => VALUE_MISSING_RADIO,
+                None if control.node.is_html("select") => VALUE_MISSING_SELECT,
                 _ => VALUE_MISSING,
             }
             .to_owned(),
@@ -269,6 +271,16 @@ mod tests {
         "<input id=x type=radio name=g><input type=radio name=g required>",
         "",
         "Please select one of these options."
+    )]
+    #[case::select_on_the_placeholder_label(
+        "<select id=x required><option value=''><option value=a></select>",
+        "",
+        "Please select an item in the list."
+    )]
+    #[case::select_without_an_option(
+        "<select id=x required></select>",
+        "",
+        "Please select an item in the list."
     )]
     #[case::pattern_without_the_title(
         "<input id=x pattern='[a-c]+' title=three>",
