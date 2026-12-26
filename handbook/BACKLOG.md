@@ -769,15 +769,6 @@ A fixed entry is deleted and its ID is never reused.
   The decoration of each log level is meant to become that of the npm package `consola`, and the
   handle leaves that change to the decoration alone.
 
-- **B-163 A failed transform of the app's modules shows after the host has started**
-  `Units: cli · Size: S–M · Impact: Low`
-
-  The development server transforms the entry before it starts the host. The failure of an
-  import of the entry shows after the host has started, once, when the host fetches it
-  over the `vite` relay.
-  Fix: transform the imports of the entry before `startHost`, and keep the transform of a saved
-  file fresh. Evaluation and mount errors still need the host's wait.
-
 - **B-169 The Vue warning trace prints in the text color**
   `Units: core · Size: S · Impact: Low`
 

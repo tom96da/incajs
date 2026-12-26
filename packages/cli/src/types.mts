@@ -127,10 +127,15 @@ export interface HmrOptions {
    * the edit that caused it when one was waiting.
    */
   reload: (changed?: { file: string; at: number }) => void;
-  /** Called when an update the app fetched failed to compile. */
+  /**
+   * Called when a module fails to compile, either in an update the app fetched or before the
+   * session is ready.
+   */
   onError: (error: BuildFailure) => void;
   /** Called after a successful update, with the file that changed and how long it took. */
   onUpdate?: (info: { file: string; took: number }) => void;
+  /** Aborts when the command is quit. The adapter then ends its start-up work early. */
+  signal?: AbortSignal;
 }
 
 /** A running HMR session. {@link Bundler.hmr} resolves to this value. */
@@ -152,7 +157,8 @@ export interface Bundler {
   /**
    * Module-granular dev updates, used by `inca dev` unless `dev.hmr` is false.
    * Optional: omit it when the adapter has no HMR support.
-   * Resolves once the entry has been transformed.
+   * Resolves once the entry and the local modules it imports have been transformed or have
+   * failed.
    */
   hmr?(options: HmrOptions): Promise<HmrChannel>;
 }

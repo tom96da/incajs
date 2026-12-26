@@ -179,9 +179,9 @@ interface Session {
 }
 
 /**
- * Builds the app, starts the host once the first build lands (under HMR, once
- * the entry has been transformed), and reloads it on every rebuild until `options.signal`
- * aborts or the host exits on its own.
+ * Builds the app, starts the host once the first build lands (under HMR, once the entry and the
+ * local modules it imports have been transformed or have failed), and reloads it on every
+ * rebuild until `options.signal` aborts or the host exits on its own.
  *
  * A config or entry that can't be used before the first build is printed as
  * `build failed`. `dev` then retries after the next edit to the config or the
@@ -401,6 +401,7 @@ export async function dev(options: DevOptions): Promise<void> {
           runtimeConfig,
           stdout,
           stderr,
+          signal: options.signal,
           notify: live((payload) => client?.notify("vite", payload)),
           // A full reload needs a fresh Engine/Host, which only the host's
           // own `reload` RPC method gives it. A `"vite"` notification can't.
