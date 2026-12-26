@@ -5,7 +5,7 @@
 
 use super::decimal::Decimal;
 use super::kind::{InputKind, input_kind};
-use super::value_parse::{normalize_local_date_time, parse_number, step_grid};
+use super::value_parse::{decimal_limits, normalize_local_date_time, parse_number, step_grid};
 use crate::input_text::sanitized;
 use crate::tree::VirtualNode;
 
@@ -50,16 +50,9 @@ fn trimmed(text: &str) -> String {
 
 /// The value of a Range `input` for `value`: the default halfway between the minimum and the
 /// maximum for a text that is no number, held between them and on the step grid.
-fn range_value(node: &VirtualNode, value: &str) -> String {
-    let read = |name| {
-        node.attributes()
-            .get(name)
-            .and_then(|value| Decimal::parse(&value.text()))
-    };
-    let min = read("min").unwrap_or_default();
-    let max = read("max")
-        .unwrap_or_else(|| Decimal::from(100))
-        .max(min.clone());
+pub(super) fn range_value(node: &VirtualNode, value: &str) -> String {
+    let (min, max) = decimal_limits(node, InputKind::Range);
+    let (min, max) = (min.unwrap_or_default(), max.unwrap_or_default());
     let parsed = Decimal::parse(value);
     let held = parsed
         .clone()

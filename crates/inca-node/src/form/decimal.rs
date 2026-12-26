@@ -35,7 +35,7 @@ impl Decimal {
     }
 
     /// The decimal of the shortest digits that read back as `number`.
-    fn shortest(number: f64) -> Option<Self> {
+    pub(super) fn shortest(number: f64) -> Option<Self> {
         let text = format!("{number:e}");
         let (mantissa, exponent) = text.split_once('e')?;
         let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
@@ -76,6 +76,27 @@ impl Decimal {
         Self::shortest(self.to_f64()).unwrap_or_else(|| self.clone())
     }
 
+    /// The nearest number with at most `digits` significant digits, a halfway one away from zero.
+    #[must_use]
+    pub fn round_significant(&self, digits: usize) -> Self {
+        let length = self.coefficient.magnitude().to_string().len();
+        let Some(dropped) = length
+            .checked_sub(digits)
+            .and_then(|dropped| u32::try_from(dropped).ok())
+        else {
+            return self.clone();
+        };
+        let unit = BigInt::from(10).pow(dropped);
+        let mut kept = &self.coefficient / &unit;
+        let twice = (&self.coefficient % &unit) * 2;
+        if twice >= unit {
+            kept += 1;
+        } else if twice <= -&unit {
+            kept -= 1;
+        }
+        Self::new(kept, self.exponent + i32::try_from(dropped).unwrap_or(0))
+    }
+
     /// The text of the number as a number value writes it, rounded to its nearest float.
     #[must_use]
     pub fn text(&self) -> String {
@@ -102,6 +123,20 @@ impl Decimal {
 
     pub(super) fn times(&self, count: &BigInt) -> Self {
         Self::new(&self.coefficient * count, self.exponent)
+    }
+
+    /// The product of the two numbers.
+    #[must_use]
+    pub fn mul(&self, other: &Self) -> Self {
+        Self::new(
+            &self.coefficient * &other.coefficient,
+            self.exponent + other.exponent,
+        )
+    }
+
+    /// The number divided by ten to the power of `places`.
+    pub(super) fn shifted(&self, places: i32) -> Self {
+        Self::new(self.coefficient.clone(), self.exponent - places)
     }
 
     /// The number `count` times.

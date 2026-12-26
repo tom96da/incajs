@@ -25,7 +25,7 @@ const MONTHS: [&str; 12] = [
 
 /// The year, month and day of a day count since 1970-01-01, in the proleptic Gregorian calendar.
 /// Plain floats keep a year past six digits exact enough to print.
-fn civil(days: f64) -> (f64, f64, f64) {
+pub(super) fn civil(days: f64) -> (f64, f64, f64) {
     let shifted = days + 719_468.0;
     let era = (shifted / 146_097.0).floor();
     let of_era = shifted - era * 146_097.0;
@@ -91,11 +91,17 @@ pub(super) fn format_time(milliseconds: f64, seconds: bool) -> String {
     format!("{clock}:{minute:02}{tail}\u{202f}{suffix}")
 }
 
-/// The ISO week of the Monday at `milliseconds`: `Week WW, YYYY`.
-fn format_week(milliseconds: f64) -> String {
-    let thursday = (milliseconds / DAY_MS).floor() + 3.0;
+/// The ISO week year and week of the day `days` since 1970-01-01.
+pub(super) fn iso_week(days: f64) -> (f64, f64) {
+    // A week belongs to the year of its Thursday.
+    let thursday = days - (days + 3.0).rem_euclid(7.0) + 3.0;
     let (year, _, _) = civil(thursday);
-    let week = ((thursday - new_year(year)) / 7.0).floor() + 1.0;
+    (year, ((thursday - new_year(year)) / 7.0).floor() + 1.0)
+}
+
+/// The ISO week at `milliseconds`: `Week WW, YYYY`.
+fn format_week(milliseconds: f64) -> String {
+    let (year, week) = iso_week((milliseconds / DAY_MS).floor());
     format!("Week {week:02}, {year:04}")
 }
 

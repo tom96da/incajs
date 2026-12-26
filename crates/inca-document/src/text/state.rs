@@ -28,6 +28,8 @@ pub struct TextControlState {
     pub(super) edited: bool,
     /// An edit changed the field since it took focus. A commit leaves it.
     pub(super) touched: bool,
+    /// The user stepped the value since the field took focus. A commit leaves it.
+    pub(super) stepped: bool,
     /// A user edit, a script write of the value or a replacement of a range changed the text.
     /// While it is set, a change of the children of a `textarea` leaves the value.
     pub(super) dirty: bool,
@@ -48,7 +50,8 @@ impl Default for TextControlState {
 pub struct Ending {
     /// Whether a `change` is due: an edit since the baseline left a different text.
     pub change: bool,
-    /// Whether the user edited the text since the focus began, whatever text it left.
+    /// Whether the user edited the text since the focus began, whatever text it left. A step
+    /// counts only while a `change` is due.
     pub edited: bool,
 }
 
@@ -65,6 +68,7 @@ impl TextControlState {
             committed: None,
             edited: false,
             touched: false,
+            stepped: false,
             dirty: false,
             lines,
             upstream: false,
@@ -216,11 +220,17 @@ impl TextControlState {
     pub(crate) fn reset_flags(&mut self) {
         self.clear_dirty();
         self.touched = false;
+        self.stepped = false;
     }
 
     /// Marks the text as changed by a script write.
     pub(crate) fn mark_dirty(&mut self) {
         self.dirty = true;
+    }
+
+    /// Marks the text as changed by a step of the user.
+    pub(crate) fn mark_edited(&mut self) {
+        (self.edited, self.stepped, self.dirty) = (true, true, true);
     }
 
     /// Selects from `anchor` to `focus`. The caret sits at `focus`, and a collapsed selection has
@@ -255,6 +265,7 @@ impl TextControlState {
         self.committed = Some(self.value.clone());
         self.edited = false;
         self.touched = false;
+        self.stepped = false;
     }
 
     /// Drops the baseline. Returns what the focus leaves: whether a `change` is due and whether
@@ -264,6 +275,7 @@ impl TextControlState {
         self.committed = None;
         self.edited = false;
         self.touched = false;
+        self.stepped = false;
         ending
     }
 
@@ -280,9 +292,10 @@ impl TextControlState {
 
     /// What the text holds against its baseline, and what the user edited since the focus.
     fn ending(&self) -> Ending {
+        let change = self.changed();
         Ending {
-            change: self.changed(),
-            edited: self.touched && self.committed.is_some(),
+            change,
+            edited: self.committed.is_some() && (self.touched || (self.stepped && change)),
         }
     }
 

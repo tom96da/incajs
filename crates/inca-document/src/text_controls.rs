@@ -16,6 +16,7 @@ mod limit;
 mod mask;
 mod sanitize;
 mod selection;
+mod step;
 mod text_area;
 mod validity;
 pub(crate) use mask::is_password_input;
@@ -50,12 +51,24 @@ impl DocumentState {
     /// `value`, for a script write, creating its text state on first use and setting its dirty
     /// flag. The undo history of `node` follows the new text.
     pub fn set_text_control_value(&mut self, node: NodeId, value: &str) {
+        self.write_value(node, value, Source::Write, TextControlState::mark_dirty);
+    }
+
+    /// Writes the sanitized `value` as a change from `source`, with the state marked by `mark`.
+    /// The undo history of `node` follows the new text.
+    fn write_value(
+        &mut self,
+        node: NodeId,
+        value: &str,
+        source: Source,
+        mark: fn(&mut TextControlState),
+    ) {
         let old = self
             .text_control(node)
             .map(|state| state.value().to_owned());
         let value = self.sanitized_value(node, value);
-        let replaced = self.changed_text(node, Source::Write, |state| {
-            state.mark_dirty();
+        let replaced = self.changed_text(node, source, |state| {
+            mark(state);
             state.set_value(&value)
         });
         if replaced && let Some(state) = self.text_controls.get(&node) {

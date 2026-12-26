@@ -14,6 +14,7 @@ mod options;
 mod owner;
 mod sanitize;
 mod selectedness;
+mod step;
 mod submission;
 mod validity;
 mod value_format;
@@ -40,6 +41,9 @@ pub use owner::{
 };
 pub use sanitize::sanitize_value;
 pub(crate) use selectedness::settle_select;
+pub use step::{
+    RangeMotion, StepCall, StepError, Stepped, range_moved, range_value_at, stepped_value,
+};
 pub use submission::{
     Implicit, has_activation_behavior, implicit_submission, no_validate, resettable_elements,
     submittable_elements,

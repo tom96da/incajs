@@ -18,6 +18,9 @@ pub(super) enum Source {
     Edit,
     /// A write of the value by a script.
     Write,
+    /// A step of the value by the user. It is written as a script writes it, and counts as an
+    /// edit of the user.
+    Step,
     /// A key, a platform select request or the focus of a Tab.
     User,
     /// A press or a move of the mouse that drags a selection.
@@ -104,18 +107,19 @@ impl DocumentState {
         let replaced = f(state);
         let after = snapshot(state);
         let moved = after != before;
-        let text_replaced = replaced && matches!(source, Source::Write | Source::RangeText);
+        let text_replaced =
+            replaced && matches!(source, Source::Write | Source::RangeText | Source::Step);
         if (moved || text_replaced) && source != Source::Edit {
             self.history.close();
         }
         let published = self.tree.control_value(node);
-        let must_publish = matches!(source, Source::Edit | Source::Write)
+        let must_publish = matches!(source, Source::Edit | Source::Write | Source::Step)
             || self
                 .text_controls
                 .get(&node)
                 .is_some_and(|state| state.value() != published);
         if must_publish {
-            self.publish_control_state(node, source == Source::Edit);
+            self.publish_control_state(node, matches!(source, Source::Edit | Source::Step));
         }
         if !moved && !text_replaced {
             return replaced;

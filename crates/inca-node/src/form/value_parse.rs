@@ -212,6 +212,22 @@ impl Time {
     }
 }
 
+/// The shortest time string of the milliseconds since midnight, `None` outside the day.
+pub(super) fn time_text(milliseconds: f64) -> Option<String> {
+    if !(0.0..DAY_MS).contains(&milliseconds) {
+        return None;
+    }
+    // Adding 0.0 turns -0.0, which formats as "-0", into 0.0.
+    let total: u32 = format!("{:.0}", milliseconds.floor() + 0.0).parse().ok()?;
+    let time = Time {
+        hour: total / 3_600_000,
+        minute: total / 60_000 % 60,
+        second: total / 1000 % 60,
+        millisecond: total % 1000,
+    };
+    Some(time.normalized())
+}
+
 /// The parts of a valid local date and time string: the date and time strings, joined by `T` or
 /// a space.
 fn split_local(text: &str) -> Option<(f64, Time, &str)> {
@@ -293,6 +309,25 @@ impl Limits {
     }
 }
 
+/// The `min` and `max` of `node` as exact numbers, with the defaults of [`Limits::of`].
+pub(super) fn decimal_limits(
+    node: &VirtualNode,
+    kind: InputKind,
+) -> (Option<Decimal>, Option<Decimal>) {
+    let read = |name| {
+        node.attributes()
+            .get(name)
+            .and_then(|value| value_decimal(kind, &value.text()))
+    };
+    let (min, max) = (read("min"), read("max"));
+    if kind != InputKind::Range {
+        return (min, max);
+    }
+    let min = min.unwrap_or_default();
+    let max = max.unwrap_or_else(|| Decimal::from(100)).max(min.clone());
+    (Some(min), Some(max))
+}
+
 /// The step of a state: its default in the units of the `step` attribute and the milliseconds, or
 /// months, of one unit.
 fn step_unit(kind: InputKind) -> (i64, i64) {
@@ -326,10 +361,24 @@ pub struct StepGrid {
 /// attribute, else the `value` attribute, else the base of the state.
 #[must_use]
 pub fn step_grid(node: &VirtualNode, kind: InputKind) -> Option<StepGrid> {
+    grid_of(node, kind, false)
+}
+
+/// The grid of [`step_grid`], where `any_is_default` reads `step="any"` as the default step.
+pub(super) fn grid_of(
+    node: &VirtualNode,
+    kind: InputKind,
+    any_is_default: bool,
+) -> Option<StepGrid> {
     let attributes = node.attributes();
     let (default, unit) = step_unit(kind);
     let step = match attributes.get("step").map(AttributeValue::text) {
-        Some(text) if text.eq_ignore_ascii_case("any") => return None,
+        Some(text) if text.eq_ignore_ascii_case("any") => {
+            if !any_is_default {
+                return None;
+            }
+            None
+        }
         Some(text) => Decimal::parse(&text).filter(|step| *step > Decimal::default()),
         None => None,
     };

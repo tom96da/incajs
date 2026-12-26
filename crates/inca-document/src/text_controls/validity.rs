@@ -12,11 +12,21 @@ impl DocumentState {
     /// Starts the focus of the text control `node`: its text becomes the baseline of the next
     /// `change`.
     pub fn begin_text_control_focus(&mut self, node: NodeId) {
+        // A range with no text yet reads its default, which is the baseline of its `change`.
+        let range = self
+            .tree
+            .get(node)
+            .is_some_and(|node| node.is_html("input") && input_kind(node) == InputKind::Range);
+        if range {
+            let value = self.text_control_value(node);
+            self.edit_text_control(node, |state| state.set_value(&value));
+        }
         self.edit_text_control(node, TextControlState::begin_focus);
     }
 
     /// Ends the focus of the text control `node`. Returns whether a `change` is due. A control
     /// that the user edited during the focus gets its user validity, with or without a `change`.
+    /// Steps of the value alone give it only with a `change`.
     pub fn end_text_control_focus(&mut self, node: NodeId) -> bool {
         self.history.close();
         let ending = self.edit_text_control(node, TextControlState::end_focus);
