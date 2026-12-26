@@ -152,24 +152,6 @@ A fixed entry is deleted and its ID is never reused.
   Packages that import or generate a key fail. Fix: add `CryptoKey` and the algorithms one family
   at a time, each as a `SubtleCrypto` method in Rust, behind the same buffer rules as `digest()`.
 
-- **B-410 A hidden child makes a padded scroll container scroll by its padding**
-  `Units: gpui · Size: S · Impact: Medium`
-
-  A container of 100 by 100 with `padding: 20px` and `overflow: auto` whose content fits scrolls by
-  20 px on both axes, shows its scroll bars and reads `scrollHeight` and `scrollWidth` 20 px too
-  large when one child has `display: none` (`v-show="false"`, `hidden`). `gpui` starts the scroll
-  range at the smallest child origin, and the layout puts a hidden node at the corner of its
-  parent, before the anchor child the range relies on (`crates/inca-gpui/src/element/wheel.rs`).
-  Fix: leave a hidden child out of the scroll range.
-
-- **B-411 An element with `display: none` still draws its outline**
-  `Units: gpui · Size: S · Impact: Medium`
-
-  A hidden element with an `outline` draws a ring of 4 by 4 px at the corner of its parent. `gpui`
-  skips the children of a hidden element, but the parent paints the outline wrapper whatever the
-  display of the element (`crates/inca-gpui/src/element/outline.rs`). A border on the same element
-  draws nothing. Fix: skip the wrapper for an element with `display: none`.
-
 - **B-412 Moving or detaching a scrolled container fires `scroll` in the next frame**
   `Units: window · Size: S · Impact: Medium`
 

@@ -14,16 +14,17 @@ use inca_document::geometry::Rect;
 use inca_node::tree::NodeId;
 use inca_style::spec::{DisplaySpec, ElementSpec, ElementTag};
 
-/// The children of `spec` that become `gpui` elements, in order. An empty
-/// text child renders nothing.
+/// The children of `spec` that become `gpui` elements, in order. An empty text child and a child
+/// with `display: none` render nothing.
 pub(super) fn rendered_children(spec: &ElementSpec) -> impl Iterator<Item = &ElementSpec> {
     spec.children
         .iter()
         .filter(|child| !matches!(&child.tag, ElementTag::Text(text) if text.is_empty()))
+        .filter(|child| child.style.display != Some(DisplaySpec::None))
 }
 
-/// A rendered child, with its border and gutter unless it has `display: none`.
-type Recorded = (NodeId, Option<(Pixels, Size<Pixels>)>);
+/// A rendered child with its border and gutter.
+type Recorded = (NodeId, Pixels, Size<Pixels>);
 
 /// Whether the container `spec` with `handle` gets a bar element after its children: it has a
 /// handle and an axis that scrolls.
@@ -51,7 +52,7 @@ pub fn node_gutter<E: EventSink>(spec: &ElementSpec, sink: &E, mode: Scrollbars)
 }
 
 /// Reports the box of each rendered child of `spec` to `sink` once `element`
-/// has laid its children out. A child with `display: none` has no box and
+/// has laid its children out. A child with `display: none` has no element and
 /// reports nothing. `trailing` counts the elements the container holds after
 /// its children, which is 1 when it got a bar element.
 pub(super) fn record_children<E>(
@@ -65,18 +66,11 @@ pub(super) fn record_children<E>(
 where
     E: EventSink + 'static,
 {
-    // The border and the gutter of each rendered child; `None` for `display: none`.
     #[allow(clippy::cast_possible_truncation)]
     let children: Vec<Recorded> = rendered_children(spec)
         .map(|child| {
-            let shown = child.style.display != Some(DisplaySpec::None);
             let border = px(child.style.border_width.unwrap_or(0.0) as f32);
-            let gutter = if shown {
-                node_gutter(child, &sink, mode)
-            } else {
-                Size::default()
-            };
-            (child.id, shown.then_some((border, gutter)))
+            (child.id, border, node_gutter(child, &sink, mode))
         })
         .collect();
     element.when(!children.is_empty(), |el| {
@@ -95,20 +89,18 @@ where
             // The tracker and the scroll anchor come before the children, and the bar element
             // after them.
             let first = raw.len().saturating_sub(children.len() + trailing);
-            for (&(id, shown), bounds) in children.iter().zip(&raw[first..]) {
-                if let Some((border, gutter)) = shown {
-                    let bounds = Bounds::new(bounds.origin + offset, bounds.size);
-                    let scroll = point(-offset.x, -offset.y);
-                    sink.record_layout(
-                        id,
-                        NodeLayout {
-                            bounds,
-                            border,
-                            scroll,
-                            gutter,
-                        },
-                    );
-                }
+            for (&(id, border, gutter), bounds) in children.iter().zip(&raw[first..]) {
+                let bounds = Bounds::new(bounds.origin + offset, bounds.size);
+                let scroll = point(-offset.x, -offset.y);
+                sink.record_layout(
+                    id,
+                    NodeLayout {
+                        bounds,
+                        border,
+                        scroll,
+                        gutter,
+                    },
+                );
             }
         })
     })
@@ -232,6 +224,106 @@ mod tests {
         draw(cx.add_empty_window(), &tree, &probe);
         let layouts = probe.layouts.borrow();
         assert_eq!(layouts[&shown].bounds, rect(0., 0., 30., 30.));
+    }
+
+    /// A 100 by 100 `overflow: auto` root with padding 20 that holds a 50 by 30 child per entry of
+    /// `hidden`, with `display: none` where the entry is true.
+    fn padded_scroller(hidden: &[bool]) -> VirtualTree {
+        let mut tree = VirtualTree::new();
+        let root = boxed(&mut tree, None, 100., 100.);
+        set_style(&mut tree, root, "padding", 20.0).unwrap();
+        set_style(&mut tree, root, "overflow", "auto").unwrap();
+        for &hidden in hidden {
+            let child = boxed(&mut tree, Some(root), 50., 30.);
+            if hidden {
+                set_style(&mut tree, child, "display", "none").unwrap();
+            }
+        }
+        tree
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::first(&[true, false])]
+    #[case::middle(&[false, true, false])]
+    #[case::last(&[false, true])]
+    #[case::only(&[true])]
+    fn a_hidden_child_gives_a_padded_scroll_container_no_range_and_no_bar(
+        cx: &mut TestAppContext,
+        hidden: &[bool],
+    ) {
+        let mut scene = scene_of(cx, padded_scroller(hidden));
+
+        let range = scene.probe.handles.borrow()[&0].max_offset();
+        assert_eq!(range, point(px(0.), px(0.)));
+        assert_eq!(scene.quads(), []);
+    }
+
+    #[gpui::test]
+    fn a_child_hidden_and_shown_again_restores_the_scroll_range(cx: &mut TestAppContext) {
+        let mut tree = VirtualTree::new();
+        let root = boxed(&mut tree, None, 100., 100.);
+        set_style(&mut tree, root, "overflow", "auto").unwrap();
+        let child = boxed(&mut tree, Some(root), 50., 300.);
+        let mut scene = scene_of(cx, tree);
+        let mut range_with = |display: &str| {
+            set_style(
+                &mut scene.probe.tree.borrow_mut(),
+                child,
+                "display",
+                display,
+            )
+            .unwrap();
+            scene.frame();
+            scene.probe.handles.borrow()[&root].max_offset().y
+        };
+
+        let ranges = [range_with("none"), range_with("block")];
+
+        assert_eq!(ranges, [px(0.), px(200.)]);
+    }
+
+    #[gpui::test]
+    fn the_records_around_a_hidden_child_and_an_empty_text_stay_paired(cx: &mut TestAppContext) {
+        let mut tree = VirtualTree::new();
+        let root = boxed(&mut tree, None, 200., 200.);
+        let label = tree.create_node("#text").unwrap();
+        tree.set_data(label, "hello").unwrap();
+        tree.append_child(root, label).unwrap();
+        let hidden = boxed(&mut tree, Some(root), 100., 100.);
+        set_style(&mut tree, hidden, "display", "none").unwrap();
+        let empty = tree.create_node("#text").unwrap();
+        tree.set_data(empty, "").unwrap();
+        tree.append_child(root, empty).unwrap();
+        let shown = boxed(&mut tree, Some(root), 30., 30.);
+        let probe = probe();
+
+        draw(cx.add_empty_window(), &tree, &probe);
+
+        let layouts = probe.layouts.borrow();
+        let text = layouts[&label].bounds;
+        assert_eq!(text.origin, point(px(0.), px(0.)));
+        assert_eq!(
+            layouts[&shown].bounds,
+            rect(0., f32::from(text.size.height), 30., 30.)
+        );
+        assert_eq!(layouts.len(), 2);
+    }
+
+    #[gpui::test]
+    fn a_shown_child_records_its_own_border_beside_a_hidden_one(cx: &mut TestAppContext) {
+        let mut tree = VirtualTree::new();
+        let root = boxed(&mut tree, None, 200., 200.);
+        let hidden = boxed(&mut tree, Some(root), 100., 100.);
+        set_style(&mut tree, hidden, "display", "none").unwrap();
+        set_style(&mut tree, hidden, "border_width", 5.0).unwrap();
+        let shown = boxed(&mut tree, Some(root), 30., 30.);
+        set_style(&mut tree, shown, "border_width", 2.0).unwrap();
+        let probe = probe();
+
+        draw(cx.add_empty_window(), &tree, &probe);
+
+        assert_eq!(probe.layouts.borrow()[&shown].border, px(2.));
     }
 
     #[gpui::test]

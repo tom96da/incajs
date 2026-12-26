@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
 use crate::support::scroll::*;
+use inca_test_macros::gpui_cases;
 
 #[gpui::test]
 fn a_script_offset_set_before_the_first_draw_is_applied(cx: &mut TestAppContext) {
@@ -548,4 +549,86 @@ fn top_child(host: &Rig) -> NodeId {
         },
         (),
     )
+}
+
+#[gpui_cases]
+#[gpui::test]
+#[case::itself(1)]
+#[case::its_parent(0)]
+fn a_hidden_container_keeps_its_offset_for_when_it_is_shown(
+    cx: &mut TestAppContext,
+    hidden: usize,
+) {
+    let (host, nodes) = parented_container();
+    let container = nodes[1];
+    let mut scene = scrolled(cx, host, container);
+    scene.js(&record_scroll(container));
+    set_display(&mut scene, nodes[hidden], "none");
+    assert_eq!(metrics(&scene, container), [0, 0]);
+    set_display(&mut scene, nodes[hidden], "block");
+    assert_eq!(scroll_of(&scene, container), [0., 40., 0., 200.]);
+    assert_eq!(scene.ran(), "[]");
+}
+
+#[gpui::test]
+fn a_write_to_a_hidden_container_is_ignored(cx: &mut TestAppContext) {
+    let (host, [_, container]) = parented_container();
+    let mut scene = scrolled(cx, host, container);
+    scene.js(&record_scroll(container));
+    set_display(&mut scene, container, "none");
+    scene.js(&format!(
+        "__inca_native__.scrollNode({container}, null, 100)"
+    ));
+    assert_eq!(metrics(&scene, container), [0, 0]);
+    set_display(&mut scene, container, "block");
+    assert_eq!(scroll_of(&scene, container), [0., 40., 0., 200.]);
+    assert_eq!(scene.ran(), "[]");
+}
+
+#[gpui::test]
+fn content_shortened_while_hidden_clamps_the_offset_once_shown(cx: &mut TestAppContext) {
+    let (host, [_, container]) = parented_container();
+    let content = host.document.with(
+        |document, id| document.tree().get(id).unwrap().children()[0],
+        container,
+    );
+    let mut scene = scrolled(cx, host, container);
+    scene.js(&record_scroll(container));
+    set_display(&mut scene, container, "none");
+    scene.js(&format!(
+        "__inca_native__.setStyle({content}, 'height', 120)"
+    ));
+    set_display(&mut scene, container, "block");
+    assert_eq!(scroll_of(&scene, container), [0., 20., 0., 20.]);
+    assert_eq!(scene.ran(), fired_once(container));
+}
+
+/// A drawn scene of `host` with `container` scrolled down by 40.
+fn scrolled(cx: &mut TestAppContext, host: Rig, container: NodeId) -> Scene {
+    let write = format!("__inca_native__.scrollNode({container}, null, 40)");
+    let mut scene = Scene::with_bindings(cx, host, "", &write);
+    scene.frame();
+    scene.frame();
+    scene
+}
+
+/// Sets `display` on `node` and draws the result.
+fn set_display(scene: &mut Scene, node: NodeId, display: &str) {
+    scene.js(&format!(
+        "__inca_native__.setStyle({node}, 'display', '{display}')"
+    ));
+    scene.draw();
+    scene.draw();
+    scene.frame();
+    scene.frame();
+}
+
+/// The `scrollTop` and `scrollHeight` of `node`.
+fn metrics(scene: &Scene, node: NodeId) -> Vec<i32> {
+    scene
+        .engine
+        .eval(&format!(
+            "{{ const el = __inca_native__.nodeHandle({node})[0]; [el.scrollTop, el.scrollHeight] }}"
+        ))
+        .unwrap()
 }
