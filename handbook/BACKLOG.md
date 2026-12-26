@@ -2225,14 +2225,6 @@ A fixed entry is deleted and its ID is never reused.
   (`crates/inca-style/src/spec/number.rs`). Found by reading the code. Fix: trim before the
   comparison, as for a length and a color.
 
-- **B-424 A thrown value whose `message` getter throws leaves an exception pending in the engine**
-  `Units: jsenv · Size: S · Impact: Low`
-
-  `EngineError::capture` reads `name`, `message` and `stack` of a thrown value and drops the error
-  of a getter that throws without clearing it, so the next `catch` of the context returns that
-  stale error (`crates/inca-jsenv/src/engine/runtime.rs`). Fix: read the properties through
-  `inspect::settled`, which clears what it catches.
-
 - **B-426 The window applies a blank `name` or `identifier` that `--print-config` refuses**
   `Units: host · Size: S · Impact: Low`
 
