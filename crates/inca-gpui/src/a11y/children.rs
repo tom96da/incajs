@@ -12,6 +12,7 @@ use inca_node::tree::NodeId;
 use inca_style::spec::ElementSpec;
 
 use super::role::node_role;
+use super::select::OptionClick;
 
 /// The platform ids of the nodes that a frame moved and of the active descendant, for the next
 /// frame. A window keeps one.
@@ -94,6 +95,8 @@ pub(crate) struct Links {
     /// The active descendant that the focused node asked about, with the id it gave. `None` while
     /// the focused node has not run.
     claimed: Option<(NodeId, Option<accesskit::NodeId>)>,
+    /// The listeners that the end of the frame registers for the options of the `select`s.
+    pub(super) clicks: Vec<(accesskit::NodeId, OptionClick)>,
 }
 
 impl Links {

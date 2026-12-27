@@ -87,7 +87,7 @@ impl EventDispatcher {
         self.hold_button(target, window, cx);
         if let (false, EventPayload::Mouse(mouse)) = (prevented, payload) {
             self.input_press(target, mouse, window, cx);
-            self.open_popup_on_press(target, mouse.button, window);
+            self.open_popup_on_press(target, mouse.button, window, cx);
         }
     }
 

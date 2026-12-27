@@ -130,15 +130,21 @@ pub fn option_index(tree: &VirtualTree, id: NodeId) -> usize {
         .unwrap_or(0)
 }
 
-/// The label a `select` shows: that of its pending option while its popup is open and has one,
-/// else that of its first selected option, else empty.
+/// The pending option of the open popup of `select`, while it is still an option of `select`.
 #[must_use]
-pub fn shown_label(tree: &VirtualTree, select: NodeId) -> String {
+pub fn pending_option(tree: &VirtualTree, select: NodeId) -> Option<NodeId> {
     tree.popup()
         .filter(|popup| popup.select == select)
         .and_then(|popup| popup.pending)
         // A script can remove or move the pending option while the popup is open.
         .filter(|&option| nearest_ancestor_select(tree, option) == Some(select))
+}
+
+/// The label a `select` shows: that of its pending option while its popup is open and has one,
+/// else that of its first selected option, else empty.
+#[must_use]
+pub fn shown_label(tree: &VirtualTree, select: NodeId) -> String {
+    pending_option(tree, select)
         .or_else(|| selected_options(tree, select).first().copied())
         .map_or_else(String::new, |option| option_label(tree, option))
 }

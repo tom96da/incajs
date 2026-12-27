@@ -119,6 +119,7 @@ impl DocumentState {
         allow(
             !states.disabled
                 && (clickable(role)
+                    || element.is_html("select")
                     || self
                         .listeners
                         .has_listener(EventTargetId::Node(node), "click")),
@@ -292,6 +293,13 @@ mod tests {
     #[case::treeitem(r#"<div id="t" role="treeitem"></div>"#, true)]
     #[case::summary(r#"<details><summary id="t">s</summary></details>"#, true)]
     #[case::file_input(r#"<input id="t" type="file">"#, true)]
+    #[case::select(r#"<select id="t"></select>"#, true)]
+    #[case::disabled_select(r#"<select id="t" disabled></select>"#, false)]
+    #[case::disabled_option(r#"<select><option id="t" disabled></option></select>"#, false)]
+    #[case::option_of_a_disabled_select(
+        r#"<select disabled><option id="t"></option></select>"#,
+        false
+    )]
     #[case::plain_div(r#"<div id="t"></div>"#, false)]
     #[case::heading(r#"<h1 id="t">h</h1>"#, false)]
     fn click_follows_the_role_and_the_disabled_state(#[case] markup: &str, #[case] want: bool) {

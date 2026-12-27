@@ -64,7 +64,9 @@ impl Walk<'_> {
             },
             "img" => attribute("alt").map(|alt| Part::new(alt, Source::Other)),
             "area" => non_empty(attribute("alt")).map(|alt| Part::new(alt, Source::Other)),
-            "option" => non_empty(attribute("label")).map(|label| Part::new(label, Source::Other)),
+            "option" | "optgroup" => {
+                non_empty(attribute("label")).map(|label| Part::new(label, Source::Other))
+            }
             "fieldset" => self.caption(node, "legend", cx),
             "table" => self.caption(node, "caption", cx),
             _ => None,

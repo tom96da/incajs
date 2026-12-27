@@ -25,13 +25,25 @@ impl EventDispatcher {
         self.state.hover_held.get() || self.popup().is_some()
     }
 
-    /// Opens the popup of the `select` `target` for an uncanceled primary press.
-    pub(crate) fn open_popup_on_press(&self, target: NodeId, button: u8, window: &mut Window) {
-        if button == 0
-            && self
-                .cells
-                .document
-                .with_mut(inca_document::DocumentState::open_popup, target)
+    /// Opens the popup of the `select` `target` for an uncanceled primary press, or closes it when
+    /// it is open.
+    pub(crate) fn open_popup_on_press(
+        &self,
+        target: NodeId,
+        button: u8,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if button != 0 {
+            return;
+        }
+        // Opening an open popup again would drop its pending option.
+        if self.popup().is_some_and(|popup| popup.select == target) {
+            self.close_popup_and_fire(Close::Pending, window, cx);
+        } else if self
+            .cells
+            .document
+            .with_mut(inca_document::DocumentState::open_popup, target)
         {
             window.refresh();
         }

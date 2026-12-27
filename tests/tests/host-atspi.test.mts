@@ -62,6 +62,7 @@ const APP_VUE = dedent`
   const selection = ref("none");
   const scroll = ref(0);
   const fruit = ref("apple");
+  const changes = ref(0);
 
   const select = (event) => {
     selection.value = event.target.selectionStart + "," + event.target.selectionEnd;
@@ -113,6 +114,14 @@ const APP_VUE = dedent`
       </div>
       <button @click="fruit = 'pear'">Choose pear</button>
       <button @click="fruit = null">Unpick</button>
+      <select aria-label="Food" aria-owns="extra" @change="changes++">
+        <optgroup label="Citrus">
+          <option>Lime</option>
+        </optgroup>
+        <option>Fig</option>
+      </select>
+      <div id="extra" role="option">Extra</div>
+      <p id="changes">{{ changes }}</p>
       <p id="focus">{{ focus }}</p>
       <p id="click">{{ click }}</p>
       <p id="selection">{{ selection }}</p>
@@ -452,6 +461,35 @@ describe.skipIf(process.platform !== "linux")("AT-SPI", { timeout: 40_000 }, () 
     await doAction(atspi!.bus, await object(ROLE.button, "Unpick"));
     await expect.poll(() => isFocused(combobox), { timeout: WAIT_TIMEOUT_MS }).toBe(true);
     await expect.poll(() => isFocused(pear), { timeout: WAIT_TIMEOUT_MS }).toBe(false);
+  });
+
+  it("lists the popup of a select, its groups and its owned option once", async () => {
+    onTestFailed(() => console.error(`--- host stderr ---\n${stderrText}`));
+    const combobox = await object(ROLE.comboBox, "Food");
+    await expect
+      .poll(() => childNames(combobox), { timeout: WAIT_TIMEOUT_MS })
+      .toEqual(["Extra", ""]);
+    const popup = (await children(atspi!.bus, combobox))[1]!;
+    expect(await childNames(popup)).toEqual(["Citrus", "Fig"]);
+    expect(await childNames((await children(atspi!.bus, popup))[0]!)).toEqual(["Lime"]);
+  });
+
+  it("reports the highlighted option of an open select as focused", async () => {
+    onTestFailed(() => console.error(`--- host stderr ---\n${stderrText}`));
+    const combobox = await object(ROLE.comboBox, "Food");
+    const lime = await object(ROLE.listItem, "Lime");
+    await grabFocus(atspi!.bus, combobox);
+    await expect.poll(() => isFocused(combobox), { timeout: WAIT_TIMEOUT_MS }).toBe(true);
+    await doAction(atspi!.bus, combobox);
+    await expect.poll(() => isFocused(lime), { timeout: WAIT_TIMEOUT_MS }).toBe(true);
+    await doAction(atspi!.bus, combobox);
+    await expect.poll(() => isFocused(combobox), { timeout: WAIT_TIMEOUT_MS }).toBe(true);
+  });
+
+  it("chooses an option of a select through the Action interface", async () => {
+    onTestFailed(() => console.error(`--- host stderr ---\n${stderrText}`));
+    await doAction(atspi!.bus, await object(ROLE.listItem, "Fig"));
+    await expect.poll(() => shown("changes"), { timeout: WAIT_TIMEOUT_MS }).toBe("1");
   });
 
   it("clicks an owned option through the Action interface", async () => {

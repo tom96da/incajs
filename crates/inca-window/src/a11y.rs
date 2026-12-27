@@ -3,9 +3,9 @@
 
 //! The actions that assistive technology requests, run through the events and default actions.
 
-use gpui::{App, Window};
-use inca_document::{EventPayload, KeyPayload, Modifiers, MousePayload};
-use inca_gpui::A11yRequest;
+use gpui::{App, MouseButton, MouseDownEvent, MouseUpEvent, Window};
+use inca_document::{AccessibleAction, Close, EventPayload, KeyPayload, Modifiers, MousePayload};
+use inca_gpui::{A11yRequest, click_payload, mouse_down_payload, mouse_up_payload};
 use inca_node::NodeId;
 
 use crate::dispatch::EventDispatcher;
@@ -20,21 +20,11 @@ impl EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let supported = self.cells.document.with(
-            |document, (node, action)| {
-                document.accessibility_tree().node(node).is_some()
-                    && document.accessible_actions(node).contains(action)
-            },
-            (node, request.action()),
-        );
-        if !supported {
+        if !self.a11y_supports(node, request.action()) {
             return;
         }
         match request {
-            A11yRequest::Click => {
-                let click = MousePayload::keyboard_click(Modifiers::none());
-                self.fire(node, "click", &EventPayload::Mouse(click), window, cx);
-            }
+            A11yRequest::Click => self.a11y_click(node, window, cx),
             A11yRequest::Focus => {
                 let requested = self.cells.document.with_mut(
                     |document, node| {
@@ -69,6 +59,90 @@ impl EventDispatcher {
         }
     }
 
+    fn a11y_supports(&self, node: NodeId, action: AccessibleAction) -> bool {
+        self.cells.document.with(
+            |document, (node, action)| {
+                document.accessibility_tree().node(node).is_some()
+                    && document.accessible_actions(node).contains(action)
+            },
+            (node, action),
+        )
+    }
+
+    /// Presses a `select`, chooses an option of one, and fires `click` at any other node.
+    fn a11y_click(&self, node: NodeId, window: &mut Window, cx: &mut App) {
+        let (is_select, owner) = self.cells.document.with(
+            |document, node| {
+                let tree = document.tree();
+                let is = |id, name| tree.get(id).is_some_and(|node| node.is_html(name));
+                let owner = is(node, "option")
+                    .then(|| tree.ancestors(node).find(|&id| is(id, "select")))
+                    .flatten();
+                (is(node, "select"), owner)
+            },
+            node,
+        );
+        let click = EventPayload::Mouse(MousePayload::keyboard_click(Modifiers::none()));
+        if is_select {
+            self.a11y_press_select(node, window, cx);
+        } else if let Some(select) = owner {
+            if self.popup().is_none_or(|popup| popup.select != select) {
+                self.a11y_focus_select(select, window);
+                self.fire(select, "click", &click, window, cx);
+                // The `click` listener may have removed or disabled the option.
+                if !self.a11y_supports(node, AccessibleAction::Click) {
+                    return;
+                }
+            }
+            self.choose_and_fire(select, node, window, cx);
+        } else {
+            self.fire(node, "click", &click, window, cx);
+        }
+    }
+
+    fn a11y_focus_select(&self, select: NodeId, window: &mut Window) {
+        self.cells.document.with_mut(
+            |document, select| document.request_focus_visible(select, true, true),
+            select,
+        );
+        window.refresh();
+    }
+
+    /// Runs a primary press and release at the center of the box of `select`, then its click.
+    /// While a button is held, the popup opens or closes without the press.
+    fn a11y_press_select(&self, select: NodeId, window: &mut Window, cx: &mut App) {
+        if self.popup().is_some_and(|popup| popup.select != select) {
+            self.close_popup_and_fire(Close::Pending, window, cx);
+        }
+        // A canceled `mousedown` leaves the press without its focus.
+        self.a11y_focus_select(select, window);
+        let position = self
+            .cells
+            .window
+            .with(crate::view::WindowState::layout_of, select)
+            .map_or_else(Default::default, |layout| layout.bounds.center());
+        let down = MouseDownEvent {
+            button: MouseButton::Left,
+            position,
+            click_count: 1,
+            ..MouseDownEvent::default()
+        };
+        let up = MouseUpEvent {
+            button: MouseButton::Left,
+            position,
+            click_count: 1,
+            ..MouseUpEvent::default()
+        };
+        // A simulated release would end the real press and its pointer capture.
+        if self.cells.window.with(|window, ()| window.held_buttons, ()) == 0 {
+            self.pointer_down(select, 0, &mouse_down_payload(&down), window, cx);
+            self.pointer_up(select, 0, true, &mouse_up_payload(&up), window, cx);
+        } else {
+            self.open_popup_on_press(select, 0, window, cx);
+        }
+        self.fire(select, "click", &click_payload(&up), window, cx);
+    }
+
     /// Fires `keydown` then `keyup` of `key` at `node`, without `keypress` or a default action.
     fn a11y_arrow(&self, node: NodeId, key: &str, window: &mut Window, cx: &mut App) {
         let payload = EventPayload::Key(KeyPayload {
@@ -88,16 +162,18 @@ impl EventDispatcher {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::test_support::{append, body_of, create, html_of, mount_root, remove};
-    use gpui::{AppContext as _, TestAppContext};
+    use gpui::{AppContext as _, MouseButton, TestAppContext};
     use inca_document::{Align, EventPayload, EventTargetId, PointerSource};
     use inca_gpui::{A11yRequest, EventSink};
     use inca_node::NodeId;
     use inca_test_macros::gpui_cases;
+    use std::rc::Rc;
 
     use crate::tests::Walked;
     use crate::tests::fake_dispatcher;
     use crate::tests::input::{input_scene as text_scene, record, types};
     use crate::tests::keys::{Scene, scene};
+    use crate::tests::select::{SelectScene, select_scene};
 
     fn act(s: &Scene, cx: &mut TestAppContext, node: NodeId, request: A11yRequest) {
         s.in_window(cx, |s, window, cx| {
@@ -394,5 +470,161 @@ mod tests {
         );
         assert!(f32::from(item) < 0.0);
         assert!(fake.take().iter().any(|walked| walked.name == "scroll"));
+    }
+
+    fn request_click(s: &mut SelectScene, node: NodeId) {
+        let dispatcher = s.dispatcher.clone();
+        s.cx.update(|window, cx| {
+            EventSink::a11y_action(&dispatcher, node, A11yRequest::Click, window, cx);
+        });
+        s.draw();
+    }
+
+    #[gpui::test]
+    fn a_click_on_a_select_opens_its_popup_through_a_press(cx: &mut TestAppContext) {
+        let mut s = select_scene(cx, 2);
+        let select = s.select;
+
+        request_click(&mut s, select);
+
+        assert_eq!(s.dispatcher.popup().map(|popup| popup.select), Some(select));
+        let names = [
+            "pointerdown",
+            "mousedown",
+            "pointerup",
+            "mouseup",
+            "click",
+            "focus",
+        ];
+        assert_eq!(s.names(), names);
+    }
+
+    #[gpui::test]
+    fn a_click_on_a_select_is_at_the_center_of_its_box(cx: &mut TestAppContext) {
+        let mut s = select_scene(cx, 2);
+        let select = s.select;
+
+        request_click(&mut s, select);
+
+        let mouse = s.walks()[0].mouse();
+        assert_eq!((mouse.client_x, mouse.client_y), (50.0, 10.0));
+    }
+
+    #[gpui::test]
+    fn a_click_on_an_open_select_closes_it_with_the_pending_option(cx: &mut TestAppContext) {
+        let mut s = select_scene(cx, 2);
+        let select = s.select;
+        s.open();
+        s.key("down");
+        s.fake.take();
+
+        request_click(&mut s, select);
+
+        assert_eq!(s.dispatcher.popup(), None);
+        assert_eq!(s.selected(), [1]);
+        assert_eq!(s.only(&["input", "change"]), ["input", "change"]);
+    }
+
+    #[gpui::test]
+    fn a_click_on_another_select_chooses_the_pending_option(cx: &mut TestAppContext) {
+        let mut s = select_scene(cx, 2);
+        let body = body_of(&s.cells);
+        let other = create(&s.cells, "select");
+        append(&s.cells, body, other);
+        s.draw();
+        s.open();
+        s.key("down");
+
+        request_click(&mut s, other);
+
+        assert_eq!(s.selected(), [1]);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::mousedown("mousedown", &["pointerdown", "mousedown", "pointerup", "mouseup", "click", "focus"])]
+    #[case::pointerdown("pointerdown", &["pointerdown", "pointerup", "click", "focus"])]
+    fn a_click_on_a_select_with_a_canceled_press_opens_nothing(
+        cx: &mut TestAppContext,
+        #[case] canceled: &'static str,
+        #[case] want: &[&str],
+    ) {
+        let mut s = select_scene(cx, 2);
+        let select = s.select;
+        s.fake.on_walk(move |walked| walked.name == canceled);
+
+        request_click(&mut s, select);
+
+        assert!(!s.is_open());
+        assert_eq!(s.names(), want);
+    }
+
+    #[gpui::test]
+    fn a_click_on_a_select_under_a_held_button_opens_it_without_a_press(cx: &mut TestAppContext) {
+        let mut s = select_scene(cx, 2);
+        let select = s.select;
+        s.down(SelectScene::outside(), MouseButton::Right);
+        s.fake.take();
+
+        request_click(&mut s, select);
+
+        assert!(s.is_open());
+        assert_eq!(s.names(), ["click", "focus"]);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::closed(false, 1, &["click", "input", "change", "focus"])]
+    #[case::open(true, 1, &["input", "change"])]
+    #[case::closed_and_already_selected(false, 0, &["click", "focus"])]
+    fn a_click_on_an_option_of_a_select_chooses_it(
+        cx: &mut TestAppContext,
+        #[case] open: bool,
+        #[case] index: usize,
+        #[case] want: &[&str],
+    ) {
+        let mut s = select_scene(cx, 2);
+        let option = s.options[index];
+        if open {
+            s.open();
+        }
+        s.fake.take();
+
+        request_click(&mut s, option);
+
+        assert_eq!(s.dispatcher.popup(), None);
+        assert_eq!(s.selected(), [index]);
+        assert_eq!(s.only(&["click", "input", "change", "focus"]), want);
+    }
+
+    #[gpui::test]
+    fn a_canceled_click_still_chooses_the_option(cx: &mut TestAppContext) {
+        let mut s = select_scene(cx, 2);
+        let option = s.options[1];
+        s.fake.on_walk(|walked| walked.name == "click");
+
+        request_click(&mut s, option);
+
+        assert_eq!(s.selected(), [1]);
+    }
+
+    #[gpui::test]
+    fn an_option_that_its_click_disables_is_not_chosen(cx: &mut TestAppContext) {
+        let mut s = select_scene(cx, 2);
+        let option = s.options[1];
+        let cells = Rc::clone(&s.cells);
+        s.fake.on_walk(move |walked| {
+            if walked.name == "click" {
+                cells.document.with_mut(
+                    |document, option| document.set_attribute(option, "disabled", "").unwrap(),
+                    option,
+                );
+            }
+            false
+        });
+
+        request_click(&mut s, option);
+
+        assert_eq!(s.selected(), [0]);
     }
 }
