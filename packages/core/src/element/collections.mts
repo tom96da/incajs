@@ -31,6 +31,16 @@ export interface ItemSource<T> extends ItemList<T> {
   names: () => string[];
 }
 
+/** The writes of an `HTMLOptionsCollection`. */
+export interface OptionsWrites {
+  /** Makes the list `length` long. */
+  setLength: (length: number) => void;
+  /** Puts `value` at `index`; `null` removes the option there. */
+  setAt: (index: number, value: unknown) => void;
+  /** The members the collection has beyond those of an `HTMLCollection`, but `length`. */
+  members: object;
+}
+
 /** What distinguishes one kind of collection from another. */
 interface Kind<T extends object> {
   /** The `Symbol.toStringTag` value. */
@@ -41,11 +51,13 @@ interface Kind<T extends object> {
   arrayMembers?: boolean;
   /** Reads the items. A kind with no named items has no named properties. */
   items: ItemSource<T>;
+  /** Takes the writes of `length` and of an index. A kind without it is read-only. */
+  writes?: OptionsWrites;
 }
 
-/** Builds a read-only indexed object. */
+/** Builds an indexed object, read-only unless `kind` takes writes. */
 function indexedCollection<T extends object>(kind: Kind<T>): object {
-  const { items } = kind;
+  const { items, writes } = kind;
   const { named } = items;
   /** Throws unless `self` is the collection. */
   const brand = (self: unknown): void => {
@@ -58,6 +70,12 @@ function indexedCollection<T extends object>(kind: Kind<T>): object {
         brand(this);
         return items.length();
       },
+      ...(writes && {
+        set(this: unknown, value: unknown) {
+          brand(this);
+          writes.setLength(value as number);
+        },
+      }),
       enumerable: true,
       configurable: true,
     },
@@ -96,6 +114,7 @@ function indexedCollection<T extends object>(kind: Kind<T>): object {
     },
     [Symbol.toStringTag]: { value: kind.tag, configurable: true },
   }) as object;
+  if (writes) Object.defineProperties(members, Object.getOwnPropertyDescriptors(writes.members));
   const target = Object.create(members) as object;
   const own = (key: PropertyKey): boolean => Object.hasOwn(target, key);
   /** Whether a write to `key` is refused: an index or a name no expando hides. */
@@ -113,6 +132,10 @@ function indexedCollection<T extends object>(kind: Kind<T>): object {
       return isIndex(key) ? Number(key) < items.length() : named(key) !== null;
     },
     set(_, key, value, receiver) {
+      if (writes && receiver === proxy && typeof key === "string" && isIndex(key)) {
+        writes.setAt(Number(key), value);
+        return true;
+      }
       if (receiver === proxy && typeof key === "string" && blocked(key)) return false;
       return Reflect.set(target, key, value, receiver);
     },
@@ -126,6 +149,11 @@ function indexedCollection<T extends object>(kind: Kind<T>): object {
     // A non-extensible target would invalidate the descriptors the traps report.
     preventExtensions: () => false,
     defineProperty(_, key, descriptor) {
+      if (writes && typeof key === "string" && isIndex(key)) {
+        const data = "value" in descriptor || "writable" in descriptor;
+        if (data) writes.setAt(Number(key), descriptor.value);
+        return data;
+      }
       if (typeof key === "string" && blocked(key)) return false;
       return Reflect.defineProperty(target, key, descriptor);
     },
@@ -141,7 +169,8 @@ function indexedCollection<T extends object>(kind: Kind<T>): object {
       if (typeof key === "symbol" || own(key)) return Reflect.getOwnPropertyDescriptor(target, key);
       if (isIndex(key)) {
         const value = items.at(Number(key));
-        return value ? { value, writable: false, enumerable: true, configurable: true } : undefined;
+        const writable = writes !== undefined;
+        return value ? { value, writable, enumerable: true, configurable: true } : undefined;
       }
       const value = key in members ? undefined : named(key);
       return value ? { value, writable: false, enumerable: false, configurable: true } : undefined;
@@ -161,6 +190,24 @@ export function htmlCollectionOver<T extends Element>(items: ItemSource<T>): HTM
     method: "namedItem",
     items,
   }) as HTMLCollectionOf<T>;
+}
+
+/**
+ * Builds a live `HTMLOptionsCollection`. Every read asks `items` again.
+ * @param items - reads the current options
+ * @param writes - takes the writes of `length` and of an index, and holds the further members
+ * @returns the collection
+ */
+export function optionsCollectionOver<T extends object>(
+  items: ItemSource<Element>,
+  writes: OptionsWrites,
+): T {
+  return indexedCollection({
+    tag: "HTMLOptionsCollection",
+    method: "namedItem",
+    items,
+    writes,
+  }) as T;
 }
 
 /**

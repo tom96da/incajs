@@ -18,6 +18,7 @@ import type {
   NodeLink,
   NodeRange,
   NodeScroll,
+  OptionsEdit,
   Placed,
   RemovedSubtrees,
   ScrollLogicalPosition,
@@ -478,6 +479,72 @@ interface NativeBindings {
    */
   splitText(nodeId: NodeId, offset: number): NodeHandleResult;
   /**
+   * The ids of the options of the `select` `nodeId`, none for a freed node.
+   * @param nodeId - the `select`
+   */
+  selectOptions(nodeId: NodeId): NodeId[];
+  /**
+   * The ids of the selected options of the `select` `nodeId`.
+   * @param nodeId - the `select`
+   */
+  selectedOptions(nodeId: NodeId): NodeId[];
+  /**
+   * The option of the `select` `nodeId` at `index`.
+   * @param nodeId - the `select`
+   * @param index - the position in the options
+   */
+  optionAt(nodeId: NodeId, index: number): NodeId | null;
+  /**
+   * The first option of the `select` `nodeId` whose `id` or `name` is `name`.
+   * @param nodeId - the `select`
+   * @param name - the `id` or `name`
+   */
+  namedOption(nodeId: NodeId, name: string): NodeId | null;
+  /**
+   * Appends empty options or removes the last ones until there are `length`.
+   * @param nodeId - the `select`
+   * @param length - the new number of options
+   */
+  setOptionsLength(nodeId: NodeId, length: number): OptionsEdit;
+  /**
+   * Puts `optionId` at `index` of the options, or removes the option there for `null`.
+   * @param nodeId - the `select`
+   * @param index - the position in the options
+   * @param optionId - the option, or `null`
+   * @throws TypeError when `optionId` is no `option`
+   */
+  setOptionAt(nodeId: NodeId, index: number, optionId: NodeId | null): OptionsEdit;
+  /**
+   * Inserts the `option` or `optgroup` `elementId` before `before`.
+   * @param nodeId - the `select`
+   * @param elementId - the element to insert
+   * @param before - an element handle, an index, `null` or `undefined`
+   * @throws TypeError when `elementId` is no `option` or `optgroup`
+   * @throws DOMException named `HierarchyRequestError` or `NotFoundError`
+   */
+  addOption(nodeId: NodeId, elementId: NodeId, before: unknown): OptionsEdit;
+  /**
+   * Removes the option at `index`, nothing when there is none.
+   * @param nodeId - the `select`
+   * @param index - the position in the options
+   */
+  removeOptionAt(nodeId: NodeId, index: number): OptionsEdit;
+  /**
+   * The form owner of the `select` `nodeId`.
+   * @param nodeId - the `select`
+   */
+  selectForm(nodeId: NodeId): NodeId | null;
+  /**
+   * The `label` elements of the `select` `nodeId` in tree order.
+   * @param nodeId - the `select`
+   */
+  selectLabels(nodeId: NodeId): NodeId[];
+  /**
+   * The form owner of the `select` around the `option` `nodeId`.
+   * @param nodeId - the `option`
+   */
+  optionForm(nodeId: NodeId): NodeId | null;
+  /**
    * Finds the nearest element at or above `nodeId` that matches `selector`.
    * @param nodeId - the node to start at
    * @param selector - the selector list
@@ -676,6 +743,8 @@ declare global {
   var __inca_released__: (nodeIds: NodeId[], callbackIds: CallbackId[]) => void;
   // eslint-disable-next-line no-var
   var __inca_targets__: (targets: HookTarget[]) => unknown[];
+  // eslint-disable-next-line no-var
+  var __inca_set_option__: (selectId: NodeId, index: number, value: unknown) => void;
 }
 
 /**

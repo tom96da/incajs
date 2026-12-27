@@ -333,8 +333,8 @@ function patchEvent(
 /**
  * Boolean attributes: a truthy value or `""` sets the attribute to `""`, and any other falsy value
  * removes it. The host reads `checked`, `disabled`, `hidden`, `inert`, `multiple`, `required` and
- * `selected` by presence; the rest are Vue's special boolean attributes. A `checked` prop on an
- * element that has the property sets that property and then the attribute.
+ * `selected` by presence; the rest are Vue's special boolean attributes. A `checked` or `selected`
+ * prop on an element that has the property sets that property and then the attribute.
  */
 const BOOLEAN_ATTRIBUTES = new Set([
   "checked",
@@ -425,8 +425,8 @@ function patchDomProp(core: RendererCore, el: Element, key: string, value: unkno
 }
 
 /**
- * Writes `value`, `checked` and `selected` as attributes after the property. The reset of an
- * `input` reads them, and a custom element keeps them as properties.
+ * Writes `value`, `checked` and `selected` as attributes after the property. The reset of a form
+ * reads them, and a custom element keeps them as properties.
  */
 function patchFormState(core: RendererCore, el: Element, key: string, value: unknown): void {
   if ((key === "value" || key === "checked" || key === "selected") && !el.tagName.includes("-")) {
@@ -522,14 +522,14 @@ function patchAttribute(core: RendererCore, el: Element, key: string, nextValue:
  * `onclick`, assigns `nextValue` to that property. A string `nextValue`
  * clears the property and goes to `core.native().setAttribute` like other props.
  *
- * ### `value` and `checked`
+ * ### `value`, `checked` and `selected`
  *
- * On an element that has the property (an `<input>` or a `<textarea>`), `value` gives the string
- * of the value, and `null` and `undefined` give `"on"` on a checkbox and `""` elsewhere. The bound
- * value is kept for `v-model`. `checked` takes `""` as `true` and `null` and `undefined` as
- * `false`. Each is then written as the attribute of the same name too, which the reset of an
- * `<input>` reads, and `null` and `undefined` remove the attribute. The `.prop` modifier does the
- * same, and an element whose tag has a hyphen keeps them as properties only.
+ * On an element that has the property, `value` gives the string of the value, and `null` and
+ * `undefined` give `"on"` on a checkbox and `""` elsewhere. The bound value is kept for
+ * `v-model`. `checked` and `selected` take `""` as `true` and `null` and `undefined` as `false`.
+ * Each is then written as the attribute of the same name too, which the reset of a form reads, and
+ * `null` and `undefined` remove the attribute. The `.prop` modifier does the same, and an element
+ * whose tag has a hyphen keeps them as properties only.
  *
  * Each value of a checkbox bound with `v-model` sets its attribute and keeps the bound value.
  * - `true-value`
@@ -624,7 +624,7 @@ export function createPatchProp(
         // An element member throws for a value that is no element; the throw is ignored.
       }
     } else if (
-      (key === "checked" || !BOOLEAN_ATTRIBUTES.has(key)) &&
+      (key === "checked" || key === "selected" || !BOOLEAN_ATTRIBUTES.has(key)) &&
       shouldSetAsProp(el, key, namespace)
     ) {
       patchDomProp(core, el, key, nextValue);

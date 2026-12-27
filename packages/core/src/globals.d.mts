@@ -57,6 +57,8 @@ import type {
   Window as WindowType,
 } from "incajs";
 
+import type {} from "./selectGlobals.d.mts";
+
 /** The members the host defines on the prototype of every node interface. */
 type NodeMembers = NodeConstants &
   Pick<

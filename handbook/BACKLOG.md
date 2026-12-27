@@ -1427,9 +1427,10 @@ A fixed entry is deleted and its ID is never reused.
 - **B-297 Nodes have no interface of their tag, of SVG or MathML, and no constructor**
   `Units: bridge,core · Size: L · Impact: Low`
 
-  An element of the HTML namespace is an `HTMLElement` for every tag except `input`, `textarea` and
-  `form`, an unknown tag such as `foo` reads `[object HTMLElement]` (browsers read
-  `[object HTMLUnknownElement]`), and no `HTMLTemplateElement` holds the `content` of a template.
+  An element of the HTML namespace is an `HTMLElement` for every tag except `input`, `textarea`,
+  `form`, `select`, `option` and `optgroup`, an unknown tag such as `foo` reads
+  `[object HTMLElement]` (browsers read `[object HTMLUnknownElement]`), and no `HTMLTemplateElement`
+  holds the `content` of a template.
   An SVG or MathML element is an `Element` whose shared members sit on a prototype with no global,
   and reads `[object Element]`. `new EventTarget()`, `new Text()`, `new Comment()` and
   `new DocumentFragment()` throw. Fix: host
@@ -1437,8 +1438,9 @@ A fixed entry is deleted and its ID is never reused.
   chains, and constructors that create the node in the host. The types carry the standard names
   (`HTMLButtonElement` and the others) and the interface objects do not exist yet, so
   `x instanceof HTMLButtonElement` is a compile error and a `ReferenceError`. When each interface
-  exists, `install_validation_members` gives the validation members to `select`, `button`,
-  `fieldset`, `output` and `object`.
+  exists, `install_validation_members` gives the validation members to `button`,
+  `fieldset`, `output` and `object`. The interface objects `HTMLOptionsCollection`, `HTMLCollection`
+  and `NodeList` do not exist either.
 
 - **B-298 `new Document()` throws**
   `Units: node,bridge · Size: M · Impact: Low`
@@ -1457,8 +1459,7 @@ A fixed entry is deleted and its ID is never reused.
 
   `classList[0]` reads `undefined`, and `Object.keys` and `JSON.stringify` show no indexes. In
   browsers the list exposes its tokens as indexed properties. `item(i)` and iteration read the
-  tokens. Fix: make the class exotic for index access, after a spike proves that prototype lookup,
-  expando properties and `defineProperty` still work on an exotic class.
+  tokens. Fix: build the list on the exotic class of `inca-jsenv` (`quickjs/exotic.rs`).
 
 - **B-305 `className` of an SVG element is a string**
   `Units: core · Size: S · Impact: Low`
@@ -1812,8 +1813,8 @@ A fixed entry is deleted and its ID is never reused.
 
   `dataset` is a JS proxy over the dataset natives. Moving it to a host class needs an exotic
   object with a `defineProperty` hook, and the rquickjs exotic class has
-  `define_own_property: None` (`third_party/rquickjs/core/src/runtime/exotic.rs:14`). Fix: add the
-  hook in a wrapper or the vendored source, then make `dataset` a host class.
+  `define_own_property: None` (`third_party/rquickjs/core/src/runtime/exotic.rs:14`). Fix: make
+  `dataset` a host class on the exotic class of `inca-jsenv` (`quickjs/exotic.rs`).
 
 - **B-361 `tabIndex` of `video` and `audio` reads -1, Chromium reads 0**
   `Units: node · Size: S · Impact: Low`
@@ -2039,12 +2040,6 @@ A fixed entry is deleted and its ID is never reused.
   and changes no selection, so no `selectionchange` fires, and Chromium fires one at both inputs.
   Fix: queue the event for the focus onto selected text and for the history step of a read-only
   input.
-
-- **B-392 No `selected` member exists**
-  `Units: bridge,core · Size: M · Impact: Low`
-
-  No `selected` member exists, so a Vue binding of `selected` writes the attribute and also changes
-  `:default`. Fix: the member, with the binding of `selected` set as a property.
 
 - **B-393 A `textarea` always wraps its text and has no resize grip**
   `Units: gpui,style · Size: M · Impact: Low`
@@ -2516,3 +2511,12 @@ A fixed entry is deleted and its ID is never reused.
   A checkbox and a radio button with `accent-color: auto` draw one blue on every platform, since
   `gpui` exposes no accent color. Fix: an upstream change that reads the platform's accent color,
   and draw with it.
+
+- **B-473 The own keys and `preventExtensions` of a `select` differ from Web IDL**
+  `Units: jsenv,bridge · Size: M · Impact: Low`
+
+  Two limits of QuickJS apply to the handle of a `select`. `Object.keys` and `Reflect.ownKeys` list
+  the expando properties before the indices, and `Object.preventExtensions(select)` succeeds. So a
+  `select` without options can be frozen, and a freeze that throws has already made the `select`
+  non-extensible and frozen its expando properties. Fix: an upstream change in QuickJS that lets an
+  exotic class order its keys and refuse the call.

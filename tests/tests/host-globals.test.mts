@@ -152,8 +152,10 @@ it(
   WAIT_TIMEOUT_MS * 3,
 );
 
-/** The declaration file of the global types. */
-const GLOBALS_DTS = path.resolve(import.meta.dirname, "../../packages/core/dist/globals.d.mts");
+/** The declaration files of the global types. */
+const GLOBALS_DTS = ["globals.d.mts", "selectGlobals.d.mts"].map((name) =>
+  path.resolve(import.meta.dirname, "../../packages/core/dist", name),
+);
 /** The globals the host does not define: the build binds them to an import. */
 // The host leaves `document` and `window` undefined, so the shape comparison has nothing to read.
 const BOUND_BY_IMPORT = new Set(["document", "window"]);
@@ -175,15 +177,14 @@ function memberNames(checker: ts.TypeChecker, type: ts.Type, skip = new Set<stri
     .sort();
 }
 
-/** The shape of every global that `globals.d.mts` declares, read with the compiler. */
+/** The shape of every global that the declaration files declare, read with the compiler. */
 function declaredShapes(): Record<string, Shape> {
-  const program = ts.createProgram([GLOBALS_DTS], {
+  const program = ts.createProgram(GLOBALS_DTS, {
     lib: ["lib.es2025.d.ts"],
     types: [],
     noEmit: true,
   });
   const checker = program.getTypeChecker();
-  const source = program.getSourceFile(GLOBALS_DTS)!;
   const shapes: Record<string, Shape> = {};
   const visit = (node: ts.Node) => {
     if (ts.isFunctionDeclaration(node) && node.name) {
@@ -208,7 +209,7 @@ function declaredShapes(): Record<string, Shape> {
       ts.forEachChild(node, visit);
     }
   };
-  ts.forEachChild(source, visit);
+  for (const file of GLOBALS_DTS) ts.forEachChild(program.getSourceFile(file)!, visit);
   return shapes;
 }
 

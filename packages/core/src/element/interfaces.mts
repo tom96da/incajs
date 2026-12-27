@@ -25,6 +25,7 @@ import {
 import { nodeMutationMembers } from "./nodeMutation.mts";
 import { nodeRelationMembers } from "./nodeRelations.mts";
 import { nodeTreeMembers } from "./nodeTree.mts";
+import { optionMembers, selectMembers } from "./select.mts";
 import { queryMembers, selectorMembers } from "./selectors.mts";
 import { textMembers } from "./text.mts";
 import { textAreaMembers } from "./textArea.mts";
@@ -120,6 +121,9 @@ export function installInterfaces(builders: HandleBuilders): void {
   defineMembers(all.HTMLInputElement, validityMembers("HTMLInputElement"));
   defineMembers(all.HTMLTextAreaElement, textAreaMembers());
   defineMembers(all.HTMLTextAreaElement, validityMembers("HTMLTextAreaElement"));
+  defineMembers(all.HTMLSelectElement, selectMembers(builders));
+  defineMembers(all.HTMLSelectElement, validityMembers("HTMLSelectElement"));
+  defineMembers(all.HTMLOptionElement, optionMembers(builders));
   defineMembers(all.HTMLElement, offsetMembers(builders));
   shared(all.HTMLElement);
   shared(all.ForeignElement);

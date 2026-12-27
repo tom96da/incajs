@@ -20,7 +20,10 @@ export default defineConfig([
     dts: { generator: "tsgo", tsgo },
     failOnWarn: "ci-only",
     clean: true,
-    copy: [{ from: "src/globals.d.mts", to: "dist" }],
+    copy: [
+      { from: "src/globals.d.mts", to: "dist" },
+      { from: "src/selectGlobals.d.mts", to: "dist" },
+    ],
     publint: true,
     attw: { level: "error" },
     minify: true,

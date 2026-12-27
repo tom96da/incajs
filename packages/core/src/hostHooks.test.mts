@@ -12,7 +12,11 @@ describe("a module of core loaded without the natives", () => {
       () => import("./abortSignal.mts"),
       () => Object.getOwnPropertyDescriptor(AbortSignal.prototype, "onabort"),
     ],
-    ["element/handle.mts", () => import("./element/handle.mts"), () => undefined],
+    [
+      "element/handle.mts",
+      () => import("./element/handle.mts"),
+      () => globalThis.__inca_set_option__,
+    ],
   ])("%s leaves what it defines as it was", async (_name, load, observe) => {
     vi.stubGlobal("__inca_native__", undefined);
     vi.resetModules();

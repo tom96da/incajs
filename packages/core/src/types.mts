@@ -12,6 +12,9 @@ import type {
   HTMLElement,
   HTMLFormElement,
   HTMLInputElement,
+  HTMLOptGroupElement,
+  HTMLOptionElement,
+  HTMLSelectElement,
   HTMLTextAreaElement,
   ScrollToOptions,
   Text,
@@ -26,6 +29,12 @@ export interface HTMLElementTagNameMap {
   form: HTMLFormElement;
   /** A one-line text field. */
   input: HTMLInputElement;
+  /** A group of options. */
+  optgroup: HTMLOptGroupElement;
+  /** An option of a select. */
+  option: HTMLOptionElement;
+  /** A control that chooses an option. */
+  select: HTMLSelectElement;
   /** A multi-line text field. */
   textarea: HTMLTextAreaElement;
 }

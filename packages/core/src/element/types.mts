@@ -16,6 +16,10 @@ import type {
 export type {
   HTMLFormElement,
   HTMLInputElement,
+  HTMLOptGroupElement,
+  HTMLOptionElement,
+  HTMLOptionsCollection,
+  HTMLSelectElement,
   HTMLTextAreaElement,
   SelectionMode,
   ValidityState,
