@@ -1,7 +1,8 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The automation requests of the development protocol: `click`, `type`, `snapshot` and `waitIdle`.
+//! The automation requests of the development protocol: `click`, `type`, `select`,
+//! `snapshot` and `waitIdle`.
 
 use gpui::{
     AnyWindowHandle, App, InputEvent, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -17,9 +18,9 @@ use super::ErrorCode;
 #[cfg(any(test, feature = "automation"))]
 use super::serve::{Serve, reply};
 #[cfg(any(test, feature = "automation"))]
-use super::typing;
-#[cfg(any(test, feature = "automation"))]
 use super::wire::Automation;
+#[cfg(any(test, feature = "automation"))]
+use super::{selecting, typing};
 use crate::app::{Failure, HostedApp};
 #[cfg(any(test, feature = "automation"))]
 use crate::snapshot::{Node, snapshot};
@@ -48,6 +49,7 @@ impl Serve {
                     .map(|root| serde_json::to_value(root).expect("a snapshot serializes")),
                 Automation::WaitIdle => settle(window, cx).map(|()| Value::Null),
                 Automation::Type => typing::type_steps(window, cx, params).map(|()| Value::Null),
+                Automation::Select => selecting::select(window, cx, params).map(|()| Value::Null),
             },
         };
         match outcome {

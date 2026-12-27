@@ -387,8 +387,8 @@ A fixed entry is deleted and its ID is never reused.
 - **B-027 No Playwright-driven GUI tests of the app**
   `Units: host,cli · Size: L · Impact: Low`
 
-  The host answers `click`, `type`, `snapshot` and `waitIdle` on the dev
-  protocol. A Playwright-style test also needs a Locator library, which B-107
+  The host answers `click`, `type`, `select`, `snapshot` and `waitIdle` on the
+  dev protocol. A Playwright-style test also needs a Locator library, which B-107
   holds.
 
 - **B-033 `[inca] reload`/`[inca] update`'s timing isn't the useful number**
@@ -650,7 +650,7 @@ A fixed entry is deleted and its ID is never reused.
 - **B-107 A Locator library for the automation requests**
   `Units: host,cli · Size: L · Impact: Low`
 
-  The host answers `click`, `type`, `snapshot` and `waitIdle`. A Node Locator
+  The host answers `click`, `type`, `select`, `snapshot` and `waitIdle`. A Node Locator
   library (`getByRole`, `getByText`, `getByTestId`, auto-wait, scroll into view and
   the interactability checks of a click) under `@playwright/test` builds on
   them, with the client moved into its own package below it. `getByRole`
