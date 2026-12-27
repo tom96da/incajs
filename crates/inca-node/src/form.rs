@@ -27,8 +27,8 @@ pub use grammar::{PatternCache, is_absolute_url, is_email, is_email_list, patter
 pub use kind::{InputKind, Trigger, ValueMode, input_kind};
 pub use message::validation_message;
 pub use options::{
-    display_size, is_checked, is_selected, option_index, option_label, option_text, option_value,
-    options, selected_options, shown_label,
+    display_size, is_checked, is_selected, list_items, option_index, option_label, option_text,
+    option_value, options, selected_options, shown_label,
 };
 pub use owner::{
     RadioKey, default_button, form_owner, is_default, is_indeterminate, is_reset_button,

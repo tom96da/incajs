@@ -45,6 +45,12 @@ impl EventSink for EventDispatcher {
                     slot.set(None);
                 }
             }
+            self.state.type_ahead.with_mut(
+                |search, blurred| {
+                    search.take_if(|(select, ..)| *select == blurred);
+                },
+                start,
+            );
         }
         // A press that closed a popup reaches no node, its `contextmenu` included.
         if let ("contextmenu", EventPayload::Mouse(mouse)) = (event, payload)
@@ -244,7 +250,8 @@ impl EventSink for EventDispatcher {
                 let held = key.modifiers;
                 self.key_pressed(!(held.control() || held.alt() || held.platform()), window);
             }
-            if self.popup_takes_key(keystroke, up, window, cx) {
+            let repeat = matches!(payload, EventPayload::Key(key) if key.repeat);
+            if self.popup_takes_key(keystroke, up, repeat, window, cx) {
                 window.prevent_default();
                 cx.stop_propagation();
                 return;
@@ -264,12 +271,13 @@ impl EventSink for EventDispatcher {
                 window.prevent_default();
                 cx.stop_propagation();
             }
-            // A canceled keypress keeps the default of Space, which runs on key up.
+            // A canceled keypress keeps the default of Space that runs on key up, which a `select`
+            // does not have.
             let typed_canceled = !up
                 && !canceled
                 && (keystroke.key != "enter" || self.focused_link(window, cx).is_none())
                 && self.keypress_canceled(keystroke, target, &payload, window, cx)
-                && keystroke.key != "space";
+                && (keystroke.key != "space" || self.focused_select(window, cx).is_some());
             self.key_default(keystroke, up, canceled || typed_canceled, window, cx);
         });
     }

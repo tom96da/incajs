@@ -34,7 +34,7 @@ pub(crate) use keys::{css_declaration, unknown_key_warning};
 pub use outline::OutlineSpec;
 pub use parse::{AutoColorSpec, ColorSpec, EdgesSpec, LengthSpec, StyleSpec, declared_window_size};
 pub use scroll::{WheelAxes, is_scroll_container, wheel_axes};
-pub use select::{PopupRow, PopupSpec, RowKind, SelectSpec};
+pub use select::{PopupRow, PopupSpec, RowKind, SelectSpec, is_displayed_in, popup_row_ids};
 pub use toggle::{CONTROL_PX, ToggleKind, ToggleSpec};
 
 pub use inca_node::tree::{

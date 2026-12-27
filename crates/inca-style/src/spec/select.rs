@@ -91,7 +91,7 @@ pub(super) fn tag(
         .popup()
         .filter(|popup| popup.select == id)
         .map(|popup| PopupSpec {
-            rows: rows(tree, cache, id, &list),
+            rows: rows(tree, cache, id),
             highlighted: popup.highlighted,
         });
     Some(ElementTag::Select(SelectSpec {
@@ -108,54 +108,77 @@ pub(super) fn tag(
     }))
 }
 
-/// The rows of the popup of `select`, whose options are `list`.
-fn rows(tree: &VirtualTree, cache: &StyleCache, select: NodeId, list: &[NodeId]) -> Vec<PopupRow> {
-    let mut rows = Vec::new();
+/// The `optgroup` of the `option` `option` of `select`.
+fn group_of(tree: &VirtualTree, select: NodeId, option: NodeId) -> Option<NodeId> {
+    tree.ancestors(option)
+        .skip(1)
+        .take_while(|&ancestor| ancestor != select)
+        .find(|&ancestor| {
+            tree.get(ancestor)
+                .is_some_and(|node| node.is_html("optgroup"))
+        })
+}
+
+/// Whether no node from `id`, an `option` or `optgroup` of `select`, up to the `select` has
+/// `display: none`.
+#[must_use]
+pub fn is_displayed_in(tree: &VirtualTree, cache: &StyleCache, select: NodeId, id: NodeId) -> bool {
+    !tree
+        .ancestors(id)
+        .take_while(|&ancestor| ancestor != select)
+        .any(|ancestor| is_display_none(tree, cache, ancestor))
+}
+
+/// The `optgroup`s and `option`s of `select` that have a row in its popup, in tree order. A group
+/// has one when it is displayed and holds an option of the `select`, an option when it is
+/// displayed.
+#[must_use]
+pub fn popup_row_ids(tree: &VirtualTree, cache: &StyleCache, select: NodeId) -> Vec<NodeId> {
+    let mut ids = Vec::new();
     let mut heading = None;
-    // An option or a heading under a node that is not displayed gives no row.
-    let displayed = |id| {
-        !tree
-            .ancestors(id)
-            .take_while(|&ancestor| ancestor != select)
-            .any(|ancestor| is_display_none(tree, cache, ancestor))
-    };
-    let row = |id, label: &str, kind| PopupRow {
-        id,
-        label: one_line(label),
-        visible: !is_invisible(tree, cache, id),
-        kind,
-    };
-    for &option in list {
-        let group = tree
-            .ancestors(option)
-            .skip(1)
-            .take_while(|&ancestor| ancestor != select)
-            .find(|&ancestor| {
-                tree.get(ancestor)
-                    .is_some_and(|node| node.is_html("optgroup"))
-            });
+    let displayed = |id| is_displayed_in(tree, cache, select, id);
+    for option in options(tree, select) {
+        let group = group_of(tree, select, option);
         if group != heading {
             heading = group;
-            if let Some(group) = group.filter(|&group| displayed(group)) {
-                let label = tree
-                    .get(group)
-                    .and_then(|node| node.attributes().get("label"))
-                    .map_or_default(inca_node::AttributeValue::text);
-                let disabled = is_actually_disabled(tree, group);
-                rows.push(row(group, &label, RowKind::Group { disabled }));
-            }
+            ids.extend(group.filter(|&group| displayed(group)));
         }
-        if !displayed(option) {
-            continue;
+        if displayed(option) {
+            ids.push(option);
         }
-        let kind = RowKind::Option {
-            selected: is_selected(tree, option),
-            disabled: is_actually_disabled(tree, option),
-            indented: group.is_some(),
-        };
-        rows.push(row(option, &option_label(tree, option), kind));
     }
-    rows
+    ids
+}
+
+/// The rows of the popup of `select`.
+fn rows(tree: &VirtualTree, cache: &StyleCache, select: NodeId) -> Vec<PopupRow> {
+    let row = |id| {
+        let node = tree.get(id);
+        let (label, kind) = if node.is_some_and(|node| node.is_html("optgroup")) {
+            let label = node
+                .and_then(|node| node.attributes().get("label"))
+                .map_or_default(inca_node::AttributeValue::text);
+            let disabled = is_actually_disabled(tree, id);
+            (label, RowKind::Group { disabled })
+        } else {
+            let kind = RowKind::Option {
+                selected: is_selected(tree, id),
+                disabled: is_actually_disabled(tree, id),
+                indented: group_of(tree, select, id).is_some(),
+            };
+            (option_label(tree, id), kind)
+        };
+        PopupRow {
+            id,
+            label: one_line(&label),
+            visible: !is_invisible(tree, cache, id),
+            kind,
+        }
+    };
+    popup_row_ids(tree, cache, select)
+        .into_iter()
+        .map(row)
+        .collect()
 }
 
 /// Fills the parts that `style` leaves unset with those of a native `select`. The author's

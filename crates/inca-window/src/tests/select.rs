@@ -14,7 +14,7 @@ use inca_node::NodeId;
 use inca_node::form::selected_options;
 
 use super::fake_script::{FakeScript, Walked, fake_dispatcher};
-use super::keys::send_key;
+use super::keys::{send_key, send_key_down};
 use crate::test_support::{append, at, body_of, create, mount_active};
 use crate::{Cells, EventDispatcher};
 
@@ -95,6 +95,29 @@ pub(crate) fn select_scene(cx: &mut TestAppContext, count: usize) -> SelectScene
     s
 }
 
+/// A scene of a closed, focused `select` with options labeled `labels`, the one at `from`
+/// selected.
+pub(crate) fn closed_at(
+    cx: &mut TestAppContext,
+    labels: &[&'static str],
+    from: usize,
+) -> SelectScene {
+    let mut s = select_scene(cx, labels.len());
+    for (option, label) in s.options.clone().into_iter().zip(labels) {
+        s.set_attribute(option, "label", label);
+    }
+    s.cells.document.with_mut(
+        |document, (select, from)| {
+            document.set_selected_index(select, Some(from));
+            document.request_focus(select, false);
+        },
+        (s.select, from),
+    );
+    s.draw();
+    s.fake.take();
+    s
+}
+
 impl SelectScene {
     /// Draws a frame and runs what it queued.
     pub(crate) fn draw(&mut self) {
@@ -153,6 +176,22 @@ impl SelectScene {
             delta: ScrollDelta::Lines(gpui::point(0.0, lines)),
             ..ScrollEvent::default()
         });
+        self.draw();
+    }
+
+    /// Presses `key`, or releases it when `up` is true.
+    pub(crate) fn send(&mut self, key: &str, up: bool) {
+        let dispatcher = self.dispatcher.clone();
+        self.cx
+            .update(|window, cx| send_key(&dispatcher, key, up, window, cx));
+        self.draw();
+    }
+
+    /// Sends a later `keydown` of a held `key`, with the repeat flag set to `repeat`.
+    pub(crate) fn hold(&mut self, key: &str, repeat: bool) {
+        let dispatcher = self.dispatcher.clone();
+        self.cx
+            .update(|window, cx| send_key_down(&dispatcher, key, repeat, window, cx));
         self.draw();
     }
 
@@ -233,6 +272,17 @@ impl SelectScene {
             |document, (node, name, value)| document.set_attribute(node, name, value).unwrap(),
             (node, name, value),
         );
+        self.draw();
+    }
+
+    /// Puts a new `tag` before the option at `at`, holding the `held` options from there on.
+    pub(crate) fn insert_before_option(&mut self, tag: &str, at: usize, held: usize) {
+        let node = create(&self.cells, tag);
+        append(&self.cells, self.select, node);
+        for (index, option) in self.options.clone().into_iter().enumerate().skip(at) {
+            let parent = if index < at + held { node } else { self.select };
+            append(&self.cells, parent, option);
+        }
         self.draw();
     }
 }

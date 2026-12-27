@@ -10,6 +10,15 @@ use crate::tree::{AttributeValue, NodeId, NodeKind, VirtualNode, VirtualTree, pa
 /// `datalist` or nested `optgroup` is not one of them.
 #[must_use]
 pub fn options(tree: &VirtualTree, id: NodeId) -> Vec<NodeId> {
+    let mut list = list_items(tree, id);
+    list.retain(|&item| tree.get(item).is_some_and(|node| node.is_html("option")));
+    list
+}
+
+/// The options of the `select` `id`, the `optgroup`s that group them and the `hr`s between them,
+/// in tree order.
+#[must_use]
+pub fn list_items(tree: &VirtualTree, id: NodeId) -> Vec<NodeId> {
     let mut list = Vec::new();
     collect(tree, id, false, &mut list);
     list
@@ -28,10 +37,11 @@ fn collect(tree: &VirtualTree, id: NodeId, in_optgroup: bool, list: &mut Vec<Nod
         let Some(node) = tree.get(child) else {
             continue;
         };
-        if node.is_html("option") {
+        let optgroup = node.is_html("optgroup");
+        // A nested `optgroup` hides its options and is no item itself.
+        if node.is_html("option") || node.is_html("hr") || (optgroup && !in_optgroup) {
             list.push(child);
         }
-        let optgroup = node.is_html("optgroup");
         let skipped = hides_options(node) || (optgroup && in_optgroup);
         if !skipped {
             collect(tree, child, in_optgroup || optgroup, list);
@@ -169,7 +179,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::{
-        display_size, is_checked, is_selected, option_index, option_label, option_text,
+        display_size, is_checked, is_selected, list_items, option_index, option_label, option_text,
         option_value, options, selected_options, shown_label,
     };
     use crate::tests::{Fixture, children, page, parsed};
@@ -220,6 +230,19 @@ mod tests {
     )]
     fn the_options_of_a_select_are_listed(#[case] markup: &str, #[case] want: &str) {
         assert_eq!(values(markup, options), want);
+    }
+
+    #[rstest]
+    #[case::groups_and_separators(
+        "<select><optgroup value=g><option value=a></optgroup><hr value=r></select>",
+        "g a r"
+    )]
+    #[case::no_nested_group(
+        "<select><optgroup value=g><div><optgroup value=n></optgroup></div></optgroup></select>",
+        "g"
+    )]
+    fn the_list_items_of_a_select_are_listed(#[case] markup: &str, #[case] want: &str) {
+        assert_eq!(values(markup, list_items), want);
     }
 
     #[rstest]

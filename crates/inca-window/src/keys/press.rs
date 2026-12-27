@@ -76,7 +76,8 @@ impl EventDispatcher {
         if canceled {
             return;
         }
-        if !up && self.input_key(keystroke, window, cx) {
+        if !up && (self.input_key(keystroke, window, cx) || self.select_key(keystroke, window, cx))
+        {
             window.prevent_default();
             cx.stop_propagation();
             return;

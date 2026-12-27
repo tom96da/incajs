@@ -49,7 +49,7 @@ pub use reflect::{
 };
 pub use registration::{Added, AnySignal, Released};
 pub use reveal::{Reveal, RevealOrigin, RevealQueue, Reveals};
-pub use select::{Close, Closed, OptionBefore, OptionsEdit, SelectError};
+pub use select::{Close, Closed, OptionBefore, OptionsEdit, SelectError, SelectStep};
 pub use semantics::{
     ARIA_REFLECTIONS, AccessibilityTree, AccessibleAction, AccessibleActions, AccessibleNode,
     AriaKind, AriaReferences, AriaReflection, Content, Current, ElementData, HasPopup, HtmlRole,

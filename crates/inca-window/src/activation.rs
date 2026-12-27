@@ -29,6 +29,10 @@ impl EventDispatcher {
         if !active {
             inca_gpui::clear_presses(cx);
             self.reset_pointer(window, cx);
+            // The `keyup` may never come.
+            self.state
+                .popup_closing_key
+                .with_mut(|closing, ()| *closing = None, ());
         }
         self.cells.observe_focus(window, cx);
         let changed = self
