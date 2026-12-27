@@ -213,7 +213,7 @@ only with the `test-support` feature of `inca-bridge`.
 | `replaceWithText` | `(nodeId: number, text: string) => [number \| null, number[][]]` | Replace all children of `nodeId` with one new `#text` node holding `text`, or with none for an empty `text`. Returns the id of the new node, or `null` for none, and the removed subtrees. Throws a `TypeError` for a `text` with a lone surrogate and changes nothing. |
 | `insertNodes` | `(nodeId: number, place: "append" \| "prepend" \| "before" \| "after" \| "replaceWith" \| "replaceChildren", nodes: (number \| string)[]) => [number[], number[][], [number \| null, number[]]] \| null` | Insert `nodes` at `place` of `nodeId`: `append` and `prepend` into `nodeId`, `before`, `after` and `replaceWith` next to it, `replaceChildren` as its only children. A number names a node, and a string makes a new `#text` node with the string as its data. `before`, `after` and `replaceWith` take the parent of `nodeId` and return `null` without a change for a node without one. Returns the ids of the new text nodes in order, the removed subtrees and `Placed`. A removed node is freed at the next frame unless re-inserted or held, see [Retained virtual tree](#retained-virtual-tree). Throws the errors of the list below the table, and a failure changes nothing and creates no node. |
 | `linkedNode` | `(nodeId: number, link: "parent" \| "first" \| "last" \| "previous" \| "next", elementOnly?: boolean) => number \| null` | The id of the parent, first child, last child, previous sibling or next sibling of `nodeId`, or `null` when there is none. With `elementOnly` true, the nearest element in that direction: the parent when it is an element, the first or last element child, the nearest element sibling. Throws a `TypeError` for an unknown node or another `link`. |
-| `nodeHandle` | `(nodeId: number) => [object, number \| null, "template" \| null] \| null` | Make the handle of a node: a new instance of the host class `NodeHandle`, on the stored prototype of the interface of the node (`HTMLInputElement` for an HTML `input`, `HTMLTextAreaElement` for an HTML `textarea`, `HTMLFormElement` for an HTML `form`, `HTMLSelectElement` for an HTML `select`, `HTMLOptionElement` for an HTML `option`, `HTMLOptGroupElement` for an HTML `optgroup`, `HTMLElement` for any other HTML element, the foreign element prototype for an SVG or MathML element, `Element` for any other element, `Text`, `Comment`, `DocumentFragment`, `HTMLDocument`), with the own property `__node_id`, which is read-only, hidden and fixed. Returns the handle, the top of the node's tree and `"template"` for an HTML `template`, `null` otherwise. The top is `null` for a connected node, otherwise the id of the top of its tree, the node itself when it has no parent. Makes no entry and no hold. `null` for an unknown node. The natives that make a node (`createNode`, `createElement`, `createElementNS`, `cloneNode` and `splitText`) build the handle of the new node the same way. |
+| `nodeHandle` | `(nodeId: number) => [object, number \| null, "template" \| null] \| null` | Make the handle of a node: a new instance of the host class `NodeHandle`, or for an HTML `select` of the class whose [options are own indexed properties](#options-of-a-select), on the stored prototype of the interface of the node (`HTMLInputElement` for an HTML `input`, `HTMLTextAreaElement` for an HTML `textarea`, `HTMLFormElement` for an HTML `form`, `HTMLSelectElement` for an HTML `select`, `HTMLOptionElement` for an HTML `option`, `HTMLOptGroupElement` for an HTML `optgroup`, `HTMLElement` for any other HTML element, the foreign element prototype for an SVG or MathML element, `Element` for any other element, `Text`, `Comment`, `DocumentFragment`, `HTMLDocument`), with the own property `__node_id`, which is read-only, hidden and fixed. Returns the handle, the top of the node's tree and `"template"` for an HTML `template`, `null` otherwise. The top is `null` for a connected node, otherwise the id of the top of its tree, the node itself when it has no parent. Makes no entry and no hold. `null` for an unknown node. The natives that make a node (`createNode`, `createElement`, `createElementNS`, `cloneNode` and `splitText`) build the handle of the new node the same way. |
 | `windowHandle` | `() => object` | Make the handle of the window: a new instance of the host class `WindowInstance` on the stored prototype of `Window`, with no own property. Makes no entry. |
 | `childNodeIds` | `(nodeId: number, elementOnly?: boolean) => number[]` | The ids of the children of `nodeId` in order. With `elementOnly` true, only the element children. Throws a `TypeError` for an unknown node. |
 | `childCount` | `(nodeId: number, elementOnly: boolean) => number` | The number of children of `nodeId`. With `elementOnly` true, only the elements. `0` for an unknown node. |
@@ -430,6 +430,23 @@ keeps nothing.
 - Core gives the handle of every node the host has, building it when none is live, the `document`
   export for the document node, the `window` export for the value `windowTargetId()` returns, and
   `null` for an id the host no longer has.
+
+#### Options of a select
+
+The handle of an HTML `select` has an own property for each index of its list of options. An
+existing index is writable, enumerable and configurable, and its own keys are listed after the
+other ones.
+
+- A read calls `__inca_targets__` with the id of the option. When that global is not a function, it
+  gives the id.
+- A write or a data definition of any array index calls
+  `__inca_set_option__(selectId: number, index: number, value: unknown) => void`. Core defines the
+  global, and the host looks it up by name on each write. A missing global is skipped, and a throw
+  reaches the script.
+- A definition of an array index with any other descriptor is refused.
+- On a handle that is not extensible, a definition without a value is refused. `Object.freeze` and
+  `Object.seal` of a `select` with an option throw a `TypeError` and call no write hook.
+- A delete of an existing index is refused.
 
 #### Tagged targets
 

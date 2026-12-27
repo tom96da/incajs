@@ -32,6 +32,8 @@
 //!
 //! [`Limits`] bounds the memory, the stack and the time a script may use.
 //!
+//! [`exotic_object`] makes an object whose own properties come from [`OwnProperties`].
+//!
 //! The renderer, windows and processes are outside it, so what it installs can
 //! be replaced without reaching the code that draws a UI.
 
@@ -73,7 +75,7 @@ pub use engine::{
 pub use frames::{Frames, run_frames};
 pub use limits::Limits;
 pub use promise::settle;
-pub use quickjs::FunctionAccessor;
+pub use quickjs::{FunctionAccessor, OwnProperties, exotic_data, exotic_object};
 pub use sourcemap::StackPaths;
 pub use time::now;
 pub use timers::{Clock, Timers, run_timers, system_clock};

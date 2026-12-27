@@ -96,7 +96,7 @@ fn create_node<'js>(
                 (tag, data),
             )
             .map_err(|err| throw_tree_error(&ctx, err))?;
-        handle_result(&ctx, proto, &parts, id, Some(id))
+        handle_result(&ctx, &host, proto, &parts, id, Some(id))
     }
 }
 

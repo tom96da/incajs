@@ -3,18 +3,19 @@
 
 //! The members of `HTMLSelectElement`: `type`, the reflected content attributes, `selectedIndex`,
 //! `value`, `length` and the validation members, and the natives that read and edit its options,
-//! its form owner and its labels. A member or native of a node the host has freed reads the default
-//! of its type and does nothing on a write.
+//! its form owner and its labels, and the indexed properties of its handle. A member or native of
+//! a node the host has freed reads the default of its type and does nothing on a write.
 
 use std::rc::Rc;
 
+use rquickjs::class::PropertyDescriptor;
 use rquickjs::convert::Coerced;
-use rquickjs::{Array, Ctx, Exception, FromJs, Object, Result as JsResult, Value};
+use rquickjs::{Array, Atom, Ctx, Exception, FromJs, Function, Object, Result as JsResult, Value};
 
 use inca_document::{
-    DocumentState, OptionBefore, OptionsEdit, SELECT_REFLECTIONS, SelectError, View,
+    DocumentState, EventTargetId, OptionBefore, OptionsEdit, SELECT_REFLECTIONS, SelectError, View,
 };
-use inca_jsenv::required_prototype;
+use inca_jsenv::{OwnProperties, required_prototype};
 use inca_node::NodeId;
 use inca_node::form::{form_owner, option_value, options, selected_options};
 
@@ -23,11 +24,81 @@ use super::validation::{ValidationTarget, install_validation_members, is_live};
 use crate::bindings::convert::{JsNodeId, or_null, saturated, unsigned};
 use crate::bindings::members::{Shared, accessor, getter};
 use crate::bindings::{Host, Natives};
-use crate::event::array_of;
-use crate::node::handle::{HTML_ELEMENT, receiver_of};
+use crate::event::{array_of, targets_of};
+use crate::node::handle::{HTML_ELEMENT, SelectHandle, receiver_of};
 use crate::node::{placed_array, removed_array};
 
 static SELECT: ValidationTarget = ValidationTarget { tag: "select" };
+
+/// The global that writes an option of a `select`, `(selectId, index, value)`.
+const SET_OPTION: &str = "__inca_set_option__";
+
+/// The array index `key` names, if it names one.
+fn array_index(key: &Value<'_>) -> Option<u32> {
+    let key = key.as_string()?.to_string().ok()?;
+    let index: u32 = key.parse().ok()?;
+    (index != u32::MAX && index.to_string() == key).then_some(index)
+}
+
+impl SelectHandle {
+    /// The id of the option at `index`. No cell stays borrowed.
+    fn option(&self, index: u32) -> Option<NodeId> {
+        self.host.document.with(
+            |document, (node, index)| document.option_at(node, index),
+            (self.node, index as usize),
+        )
+    }
+}
+
+/// The options are the indexed properties of the handle.
+impl OwnProperties for SelectHandle {
+    fn get_own_property<'js>(
+        &self,
+        object: &Object<'js>,
+        key: &Value<'js>,
+    ) -> JsResult<Option<PropertyDescriptor<'js>>> {
+        let Some(option) = array_index(key).and_then(|index| self.option(index)) else {
+            return Ok(None);
+        };
+        let targets = targets_of(object.ctx(), &[EventTargetId::Node(option)])?;
+        Ok(targets
+            .into_iter()
+            .next()
+            .map(|value| PropertyDescriptor::new_value(value, true, true, true)))
+    }
+
+    fn own_property_names<'js>(&self, object: &Object<'js>) -> JsResult<Vec<Atom<'js>>> {
+        let length = self.host.document.with(
+            |document, node| options(document.tree(), node).len(),
+            self.node,
+        );
+        (0..saturated(length))
+            .map(|index| Atom::from_u32(object.ctx().clone(), index))
+            .collect()
+    }
+
+    fn define_own_property<'js>(
+        &self,
+        object: &Object<'js>,
+        key: &Value<'js>,
+        data: Option<Value<'js>>,
+    ) -> JsResult<Option<bool>> {
+        let Some(index) = array_index(key) else {
+            return Ok(None);
+        };
+        let Some(value) = data else {
+            return Ok(Some(false));
+        };
+        if let Ok(hook) = object.ctx().globals().get::<_, Function>(SET_OPTION) {
+            hook.call::<_, ()>((self.node, index, value))?;
+        }
+        Ok(Some(true))
+    }
+
+    fn delete_property<'js>(&self, _: &Object<'js>, key: &Value<'js>) -> JsResult<bool> {
+        Ok(array_index(key).is_none_or(|index| self.option(index).is_none()))
+    }
+}
 
 /// Defines the members of `HTMLSelectElement` on its prototype.
 pub(crate) fn install_select_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
@@ -385,6 +456,43 @@ mod tests {
 
     fn mounted(body: &str) -> serde_json::Value {
         member_json(&format!("{MOUNT}\n{body}")).0
+    }
+
+    /// The core hooks the indexed properties call, and what the write hook got.
+    const HOOKS: &str = r"
+        globalThis.__inca_targets__ = (ids) => ids.map((id) => ({ id }));
+        const written = [];
+        globalThis.__inca_set_option__ = (select, index, value) => {
+            written.push([select === s.__node_id, index, value]);
+        };
+    ";
+
+    fn indexed(body: &str) -> serde_json::Value {
+        mounted(&format!("{HOOKS}\n{body}"))
+    }
+
+    #[rstest]
+    #[case::has("return [0 in s, 1 in s, 2 in s];", json!([true, true, false]))]
+    #[case::own_keys("return Object.keys(s);", json!(["0", "1"]))]
+    #[case::read("return [s[0].id === a.__node_id, s[1].id === b.__node_id, s[2] === undefined];", json!([true, true, true]))]
+    #[case::no_index("s['01'] = 'x'; return [s['01'], Object.keys(s)];", json!(["x", ["01", "0", "1"]]))]
+    #[case::write("s[0] = 'x'; s[7] = null; return written;", json!([[true, 0, "x"], [true, 7, null]]))]
+    #[case::define("Object.defineProperty(s, '1', { value: 'y' }); return written;", json!([[true, 1, "y"]]))]
+    #[case::define_accessor("return [Reflect.defineProperty(s, '0', { get: () => 1 }), written];", json!([false, []]))]
+    #[case::delete("return [Reflect.deleteProperty(s, '1'), Reflect.deleteProperty(s, '2')];", json!([false, true]))]
+    #[case::freed("free(s); return [0 in s, Object.keys(s)];", json!([false, []]))]
+    #[case::freeze("try { Object.freeze(s); } catch (e) { return [e.name, written]; }", json!(["TypeError", []]))]
+    #[case::seal("try { Object.seal(s); } catch (e) { return [e.name, written]; }", json!(["TypeError", []]))]
+    #[case::missing_write_hook("delete globalThis.__inca_set_option__; s[0] = 'x'; return written;", json!([]))]
+    #[case::throwing_write_hook("globalThis.__inca_set_option__ = () => { throw new RangeError(); }; try { s[0] = 'x'; } catch (e) { return e.name; }", json!("RangeError"))]
+    #[case::past_the_array_indices("s[4294967295] = 'x'; return [s[4294967295], written];", json!(["x", []]))]
+    #[case::prototype("const p = n.interfacePrototypes(); return Object.getPrototypeOf(p.HTMLSelectElement) === p.HTMLElement;", json!(true))]
+    #[case::inherited_member("return Object.getOwnPropertyDescriptor(n.interfacePrototypes().Element, 'tagName').get.call(s);", json!("SELECT"))]
+    fn the_options_are_indexed_properties_of_a_select(
+        #[case] body: &str,
+        #[case] want: serde_json::Value,
+    ) {
+        assert_eq!(indexed(body), want);
     }
 
     #[rstest]

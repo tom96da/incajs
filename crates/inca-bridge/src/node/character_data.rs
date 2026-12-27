@@ -52,7 +52,7 @@ pub(super) fn split_text<'js>(
                 (node_id, unsigned(offset)),
             )
             .map_err(|err| throw_tree_error(&ctx, err))?;
-        handle_result(&ctx, proto, &parts, tail, top)
+        handle_result(&ctx, &host, proto, &parts, tail, top)
     }
 }
 

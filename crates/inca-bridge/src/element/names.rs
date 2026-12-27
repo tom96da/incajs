@@ -52,7 +52,7 @@ fn create_element<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, String) -> JsResult<
             .document
             .with_mut(|document, tag: String| document.create_node(tag), tag)
             .map_err(|err| throw_tree_error(&ctx, err))?;
-        handle_result(&ctx, proto, &parts, id, Some(id))
+        handle_result(&ctx, &host, proto, &parts, id, Some(id))
     }
 }
 
@@ -85,7 +85,7 @@ fn create_element_ns<'js>(
                 ),
             )
             .map_err(|err| throw_tree_error(&ctx, err))?;
-        handle_result(&ctx, proto, &parts, id, Some(id))
+        handle_result(&ctx, &host, proto, &parts, id, Some(id))
     }
 }
 
