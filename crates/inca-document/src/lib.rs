@@ -43,7 +43,10 @@ pub use geometry::{
     Align, Rect, client_height, client_width, offset_of, scroll_chain, scroll_delta,
 };
 pub use markup::{Position, children_of};
-pub use reflect::{ReflectError, ReflectKind, Reflected, Reflection, TEXT_AREA_REFLECTIONS};
+pub use reflect::{
+    OPT_GROUP_REFLECTIONS, OPTION_REFLECTIONS, ReflectError, ReflectKind, Reflected, Reflection,
+    SELECT_REFLECTIONS, TEXT_AREA_REFLECTIONS,
+};
 pub use registration::{Added, AnySignal, Released};
 pub use reveal::{Reveal, RevealOrigin, RevealQueue, Reveals};
 pub use select::{Close, Closed, OptionBefore, OptionsEdit, SelectError};

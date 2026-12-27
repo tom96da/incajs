@@ -7,19 +7,18 @@
 
 use std::rc::Rc;
 
-use rquickjs::convert::Coerced;
-use rquickjs::{Ctx, Exception, FromJs, IntoJs, Result as JsResult, Value};
+use rquickjs::{Ctx, Result as JsResult};
 
-use inca_document::{ReflectError, ReflectKind, Reflected, TEXT_AREA_REFLECTIONS};
+use inca_document::TEXT_AREA_REFLECTIONS;
 use inca_jsenv::class::text_or_empty;
 use inca_jsenv::required_prototype;
-use inca_node::NodeId;
 
+use super::reflect::install_reflections;
 use super::selection::{SelectionTarget, install_selection_members};
-use super::validation::{ValidationTarget, install_validation_members};
+use super::validation::{ValidationTarget, install_validation_members, is_live};
 use crate::bindings::Host;
-use crate::bindings::convert::{saturated, unsigned};
-use crate::bindings::members::{Shared, accessor, getter};
+use crate::bindings::convert::saturated;
+use crate::bindings::members::{accessor, getter};
 use crate::node::handle::HTML_ELEMENT;
 
 /// The selection members apply to every `textarea`, whatever its attributes.
@@ -41,7 +40,7 @@ pub(crate) fn install_textarea_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResu
         "value",
         &HTML_ELEMENT,
         |ctx, host, node, _| {
-            if !is_live(ctx, host, node)? {
+            if !is_live(ctx, host, node, &TEXT_AREA_VALIDATION)? {
                 return Ok(String::new());
             }
             Ok(host.document.with(
@@ -55,7 +54,7 @@ pub(crate) fn install_textarea_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResu
         },
         |ctx, host, node, _, value| {
             let text = text_or_empty(ctx, &value)?;
-            if is_live(ctx, host, node)? {
+            if is_live(ctx, host, node, &TEXT_AREA_VALIDATION)? {
                 host.document.with_mut(
                     |document, (node, text): (_, String)| {
                         document.set_text_control_value(node, &text);
@@ -73,7 +72,7 @@ pub(crate) fn install_textarea_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResu
         "defaultValue",
         &HTML_ELEMENT,
         |ctx, host, node, _| {
-            if !is_live(ctx, host, node)? {
+            if !is_live(ctx, host, node, &TEXT_AREA_VALIDATION)? {
                 return Ok(String::new());
             }
             Ok(host.document.with(
@@ -89,7 +88,7 @@ pub(crate) fn install_textarea_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResu
         "textLength",
         &HTML_ELEMENT,
         |ctx, host, node, _| {
-            if !is_live(ctx, host, node)? {
+            if !is_live(ctx, host, node, &TEXT_AREA_VALIDATION)? {
                 return Ok(0);
             }
             Ok(saturated(host.document.with(
@@ -109,104 +108,22 @@ pub(crate) fn install_textarea_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResu
         "type",
         &HTML_ELEMENT,
         |ctx, host, node, _| {
-            Ok(if is_live(ctx, host, node)? {
+            Ok(if is_live(ctx, host, node, &TEXT_AREA_VALIDATION)? {
                 "textarea"
             } else {
                 ""
             })
         },
     )?;
-    install_reflections(ctx, host, &proto)?;
+    install_reflections(
+        ctx,
+        host,
+        &proto,
+        &TEXT_AREA_REFLECTIONS,
+        &TEXT_AREA_VALIDATION,
+    )?;
     install_selection_members(ctx, host, &proto, &TEXT_AREA_SELECTION)?;
     install_validation_members(ctx, host, &proto, &TEXT_AREA_VALIDATION)
-}
-
-/// Defines one accessor for each row of the reflected members.
-fn install_reflections<'js>(
-    ctx: &Ctx<'js>,
-    host: &Shared,
-    proto: &rquickjs::Object<'js>,
-) -> JsResult<()> {
-    for row in TEXT_AREA_REFLECTIONS {
-        accessor(
-            ctx,
-            proto,
-            host,
-            row.idl,
-            &HTML_ELEMENT,
-            move |ctx, host, node, _| {
-                is_live(ctx, host, node)?;
-                let value = host.document.with(
-                    |document, (node, row)| document.reflected(node, &row),
-                    (node, row),
-                );
-                reflected_to_js(ctx, value)
-            },
-            move |ctx, host, node, _, value| {
-                let live = is_live(ctx, host, node)?;
-                let value = reflected_from_js(ctx, row.kind, value)?;
-                if !live {
-                    return Ok(());
-                }
-                let written = host.document.with_mut(
-                    |document, (node, row, value)| document.set_reflected(node, &row, value),
-                    (node, row, value),
-                );
-                written.map_err(|ReflectError::IndexSize| {
-                    Exception::throw_dom(
-                        ctx,
-                        "IndexSizeError",
-                        "the value is negative. pass zero or a positive number",
-                    )
-                })
-            },
-        )?;
-    }
-    Ok(())
-}
-
-/// Whether the host still has the receiver `node`. Throws a `TypeError` unless a live node is an
-/// HTML `textarea`.
-fn is_live(ctx: &Ctx<'_>, host: &Shared, node: NodeId) -> JsResult<bool> {
-    let Some(is_textarea) = host.document.with(
-        |document, node| Some(document.tree().get(node)?.is_html("textarea")),
-        node,
-    ) else {
-        return Ok(false);
-    };
-    if !is_textarea {
-        let message =
-            format!("node {node} is not a textarea. call the member on a textarea element");
-        return Err(Exception::throw_type(ctx, &message));
-    }
-    Ok(true)
-}
-
-fn reflected_to_js<'js>(ctx: &Ctx<'js>, value: Reflected) -> JsResult<Value<'js>> {
-    match value {
-        Reflected::Text(text) => text.into_js(ctx),
-        Reflected::Boolean(flag) => flag.into_js(ctx),
-        Reflected::Long(number) => number.into_js(ctx),
-        Reflected::UnsignedLong(number) => number.into_js(ctx),
-    }
-}
-
-/// The value that the conversion of the type of `kind` makes of `value`.
-fn reflected_from_js<'js>(
-    ctx: &Ctx<'js>,
-    kind: ReflectKind,
-    value: Value<'js>,
-) -> JsResult<Reflected> {
-    Ok(match kind {
-        ReflectKind::Text | ReflectKind::AutofillSetter => {
-            Reflected::Text(Coerced::<String>::from_js(ctx, value)?.0)
-        }
-        ReflectKind::Boolean => Reflected::Boolean(Coerced::<bool>::from_js(ctx, value)?.0),
-        ReflectKind::PositiveWithFallback(_) => {
-            Reflected::UnsignedLong(unsigned(Coerced::<i32>::from_js(ctx, value)?))
-        }
-        ReflectKind::NonNegative => Reflected::Long(Coerced::<i32>::from_js(ctx, value)?.0),
-    })
 }
 
 #[cfg(test)]

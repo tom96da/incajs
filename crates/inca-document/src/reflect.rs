@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The content attributes that `HTMLTextAreaElement` reflects, and the reads and writes of them.
+//! The content attributes that the form control elements reflect, and the reads and writes of them.
 
 use inca_node::NodeId;
 use inca_node::tree::{
@@ -87,6 +87,29 @@ pub const TEXT_AREA_REFLECTIONS: [Reflection; 12] = [
         ReflectKind::PositiveWithFallback(TEXTAREA_DEFAULT_ROWS),
     ),
     row("wrap", "wrap", ReflectKind::Text),
+];
+
+/// The reflected members of `HTMLSelectElement`.
+pub const SELECT_REFLECTIONS: [Reflection; 6] = [
+    row("autocomplete", "autocomplete", ReflectKind::AutofillSetter),
+    row("disabled", "disabled", ReflectKind::Boolean),
+    row("multiple", "multiple", ReflectKind::Boolean),
+    row("name", "name", ReflectKind::Text),
+    row("required", "required", ReflectKind::Boolean),
+    // A default of 0 makes this the plain `unsigned long` of `size`.
+    row("size", "size", ReflectKind::PositiveWithFallback(0)),
+];
+
+/// The reflected members of `HTMLOptionElement`.
+pub const OPTION_REFLECTIONS: [Reflection; 2] = [
+    row("defaultSelected", "selected", ReflectKind::Boolean),
+    row("disabled", "disabled", ReflectKind::Boolean),
+];
+
+/// The reflected members of `HTMLOptGroupElement`.
+pub const OPT_GROUP_REFLECTIONS: [Reflection; 2] = [
+    row("disabled", "disabled", ReflectKind::Boolean),
+    row("label", "label", ReflectKind::Text),
 ];
 
 /// The largest value of a `long`, which bounds `unsigned long` members that reflect a positive

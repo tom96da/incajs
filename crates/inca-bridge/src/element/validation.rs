@@ -51,6 +51,18 @@ pub(super) fn target_only(
     Err(Exception::throw_type(ctx, &message))
 }
 
+/// Whether the host still has the receiver `node`. Throws a `TypeError` for a live `node` that is no
+/// HTML element named `target.tag`.
+pub(super) fn is_live(
+    ctx: &Ctx<'_>,
+    host: &Shared,
+    node: NodeId,
+    target: &ValidationTarget,
+) -> JsResult<bool> {
+    target_only(ctx, host, node, target)?;
+    Ok(host.exists(node))
+}
+
 /// Defines the validation members of `target` on `proto`.
 pub(crate) fn install_validation_members<'js>(
     ctx: &Ctx<'js>,

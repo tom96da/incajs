@@ -112,6 +112,8 @@ pub(super) fn install_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
     crate::element::install_input_members(ctx, host)?;
     crate::element::install_textarea_members(ctx, host)?;
     crate::element::install_form_members(ctx, host)?;
+    crate::element::install_select_members(ctx, host)?;
+    crate::element::install_option_members(ctx, host)?;
     crate::window::install_members(ctx, host)
 }
 
