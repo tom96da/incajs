@@ -2491,9 +2491,9 @@ A fixed entry is deleted and its ID is never reused.
 - **B-471 `accent-color: auto` is a fixed blue, not the platform's accent**
   `Units: gpui · Size: M · Impact: Low`
 
-  A checkbox and a radio button with `accent-color: auto` draw one blue on every platform, since
-  `gpui` exposes no accent color. Fix: an upstream change that reads the platform's accent color,
-  and draw with it.
+  A checkbox, a radio button and a range with `accent-color: auto` draw one blue on every
+  platform, since `gpui` exposes no accent color. Fix: an upstream change that reads the platform's
+  accent color, and draw with it.
 
 - **B-473 The own keys and `preventExtensions` of a `select` differ from Web IDL**
   `Units: jsenv,bridge · Size: M · Impact: Low`

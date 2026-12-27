@@ -56,13 +56,15 @@ An `input` is a one-line text field, or for `type` `checkbox`, `radio` and `rang
   no typed or pasted text. `type="password"` is drawn as one bullet for each UTF-16 code unit, and a
   copy or a cut does nothing.
 - A date, month, week or local date and time past 275760-09-13 is no value.
+- A `number` draws no spin buttons. A `range` draws no tick marks from `list` and no vertical
+  slider.
 - A text field and a checkbox or radio button with `appearance: "none"` have no default size.
   Without a height in `:style` a text field is one line of its `fontSize` tall, and its width comes
   from `:style`. The text line sits at the top of the box.
-- A checkbox and a radio button draw their control. `accentColor: "auto"` is a fixed blue.
-- With `appearance: "none"` the box draws only its own style, with no check mark and no dot.
-  `background-image` and `url()` are not supported, so a `:checked` rule styles the box with
-  colors and borders.
+- A checkbox, a radio button and a range draw their control. `accentColor: "auto"` is a fixed blue.
+- With `appearance: "none"` a checkbox or radio button draws only its own style, with no check mark
+  and no dot. `background-image` and `url()` are not supported, so a `:checked` rule styles the box
+  with colors and borders.
 - An arrow key that moves to another radio button fires the `blur` and `focus` of the move after
   the `click` of that button.
 - `valueAsNumber` and `valueAsDate` are missing. Read and write `value`.
@@ -230,8 +232,8 @@ takes a percentage such as `"50%"`. A key that starts with `-` is unknown, excep
 | `margin` / `marginX` / `marginY` / `marginTop` / `marginRight` / `marginBottom` / `marginLeft` | px size (negative allowed) \| `"auto"` | |
 | `flexGrow` / `flexShrink` | number or decimal string (`>= 0`) | |
 | `opacity` | number, decimal string or percentage (`0` to `1`, `0%` to `100%`) | clamped; `NaN` and infinity are ignored; applies to descendants too |
-| `appearance` | `"none"` \| `"auto"` \| `"base"` \| `"base-select"` \| `"checkbox"` \| `"radio"` \| the other compatibility keywords | read by a checkbox, a radio button and a `select`; `"none"` removes the control of a checkbox or radio button and the look of a `select` |
-| `accentColor` | `"auto"` or a color (below) | inherited; colors a checked checkbox or radio button |
+| `appearance` | `"none"` \| `"auto"` \| `"base"` \| `"base-select"` \| `"checkbox"` \| `"radio"` \| the other compatibility keywords | read by a checkbox, a radio button, a range and a `select`; `"none"` removes the control of a checkbox or radio button, the native frame, background and arrow of a `select` and the track of a range, whose thumb stays |
+| `accentColor` | `"auto"` or a color (below) | inherited; colors a checked checkbox or radio button and the filled part and thumb of a range |
 | `minWidth` / `minHeight` / `maxWidth` / `maxHeight` | px size (`>= 0`) \| `"auto"` | `"auto"` is the default limit: none for the `max` keys, the content size for a flex item's `min` keys |
 | `outlineStyle` | `"none"` \| `"auto"` \| `"solid"` \| `"dashed"` | |
 | `outlineWidth` | px size (`>= 0`) | |
