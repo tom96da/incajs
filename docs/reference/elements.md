@@ -15,12 +15,17 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 ## Elements are just boxes
 
-Every tag other than `"input"` and `"textarea"` (`<div>`, `<span>`, `<button>`, anything)
-renders as a generic styled container. The only default styles are a 1px `auto` outline on an
-element whose focus is indicated, the overflow of a `textarea` and the look of a checkbox and a
-radio button with its margins, so a `<button>` starts as the same plain box as a `<div>` and
-`:style` sets everything. `"input"` is a text field, a checkbox or a radio button, and
-`"textarea"` a multi-line text field, described below.
+These tags draw a control of their own, described below:
+
+- `"input"`: a text field, a checkbox or a radio button
+- `"textarea"`: a multi-line text field
+- `"select"`: a box with a popup of options
+
+Every other tag (`<div>`, `<span>`, `<button>`, anything) renders as a generic styled container.
+The only default styles are a 1px `auto` outline on an element whose focus is indicated, the
+overflow of a `textarea`, the look of a checkbox and a radio button with its margins and the look
+of a `select`, so a `<button>` starts as the same plain box as a `<div>` and `:style` sets
+everything.
 
 ### `button`
 
@@ -50,8 +55,6 @@ An `input` is a one-line text field, or for `type` `checkbox` and `radio` a draw
   the date and time types are edited as text; the other types draw their value and take no typed or
   pasted text. `type="password"` is drawn as one bullet for each UTF-16 code unit, and a copy or a
   cut does nothing.
-- A binding of `selected` on an `option` sets the attribute for a truthy value or `""` and removes
-  it for any other falsy value, so the `option` matches `:default` while it has the attribute.
 - A text field and a checkbox or radio button with `appearance: "none"` have no default size.
   Without a height in `:style` a text field is one line of its `fontSize` tall, and its width comes
   from `:style`. The text line sits at the top of the box.
@@ -87,11 +90,22 @@ A `textarea` is a multi-line text field.
 
 These elements have no validation members:
 
-- `select`
 - `button`
 - `fieldset`
 - `output`
 - `object`
+
+### `select`
+
+A `select` is a box with a popup of options.
+
+- `multiple` and a `size` above 1 are read, but the `select` draws the same popup, and the user
+  chooses one option.
+- With `appearance: "none"` the box draws only its own style and the label, with no arrow. A press
+  still opens the popup.
+- These members are missing:
+  - `showPicker()`
+  - `new Option()`
 
 ### `label`
 
@@ -214,7 +228,7 @@ takes a percentage such as `"50%"`. A key that starts with `-` is unknown, excep
 | `margin` / `marginX` / `marginY` / `marginTop` / `marginRight` / `marginBottom` / `marginLeft` | px size (negative allowed) \| `"auto"` | |
 | `flexGrow` / `flexShrink` | number or decimal string (`>= 0`) | |
 | `opacity` | number, decimal string or percentage (`0` to `1`, `0%` to `100%`) | clamped; `NaN` and infinity are ignored; applies to descendants too |
-| `appearance` | `"none"` \| `"auto"` \| `"base"` \| `"base-select"` \| `"checkbox"` \| `"radio"` \| the other compatibility keywords | read by a checkbox and a radio button only; `"none"` removes the control |
+| `appearance` | `"none"` \| `"auto"` \| `"base"` \| `"base-select"` \| `"checkbox"` \| `"radio"` \| the other compatibility keywords | read by a checkbox, a radio button and a `select`; `"none"` removes the control of a checkbox or radio button and the look of a `select` |
 | `accentColor` | `"auto"` or a color (below) | inherited; colors a checked checkbox or radio button |
 | `minWidth` / `minHeight` / `maxWidth` / `maxHeight` | px size (`>= 0`) \| `"auto"` | `"auto"` is the default limit: none for the `max` keys, the content size for a flex item's `min` keys |
 | `outlineStyle` | `"none"` \| `"auto"` \| `"solid"` \| `"dashed"` | |
@@ -302,11 +316,15 @@ with the differences below.
   - `new Text()`
   - `new Comment()`
   - `new DocumentFragment()`
-- An element of the HTML namespace is an instance of `HTMLElement` whatever its tag, except an
-  `input`, which is an instance of `HTMLInputElement`, a `textarea`, which is an instance of
-  `HTMLTextAreaElement`, and a `form`, which is an instance of `HTMLFormElement`. The interfaces of
-  the other single tags are
-  missing, for example:
+- An element of the HTML namespace is an instance of `HTMLElement` whatever its tag. These tags
+  also have an interface of their own:
+  - `input` (`HTMLInputElement`)
+  - `textarea` (`HTMLTextAreaElement`)
+  - `form` (`HTMLFormElement`)
+  - `select` (`HTMLSelectElement`)
+  - `option` (`HTMLOptionElement`)
+  - `optgroup` (`HTMLOptGroupElement`)
+- The interfaces of the other single tags are missing, for example:
   - `HTMLButtonElement`
   - `HTMLUnknownElement`
 - An element of the SVG or MathML namespace is an instance of `Element`. These interfaces
@@ -330,6 +348,9 @@ with the differences below.
   - `attributes` (`NamedNodeMap`)
   - the items of `attributes` (`Attr`)
   - `querySelectorAll()` (`NodeList`)
+  - `selectedOptions` of a `select` (`HTMLCollection`)
+  - `labels` of a `select` (`NodeList`)
+- The `HTMLOptionsCollection` interface, the class of `options` on a `select`, is missing.
 - The pseudo-class rules below hold for these methods:
   - `closest()`
   - `matches()`
@@ -397,8 +418,6 @@ These Vue features read DOM members the host lacks and throw a `TypeError` when 
 - **`<Transition>`** and **`<TransitionGroup>`** read `window.getComputedStyle` on each enter and
   leave, and the element keeps its transition classes. After each update `<TransitionGroup>` leaves
   a copy of an element in its list.
-- **`v-model`** on a `<select>` reads `options` of the `select` when the app mounts and when the
-  selection changes.
 
 Event modifiers such as `.stop`, `.once` and `@keydown.enter` are documented
 in [Events: Event modifiers](./events#event-modifiers).
