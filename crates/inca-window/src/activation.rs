@@ -20,13 +20,15 @@ const FOCUS_PAYLOAD: EventPayload = EventPayload::Focus {
 
 impl EventDispatcher {
     /// Handles the window gaining (`active` true) or losing focus. The modifier keys are re-read,
-    /// a lost window clears the held presses, style rules see no focus while the window is
-    /// inactive, the focused node receives `focus` or `blur` while keeping its focus, and an
-    /// edited focused `input` fires `change` before its `blur`. `window` receives `focus` before
-    /// the node and `blur` after it.
+    /// a lost window reports the focus moves that wait for a frame and clears the held presses,
+    /// style rules see no focus while the window is inactive, the focused node receives `focus`
+    /// or `blur` while keeping its focus, and an edited focused `input` fires `change` before its
+    /// `blur`. `window` receives `focus` before the node and `blur` after it.
     pub fn window_activated(&self, active: bool, window: &mut Window, cx: &mut App) {
         self.sync_modifiers(window, true);
         if !active {
+            // A frame after the reset finds the window inactive and the dragged range gone.
+            self.report_focus_moves(window, cx);
             inca_gpui::clear_presses(cx);
             self.reset_pointer(window, cx);
             // The `keyup` may never come.
@@ -73,6 +75,7 @@ impl EventDispatcher {
         self.state.pointerdown_canceled.set(false);
         self.state.popup_buttons.set(0);
         self.state.input_drag.set(None);
+        self.end_range_drag();
         self.cells.window.with_mut(
             |window, ()| {
                 window.held_buttons = 0;

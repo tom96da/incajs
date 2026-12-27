@@ -342,7 +342,11 @@ mod tests {
         s.up(row, MouseButton::Right);
         s.fake.take();
 
-        s.move_to(SelectScene::outside());
+        s.cx.simulate_mouse_move(
+            SelectScene::outside(),
+            Some(MouseButton::Left),
+            gpui::Modifiers::none(),
+        );
 
         let buttons: Vec<_> = s
             .walks()

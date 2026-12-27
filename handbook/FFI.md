@@ -605,9 +605,10 @@ its number, or `null` for a value that is no signal.
   the same order, and the mouse ones follow. While a capture is active the report
   takes the capturing node as the deepest container, and a change of the containers under the
   pointer fires no event. Each report also writes the path of the
-  container under the pointer into the tree, and `:hover` rules read it.
+  container under the pointer into the tree, and `:hover` rules read it. While a dragged range
+  `input` holds the capture, the path is the one of the range.
 - Each mouse input fires pointer events. The held buttons change once per `mousedown` or `mouseup`
-  input. The first button down fires
+  input, and a pointer move that reports no button clears them. The first button down fires
   `pointerdown`, the last button up fires `pointerup`, and any other change
   fires `pointermove` with the changed `button`. Each fires before the mouse
   event of the input. `pointermove` fires before `mousemove` and shares its
@@ -623,6 +624,10 @@ its number, or `null` for a value that is no signal.
   the boundary events back to the node under the pointer. Deactivating the
   window fires `lostpointercapture` at the active capture target, then clears
   the held buttons, the capture and a canceled `pointerdown`.
+- A left press on an enabled range `input` captures the pointer for it, unless a script holds the
+  capture or a listener cancels the press. A pointer move that reports no button ends that drag: it
+  fires `lostpointercapture`, then `change` when the value differs from the one at the press, then
+  the boundary events and the move.
 
 #### Mouse payload
 
@@ -685,15 +690,15 @@ its number, or `null` for a value that is no signal.
 - A modifier change bubbles `keydown` or `keyup` named `Shift`, `Control`, `Alt` or `Meta`, in that
   order, from the focused node, else the document element, else the document. The host measures the
   change against the modifiers it reads from the window on the first frame and on every activation.
-- `focus()` and `blur()` queue and apply in order on the next frame. A request queued by a listener
-  of a focus change applies on the next frame. A focus change dispatches `blur`, `focusout`,
-  `focus`, `focusin` in that order, and the `focusin`/`focusout` walk has `target` the node. A
-  write of an attribute or of the class list re-checks the subtree of the node's parent. A change of
-  `display` or `visibility` and moving or removing a node re-check the node's subtree, and a change
-  of the children of a node re-checks that node's subtree. A change of the connected `<style>`
-  elements or their text re-checks the document, and so does a change of the tree or of the
-  interaction state while a rule with a pseudo-class sets `display` or `visibility`. All run before
-  that frame's queued focus requests.
+- `focus()` and `blur()` queue and apply in order on the next frame, or at a window deactivation
+  that comes first. A request queued by a listener of a focus change applies on the next frame. A
+  focus change dispatches `blur`, `focusout`, `focus`, `focusin` in that order, and the
+  `focusin`/`focusout` walk has `target` the node. A write of an attribute or of the class list
+  re-checks the subtree of the node's parent. A change of `display` or `visibility` and moving or
+  removing a node re-check the node's subtree, and a change of the children of a node re-checks that
+  node's subtree. A change of the connected `<style>` elements or their text re-checks the document,
+  and so does a change of the tree or of the interaction state while a rule with a pseudo-class sets
+  `display` or `visibility`. All run before that frame's queued focus requests.
 - An uncanceled `mousedown` focuses the nearest node on the target's path that can take focus, and
   blurs the window when there is none. A press on a scrollbar focuses nothing.
 - A window activation change dispatches `blur` and `focusout`, or `focus` and

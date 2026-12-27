@@ -12,8 +12,9 @@ use crate::focus::FocusRegistry;
 impl Cells {
     /// Applies the queued focus requests of the document as a frame does: records the node the
     /// window focuses, plans the frame and applies the plan to the handles and the window's focus.
-    /// Returns each transition the plan reports. Call once per frame, before the element tree
-    /// that needs the resulting `track_focus` wiring is built.
+    /// Returns each transition the plan reports. Call it once per frame, before the element tree
+    /// that needs the resulting `track_focus` wiring is built, and when the window loses its
+    /// activation.
     ///
     /// The transitions are returned and not dispatched here, so the caller fires them after the
     /// borrows of the cells end. An [`inca_gpui::EventSink`] that re-borrows a cell while firing

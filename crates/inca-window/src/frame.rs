@@ -23,12 +23,7 @@ impl EventDispatcher {
             .document
             .with_mut(|document, ()| document.report_sheet_warnings(), ());
         self.sync_modifiers(window, false);
-        let transitions = self.cells.apply_focus(window, cx);
-        for transition in &transitions {
-            self.input_focus_moved(transition, window, cx);
-            self.close_popup_of_blurred(transition, window, cx);
-            dispatch_transition(transition, self, window, cx);
-        }
+        self.report_focus_moves(window, cx);
         self.release_orphans(window, cx);
         if self.cells.reveal_all() {
             window.request_animation_frame();
@@ -46,6 +41,17 @@ impl EventDispatcher {
             window.request_animation_frame();
         }
         self.hold_or_release_hover(window, cx);
+    }
+
+    /// Applies the queued focus requests and runs what each focus move owes: the `change` of the
+    /// control left, the close of its popup and the `focus`/`blur` events.
+    pub(crate) fn report_focus_moves(&self, window: &mut Window, cx: &mut App) {
+        let transitions = self.cells.apply_focus(window, cx);
+        for transition in &transitions {
+            self.input_focus_moved(transition, window, cx);
+            self.close_popup_of_blurred(transition, window, cx);
+            dispatch_transition(transition, self, window, cx);
+        }
     }
 
     /// Frees the orphans of the tree and tells the script with

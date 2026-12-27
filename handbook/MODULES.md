@@ -215,6 +215,7 @@ actions, and the state that lives with a `gpui` window.
 - hover, and holding it while a popup is open;
 - the popup of a `select`: the buttons pressed over it, the rows it shows and the key that closed
   it;
+- the drag of a range slider;
 - pointer capture and held buttons: applying the capture request of the document at the next
   pointer event, and the active capture;
 - clicks and their counts;

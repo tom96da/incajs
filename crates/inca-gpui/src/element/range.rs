@@ -13,7 +13,7 @@ use gpui::{
 };
 use inca_node::tree::NodeId;
 use inca_style::spec::{
-    ColorSpec, RANGE_HEIGHT_PX, RANGE_WIDTH_PX, RangePointer, RangeSpec, THUMB_SLOT_PX,
+    ColorSpec, RANGE_HEIGHT_PX, RANGE_WIDTH_PX, RangePointer, RangeSpec, THUMB_PX, thumb_center,
 };
 
 use super::style::{accent_of, color_from_spec, lacks_contrast};
@@ -28,8 +28,6 @@ const LIGHTNESS_STEP: f32 = 28.0 / 255.0;
 /// The gray that an accent has to contrast with for the light colors, the unfilled part of the
 /// track at rest.
 const LIGHT_TRACK: u32 = 239;
-/// The diameter of the thumb.
-const THUMB_PX: f32 = 14.0;
 /// The height of the track.
 const TRACK_PX: f32 = 8.0;
 
@@ -195,13 +193,12 @@ struct Geometry {
 }
 
 fn geometry(content: Bounds<Pixels>, position: f32, rtl: bool) -> Geometry {
-    let travel = (content.size.width - px(THUMB_SLOT_PX)).max(Pixels::ZERO);
-    let along = px(THUMB_SLOT_PX / 2.0) + travel * position;
-    let x = if rtl {
-        content.right() - along
-    } else {
-        content.left() + along
-    };
+    let x = px(thumb_center(
+        content.left().into(),
+        content.size.width.into(),
+        position,
+        rtl,
+    ));
     let y = content.center().y;
     let track = Bounds::new(
         point(content.left() + px(1.0), y - px(TRACK_PX / 2.0)),

@@ -268,6 +268,14 @@ impl TextControlState {
         self.stepped = false;
     }
 
+    /// Takes `baseline` as the text the field held when it took focus. A text that differs from it
+    /// counts as a step of the user.
+    pub(crate) fn rebase(&mut self, baseline: &str) {
+        let stepped = self.value != baseline;
+        self.committed = Some(baseline.to_owned());
+        (self.edited, self.stepped) = (stepped, stepped);
+    }
+
     /// Drops the baseline. Returns what the focus leaves: whether a `change` is due and whether
     /// the user edited the text.
     pub(crate) fn end_focus(&mut self) -> Ending {

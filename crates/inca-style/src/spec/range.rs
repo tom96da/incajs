@@ -16,7 +16,38 @@ pub const RANGE_WIDTH_PX: f32 = 129.0;
 /// The height, in px, of a range with no size of its own, measured in Chromium 153.
 pub const RANGE_HEIGHT_PX: f32 = 16.0;
 /// The width, in px, that the thumb of a range takes along its track.
-pub const THUMB_SLOT_PX: f32 = 16.0;
+const THUMB_SLOT_PX: f32 = 16.0;
+/// The diameter, in px, of the thumb of a range.
+pub const THUMB_PX: f32 = 14.0;
+
+/// The distance, in px, that the center of the thumb travels in a content box `width` wide.
+fn thumb_travel(width: f32) -> f32 {
+    (width - THUMB_SLOT_PX).max(0.0)
+}
+
+/// The x of the center of the thumb in the content box from `left`, `width` wide, at `position`
+/// from the minimum (0) to the maximum (1). With `rtl` the minimum is at the right.
+#[must_use]
+pub fn thumb_center(left: f32, width: f32, position: f32, rtl: bool) -> f32 {
+    let along = THUMB_SLOT_PX / 2.0 + thumb_travel(width) * position;
+    if rtl {
+        left + width - along
+    } else {
+        left + along
+    }
+}
+
+/// Where `x` lies along the travel of the thumb in the content box from `left`, `width` wide, from
+/// the left end (0) to the right end (1).
+#[must_use]
+pub fn thumb_fraction(left: f32, width: f32, x: f32) -> f64 {
+    let travel = f64::from(thumb_travel(width));
+    if travel <= 0.0 {
+        return 0.0;
+    }
+    let along = f64::from(x) - f64::from(left) - f64::from(THUMB_SLOT_PX) / 2.0;
+    (along / travel).clamp(0.0, 1.0)
+}
 
 /// What the pointer does with a range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -173,6 +204,18 @@ mod tests {
                 ..UNUSED
             }
         );
+    }
+
+    #[rstest]
+    #[case::left_to_right(116.0, false, 43.0)]
+    #[case::right_to_left(116.0, true, 93.0)]
+    #[case::narrower_than_the_slot_right_to_left(10.0, true, 12.0)]
+    fn the_thumb_center_lies_along_its_travel(
+        #[case] width: f32,
+        #[case] rtl: bool,
+        #[case] want: f32,
+    ) {
+        assert_eq!(thumb_center(10.0, width, 0.25, rtl), want);
     }
 
     #[rstest]

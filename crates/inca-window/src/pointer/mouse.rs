@@ -33,10 +33,18 @@ impl EventDispatcher {
         if matches!(payload, EventPayload::Mouse(mouse) if mouse.buttons == 0) {
             self.clear_press(window);
             self.end_bar_drag(None, window, cx);
+            // The release was lost, so the recorded buttons are stale.
+            self.cells
+                .window
+                .with_mut(|window, ()| window.held_buttons = 0, ());
+            self.state.input_drag.set(None);
+            self.state.pointerdown_canceled.set(false);
+            self.range_release_lost(payload, window, cx);
         }
         if self.state.bar_drag.get().is_some() {
             return;
         }
+        self.range_drag_alive();
         self.begin_pointer(payload, NO_BUTTON, window, cx);
         let target = self.captured_or(target);
         let pointer = pointer_payload(payload, NO_BUTTON);
@@ -46,6 +54,7 @@ impl EventDispatcher {
         }
         if let EventPayload::Mouse(mouse) = payload {
             self.input_drag_to(mouse, window, cx);
+            self.range_drag_to(mouse, window, cx);
         }
     }
 
@@ -88,6 +97,7 @@ impl EventDispatcher {
         self.hold_button(target, window, cx);
         if let (false, EventPayload::Mouse(mouse)) = (prevented, payload) {
             self.input_press(target, mouse, window, cx);
+            self.range_press(target, mouse, window, cx);
             self.open_popup_on_press(target, mouse.button, window, cx);
         }
     }
@@ -117,6 +127,7 @@ impl EventDispatcher {
         cx: &mut App,
     ) {
         let last = self.update_held_buttons("mouseup", button) == 0;
+        self.range_drag_alive();
         self.begin_pointer(payload, button, window, cx);
         let target = self.captured_or(target);
         let pointer = pointer_payload(payload, button);
@@ -126,18 +137,8 @@ impl EventDispatcher {
             self.fire_inner(target, "mouseup", payload, window, cx);
         }
         self.state.mouse_held.set(None);
-        if button == 0
-            && let Some(node) = self.state.input_drag.take()
-        {
-            let selected = self
-                .cells
-                .document
-                .with_mut(inca_document::DocumentState::end_text_control_drag, node);
-            if selected {
-                window.refresh();
-                self.schedule_selection_events(window, cx);
-            }
-        }
+        self.input_release(button, window, cx);
+        self.range_release(button, window, cx);
         if last {
             self.state.pointerdown_canceled.set(false);
             if self.captured().is_some() {
@@ -376,7 +377,7 @@ mod tests {
         s.hover(s.a);
         s.take();
         s.down(s.a, 0);
-        s.moved(s.b, (5.0, 5.0));
+        s.moved_held(s.b, (5.0, 5.0));
         s.up(s.b, s.a, 0);
         let (a, b) = (s.a, s.b);
         let held = s.take();
@@ -410,6 +411,24 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_move_with_no_button_ends_the_mouse_event_suppression(cx: &mut TestAppContext) {
+        let mut s = scene(cx);
+        s.cancel("pointerdown", Rc::new(Cell::new(true)));
+        s.hover(s.a);
+        s.down(s.a, 0);
+        s.take();
+        s.moved_held(s.a, (5.0, 5.0));
+        let held = s.take();
+        s.moved(s.a, (6.0, 6.0));
+        let a = s.a;
+        assert_eq!(held, [format!("pointermove@{a}")]);
+        assert_eq!(
+            s.take(),
+            [format!("pointermove@{a}"), format!("mousemove@{a}")]
+        );
+    }
+
+    #[gpui::test]
     fn deactivating_the_window_resets_the_pointer_state(cx: &mut TestAppContext) {
         let mut s = scene(cx);
         let cells = Rc::clone(&s.cells);
@@ -423,7 +442,7 @@ mod tests {
         });
         s.moved(s.b, (5.0, 5.0));
         s.down(s.a, 0);
-        s.moved(s.b, (6.0, 6.0));
+        s.moved_held(s.b, (6.0, 6.0));
         s.take();
         let sink = s.dispatcher.clone();
         s.cx.update(|window, cx| sink.window_activated(false, window, cx));
@@ -498,7 +517,7 @@ mod tests {
         let mut s = scene(cx);
         s.down(s.a, 0);
         s.take_walks();
-        s.moved(s.b, (5.0, 5.0));
+        s.moved_held(s.b, (5.0, 5.0));
         let got: Vec<_> = s
             .take_walks()
             .iter()

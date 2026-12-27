@@ -1892,7 +1892,8 @@ A fixed entry is deleted and its ID is never reused.
 - **B-370 `:hover` follows the node under the pointer during a capture**
   `Units: window · Size: S · Impact: Low`
 
-  While a node holds the pointer capture, the `:hover` rule stays on the node under the pointer.
+  While a node holds a pointer capture that a script set, the `:hover` rule stays on the node under
+  the pointer.
   Chromium matches `:hover` on the capture target. Fix: build the hover path from the capturing
   node in `report_hover_with`.
 
@@ -2509,6 +2510,15 @@ A fixed entry is deleted and its ID is never reused.
   A press on a scrollbar leaves the pressed state as it is, so an `:active` rule of the scroll
   container does not apply while its bar is held. Fix: mark the path of the container as pressed
   at a press on its bar.
+
+- **B-475 On Wayland, releasing another button ends a left-button drag**
+  `Units: window · Size: M · Impact: Low`
+
+  `gpui` keeps one pressed button and clears it at every release
+  (`third_party/zed/crates/gpui_linux/src/linux/wayland/client.rs:2584`), so the next move reports no
+  button. It ends a range drag, a text selection drag, a scrollbar drag and the pressed state while
+  the left button is still held. Fix: an upstream change in `gpui` that tracks every held button on
+  Wayland, as its X11 backend reads the button mask.
 
 - **B-476 `input` has no `valueAsNumber` or `valueAsDate`**
   `Units: bridge,node · Size: M · Impact: Med`

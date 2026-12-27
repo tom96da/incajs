@@ -69,6 +69,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::tests::input::{InputScene, act_at, input_scene, mouse_of, record, types};
     use gpui::TestAppContext;
+    use inca_document::MousePayload;
     use inca_gpui::InputRequest;
     use inca_test_macros::gpui_cases;
 
@@ -106,6 +107,14 @@ mod tests {
         assert_eq!(types(&s), ["selectionchange"]);
     }
 
+    /// A move at `x` with the left button held.
+    fn held_at(x: f32) -> MousePayload {
+        MousePayload {
+            buttons: 1,
+            ..mouse_of(x, 0, false)
+        }
+    }
+
     #[gpui::test]
     fn a_drag_fires_selectionchange_for_each_move_without_a_frame(cx: &mut TestAppContext) {
         let s = input_scene(cx, "abc");
@@ -113,7 +122,7 @@ mod tests {
         settle(&s, cx);
         record(&s, s.input, &EVENTS);
         for x in [7.0, 13.0, 19.0] {
-            s.pointer(cx, "mousemove", s.input, mouse_of(x, 0, false));
+            s.pointer(cx, "mousemove", s.input, held_at(x));
             cx.run_until_parked();
         }
         assert_eq!(types(&s), ["selectionchange"; 3]);
@@ -131,7 +140,7 @@ mod tests {
         let s = input_scene(cx, "abc");
         s.press(cx, 1.0, false);
         s.draw(cx);
-        s.pointer(cx, "mousemove", s.input, mouse_of(drag_to, 0, false));
+        s.pointer(cx, "mousemove", s.input, held_at(drag_to));
         settle(&s, cx);
         record(&s, s.input, &EVENTS);
         s.fake.reach_nothing();

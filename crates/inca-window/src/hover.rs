@@ -96,7 +96,15 @@ impl EventDispatcher {
         if self.hover_held() {
             return;
         }
-        let physical = self.state.bar_drag.get().or(physical);
+        // A dragged range that holds the pointer stays on the hover path until it leaves the tree.
+        let range = self.state.range_drag.get().filter(|&node| {
+            self.captured() == Some(node)
+                && self
+                    .cells
+                    .document
+                    .with(|document, node| document.tree().is_connected(node), node)
+        });
+        let physical = self.state.bar_drag.get().or(range).or(physical);
         let path = physical.map_or_default(|id| self.path_from(id));
         let changed = self.cells.document.with_mut(
             |document, path: Vec<NodeId>| document.set_hover_path(&path),

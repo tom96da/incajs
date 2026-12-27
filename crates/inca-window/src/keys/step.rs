@@ -128,7 +128,8 @@ impl EventDispatcher {
         }
     }
 
-    fn stepped(&self, node: NodeId, window: &mut Window, cx: &mut App) {
+    /// Redraws and fires `input` after the user changed the value of `node`.
+    pub(crate) fn stepped(&self, node: NodeId, window: &mut Window, cx: &mut App) {
         self.text_changed(node, window, cx);
         self.fire(node, "input", &EventPayload::None, window, cx);
     }
