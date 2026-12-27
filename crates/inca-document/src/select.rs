@@ -11,6 +11,10 @@ use inca_style::is_display_none;
 use crate::DocumentState;
 use crate::semantics::not_laid_out;
 
+mod collection;
+
+pub use collection::{OptionBefore, OptionsEdit, SelectError};
+
 /// The option that closing a popup chooses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Close {
@@ -184,7 +188,7 @@ mod tests {
     use crate::tests::{BODY, RecordingView};
 
     /// A `select` under `body` with the options `a`, `b` and `c`, and its ids.
-    fn page() -> (DocumentState, NodeId, [NodeId; 3]) {
+    pub(super) fn page() -> (DocumentState, NodeId, [NodeId; 3]) {
         let mut state = DocumentState::default();
         let view = RecordingView::default();
         let select = state.create_node("select").unwrap();

@@ -46,7 +46,7 @@ pub use markup::{Position, children_of};
 pub use reflect::{ReflectError, ReflectKind, Reflected, Reflection, TEXT_AREA_REFLECTIONS};
 pub use registration::{Added, AnySignal, Released};
 pub use reveal::{Reveal, RevealOrigin, RevealQueue, Reveals};
-pub use select::{Close, Closed};
+pub use select::{Close, Closed, OptionBefore, OptionsEdit, SelectError};
 pub use semantics::{
     ARIA_REFLECTIONS, AccessibilityTree, AccessibleAction, AccessibleActions, AccessibleNode,
     AriaKind, AriaReferences, AriaReflection, Content, Current, ElementData, HasPopup, HtmlRole,
