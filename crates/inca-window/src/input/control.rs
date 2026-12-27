@@ -138,7 +138,7 @@ impl EventDispatcher {
     }
 
     /// Whether the text state of `node` has a composition.
-    pub(super) fn composing(&self, node: NodeId) -> bool {
+    pub(crate) fn composing(&self, node: NodeId) -> bool {
         self.cells.document.with(
             |document, node| {
                 let state = document.text_control(node);
@@ -204,7 +204,7 @@ impl EventDispatcher {
 
     /// Redraws after an edit or a selection change of `node`, scrolls it to its caret in the next
     /// frame, and tells the platform to ask again where the text is.
-    pub(super) fn text_changed(&self, node: NodeId, window: &mut Window, cx: &mut App) {
+    pub(crate) fn text_changed(&self, node: NodeId, window: &mut Window, cx: &mut App) {
         self.state.caret_reveal.set(Some((node, Reveal::Nearest)));
         self.state.vertical_goal.set(None);
         window.invalidate_character_coordinates();

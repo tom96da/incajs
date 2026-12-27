@@ -28,18 +28,16 @@ impl EventDispatcher {
         self.text_changed(node, window, cx);
     }
 
-    /// Puts `text` over the whole value of `node`, or without `whole` over its selection. An
-    /// empty text deletes. A control without the focus commits at once, so its `change` fires.
-    pub(crate) fn a11y_edit(
+    /// Runs the change `act` of assistive technology at `node`, after its composition ends. A
+    /// control without the focus commits at once, so its `change` fires.
+    pub(crate) fn a11y_commit(
         &self,
         node: NodeId,
-        text: &str,
-        whole: bool,
         window: &mut Window,
         cx: &mut App,
+        act: impl FnOnce(&Self, &mut Window, &mut App),
     ) {
         self.apply_unmark(node, window, cx);
-        let text = self.lines_of(node).typed(text);
         let focused = self.cells.focused_node(window, cx) == Some(node);
         if !focused {
             // `commit_text_control` reports no `change` without the baseline of a focus.
@@ -47,25 +45,7 @@ impl EventDispatcher {
                 .document
                 .with_mut(inca_document::DocumentState::begin_text_control_focus, node);
         }
-        let state = self.text_control_state(node);
-        let range = if whole {
-            0..state.value().len()
-        } else {
-            state.selection()
-        };
-        if text.is_empty() {
-            // The typed path of `apply_input_request` returns without an edit for no text.
-            if let Some(edit) = state.delete_range(range) {
-                self.run_edit_into(node, &edit, None, Self::value_settable, window, cx);
-            }
-        } else if self.editable(node) {
-            let range = Some(state.range_to_utf16(&range));
-            let request = InputRequest::Replace { range, text };
-            self.apply_input_request(node, request, window, cx);
-        } else if let Some(edit) = state.replace(Some(state.range_to_utf16(&range)), &text) {
-            // No key types into this control, so `apply_input_request` refuses it.
-            self.run_edit_into(node, &edit, None, Self::value_settable, window, cx);
-        }
+        act(self, window, cx);
         if focused {
             return;
         }
@@ -76,6 +56,40 @@ impl EventDispatcher {
         if change {
             self.fire_change(node, window, cx);
         }
+    }
+
+    /// Puts `text` over the whole value of `node`, or without `whole` over its selection. An
+    /// empty text deletes. A control without the focus commits at once, so its `change` fires.
+    pub(crate) fn a11y_edit(
+        &self,
+        node: NodeId,
+        text: &str,
+        whole: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.a11y_commit(node, window, cx, |this, window, cx| {
+            let text = this.lines_of(node).typed(text);
+            let state = this.text_control_state(node);
+            let range = if whole {
+                0..state.value().len()
+            } else {
+                state.selection()
+            };
+            if text.is_empty() {
+                // The typed path of `apply_input_request` returns without an edit for no text.
+                if let Some(edit) = state.delete_range(range) {
+                    this.run_edit_into(node, &edit, None, Self::value_settable, window, cx);
+                }
+            } else if this.editable(node) {
+                let range = Some(state.range_to_utf16(&range));
+                let request = InputRequest::Replace { range, text };
+                this.apply_input_request(node, request, window, cx);
+            } else if let Some(edit) = state.replace(Some(state.range_to_utf16(&range)), &text) {
+                // No key types into this control, so `apply_input_request` refuses it.
+                this.run_edit_into(node, &edit, None, Self::value_settable, window, cx);
+            }
+        });
     }
 }
 
@@ -92,7 +106,7 @@ mod tests {
 
     use crate::tests::input::{
         InputScene, act_at, cancel_beforeinput, edited, input_scene, log, mark, record, row,
-        set_maxlength, textarea_scene, types,
+        set_maxlength, textarea_scene, types, user_valid,
     };
 
     const EVENTS: &[&str] = &["beforeinput", "input", "change"];
@@ -106,16 +120,6 @@ mod tests {
 
     fn set_value(s: &InputScene, cx: &mut TestAppContext, text: &str) {
         act(s, cx, A11yRequest::SetValue(text.to_owned()));
-    }
-
-    fn user_valid(s: &InputScene) -> bool {
-        s.cells.document.with(
-            |document, input| {
-                let control = document.tree().control_state(input);
-                control.is_some_and(inca_node::ControlState::has_user_validity)
-            },
-            s.input,
-        )
     }
 
     #[gpui::test]
@@ -278,15 +282,7 @@ mod tests {
         let seen = Rc::new(Cell::new(false));
         let (input, seen_in) = (s.input, Rc::clone(&seen));
         act_at(&s, input, "change", move |cells| {
-            seen_in.set(cells.document.with(
-                |document, input| {
-                    document
-                        .tree()
-                        .control_state(input)
-                        .is_some_and(inca_node::ControlState::has_user_validity)
-                },
-                input,
-            ));
+            seen_in.set(user_valid(cells, input));
         });
 
         set_value(&s, cx, "");
@@ -304,7 +300,7 @@ mod tests {
 
         assert_eq!(types(&s), ["beforeinput"]);
         assert_eq!(s.state().value(), "ab");
-        assert!(!user_valid(&s));
+        assert!(!s.user_valid());
     }
 
     #[gpui::test]
@@ -412,7 +408,7 @@ mod tests {
         act(&s, cx, A11yRequest::ReplaceSelectedText("X".to_owned()));
 
         assert_eq!(types(&s), ["beforeinput", "input", "change"]);
-        assert!(user_valid(&s));
+        assert!(s.user_valid());
     }
 
     #[gpui::test]

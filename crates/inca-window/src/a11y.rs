@@ -7,6 +7,7 @@ use gpui::{App, MouseButton, MouseDownEvent, MouseUpEvent, Window};
 use inca_document::{AccessibleAction, Close, EventPayload, KeyPayload, Modifiers, MousePayload};
 use inca_gpui::{A11yRequest, click_payload, mouse_down_payload, mouse_up_payload};
 use inca_node::NodeId;
+use inca_node::form::{InputKind, RangeMotion};
 
 use crate::dispatch::EventDispatcher;
 
@@ -51,8 +52,8 @@ impl EventDispatcher {
                 self.cells.reveal(node, block, inline);
                 window.refresh();
             }
-            A11yRequest::Increment => self.a11y_arrow(node, "ArrowUp", window, cx),
-            A11yRequest::Decrement => self.a11y_arrow(node, "ArrowDown", window, cx),
+            A11yRequest::Increment => self.a11y_step(node, true, window, cx),
+            A11yRequest::Decrement => self.a11y_step(node, false, window, cx),
             A11yRequest::ShowContextMenu => {
                 self.fire_context_menu(Some(node), gpui::Modifiers::none(), window, cx);
             }
@@ -153,6 +154,28 @@ impl EventDispatcher {
         self.fire(select, "click", &click, window, cx);
     }
 
+    /// Steps a number or range `input` as `ArrowUp` or `ArrowDown` does, with no key event. Any
+    /// other node gets the arrow key.
+    fn a11y_step(&self, node: NodeId, up: bool, window: &mut Window, cx: &mut App) {
+        match self.input_kind_of(node) {
+            Some(InputKind::Number) => self.a11y_commit(node, window, cx, |this, window, cx| {
+                this.step_number(node, up, window, cx);
+            }),
+            Some(InputKind::Range) => self.a11y_commit(node, window, cx, |this, window, cx| {
+                let motion = if up {
+                    RangeMotion::Up
+                } else {
+                    RangeMotion::Down
+                };
+                this.step_range(node, motion, window, cx);
+            }),
+            _ => {
+                let key = if up { "ArrowUp" } else { "ArrowDown" };
+                self.a11y_arrow(node, key, window, cx);
+            }
+        }
+    }
+
     /// Fires `keydown` then `keyup` of `key` at `node`, without `keypress` or a default action.
     fn a11y_arrow(&self, node: NodeId, key: &str, window: &mut Window, cx: &mut App) {
         let payload = EventPayload::Key(KeyPayload {
@@ -181,7 +204,7 @@ mod tests {
 
     use crate::tests::Walked;
     use crate::tests::fake_dispatcher;
-    use crate::tests::input::{input_scene as text_scene, record, types};
+    use crate::tests::input::{InputScene, input_scene as text_scene, log, record, row, types};
     use crate::tests::keys::{Scene, scene};
     use crate::tests::select::{SelectScene, select_scene};
 
@@ -352,20 +375,75 @@ mod tests {
         );
     }
 
-    #[gpui::test]
-    fn an_increment_on_a_number_input_fires_no_key(cx: &mut TestAppContext) {
-        let s = text_scene(cx, "5");
-        s.set_valued(cx, "type", "number");
-        record(&s, s.input, &["keydown", "keyup"]);
-        let before = s.state();
+    /// A focused or unfocused `input` of `kind` holding `value`, with the events of a step
+    /// recorded at it.
+    fn step_scene(cx: &mut TestAppContext, kind: &str, value: &str, focused: bool) -> InputScene {
+        let s = text_scene(cx, "");
+        s.set_valued(cx, "type", kind);
+        s.write_value(value);
+        if focused {
+            s.focus(cx, s.input);
+        }
+        record(&s, s.input, STEP_EVENTS);
+        s
+    }
 
+    const STEP_EVENTS: &[&str] = &["keydown", "keyup", "beforeinput", "input", "change"];
+
+    fn step(s: &InputScene, cx: &mut TestAppContext, request: A11yRequest) {
         s.in_window(cx, |s, window, cx| {
-            let request = A11yRequest::Increment;
-            s.dispatcher.a11y_action(s.input, request, window, cx);
+            EventSink::a11y_action(&s.dispatcher, s.input, request, window, cx);
         });
+        cx.run_until_parked();
+    }
 
-        assert_eq!(types(&s), Vec::<String>::new());
-        assert_eq!(s.state(), before);
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::increment(A11yRequest::Increment, "6")]
+    #[case::decrement(A11yRequest::Decrement, "4")]
+    fn a_step_of_a_focused_number_changes_at_the_blur(
+        cx: &mut TestAppContext,
+        request: A11yRequest,
+        want: &str,
+    ) {
+        let s = step_scene(cx, "number", "5", true);
+
+        step(&s, cx, request);
+
+        assert_eq!(
+            log(&s),
+            [
+                row(
+                    "beforeinput",
+                    Some("insertText"),
+                    Some(want),
+                    Some(false),
+                    true,
+                    "5"
+                ),
+                row("input", None, None, None, false, want)
+            ]
+        );
+        s.focus(cx, s.button);
+        assert_eq!(types(&s), ["change"]);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::increment(A11yRequest::Increment, "51")]
+    #[case::decrement(A11yRequest::Decrement, "49")]
+    fn a_step_of_an_unfocused_range_changes_at_once(
+        cx: &mut TestAppContext,
+        request: A11yRequest,
+        want: &str,
+    ) {
+        let s = step_scene(cx, "range", "50", false);
+
+        step(&s, cx, request);
+
+        assert_eq!(types(&s), ["input", "change"]);
+        assert_eq!(s.state().value(), want);
+        assert!(s.user_valid());
     }
 
     #[gpui::test]

@@ -93,8 +93,9 @@ fn attribute_number(element: &VirtualNode, name: &str) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
-    use super::RangeValue;
+    use super::{RangeValue, Role};
     use crate::tests::page;
+    use inca_node::form::RangeMotion;
     use rstest::rstest;
 
     fn range(markup: &str) -> Option<RangeValue> {
@@ -186,6 +187,18 @@ mod tests {
             range(markup).and_then(|range| range.text).as_deref(),
             Some("low")
         );
+    }
+
+    #[test]
+    fn a_key_step_of_a_range_moves_its_accessible_value() {
+        let (mut document, ids) = page(r#"<input id="t" type="range" value="50">"#);
+
+        document.move_range(ids["t"], RangeMotion::Up);
+
+        let role = document.role(ids["t"]);
+        let range = document.range_of(ids["t"], role);
+        assert_eq!(role, Some(Role::Slider));
+        assert_eq!(range.and_then(|range| range.now), Some(51.0));
     }
 
     #[rstest]

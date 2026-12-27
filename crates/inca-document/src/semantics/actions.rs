@@ -6,7 +6,7 @@
 use std::iter::successors;
 use std::rc::Rc;
 
-use inca_node::form::is_read_only_control;
+use inca_node::form::{InputKind, input_kind, is_read_only_control};
 use inca_node::tree::NodeId;
 
 use super::AriaReferences;
@@ -32,9 +32,9 @@ pub enum AccessibleAction {
     SetValue,
     /// Replaces the selected text of a text control.
     ReplaceSelectedText,
-    /// Raises the value of a slider or spin button.
+    /// Raises the value of a slider, a spin button or a number or range `input`.
     Increment,
-    /// Lowers the value of a slider or spin button.
+    /// Lowers the value of a slider, a spin button or a number or range `input`.
     Decrement,
 }
 
@@ -139,9 +139,12 @@ impl DocumentState {
             takes_text && writable,
             AccessibleAction::ReplaceSelectedText,
         );
-        let steps = !text_control
-            && !states.disabled
-            && matches!(role, Some(Role::Slider | Role::Spinbutton));
+        let steps = !states.disabled
+            && match element.is_html("input").then(|| input_kind(element)) {
+                Some(InputKind::Range) => true,
+                Some(InputKind::Number) => writable,
+                _ => !text_control && matches!(role, Some(Role::Slider | Role::Spinbutton)),
+            };
         allow(steps, AccessibleAction::Increment);
         allow(steps, AccessibleAction::Decrement);
         actions
@@ -442,9 +445,14 @@ mod tests {
     #[case::spinbutton(r#"<div id="t" role="spinbutton"></div>"#, true)]
     #[case::disabled_slider(r#"<div id="t" role="slider" aria-disabled="true"></div>"#, false)]
     #[case::button(r#"<button id="t"></button>"#, false)]
-    #[case::range_input(r#"<input id="t" type="range">"#, false)]
-    #[case::number_input(r#"<input id="t" type="number">"#, false)]
-    fn a_slider_or_spin_button_that_is_no_text_control_steps(
+    #[case::range_input(r#"<input id="t" type="range">"#, true)]
+    #[case::number_input(r#"<input id="t" type="number">"#, true)]
+    #[case::disabled_range_input(r#"<input id="t" type="range" disabled>"#, false)]
+    #[case::disabled_number_input(r#"<input id="t" type="number" disabled>"#, false)]
+    #[case::readonly_range_input(r#"<input id="t" type="range" readonly>"#, true)]
+    #[case::readonly_number_input(r#"<input id="t" type="number" readonly>"#, false)]
+    #[case::slider_text_input(r#"<input id="t" role="slider">"#, false)]
+    fn a_slider_spin_button_number_or_range_steps_when_the_user_can_change_it(
         #[case] markup: &str,
         #[case] want: bool,
     ) {
