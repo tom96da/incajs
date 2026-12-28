@@ -5,7 +5,7 @@
 
 use std::borrow::Cow;
 
-use inca_node::tree::{NodeId, VirtualTree};
+use inca_node::tree::{NodeId, VirtualTree, parse_tokens};
 use selectors::parser::{Component, Selector, SelectorList};
 
 use super::{Impl, Node};
@@ -79,10 +79,7 @@ impl<'t> NodeKeys<'t> {
     }
 
     pub(crate) fn classes(&self) -> impl Iterator<Item = &str> {
-        self.class
-            .as_deref()
-            .unwrap_or_default()
-            .split_ascii_whitespace()
+        parse_tokens(self.class.as_deref().unwrap_or_default()).into_iter()
     }
 
     pub(crate) fn tag(&self) -> &str {

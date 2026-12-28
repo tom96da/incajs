@@ -33,7 +33,11 @@ impl RuleIndex {
                     Key::Class(name) => (&mut index.by_class, name),
                     Key::Tag(name) => (&mut index.by_tag, name),
                 };
-                map.entry(name).or_default().push(at);
+                let bucket = map.entry(name).or_default();
+                // Rules are filed in order, so a rule that is in the bucket is its last entry.
+                if bucket.last() != Some(&at) {
+                    bucket.push(at);
+                }
             }
         }
         index
@@ -95,6 +99,24 @@ mod tests {
         f.attr(node, "class", " b \t\n c ");
 
         assert_eq!(candidates(&f, node, css), want);
+    }
+
+    #[test]
+    fn a_rule_is_filed_once_under_a_key_that_several_of_its_selectors_share() {
+        let sheet = StyleSheet::parse(".b[x], .b[y] {} .b {}").0;
+
+        assert_eq!(sheet.index.by_class["b"], [0, 1]);
+    }
+
+    #[test]
+    fn the_classes_of_an_element_are_a_set_in_their_first_order() {
+        let mut f = Fixture::new();
+        let node = f.add(f.root, "div", "n");
+        f.attr(node, "class", "c b c \t b");
+
+        let keys = NodeKeys::of(&f.tree, node).unwrap();
+
+        assert_eq!(keys.classes().collect::<Vec<_>>(), ["c", "b"]);
     }
 
     #[test]

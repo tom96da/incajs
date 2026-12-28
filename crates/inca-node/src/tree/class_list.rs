@@ -39,7 +39,8 @@ impl From<TreeError> for ClassListError {
 }
 
 /// The tokens of `text`: split on ASCII whitespace, duplicates dropped, first occurrence kept.
-pub(crate) fn parse_tokens(text: &str) -> Vec<&str> {
+#[must_use]
+pub fn parse_tokens(text: &str) -> Vec<&str> {
     let mut tokens: Vec<&str> = Vec::new();
     for token in text
         .split(|c: char| c.is_ascii_whitespace())
