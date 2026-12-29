@@ -50,12 +50,13 @@ pub(super) struct Popup<E> {
 }
 
 impl<E: EventSink + Clone + 'static> Popup<E> {
-    /// The frame, the rows in a column that `handle` scrolls to `view` height, and their
-    /// scrollbar. Every mouse input over it stops here.
+    /// The frame, at least `width` and at most `widest`, the rows in a column that `handle`
+    /// scrolls to `view` height, and their scrollbar. Every mouse input over it stops here.
     fn list(
         &self,
         handle: &ScrollHandle,
         width: Pixels,
+        widest: Pixels,
         view: Pixels,
         heights: RowHeights,
         seen: &Rc<Cell<Option<NodeId>>>,
@@ -81,7 +82,9 @@ impl<E: EventSink + Clone + 'static> Popup<E> {
             .border_1()
             .border_color(rgb(FRAME))
             .bg(rgb(FILL))
-            .min_w(width)
+            // A minimum width wins over a maximum one.
+            .min_w(width.min(widest))
+            .max_w(widest)
             .on_any_mouse_down(|_, _, cx| cx.stop_propagation())
             .on_mouse_move(|_, _, cx| cx.stop_propagation())
             .on_scroll(move |event, window, cx| {
@@ -202,7 +205,14 @@ impl<E: EventSink + Clone + 'static> Element for Popup<E> {
             .count();
         self.dispatch.popup_rows(self.select, shown);
 
-        let mut list = self.list(&handle, bounds.size.width, view, heights, &seen);
+        let mut list = self.list(
+            &handle,
+            bounds.size.width,
+            viewport.width,
+            view,
+            heights,
+            &seen,
+        );
         let drawn = list.layout_as_root(
             size(AvailableSpace::MinContent, AvailableSpace::MinContent),
             window,
@@ -600,4 +610,20 @@ mod tests {
         assert_eq!(row.bottom(), popup.bottom() - px(1.));
     }
 
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::long_label("300px", 1000)]
+    #[case::wide_select("5000px", 1)]
+    fn a_popup_is_no_wider_than_the_window(cx: &mut TestAppContext, width: &str, length: usize) {
+        let label = "w".repeat(length);
+        let mut tree = select_page(&[], &[("width", width)], &[&label]);
+        open_popup(&mut tree, None);
+        let mut scene = scene_of(cx, tree);
+        let viewport = scene.cx.update(|window, _| window.viewport_size().width);
+        let popup = drawn(&mut scene, "popup-1").unwrap();
+        let row = drawn(&mut scene, "popup-row-2").unwrap();
+
+        assert_eq!((popup.left(), popup.right()), (px(0.), viewport));
+        assert_eq!(row.right(), viewport - px(1.));
+    }
 }
