@@ -13,6 +13,7 @@ import {
   slowReadyMockHost,
   reloadFailsMockHost,
   hmrMockHost,
+  exitingMockHost,
   logMockHost,
   useHostLog,
   makeUnspawnableHost,
@@ -435,6 +436,22 @@ describe("dev with HMR", () => {
     await running;
 
     expect(stderr.text()).not.toContain("reload #3");
+  });
+
+  it("aborts the signal of the HMR session once the host exits", async () => {
+    const bundler = makeFakeHmrBundler("/unused/entry.js");
+
+    await devWithFrontend({
+      cwd: await scratch.makeApp({}),
+      entry: "unused",
+      bundler,
+      hostBin: exitingMockHost,
+      stdout: makeSink().stream,
+      stderr: makeSink().stream,
+      signal: new AbortController().signal,
+    });
+
+    expect(bundler.channels[0]!.options.signal!.aborted).toBe(true);
   });
 
   it("stops instead of hanging when the host fails to start", async () => {

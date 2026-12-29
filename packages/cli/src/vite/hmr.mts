@@ -175,6 +175,16 @@ function failureKey(error: UpdateError): string {
 }
 
 /**
+ * The url a dependency of a transform has in the module graph. Vite gives a virtual module's
+ * dependency as `/@id/__x00__name` and files it as `\0name`.
+ * @param dep - a dependency of a transform result
+ * @returns the url
+ */
+function graphUrlOf(dep: string): string {
+  return dep.startsWith("/@id/") ? dep.slice("/@id/".length).replace("__x00__", "\0") : dep;
+}
+
+/**
  * Transforms the entry and every local module it imports, directly or through other modules, so
  * a failure shows before the host asks. A module of a dependency is left to the host's fetch.
  * @param environment - the environment the host fetches from
@@ -196,8 +206,11 @@ async function pretransform(
       const result = await environment.transformRequest(url);
       // The graph's `importedModules` also holds the files a plugin only watches.
       for (const dep of [...(result?.deps ?? []), ...(result?.dynamicDeps ?? [])]) {
-        const module = await environment.moduleGraph.getModuleByUrl(dep);
-        if (module?.id && path.isAbsolute(module.id) && !module.id.includes("/node_modules/")) {
+        const module = await environment.moduleGraph.getModuleByUrl(graphUrlOf(dep));
+        const id = module?.id;
+        // A virtual module's id starts with `\0`. It can import a local file.
+        const local = id && (path.isAbsolute(id) || id.startsWith("\0"));
+        if (local && !id.includes("/node_modules/")) {
           urls.add(module.url);
         }
       }
