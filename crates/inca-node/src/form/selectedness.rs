@@ -72,6 +72,19 @@ impl VirtualTree {
         }
     }
 
+    /// Keeps the first selected option of the `select` `id` alone once it loses `multiple`, then
+    /// settles it.
+    pub(crate) fn multiple_removed(&mut self, id: NodeId) {
+        let selected = options(self, id)
+            .into_iter()
+            .filter(|&option| self.selectedness(option))
+            .collect::<Vec<_>>();
+        for &option in selected.iter().skip(1) {
+            self.set_checkedness(option, false, false);
+        }
+        settle_select(self, id);
+    }
+
     /// Records the `select` above `root` when the subtree of `root` holds an option of its list,
     /// and whether one of those options is selected. Call it while `root` has its parent.
     pub(crate) fn note_select_of(&mut self, root: NodeId) {
@@ -129,7 +142,7 @@ impl VirtualTree {
 /// The selectedness setting algorithm: a `select` without `multiple` keeps the last of its
 /// selected options, and with a display size of 1 selects the first enabled one when none is.
 pub(crate) fn settle_select(tree: &mut VirtualTree, select: NodeId) {
-    // Removed before the `multiple` return, since a write under `multiple` can select a second one.
+    // A `multiple` select keeps no entry.
     tree.settled_selects.remove(&select);
     let Some(node) = tree
         .get(select)
@@ -313,20 +326,6 @@ mod tests {
     }
 
     #[test]
-    fn an_insertion_after_multiple_is_removed_keeps_only_the_last_selected() {
-        let mut page = page(THREE);
-        let select = page.id("s");
-        page.tree.set_attribute(select, "multiple", "").unwrap();
-        page.tree.set_selectedness(page.id("b"), true, true);
-        page.tree.remove_attribute(select, "multiple").unwrap();
-
-        let option = option(&mut page.tree, "x", false);
-        page.tree.append_child(select, option).unwrap();
-
-        assert_eq!(selected(&page), "b");
-    }
-
-    #[test]
     fn a_selected_option_after_an_unselected_one_in_a_fragment_wins() {
         let mut page = page(THREE);
         let select = page.id("s");
@@ -359,16 +358,25 @@ mod tests {
         assert_eq!(selected(&page), "");
     }
 
-    #[test]
-    fn removing_multiple_keeps_two_selected_options() {
-        let mut page =
-            page("<select id=s multiple><option id=a selected><option id=b selected></select>");
+    #[rstest]
+    #[case::two_selected(
+        "<select id=s multiple><option id=a><option id=b selected><option id=c selected></select>",
+        "b"
+    )]
+    #[case::a_selected_one_disabled(
+        "<select id=s multiple><option id=a><option id=b selected disabled><option id=c selected></select>",
+        "b"
+    )]
+    #[case::none_selected("<select id=s multiple><option id=a><option id=b></select>", "a")]
+    #[case::none_selected_in_a_list_box("<select id=s multiple size=4><option id=a></select>", "")]
+    fn removing_multiple_leaves_a_single_selection(#[case] markup: &str, #[case] want: &str) {
+        let mut page = page(markup);
 
         page.tree
             .remove_attribute(page.id("s"), "multiple")
             .unwrap();
 
-        assert_eq!(selected(&page), "a b");
+        assert_eq!(selected(&page), want);
     }
 
     #[test]

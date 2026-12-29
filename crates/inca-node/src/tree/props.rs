@@ -9,7 +9,9 @@ use crate::form::{InputKind, Touched, input_kind};
 
 /// The attributes whose writes can change a checkedness, the selectedness of an option or a radio
 /// button group.
-const WATCHED_KEYS: [&str; 6] = ["checked", "name", "type", "form", "id", "selected"];
+const WATCHED_KEYS: [&str; 7] = [
+    "checked", "name", "type", "form", "id", "selected", "multiple",
+];
 
 /// What a write of one of [`WATCHED_KEYS`] reads before the write.
 #[derive(Clone)]
@@ -115,6 +117,16 @@ impl VirtualTree {
                     && node.attributes.contains_key(key) != present
                 {
                     self.selected_attribute_changed(node_id, !present);
+                }
+                return;
+            }
+            "multiple" => {
+                if present
+                    && self.get(node_id).is_some_and(|node| {
+                        node.is_html("select") && !node.attributes.contains_key(key)
+                    })
+                {
+                    self.multiple_removed(node_id);
                 }
                 return;
             }
