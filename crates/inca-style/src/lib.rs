@@ -3,6 +3,7 @@
 
 mod cascade;
 mod inline_style;
+mod rule_index;
 pub mod selector;
 mod shorthand;
 pub mod spec;

@@ -8,6 +8,7 @@ use cssparser::{
     QualifiedRuleParser, RuleBodyItemParser, RuleBodyParser, StyleSheetParser,
 };
 
+use crate::rule_index::RuleIndex;
 use crate::selector::Selectors;
 use crate::spec::{style_warning, unknown_key_warning};
 use inca_node::tree::AttributeValue;
@@ -24,6 +25,7 @@ pub(crate) struct Rule {
 #[derive(Debug, Default)]
 pub(crate) struct StyleSheet {
     pub(crate) rules: Vec<Rule>,
+    pub(crate) index: RuleIndex,
 }
 
 /// The declarations of one rule block and the warnings its invalid declarations raise.
@@ -228,7 +230,8 @@ impl StyleSheet {
                 }
             }
         }
-        (Self { rules }, warnings)
+        let index = RuleIndex::build(&rules);
+        (Self { rules, index }, warnings)
     }
 }
 

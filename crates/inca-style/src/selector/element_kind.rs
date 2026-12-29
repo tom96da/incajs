@@ -11,7 +11,7 @@ use std::borrow::Cow;
 use super::{Node, PseudoClass};
 use inca_node::form::{self, is_actually_disabled, is_enabled, is_read_only_control};
 
-impl Node<'_> {
+impl<'t> Node<'t> {
     /// An HTML `input` or `textarea` that is neither `readonly` nor a disabled form control.
     fn is_editable(&self) -> bool {
         self.node.text_control().is_some() && !is_read_only_control(self.tree, self.node.id())
@@ -19,7 +19,7 @@ impl Node<'_> {
 
     /// The value of the attribute `name`. An element outside the HTML namespace finds the key
     /// without ASCII case.
-    pub(super) fn attribute(&self, name: &str) -> Option<Cow<'_, str>> {
+    pub(super) fn attribute(&self, name: &str) -> Option<Cow<'t, str>> {
         let attributes = self.node.attributes();
         let value = if self.node.in_html_namespace() {
             attributes.get(name)

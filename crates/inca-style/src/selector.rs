@@ -5,11 +5,13 @@
 //! methods.
 
 mod element_kind;
+mod key;
 mod matching;
 mod parse;
 mod query;
 mod state;
 
+pub(crate) use key::{Key, NodeKeys};
 use matching::Node;
 pub use matching::{closest_selector, matches_selector};
 use parse::{Atom, Impl, PseudoClass, PseudoElement, parse};
