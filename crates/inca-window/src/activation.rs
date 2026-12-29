@@ -67,6 +67,7 @@ impl EventDispatcher {
         let payload = EventPayload::Mouse(mouse_at(gpui::Point::default(), window.modifiers()));
         self.process_capture(&payload, NO_BUTTON, window, cx);
         self.state.pointerdown_canceled.set(false);
+        self.state.popup_buttons.set(0);
         self.state.input_drag.set(None);
         self.cells.window.with_mut(
             |window, ()| {
@@ -87,9 +88,10 @@ impl EventDispatcher {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::test_support::document_node;
+    use crate::tests::select::{SelectScene, select_scene};
     use crate::tests::{FakeScript, Frame, draw, fake_focus_scene, is_focused, set_active, state};
     use crate::{Cells, EventDispatcher};
-    use gpui::{AppContext as _, TestAppContext};
+    use gpui::{AppContext as _, MouseButton, TestAppContext};
     use inca_node::NodeId;
 
     use std::rc::Rc;
@@ -409,6 +411,33 @@ mod tests {
                 document_node(&cells)
             ),
             Some(node)
+        );
+    }
+
+    #[gpui::test]
+    fn deactivation_forgets_the_presses_over_the_popup(cx: &mut TestAppContext) {
+        let mut s = select_scene(cx, 3);
+        s.open();
+        let row = s.row(0);
+        s.down(row, MouseButton::Right);
+        let dispatcher = s.dispatcher.clone();
+        s.cx.update(|window, cx| {
+            dispatcher.window_activated(false, window, cx);
+            dispatcher.window_activated(true, window, cx);
+        });
+        s.draw();
+        s.open();
+        let row = s.row(2);
+        s.down(row, MouseButton::Left);
+        s.up(row, MouseButton::Left);
+        s.fake.take();
+
+        s.down(SelectScene::outside(), MouseButton::Left);
+        s.up(SelectScene::outside(), MouseButton::Left);
+
+        assert_eq!(
+            s.only(&["pointerdown", "pointerup"]),
+            ["pointerdown", "pointerup"]
         );
     }
 }
