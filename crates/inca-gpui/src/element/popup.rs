@@ -16,7 +16,7 @@ use inca_node::tree::NodeId;
 use inca_style::spec::{PopupSpec, WheelAxes};
 
 use super::popup_rows::RowHeights;
-use super::wheel::WheelScrolled;
+use super::wheel::PopupScrolled;
 use crate::event_sink::{EventSink, mouse_down_payload, mouse_up_payload};
 use crate::pointer::{restored_down, restored_up};
 use crate::scrollbar::{Scrollbars, gutter_of, popup_scrollbar};
@@ -93,7 +93,10 @@ impl<E: EventSink + Clone + 'static> Popup<E> {
                     .min(Pixels::ZERO)
                     .max((view - total).min(Pixels::ZERO));
                 wheel.set_offset(point(Pixels::ZERO, y));
-                cx.default_global::<WheelScrolled>().0.insert(select);
+                // A popup with no bar would leave the id behind.
+                if total > view {
+                    cx.default_global::<PopupScrolled>().0.insert(select);
+                }
                 window.refresh();
                 cx.stop_propagation();
             })
@@ -471,9 +474,17 @@ mod tests {
         assert_eq!(scene.events(), pressed);
     }
 
+    #[gpui_cases]
     #[gpui::test]
-    fn the_wheel_over_a_popup_shows_its_hidden_thumb_again(cx: &mut TestAppContext) {
-        let mut scene = long(cx, "0px", 0);
+    #[case::plain_select("visible")]
+    #[case::select_with_a_bar_of_its_own("auto")]
+    fn the_wheel_over_a_popup_shows_its_hidden_thumb_again(
+        cx: &mut TestAppContext,
+        overflow: &str,
+    ) {
+        let mut tree = select_page(&[], &[("overflow_y", overflow)], &["o"; 40]);
+        open_popup(&mut tree, Some(2));
+        let mut scene = scene_of(cx, tree);
         let popup = drawn(&mut scene, "popup-1").unwrap();
         let at = (f32::from(popup.center().x), f32::from(popup.center().y));
         let thumbs = |scene: &mut BarScene| {

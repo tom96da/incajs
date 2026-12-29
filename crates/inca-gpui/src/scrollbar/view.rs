@@ -17,7 +17,7 @@ use super::bar::{
 };
 use super::hover::sync_over_bar;
 use super::press::{Ctx, listen};
-use crate::element::wheel::{WheelScrolled, anchor_insets};
+use crate::element::wheel::{PopupScrolled, WheelScrolled, anchor_insets};
 use crate::event_sink::EventSink;
 use inca_node::NodeId;
 use inca_style::spec::{ElementSpec, WheelAxes};
@@ -172,6 +172,7 @@ pub(crate) fn scrollbar<E: EventSink + Clone + 'static>(
     let (top, left) = anchor_insets(&spec.style);
     bars(Container {
         name: "scrollbar",
+        popup: false,
         id: spec.id,
         handle,
         mode,
@@ -198,6 +199,7 @@ pub(crate) fn popup_scrollbar<E: EventSink + Clone + 'static>(
     let axes = WheelAxes { x: false, y: true };
     bars::<E>(Container {
         name: "popup-scrollbar",
+        popup: true,
         id: select,
         handle,
         mode,
@@ -216,6 +218,8 @@ pub(crate) fn popup_scrollbar<E: EventSink + Clone + 'static>(
 /// What the bars of one box are drawn from.
 struct Container<E> {
     name: &'static str,
+    /// Whether the box is the popup of the `select` `id`.
+    popup: bool,
     id: NodeId,
     handle: ScrollHandle,
     mode: Scrollbars,
@@ -232,6 +236,7 @@ struct Container<E> {
 fn bars<E: EventSink + Clone + 'static>(container: Container<E>) -> Canvas<Frame<E>> {
     let Container {
         name,
+        popup,
         id,
         handle,
         mode,
@@ -252,7 +257,11 @@ fn bars<E: EventSink + Clone + 'static>(container: Container<E>) -> Canvas<Frame
             let state = window.use_keyed_state(state_key(name, id), cx, |_, cx| {
                 ScrollbarState::new(mode, overflow, cx)
             });
-            let wheel = cx.default_global::<WheelScrolled>().0.remove(&id);
+            let wheel = if popup {
+                cx.default_global::<PopupScrolled>().0.remove(&id)
+            } else {
+                cx.default_global::<WheelScrolled>().0.remove(&id)
+            };
             state.update(cx, |state, cx| {
                 let switched = mode != state.mode;
                 if mode == Scrollbars::Overlay
