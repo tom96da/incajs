@@ -47,7 +47,7 @@ mod template;
 mod text;
 
 pub use apply_insertion::Inserted;
-pub use class_list::{ClassListError, parse_tokens};
+pub use class_list::ClassListError;
 pub use float::parse_float_value;
 pub use insert_nodes::{InsertArg, Insertion, Placement};
 pub use integer::{

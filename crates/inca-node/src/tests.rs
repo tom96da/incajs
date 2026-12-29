@@ -207,9 +207,7 @@ pub(crate) fn sample(tree: &mut VirtualTree, tag: &str) -> NodeId {
     tree.set_attribute(root, "tabindex", 1.0).unwrap();
     let styled = tree.node_mut(root).unwrap();
     styled.style_props.insert("width".into(), 4.0.into());
-    styled
-        .attributes
-        .insert("style".into(), "width: 4px;".into());
+    styled.set_style_attribute("width: 4px;".into());
     let span = node(tree, "span");
     let inner = node(tree, TEXT_TAG);
     tree.set_data(inner, "hi").unwrap();

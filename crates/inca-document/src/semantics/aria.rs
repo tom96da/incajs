@@ -508,10 +508,7 @@ mod tests {
             .unwrap();
 
         tree.remove_attribute(root, "aria-owns").unwrap();
-        tree.node_mut(root)
-            .unwrap()
-            .attributes
-            .insert("aria-owns".to_owned(), "a".into());
+        tree.set_attribute(root, "aria-owns", "a").unwrap();
 
         assert_eq!(tree.aria_elements(root, "aria-owns"), Some(vec![kids[0]]));
     }
