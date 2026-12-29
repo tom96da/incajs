@@ -94,7 +94,7 @@ impl FocusModel {
         key: &RadioKey,
         node: NodeId,
     ) {
-        let mut replay = self.replay_from(tree, self.held());
+        let mut replay = self.replay_start(tree, cache);
         let queued = self
             .pending
             .iter()

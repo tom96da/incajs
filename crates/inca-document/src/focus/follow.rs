@@ -10,6 +10,7 @@ use inca_node::{NodeId, VirtualNode, VirtualTree};
 use inca_style::{MatchFocus, StyleCache};
 
 use super::FocusModel;
+use super::model::Replay;
 
 /// What the last re-check saw.
 #[derive(Debug, Default)]
@@ -51,6 +52,18 @@ impl FocusModel {
     pub(super) fn match_focus(&self, node: Option<NodeId>, indicated: bool) -> MatchFocus {
         let node = node.filter(|_| !self.window_blurred);
         MatchFocus::Given(node, node.is_some() && indicated)
+    }
+
+    /// The replay as the frame starts it: from the held node, which is blurred when a queued
+    /// change takes its focusability, so its indication is still the last one.
+    pub(super) fn replay_start(&self, tree: &VirtualTree, cache: &StyleCache) -> Replay {
+        let held = self.held();
+        let mut replay = self.replay_from(tree, held);
+        let focus = self.held_match_focus(tree);
+        if let Some(id) = held.filter(|&id| !self.focusable_after_frame(tree, cache, id, focus)) {
+            replay.blur(id);
+        }
+        replay
     }
 
     /// [`Self::match_focus`] of the held node.
@@ -95,7 +108,7 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
-    use crate::tests::{BODY, RecordingView, Shown, rooted_tree};
+    use crate::tests::{BODY, RecordingView, Shown, radios, rooted_tree};
 
     const SHEET: &str = "<style id=s>.h { display: none }</style>";
 
@@ -308,6 +321,50 @@ mod tests {
         let (tree, style) = (shown.document.tree(), &shown.document.style);
         assert_eq!(shown.document.focus().active_node(tree, style), None);
         assert_eq!(shown.document.focus().visual_focus(tree, style), None);
+    }
+
+    #[test]
+    fn a_control_hidden_before_the_frame_passes_its_indication_on_as_the_frame_does() {
+        let mut shown = Shown::new(&format!("{SHEET}<button id=a></button><input id=t>"));
+        let (a, t) = (shown.id("a"), shown.id("t"));
+        shown.document.press_start(a, a, Some(a), false);
+        shown.window.focus = Some(a);
+        shown.frame();
+        shown.document.press_start(t, t, Some(t), false);
+        shown.window.focus = Some(t);
+        shown.document.observe_focus(shown.window.focus);
+
+        shown.document.set_attribute(t, "class", "h").unwrap();
+        shown.document.request_focus(a, false);
+        let before = {
+            let (tree, style) = (shown.document.tree(), &shown.document.style);
+            shown.document.focus().visual_indication(tree, style)
+        };
+        shown.frame();
+        let (tree, style) = (shown.document.tree(), &shown.document.style);
+
+        assert_eq!(
+            before,
+            shown.document.focus().visual_indication(tree, style)
+        );
+    }
+
+    #[test]
+    fn an_uncheck_before_the_frame_forgets_a_radio_that_only_a_hidden_focus_held_back() {
+        let mut shown = Shown::new(&format!(
+            "{SHEET}<style>#a:focus ~ #r1 {{ display: none }}</style>{}",
+            radios(["checked", "", ""]).replace("<input id=a>", "<button id=a></button>")
+        ));
+        shown.focus("a");
+        let a = shown.id("a");
+
+        shown.document.set_attribute(a, "class", "h").unwrap();
+        request(&mut shown, &["r1"]);
+        check(&mut shown, "r1", false);
+        shown.frame();
+        shown.focus("z");
+
+        assert_eq!(shown.tab(true), "r3");
     }
 
     /// `b` is hidden until the `input` before it is checked.
