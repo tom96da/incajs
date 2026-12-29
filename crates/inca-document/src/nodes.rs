@@ -235,6 +235,7 @@ impl DocumentState {
     /// Frees `node_id` with its subtree, moves the Tab start off it and drops the state of the
     /// freed nodes in `view` and in the document, their listeners included.
     pub fn destroy_node(&mut self, view: &mut dyn View, node_id: NodeId) -> Released {
+        self.drop_popup_in(node_id);
         let before = self.tree.preceding(node_id);
         self.move_tab_start(node_id, before);
         let taking = self.taking(&[node_id]);

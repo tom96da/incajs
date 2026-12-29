@@ -329,6 +329,20 @@ mod tests {
     }
 
     #[test]
+    fn destroying_an_ancestor_of_the_select_closes_the_popup() {
+        let (mut state, select, _) = page();
+        let mut view = RecordingView::default();
+        let wrapper = state.create_node("div").unwrap();
+        state.append_child(&view, BODY, wrapper).unwrap();
+        state.append_child(&view, wrapper, select).unwrap();
+        state.open_popup(select);
+
+        let _released = state.destroy_node(&mut view, wrapper);
+
+        assert_eq!(state.tree().popup(), None);
+    }
+
+    #[test]
     fn removing_an_ancestor_of_the_select_closes_the_popup() {
         let (mut state, select, listed) = page();
         let view = RecordingView::default();
