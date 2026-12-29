@@ -108,6 +108,8 @@ impl EventDispatcher {
     ) {
         let changed = self.cells.document.with_mut(
             |document, (select, option)| {
+                // Chosen before the popup closes, so that `:open` still applies to the option.
+                let changed = document.choose_option(select, option);
                 if document
                     .tree()
                     .popup()
@@ -115,7 +117,7 @@ impl EventDispatcher {
                 {
                     document.close_popup(Close::Nothing);
                 }
-                document.choose_option(select, option)
+                changed
             },
             (select, option),
         );
@@ -214,7 +216,7 @@ mod tests {
     use inca_document::{DocumentState, EventTargetId, View as _};
     use inca_test_macros::gpui_cases;
 
-    use crate::test_support::{append, at, body_of, create, has_state, remove};
+    use crate::test_support::{add_sheet, append, at, body_of, create, has_state, remove};
     use crate::tests::Walked;
     use crate::tests::select::{SelectScene, select_scene};
 
@@ -357,6 +359,45 @@ mod tests {
         assert_eq!(s.highlighted(), Some(2));
         assert_eq!(s.dispatcher.popup().unwrap().pending, None);
         assert_eq!(s.events(), Vec::<String>::new());
+    }
+
+    #[gpui::test]
+    fn choosing_a_row_disabled_since_it_was_drawn_chooses_nothing(cx: &mut TestAppContext) {
+        let mut s = select_scene(cx, 3);
+        s.open();
+        let (select, option) = (s.select, s.options[2]);
+        s.cells.document.with_mut(
+            |document, option| document.set_attribute(option, "disabled", "").unwrap(),
+            option,
+        );
+        let dispatcher = s.dispatcher.clone();
+
+        s.cx.update(|window, cx| dispatcher.choose_and_fire(select, option, window, cx));
+
+        assert!(!s.is_open());
+        assert_eq!(s.selected(), [0]);
+        let events = s.events();
+        assert!(
+            !events
+                .iter()
+                .any(|e| e.starts_with("input") || e.starts_with("change"))
+        );
+    }
+
+    #[gpui::test]
+    fn a_release_chooses_an_option_displayed_only_while_open(cx: &mut TestAppContext) {
+        let mut s = select_scene(cx, 3);
+        add_sheet(
+            &s.cells,
+            "option { display: none } select:open option { display: block }",
+        );
+        s.draw();
+        s.open();
+        let row = s.row(2);
+
+        s.up(row, MouseButton::Left);
+
+        assert_eq!(s.selected(), [2]);
     }
 
     #[gpui::test]

@@ -120,31 +120,24 @@ impl DocumentState {
         let Some(popup) = self.tree.popup() else {
             return Closed::Unchanged;
         };
-        self.set_popup(None);
         let option = match choice {
             Close::Highlighted => popup.highlighted,
             Close::Pending => popup.pending,
             Close::Nothing => None,
         };
-        // A script can disable or hide the option while the popup is open.
-        // Not `choosable_options`: a `select` that was disabled still takes its pending option.
-        let option = option.filter(|&option| {
-            !is_option_disabled(&self.tree, option) && self.is_displayed_in(popup.select, option)
-        });
-        match option {
-            Some(option) if self.choose_option(popup.select, option) => {
-                if popup.pending == Some(option) {
-                    Closed::Chosen
-                } else {
-                    Closed::ChosenByPointer
-                }
-            }
-            _ => Closed::Unchanged,
+        // Chosen before the popup clears, so that `:open` still applies to the option's display.
+        let chosen = option.filter(|&option| self.choose_option(popup.select, option));
+        self.set_popup(None);
+        match chosen {
+            Some(option) if popup.pending == Some(option) => Closed::Chosen,
+            Some(_) => Closed::ChosenByPointer,
+            None => Closed::Unchanged,
         }
     }
 
     /// Selects `option` of `select` alone, whatever `multiple` is, for a choice of the user, who
-    /// then has validity on the `select` when the selection changed. Returns whether it changed.
+    /// then has validity on the `select` when the selection changed. A disabled or hidden option
+    /// is not chosen. Returns whether the selection changed.
     pub fn choose_option(&mut self, select: NodeId, option: NodeId) -> bool {
         let Some(index) = options(&self.tree, select)
             .into_iter()
@@ -152,6 +145,11 @@ impl DocumentState {
         else {
             return false;
         };
+        // A script can disable or hide the option while the popup is open.
+        // Not `choosable_options`: a `select` that was disabled still takes its pending option.
+        if is_option_disabled(&self.tree, option) || !self.is_displayed_in(select, option) {
+            return false;
+        }
         let changed = self.tree.set_selected_index(select, Some(index));
         if changed {
             self.tree.set_user_validity(select, true);
@@ -159,7 +157,7 @@ impl DocumentState {
         changed
     }
 
-    /// Closes the popup of a `select` in the subtree of the removed `root`, choosing nothing.
+    /// Closes the popup of a `select` in the subtree of `root`, choosing nothing.
     pub(crate) fn drop_popup_in(&mut self, root: NodeId) {
         let removed = self
             .tree
@@ -340,6 +338,19 @@ mod tests {
         let _released = state.destroy_node(&mut view, wrapper);
 
         assert_eq!(state.tree().popup(), None);
+    }
+
+    #[test]
+    fn an_option_displayed_only_while_open_can_be_chosen() {
+        let (mut state, ids) = crate::tests::page(concat!(
+            "<style>option { display: none } select:open option { display: block }</style>",
+            "<select id=s><option>a<option id=b>b</select>"
+        ));
+        state.open_popup(ids["s"]);
+        state.highlight(ids["b"], true);
+
+        assert_eq!(state.close_popup(Close::Pending), Closed::Chosen);
+        assert_eq!(selected_options(state.tree(), ids["s"]), [ids["b"]]);
     }
 
     #[test]
