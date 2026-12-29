@@ -185,9 +185,12 @@ impl DocumentState {
         self.reveals.follow_plan(&plan);
         // A `select` that stopped being laid out closes before the window fires its `blur`. One
         // that only lost its tab index keeps its popup, which the `blur` closes with a choice.
-        if self.tree.popup().is_some_and(|popup| {
-            plan.lost.contains(&popup.select) && not_laid_out(&self.tree, &self.style, popup.select)
-        }) {
+        // Not limited to `plan.lost`, which lacks a `select` hidden before it was tracked.
+        if self
+            .tree
+            .popup()
+            .is_some_and(|popup| not_laid_out(&self.tree, &self.style, popup.select))
+        {
             self.close_popup(Close::Nothing);
         }
         self.publish_focus();

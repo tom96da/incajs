@@ -292,6 +292,43 @@ mod tests {
     }
 
     #[test]
+    fn a_select_hidden_before_its_first_focus_frame_closes_its_popup() {
+        let (mut state, select, listed) = page();
+        state.open_popup(select);
+        state.highlight(listed[2], true);
+        state
+            .set_attribute(select, "style", "display: none")
+            .unwrap();
+
+        let _ = state.plan_focus_frame();
+
+        assert_eq!(state.tree().popup(), None);
+        assert_eq!(selected_options(state.tree(), select), [listed[0]]);
+    }
+
+    #[test]
+    fn a_select_that_only_its_blur_hides_keeps_its_popup_for_the_blur() {
+        let (mut state, ids) = crate::tests::page(concat!(
+            "<style>.f:not(:focus) { display: none }</style>",
+            "<select id=s><option id=a>a<option id=b>b</select>"
+        ));
+        let select = ids["s"];
+        state.request_focus(select, false);
+        let _ = state.plan_focus_frame();
+        state.observe_focus(Some(select));
+        state.set_attribute(select, "class", "f").unwrap();
+        let _ = state.plan_focus_frame();
+        assert!(state.open_popup(select));
+        state.highlight(ids["b"], true);
+
+        state.request_blur(select);
+        let _ = state.plan_focus_frame();
+
+        assert_eq!(state.tree().popup().map(|popup| popup.select), Some(select));
+        assert_eq!(selected_options(state.tree(), select), [ids["a"]]);
+    }
+
+    #[test]
     fn removing_an_ancestor_of_the_select_closes_the_popup() {
         let (mut state, select, listed) = page();
         let view = RecordingView::default();
