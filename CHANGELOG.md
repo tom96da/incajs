@@ -10,6 +10,14 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Fixed
+
+- a control that a class, style sheet or state change shows takes Tab and `focus()` at once ([4e93e7d2](https://github.com/tom96da/incajs/commit/4e93e7d2))
+- a padded scroll container whose content fits and that holds a hidden child does not scroll ([37ab9b2c](https://github.com/tom96da/incajs/commit/37ab9b2c))
+- an element with `display: none` draws no outline ([37ab9b2c](https://github.com/tom96da/incajs/commit/37ab9b2c))
+- a scroll container hidden by `display: none` reads as unscrolled and keeps its offset until shown ([37ab9b2c](https://github.com/tom96da/incajs/commit/37ab9b2c))
+- the failure of a module the app imports shows before the window opens ([257c778b](https://github.com/tom96da/incajs/commit/257c778b))
+
 ## [0.0.40] - 2026-12-25
 
 ### Added
