@@ -3,6 +3,8 @@
 
 //! The keys of the popup of a `select`, per platform.
 
+use std::collections::HashMap;
+
 use gpui::{App, Keystroke, Window};
 use inca_document::{Close, Closed, EventPayload, MousePayload, platform};
 use inca_gpui::modifiers_of;
@@ -96,7 +98,8 @@ impl EventDispatcher {
             |document, (popup, step): (SelectPopup, isize)| {
                 let list = options(document.tree(), popup.select);
                 let choosable = document.choosable_options(popup.select);
-                let position = |id| list.iter().position(|&option| option == id);
+                let positions: HashMap<_, _> = list.iter().copied().zip(0_usize..).collect();
+                let position = |id| positions.get(&id).copied();
                 let here = popup.highlighted.and_then(position);
                 let count = step.unsigned_abs() - 1;
                 let next = if step > 0 {
