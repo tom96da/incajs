@@ -3,6 +3,7 @@
 
 //! The attributes and style props of a node.
 
+use super::class_list::{CLASS, token_set};
 use super::{AttributeValue, NodeId, TreeError, VirtualTree};
 use crate::form::{InputKind, Touched, input_kind};
 
@@ -38,6 +39,9 @@ impl VirtualTree {
         let before = self.before_write(node_id, &key);
         let node = self.node_mut(node_id)?;
         node.aria_refs.remove(key.as_str());
+        if key == CLASS {
+            node.classes = token_set(&value.text());
+        }
         node.attributes.insert(key, value);
         self.after_write(node_id, before);
         Ok(())
@@ -54,6 +58,9 @@ impl VirtualTree {
         let node = self.node_mut(node_id)?;
         if key == "style" {
             node.style_props.clear();
+        }
+        if key == CLASS {
+            node.classes.clear();
         }
         node.aria_refs.remove(key);
         node.attributes.shift_remove(key);
@@ -226,6 +233,25 @@ mod tests {
         tree.remove_attribute(node, "label").unwrap();
 
         assert!(tree.get(node).unwrap().attributes().is_empty());
+    }
+
+    #[test]
+    fn the_classes_follow_each_write_of_the_class_attribute() {
+        let mut tree = VirtualTree::new();
+        let id = tree.create_node("div").unwrap();
+        let classes = |tree: &VirtualTree, id| {
+            let node = tree.get(id).unwrap();
+            node.classes().iter().cloned().collect::<Vec<_>>()
+        };
+
+        tree.set_attribute(id, "class", " b a\tb ").unwrap();
+        assert_eq!(classes(&tree, id), ["b", "a"]);
+        let copy = tree.clone_subtree(id, false).unwrap()[0].1;
+        assert_eq!(classes(&tree, copy), ["b", "a"]);
+        tree.set_attribute(id, "class", "c").unwrap();
+        assert_eq!(classes(&tree, id), ["c"]);
+        tree.remove_attribute(id, "class").unwrap();
+        assert_eq!(classes(&tree, id), Vec::<String>::new());
     }
 
     #[test]

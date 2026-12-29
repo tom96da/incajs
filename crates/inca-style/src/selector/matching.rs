@@ -192,11 +192,13 @@ impl Element for Node<'_> {
     }
 
     fn has_class(&self, name: &Atom, case_sensitivity: CaseSensitivity) -> bool {
-        self.attribute("class").is_some_and(|value| {
-            value
-                .split_ascii_whitespace()
-                .any(|class| case_sensitivity.eq(class.as_bytes(), name.0.as_bytes()))
-        })
+        let classes = self.node.classes();
+        match case_sensitivity {
+            CaseSensitivity::CaseSensitive => classes.contains(name.0.as_str()),
+            CaseSensitivity::AsciiCaseInsensitive => classes
+                .iter()
+                .any(|class| case_sensitivity.eq(class.as_bytes(), name.0.as_bytes())),
+        }
     }
 
     fn has_custom_state(&self, _name: &Atom) -> bool {

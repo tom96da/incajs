@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use html5ever::Namespace;
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 
 use super::NodeKind;
 
@@ -191,7 +191,9 @@ pub struct VirtualNode {
     /// The style props of the node.
     pub style_props: StyleMap,
     /// The attributes in insertion order.
-    pub attributes: IndexMap<String, AttributeValue>,
+    pub(super) attributes: IndexMap<String, AttributeValue>,
+    /// The token set of the `class` attribute, kept at each write of it.
+    pub(super) classes: IndexSet<String>,
     pub(super) parent: Option<NodeId>,
     pub(super) children: Vec<NodeId>,
     /// The fragment a template owns.
@@ -221,6 +223,7 @@ impl VirtualNode {
             prefix,
             style_props: StyleMap::new(),
             attributes: IndexMap::new(),
+            classes: IndexSet::new(),
             parent: None,
             children: Vec::new(),
             content: None,
@@ -259,6 +262,26 @@ impl VirtualNode {
     #[must_use]
     pub fn attributes(&self) -> &IndexMap<String, AttributeValue> {
         &self.attributes
+    }
+
+    /// The classes of the node: the tokens of its `class` attribute, each once, in the order of
+    /// their first occurrence.
+    #[must_use]
+    pub fn classes(&self) -> &IndexSet<String> {
+        &self.classes
+    }
+
+    /// Stores `text` as the `style` attribute. The style props are left as they are.
+    pub fn set_style_attribute(&mut self, text: String) {
+        self.attributes.insert("style".into(), text.into());
+    }
+
+    /// The text of the `style` attribute to append to, when it is a string that is not empty.
+    pub fn style_attribute_mut(&mut self) -> Option<&mut String> {
+        match self.attributes.get_mut("style") {
+            Some(AttributeValue::String(text)) if !text.is_empty() => Some(text),
+            _ => None,
+        }
     }
 
     /// The node this one is attached to, or `None` while it is detached.

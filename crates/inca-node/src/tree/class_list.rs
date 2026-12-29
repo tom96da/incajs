@@ -3,11 +3,14 @@
 
 //! The token rules of the `class` attribute and the operations on the token set of a node.
 
+use std::collections::HashSet;
 use std::fmt;
+
+use indexmap::IndexSet;
 
 use super::{AttributeValue, NodeId, TreeError, VirtualTree};
 
-const CLASS: &str = "class";
+pub(super) const CLASS: &str = "class";
 
 /// How an operation on a class token list fails.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -38,19 +41,9 @@ impl From<TreeError> for ClassListError {
     }
 }
 
-/// The tokens of `text`: split on ASCII whitespace, duplicates dropped, first occurrence kept.
-#[must_use]
-pub fn parse_tokens(text: &str) -> Vec<&str> {
-    let mut tokens: Vec<&str> = Vec::new();
-    for token in text
-        .split(|c: char| c.is_ascii_whitespace())
-        .filter(|t| !t.is_empty())
-    {
-        if !tokens.contains(&token) {
-            tokens.push(token);
-        }
-    }
-    tokens
+/// The ordered set of the tokens of `text`, split on ASCII whitespace.
+pub(super) fn token_set(text: &str) -> IndexSet<String> {
+    text.split_ascii_whitespace().map(str::to_owned).collect()
 }
 
 /// Checks the tokens in order. The first failure is returned.
@@ -94,11 +87,12 @@ impl VirtualTree {
     ///
     /// Returns [`TreeError::NodeNotFound`] if `id` names no node.
     pub fn class_tokens(&self, id: NodeId) -> Result<Vec<String>, TreeError> {
-        let value = self.class_value(id)?;
-        Ok(parse_tokens(&value)
-            .into_iter()
-            .map(str::to_owned)
-            .collect())
+        Ok(self.token_set_of(id)?.iter().cloned().collect())
+    }
+
+    fn token_set_of(&self, id: NodeId) -> Result<&IndexSet<String>, TreeError> {
+        let node = self.get(id).ok_or(TreeError::NodeNotFound(id))?;
+        Ok(node.classes())
     }
 
     /// Appends the tokens that are not in the set and writes the attribute, creating it. Nothing is
@@ -110,12 +104,8 @@ impl VirtualTree {
     /// token, and then changes nothing. Returns [`TreeError::NodeNotFound`] if `id` names no node.
     pub fn add_classes(&mut self, id: NodeId, tokens: &[&str]) -> Result<(), ClassListError> {
         check_tokens(tokens)?;
-        let mut set = self.class_tokens(id)?;
-        for token in tokens {
-            if !set.iter().any(|t| t == token) {
-                set.push((*token).to_owned());
-            }
-        }
+        let mut set = self.token_set_of(id)?.clone();
+        set.extend(tokens.iter().map(|&token| token.to_owned()));
         if set.is_empty() && !self.has_class_attribute(id) {
             return Ok(());
         }
@@ -131,8 +121,9 @@ impl VirtualTree {
     /// token. Returns [`TreeError::NodeNotFound`] if `id` names no node.
     pub fn remove_classes(&mut self, id: NodeId, tokens: &[&str]) -> Result<(), ClassListError> {
         check_tokens(tokens)?;
-        let mut set = self.class_tokens(id)?;
-        set.retain(|t| !tokens.contains(&t.as_str()));
+        let mut set = self.token_set_of(id)?.clone();
+        let removed: HashSet<&str> = tokens.iter().copied().collect();
+        set.retain(|t| !removed.contains(t.as_str()));
         if !self.has_class_attribute(id) {
             return Ok(());
         }
@@ -154,20 +145,20 @@ impl VirtualTree {
         force: Option<bool>,
     ) -> Result<bool, ClassListError> {
         check_tokens(&[token])?;
-        let mut set = self.class_tokens(id)?;
-        let present = set.iter().any(|t| t == token);
+        let mut set = self.token_set_of(id)?.clone();
+        let present = set.contains(token);
         if present {
             if force == Some(true) {
                 return Ok(true);
             }
-            set.retain(|t| t != token);
+            set.shift_remove(token);
             self.rewrite(id, &set)?;
             return Ok(false);
         }
         if force == Some(false) {
             return Ok(false);
         }
-        set.push(token.to_owned());
+        set.insert(token.to_owned());
         self.rewrite(id, &set)?;
         Ok(true)
     }
@@ -187,21 +178,24 @@ impl VirtualTree {
         new_token: &str,
     ) -> Result<bool, ClassListError> {
         check_pair(token, new_token)?;
-        let set = self.class_tokens(id)?;
-        let Some(first) = set.iter().position(|t| t == token || t == new_token) else {
+        let set = self.token_set_of(id)?;
+        let Some(at) = set.get_index_of(token) else {
             return Ok(false);
         };
-        if !set.iter().any(|t| t == token) {
-            return Ok(false);
-        }
-        let mut next = Vec::with_capacity(set.len());
-        for (index, item) in set.into_iter().enumerate() {
-            if index == first {
-                next.push(new_token.to_owned());
-            } else if item != token && item != new_token {
-                next.push(item);
-            }
-        }
+        let first = set
+            .get_index_of(new_token)
+            .map_or(at, |other| at.min(other));
+        let next: IndexSet<String> = set
+            .iter()
+            .enumerate()
+            .filter_map(|(index, item)| {
+                if index == first {
+                    Some(new_token.to_owned())
+                } else {
+                    (item != token && item != new_token).then(|| item.clone())
+                }
+            })
+            .collect();
         self.rewrite(id, &next)?;
         Ok(true)
     }
@@ -213,8 +207,9 @@ impl VirtualTree {
 
     /// The update steps: the attribute becomes the set joined by one space. An existing attribute
     /// keeps its place in the attribute order.
-    fn rewrite(&mut self, id: NodeId, set: &[String]) -> Result<(), TreeError> {
-        self.set_attribute(id, CLASS, set.join(" "))
+    fn rewrite(&mut self, id: NodeId, set: &IndexSet<String>) -> Result<(), TreeError> {
+        let tokens: Vec<&str> = set.iter().map(String::as_str).collect();
+        self.set_attribute(id, CLASS, tokens.join(" "))
     }
 }
 
@@ -252,7 +247,7 @@ mod tests {
     #[case::edges("  a  b  ", &["a", "b"])]
     #[case::duplicates("a b a c b", &["a", "b", "c"])]
     fn parse_tokens_splits_on_ascii_whitespace(#[case] text: &str, #[case] expected: &[&str]) {
-        assert_eq!(parse_tokens(text), expected);
+        assert_eq!(token_set(text).iter().collect::<Vec<_>>(), expected);
     }
 
     #[rstest]

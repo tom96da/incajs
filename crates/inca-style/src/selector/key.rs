@@ -5,7 +5,7 @@
 
 use std::borrow::Cow;
 
-use inca_node::tree::{NodeId, VirtualTree, parse_tokens};
+use inca_node::tree::{NodeId, VirtualNode, VirtualTree};
 use selectors::parser::{Component, Selector, SelectorList};
 
 use super::{Impl, Node};
@@ -54,7 +54,7 @@ pub(super) fn list_keys(list: &SelectorList<Impl>) -> Option<Vec<Key>> {
 /// The keys an element carries: its id, its classes and its local name.
 pub(crate) struct NodeKeys<'t> {
     id: Option<Cow<'t, str>>,
-    class: Option<Cow<'t, str>>,
+    node: &'t VirtualNode,
     tag: Cow<'t, str>,
 }
 
@@ -65,7 +65,7 @@ impl<'t> NodeKeys<'t> {
         let name = element.node.local_name();
         Some(Self {
             id: element.attribute("id"),
-            class: element.attribute("class"),
+            node: element.node,
             tag: if name.bytes().any(|byte| byte.is_ascii_uppercase()) {
                 Cow::Owned(name.to_ascii_lowercase())
             } else {
@@ -79,7 +79,7 @@ impl<'t> NodeKeys<'t> {
     }
 
     pub(crate) fn classes(&self) -> impl Iterator<Item = &str> {
-        parse_tokens(self.class.as_deref().unwrap_or_default()).into_iter()
+        self.node.classes().iter().map(String::as_str)
     }
 
     pub(crate) fn tag(&self) -> &str {

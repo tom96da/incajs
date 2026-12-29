@@ -37,9 +37,10 @@ impl VirtualTree {
                         node.namespace.clone(),
                         node.prefix.clone(),
                     );
-                    let (data, attributes, style_props) = (
+                    let (data, attributes, classes, style_props) = (
                         node.data.clone(),
                         node.attributes.clone(),
+                        node.classes.clone(),
                         node.style_props.clone(),
                     );
                     let check = node.control.as_ref().map_or_default(|state| state.check);
@@ -51,6 +52,7 @@ impl VirtualTree {
                     let target = self.node_mut(copy)?;
                     target.data = data;
                     target.attributes = attributes;
+                    target.classes = classes;
                     target.style_props = style_props;
                     // A copy whose flags are all false gets no control state.
                     if check.checked || check.dirty {

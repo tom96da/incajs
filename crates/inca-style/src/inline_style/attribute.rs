@@ -6,9 +6,7 @@
 
 use crate::shorthand::apply;
 use crate::spec::css_declaration;
-use inca_node::tree::{
-    AttributeValue, NodeId, TreeError, VirtualNode, VirtualTree, css_name, style_key,
-};
+use inca_node::tree::{NodeId, TreeError, VirtualNode, VirtualTree, css_name, style_key};
 
 /// The declarations of `node` as key and CSS text, in prop order. An unknown key and a value
 /// without a text are no declaration.
@@ -34,21 +32,21 @@ pub(super) fn sync_style_entry(node: &mut VirtualNode, create: bool) {
     if node.is_character_data() {
         return;
     }
-    if create || node.attributes.contains_key("style") {
+    if create || node.attributes().contains_key("style") {
         let text = css_text(node);
-        node.attributes.insert("style".into(), text.into());
+        node.set_style_attribute(text);
     }
 }
 
 /// Adds `declaration`, the `name: value;` text of the prop that was just set last, to the `style`
 /// attribute of `node`. Without a `style` text to add to, the attribute is derived as a whole.
 pub(super) fn append_style_entry(node: &mut VirtualNode, declaration: &str) {
-    match node.attributes.get_mut("style") {
-        Some(AttributeValue::String(text)) if !text.is_empty() => {
+    match node.style_attribute_mut() {
+        Some(text) => {
             text.push(' ');
             text.push_str(declaration);
         }
-        _ => sync_style_entry(node, true),
+        None => sync_style_entry(node, true),
     }
 }
 
