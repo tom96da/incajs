@@ -49,6 +49,17 @@ pub(super) struct Popup<E> {
     pub(super) dispatch: E,
 }
 
+/// What a popup keeps from one frame to the next.
+#[derive(Default)]
+struct Shown {
+    handle: ScrollHandle,
+    /// The highlight that the view was last scrolled for.
+    seen: Rc<Cell<Option<NodeId>>>,
+    view: Pixels,
+    /// The highlighted option and where its row started.
+    row: Option<(NodeId, Pixels)>,
+}
+
 impl<E: EventSink + Clone + 'static> Popup<E> {
     /// The frame, at least `width` and at most `widest`, the rows in a column that `handle`
     /// scrolls to `view` height, and their scrollbar. Every mouse input over it stops here.
@@ -181,21 +192,38 @@ impl<E: EventSink + Clone + 'static> Element for Popup<E> {
 
         let highlighted = self.spec.highlighted;
         // `seen` is the last highlight shown, or the one the pointer is on, which scrolls nothing
-        // while the view keeps its height.
+        // while the view keeps its height. A highlight whose row moved is scrolled to again.
         let (handle, seen) = window.with_element_state(id, |state, _| {
-            let (handle, seen, last_view): (ScrollHandle, Rc<Cell<Option<NodeId>>>, Pixels) =
-                state.unwrap_or_default();
+            let Shown {
+                handle,
+                seen,
+                view: last_view,
+                row: last_row,
+            } = state.unwrap_or_default();
             let mut scroll = -handle.offset().y;
-            if (seen.get() != highlighted || last_view != view)
-                && let Some(index) = rows.iter().position(|row| Some(row.id) == highlighted)
+            let row = rows
+                .iter()
+                .position(|row| Some(row.id) == highlighted)
+                .map(|index| (index, heights.total(&rows[..index])));
+            let at = highlighted.zip(row.map(|(_, start)| start));
+            let moved = last_row
+                .zip(at)
+                .is_some_and(|((was, from), (id, to))| was == id && from != to);
+            if (seen.get() != highlighted || last_view != view || moved)
+                && let Some((index, start)) = row
             {
-                let start = heights.total(&rows[..index]);
                 scroll = scrolled_to(scroll, start, start + heights.of(&rows[index]), view);
             }
             seen.set(highlighted);
             let scroll = scroll.min(total - view).max(Pixels::ZERO);
             handle.set_offset(point(Pixels::ZERO, -scroll));
-            ((handle.clone(), seen.clone()), (handle, seen, view))
+            let shown = Shown {
+                handle: handle.clone(),
+                seen: seen.clone(),
+                view,
+                row: at,
+            };
+            ((handle, seen), shown)
         });
 
         let mut end = Pixels::ZERO;
@@ -618,6 +646,17 @@ mod tests {
 
         let popup = drawn(&mut scene, "popup-1").unwrap();
         let row = drawn(&mut scene, "popup-row-32").unwrap();
+        assert_eq!(row.bottom(), popup.bottom() - px(1.));
+    }
+
+    #[gpui::test]
+    fn a_popup_follows_its_highlighted_row_when_the_options_are_reordered(cx: &mut TestAppContext) {
+        let mut scene = long(cx, "0px", 0);
+        scene.probe.tree.borrow_mut().append_child(1, 2).unwrap();
+        scene.frame();
+
+        let popup = drawn(&mut scene, "popup-1").unwrap();
+        let row = drawn(&mut scene, "popup-row-2").unwrap();
         assert_eq!(row.bottom(), popup.bottom() - px(1.));
     }
 
