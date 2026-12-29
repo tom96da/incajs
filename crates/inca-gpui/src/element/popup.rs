@@ -174,12 +174,13 @@ impl<E: EventSink + Clone + 'static> Element for Popup<E> {
             .max(Pixels::ZERO);
 
         let highlighted = self.spec.highlighted;
-        // `seen` is the last highlight shown, or the one the pointer is on, which scrolls nothing.
+        // `seen` is the last highlight shown, or the one the pointer is on, which scrolls nothing
+        // while the view keeps its height.
         let (handle, seen) = window.with_element_state(id, |state, _| {
-            let (handle, seen): (ScrollHandle, Rc<Cell<Option<NodeId>>>) =
+            let (handle, seen, last_view): (ScrollHandle, Rc<Cell<Option<NodeId>>>, Pixels) =
                 state.unwrap_or_default();
             let mut scroll = -handle.offset().y;
-            if seen.get() != highlighted
+            if (seen.get() != highlighted || last_view != view)
                 && let Some(index) = rows.iter().position(|row| Some(row.id) == highlighted)
             {
                 let start = heights.total(&rows[..index]);
@@ -188,7 +189,7 @@ impl<E: EventSink + Clone + 'static> Element for Popup<E> {
             seen.set(highlighted);
             let scroll = scroll.min(total - view).max(Pixels::ZERO);
             handle.set_offset(point(Pixels::ZERO, -scroll));
-            ((handle.clone(), seen.clone()), (handle, seen))
+            ((handle.clone(), seen.clone()), (handle, seen, view))
         });
 
         let mut end = Pixels::ZERO;
@@ -584,4 +585,19 @@ mod tests {
 
         assert_eq!(drawn(&mut scene, "popup-1"), None);
     }
+
+    #[gpui::test]
+    fn a_popup_whose_view_shrinks_keeps_its_highlighted_row_in_it(cx: &mut TestAppContext) {
+        let mut scene = long(cx, "0px", 30);
+        let width = scene.cx.update(|window, _| window.viewport_size().width);
+
+        scene.cx.simulate_resize(gpui::size(width, px(300.)));
+        scene.cx.run_until_parked();
+        scene.frame();
+
+        let popup = drawn(&mut scene, "popup-1").unwrap();
+        let row = drawn(&mut scene, "popup-row-32").unwrap();
+        assert_eq!(row.bottom(), popup.bottom() - px(1.));
+    }
+
 }
