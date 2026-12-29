@@ -71,8 +71,7 @@ impl DocumentState {
             .any(|ancestor| is_display_none(&self.tree, &self.style, ancestor))
     }
 
-    /// Opens the popup of `select`, highlighting its selected option, else the first choosable
-    /// one. Returns false for any other node, and for a `select` that is disabled, not in the
+    /// Opens the popup of `select`, highlighting its selected option if it has one. Returns false for any other node, and for a `select` that is disabled, not in the
     /// document or has no box.
     pub fn open_popup(&mut self, select: NodeId) -> bool {
         let usable = self
@@ -85,10 +84,7 @@ impl DocumentState {
         if !usable {
             return false;
         }
-        let highlighted = selected_options(&self.tree, select)
-            .first()
-            .copied()
-            .or_else(|| self.choosable_options(select).first().copied());
+        let highlighted = selected_options(&self.tree, select).first().copied();
         self.set_popup(Some(SelectPopup {
             select,
             highlighted,
@@ -224,14 +220,13 @@ mod tests {
     }
 
     #[rstest]
-    #[case::the_selected_one(Some(1), 1)]
-    #[case::the_first_enabled_one(None, 1)]
-    fn a_popup_opens_on_the_selected_option_else_the_first_enabled_one(
+    #[case::the_selected_one(Some(1), Some(1))]
+    #[case::nothing_when_none_is_selected(None, None)]
+    fn a_popup_opens_on_the_selected_option(
         #[case] selected: Option<usize>,
-        #[case] want: usize,
+        #[case] want: Option<usize>,
     ) {
         let (mut state, select, listed) = page();
-        state.set_attribute(listed[0], "disabled", "").unwrap();
         state.set_selected_index(select, selected);
 
         assert!(state.open_popup(select));
@@ -239,7 +234,7 @@ mod tests {
         let popup = state.tree().popup().unwrap();
         assert_eq!(
             (popup.highlighted, popup.pending),
-            (Some(listed[want]), None)
+            (want.map(|index| listed[index]), None)
         );
     }
 
