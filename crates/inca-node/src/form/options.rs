@@ -127,6 +127,8 @@ pub fn shown_label(tree: &VirtualTree, select: NodeId) -> String {
     tree.popup()
         .filter(|popup| popup.select == select)
         .and_then(|popup| popup.pending)
+        // A script can remove or move the pending option while the popup is open.
+        .filter(|&option| nearest_ancestor_select(tree, option) == Some(select))
         .or_else(|| selected_options(tree, select).first().copied())
         .map_or_else(String::new, |option| option_label(tree, option))
 }
@@ -364,6 +366,7 @@ mod tests {
     #[case::none("<select id=s size=4><option>a</select>", None, "")]
     #[case::pending("<select id=s><option>a<option id=p>b</select>", Some((true, "p")), "b")]
     #[case::only_highlighted("<select id=s><option>a<option id=p>b</select>", Some((false, "p")), "a")]
+    #[case::pending_of_another("<select id=s><option>a</select><select><option id=p>b</select>", Some((true, "p")), "a")]
     fn a_select_shows_the_pending_option_else_the_first_selected(
         #[case] markup: &str,
         #[case] popup: Option<(bool, &str)>,
