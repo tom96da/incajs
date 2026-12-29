@@ -99,13 +99,17 @@ impl VirtualTree {
     /// Settles every `select` whose list of options gained or lost an option since the last call.
     pub(crate) fn settle_selects(&mut self) {
         for (select, selected) in std::mem::take(&mut self.selects_to_settle) {
-            // No selected option arrived and the settled one is still listed and selected, so the
-            // setting algorithm would change nothing.
+            // No selected option arrived, and the settled one is still listed and selected or the
+            // list still needs none, so the setting algorithm would change nothing.
             let settled = !selected
-                && self.settled_selects.get(&select).is_some_and(|&option| {
-                    self.selectedness(option)
-                        && nearest_ancestor_select(self, option) == Some(select)
-                });
+                && match self.settled_selects.get(&select) {
+                    Some(&Some(option)) => {
+                        self.selectedness(option)
+                            && nearest_ancestor_select(self, option) == Some(select)
+                    }
+                    Some(None) => self.get(select).is_some_and(|node| display_size(node) != 1),
+                    None => false,
+                };
             if !settled {
                 settle_select(self, select);
             }
@@ -144,14 +148,16 @@ pub(crate) fn settle_select(tree: &mut VirtualTree, select: NodeId) {
         for &option in earlier {
             tree.set_checkedness(option, false, false);
         }
-        tree.settled_selects.insert(select, last);
+        tree.settled_selects.insert(select, Some(last));
     } else if alone
         && let Some(&first) = list
             .iter()
             .find(|&&option| !is_option_disabled(tree, option))
     {
         tree.set_checkedness(first, true, false);
-        tree.settled_selects.insert(select, first);
+        tree.settled_selects.insert(select, Some(first));
+    } else if !alone {
+        tree.settled_selects.insert(select, None);
     }
 }
 
