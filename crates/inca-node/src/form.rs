@@ -35,6 +35,7 @@ pub use owner::{
     is_submit_button, radio_group, radio_key,
 };
 pub use sanitize::sanitize_value;
+pub(crate) use selectedness::settle_select;
 pub use submission::{
     Implicit, has_activation_behavior, implicit_submission, no_validate, resettable_elements,
     submittable_elements,

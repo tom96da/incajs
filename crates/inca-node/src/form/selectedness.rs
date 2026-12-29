@@ -338,27 +338,6 @@ mod tests {
     }
 
     #[rstest]
-    #[case::size_added(THREE, |tree: &mut VirtualTree, id| {
-        tree.set_attribute(id, "size", "1").unwrap();
-    })]
-    #[case::size_removed(
-        "<select id=s size=4><option id=a><option id=b></select>",
-        |tree: &mut VirtualTree, id| tree.remove_attribute(id, "size").unwrap()
-    )]
-    fn a_change_of_size_runs_no_setting_algorithm(
-        #[case] markup: &str,
-        #[case] write: fn(&mut VirtualTree, NodeId),
-    ) {
-        let mut page = page(markup);
-        let select = page.id("s");
-        page.tree.set_selected_index(select, None);
-
-        write(&mut page.tree, select);
-
-        assert_eq!(selected(&page), "");
-    }
-
-    #[rstest]
     #[case::two_selected(
         "<select id=s multiple><option id=a><option id=b selected><option id=c selected></select>",
         "b"
@@ -375,6 +354,24 @@ mod tests {
         page.tree
             .remove_attribute(page.id("s"), "multiple")
             .unwrap();
+
+        assert_eq!(selected(&page), want);
+    }
+
+    #[rstest]
+    #[case::removed(None, "a")]
+    #[case::of_one(Some("1"), "a")]
+    #[case::of_a_list_box(Some("3"), "")]
+    fn a_write_of_size_settles_an_empty_list_box(#[case] size: Option<&str>, #[case] want: &str) {
+        let mut page = page("<select id=s size=4></select>");
+        let select = page.id("s");
+        let a = option(&mut page.tree, "a", false);
+        page.tree.append_child(select, a).unwrap();
+
+        match size {
+            Some(size) => page.tree.set_attribute(select, "size", size).unwrap(),
+            None => page.tree.remove_attribute(select, "size").unwrap(),
+        }
 
         assert_eq!(selected(&page), want);
     }

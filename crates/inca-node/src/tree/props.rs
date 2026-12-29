@@ -5,12 +5,12 @@
 
 use super::class_list::{CLASS, token_set};
 use super::{AttributeValue, NodeId, TreeError, VirtualTree};
-use crate::form::{InputKind, Touched, input_kind};
+use crate::form::{InputKind, Touched, input_kind, settle_select};
 
 /// The attributes whose writes can change a checkedness, the selectedness of an option or a radio
 /// button group.
-const WATCHED_KEYS: [&str; 7] = [
-    "checked", "name", "type", "form", "id", "selected", "multiple",
+const WATCHED_KEYS: [&str; 8] = [
+    "checked", "name", "type", "form", "id", "selected", "multiple", "size",
 ];
 
 /// What a write of one of [`WATCHED_KEYS`] reads before the write.
@@ -127,6 +127,12 @@ impl VirtualTree {
                     })
                 {
                     self.multiple_removed(node_id);
+                }
+                return;
+            }
+            "size" => {
+                if self.get(node_id).is_some_and(|node| node.is_html("select")) {
+                    settle_select(self, node_id);
                 }
                 return;
             }
