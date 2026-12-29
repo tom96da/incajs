@@ -202,9 +202,12 @@ export async function dev(options: DevOptions): Promise<void> {
   const releaseLock = await acquireDevLock(cwd);
   let stop = (): void => {};
   let stopping = false;
+  // Aborted by every way of stopping, the caller's cancel and the host's own exit.
+  const stopController = new AbortController();
   const stopped = new Promise<void>((resolve) => {
     stop = () => {
       stopping = true;
+      stopController.abort();
       resolve();
     };
   });
@@ -401,7 +404,7 @@ export async function dev(options: DevOptions): Promise<void> {
           runtimeConfig,
           stdout,
           stderr,
-          signal: options.signal,
+          signal: stopController.signal,
           notify: live((payload) => client?.notify("vite", payload)),
           // A full reload needs a fresh Engine/Host, which only the host's
           // own `reload` RPC method gives it. A `"vite"` notification can't.

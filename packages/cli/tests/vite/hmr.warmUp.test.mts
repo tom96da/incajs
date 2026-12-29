@@ -100,6 +100,7 @@ describe("entry warm-up", () => {
     expect(calls.map(({ url, settled }) => ({ url, settled }))).toEqual([
       { url: entry, settled: true },
       { url: "/App.vue", settled: true },
+      { url: "\0plugin-vue:export-helper", settled: true },
     ]);
     expect(errors).toEqual([]);
   }, 20000);
@@ -224,6 +225,25 @@ describe("entry warm-up", () => {
     const { errors } = await startSession(entry, streams);
 
     expect(errors).toEqual([]);
+  }, 20000);
+
+  it("reports a broken module imported through a virtual module", async () => {
+    const { entry, streams, broken } = await makeBrokenImport();
+    await writeFile(entry, `import "virtual:routes";\nexport default 1;\n`);
+    const routing = (): PluginOption[] => [
+      TEST_PLUGINS(),
+      {
+        name: "routes",
+        resolveId: (id) => (id === "virtual:routes" ? "\0routes" : undefined),
+        load: (id) =>
+          id === "\0routes" ? `export default () => import(${JSON.stringify(broken)});` : undefined,
+      },
+    ];
+    const errors: BuildFailure[] = [];
+
+    channels.push(await hmr(options(entry, streams, { onError: (e) => errors.push(e) }), routing));
+
+    expect(errors).toHaveLength(1);
   }, 20000);
 
   it("resolves when local modules import each other", async () => {
