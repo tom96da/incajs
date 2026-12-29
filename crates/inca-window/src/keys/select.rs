@@ -297,6 +297,7 @@ mod tests {
     #[case::space("space")]
     #[case::letter("x")]
     fn a_key_the_popup_has_no_use_for_keeps_it_open(cx: &mut TestAppContext, #[case] key: &str) {
+        let _platform = force_macos(false);
         let mut s = open_at(cx, 3, 1);
 
         s.key(key);
