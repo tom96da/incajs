@@ -213,11 +213,7 @@ impl FocusModel {
     }
 
     fn replay(&self, tree: &VirtualTree, cache: &StyleCache) -> Replay {
-        let focus = self.held_match_focus(tree);
-        let held = self
-            .held()
-            .filter(|&id| self.focusable_after_frame(tree, cache, id, focus));
-        let mut replay = self.replay_from(tree, held);
+        let mut replay = self.replay_start(tree, cache);
         for request in &self.pending {
             self.replay_request(tree, cache, &mut replay, request);
         }
