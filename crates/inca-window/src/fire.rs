@@ -119,7 +119,7 @@ impl EventDispatcher {
     ) -> bool {
         self.turn(window, cx, |window, cx| {
             let payload = &self.prepare(event, start, payload, window);
-            let cut = self.cut_by_disabled_control(event, payload, cx);
+            let cut = self.cut_by_disabled_control(event, start, payload, cx);
             let (canceled, entered) = self.walk(EventTargetId::Node(start), event, payload, &cut);
             if entered {
                 self.drain_observed();
@@ -192,6 +192,7 @@ impl EventDispatcher {
     fn cut_by_disabled_control(
         &self,
         event: &str,
+        start: NodeId,
         payload: &EventPayload,
         cx: &App,
     ) -> Vec<NodeId> {
@@ -210,13 +211,17 @@ impl EventDispatcher {
                 .document
                 .with(|document, id| is_disabled(document.tree(), id), *id)
         };
-        let button = match payload {
-            EventPayload::Mouse(mouse) => Some(mouse.button),
-            _ => None,
+        let targets = match payload {
+            // Where the pointer rests says nothing about a press the window makes.
+            EventPayload::Mouse(mouse) if mouse.simulated => [Some(start), None],
+            EventPayload::Mouse(mouse) => [
+                inca_gpui::mouse_target(cx),
+                inca_gpui::pressed_target(cx, mouse.button),
+            ],
+            _ => [inca_gpui::mouse_target(cx), None],
         };
-        let pressed = button.and_then(|button| inca_gpui::pressed_target(cx, button));
         let mut cut = Vec::new();
-        for start in [inca_gpui::mouse_target(cx), pressed].into_iter().flatten() {
+        for start in targets.into_iter().flatten() {
             let path = self.path_from(start);
             if let Some(button) = path.iter().position(disabled) {
                 cut.extend_from_slice(&path[button..]);

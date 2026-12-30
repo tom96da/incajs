@@ -133,14 +133,23 @@ impl EventDispatcher {
             click_count: 1,
             ..MouseUpEvent::default()
         };
+        let simulated = |mut payload: EventPayload| {
+            if let Some(mouse) = payload.mouse_mut() {
+                mouse.simulated = true;
+            }
+            payload
+        };
+        let click = simulated(click_payload(&up));
         // A simulated release would end the real press and its pointer capture.
         if self.cells.window.with(|window, ()| window.held_buttons, ()) == 0 {
-            self.pointer_down(select, 0, &mouse_down_payload(&down), window, cx);
-            self.pointer_up(select, 0, true, &mouse_up_payload(&up), window, cx);
+            let down = simulated(mouse_down_payload(&down));
+            self.pointer_down(select, 0, &down, window, cx);
+            let up = simulated(mouse_up_payload(&up));
+            self.pointer_up(select, 0, true, &up, window, cx);
         } else {
             self.open_popup_on_press(select, 0, window, cx);
         }
-        self.fire(select, "click", &click_payload(&up), window, cx);
+        self.fire(select, "click", &click, window, cx);
     }
 
     /// Fires `keydown` then `keyup` of `key` at `node`, without `keypress` or a default action.
@@ -478,6 +487,49 @@ mod tests {
             EventSink::a11y_action(&dispatcher, node, A11yRequest::Click, window, cx);
         });
         s.draw();
+    }
+
+    #[gpui::test]
+    fn a_click_on_a_select_runs_every_listener_while_the_pointer_rests_on_a_disabled_control(
+        cx: &mut TestAppContext,
+    ) {
+        let mut s = select_scene(cx, 2);
+        let button = create(&s.cells, "button");
+        disable_with_box(&s.cells, button);
+        append(&s.cells, body_of(&s.cells), button);
+        s.draw();
+        let resting = s
+            .cells
+            .window
+            .with(crate::view::WindowState::layout_of, button)
+            .unwrap()
+            .bounds
+            .center();
+        s.cx.simulate_mouse_move(resting, None, gpui::Modifiers::none());
+        s.draw();
+        s.fake.take();
+        let select = s.select;
+
+        request_click(&mut s, select);
+
+        let cut: Vec<_> = s
+            .walks()
+            .into_iter()
+            .flat_map(|walked| walked.cut)
+            .collect();
+        assert!(cut.is_empty(), "{cut:?}");
+    }
+
+    /// Makes `button` a disabled control with a box.
+    fn disable_with_box(cells: &crate::Cells, button: NodeId) {
+        cells.document.with_mut(
+            |document, button| {
+                for (name, value) in [("style", "width: 100px; height: 20px"), ("disabled", "")] {
+                    document.set_attribute(button, name, value).unwrap();
+                }
+            },
+            button,
+        );
     }
 
     #[gpui::test]

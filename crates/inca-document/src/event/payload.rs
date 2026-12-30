@@ -114,6 +114,9 @@ pub struct MousePayload {
     /// `relatedTarget`: the node the pointer came from for `mouseover`
     /// and `mouseenter`, the node it went to for `mouseout` and `mouseleave`.
     pub related_target: Option<NodeId>,
+    /// Set for a press the window makes itself, which has no target but the event's own, wherever
+    /// the pointer is.
+    pub simulated: bool,
 }
 
 /// The `button` of a pointer event that is about no button: it reads -1.
@@ -149,6 +152,7 @@ impl MousePayload {
             modifiers,
             pointer: None,
             related_target: None,
+            simulated: false,
         }
     }
 
