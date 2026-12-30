@@ -4,6 +4,8 @@
 //! The type-ahead of a `select`: the search text that typed characters build, and the option it
 //! matches.
 
+use std::collections::HashSet;
+
 use std::time::{Duration, Instant};
 
 use gpui::{App, Keystroke};
@@ -67,7 +69,8 @@ pub(super) fn search_option(
 ) -> Option<NodeId> {
     let tree = document.tree();
     let list = options(tree, select);
-    let shown = shown_only.then(|| document.choosable_options(select));
+    let shown: Option<HashSet<NodeId>> =
+        shown_only.then(|| document.choosable_options(select).into_iter().collect());
     let search = search.to_ascii_lowercase();
     let first = search.chars().next()?;
     let (needle, skipped) = if search.chars().all(|typed| typed == first) {
