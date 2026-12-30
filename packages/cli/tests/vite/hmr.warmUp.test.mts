@@ -267,6 +267,22 @@ describe("entry warm-up", () => {
     expect(errors).toHaveLength(1);
   }, 20000);
 
+  it("does not report a broken import again after a file it never loads appears", async () => {
+    const { entry, streams, broken } = await makeBrokenImport();
+    await fsLag();
+    const { errors, notified, runner } = await startSession(entry, streams);
+    await fsLag();
+    const unrelated = path.join(path.dirname(entry), "notes.md");
+
+    await writeFile(unrelated, "# notes\n");
+    // No event follows, so the wait is a bounded one.
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await expect(runner.import(broken)).rejects.toThrow("broken.mts");
+
+    expect(notified).not.toContainEqual(expect.objectContaining({ event: "file-changed" }));
+    expect(errors).toHaveLength(1);
+  }, 30000);
+
   it("reports a failure again at the host's second fetch of it", async () => {
     const { entry, streams, broken } = await makeBrokenImport();
     const { errors, runner } = await startSession(entry, streams);

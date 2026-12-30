@@ -399,7 +399,10 @@ function fileChangedPlugins(
         order: "post",
         handler(options) {
           const verdict = verdicts.get(options);
-          if (verdict === "same" || (verdict === "unseen" && !options.modules.length)) return [];
+          // A creation that no module depends on can be a replayed write of an unloaded file.
+          const unused =
+            !options.modules.length && (verdict === "unseen" || options.type === "create");
+          if (verdict === "same" || unused) return [];
 
           changed.current = { file: options.file, at: Date.now() };
           reported.clear();
