@@ -36,7 +36,8 @@ pub(super) fn select(
 }
 
 /// Clicks the `select` `node` unless its popup is open, moves the highlight of the popup to
-/// `option` and presses Enter.
+/// `option` and presses Enter. A request that cannot reach `option` closes the popup and chooses
+/// nothing.
 pub(crate) fn choose(
     window: WindowHandle<HostedApp>,
     cx: &mut App,
@@ -44,7 +45,7 @@ pub(crate) fn choose(
     option: NodeId,
 ) -> Result<(), Failure> {
     settle(window, cx)?;
-    let list = window
+    let count = window
         .update(cx, |app, _, _| {
             app.session.host.document.with(
                 |document, (node, option)| {
@@ -58,7 +59,7 @@ pub(crate) fn choose(
                             "node {option} is not an enabled option of node {node}"
                         ));
                     }
-                    Ok(list)
+                    Ok(list.len())
                 },
                 (node, option),
             )
@@ -70,45 +71,59 @@ pub(crate) fn choose(
         click_node(window, cx, node)?;
         settle(window, cx)?;
     }
-    let Some(popup) = popup_of(window, cx, node)? else {
+    if popup_of(window, cx, node)?.is_none() {
         return Err(invalid(format!("the popup of node {node} did not open")));
-    };
-    let choosable = window
+    }
+    // A frame callback of the page runs at each press and can change the list, so each key is
+    // decided on the list as it is then. The bound ends the walk on a list that keeps changing.
+    for _ in 0..=2 * count {
+        let Some(key) = next_key(window, cx, node, option)? else {
+            break;
+        };
+        press(window, cx, key)?;
+        if key == "enter" {
+            return Ok(());
+        }
+    }
+    let dispatcher = window
+        .update(cx, |app, _, _| app.session.dispatcher.clone())
+        .map_err(closed)?;
+    AnyWindowHandle::from(window)
+        .update(cx, |_, window, cx| dispatcher.dismiss_popup(window, cx))
+        .map_err(closed)?;
+    settle(window, cx)?;
+    Err(invalid(format!("node {option} cannot be highlighted")))
+}
+
+/// The next key toward `option` in the open popup of `node`, Enter once it is highlighted. `None`
+/// when the popup closed or `option` can no longer be chosen.
+fn next_key(
+    window: WindowHandle<HostedApp>,
+    cx: &mut App,
+    node: NodeId,
+    option: NodeId,
+) -> Result<Option<&'static str>, Failure> {
+    window
         .update(cx, |app, _, _| {
             app.session.host.document.with(
-                |document, (node, option)| document.choosable_options(node).contains(&option),
+                |document, (node, option)| {
+                    let tree = document.tree();
+                    let popup = tree.popup().filter(|popup| popup.select == node)?;
+                    if !document.choosable_options(node).contains(&option) {
+                        return None;
+                    }
+                    if popup.highlighted == Some(option) {
+                        return Some("enter");
+                    }
+                    let list = options(tree, node);
+                    let position = |id| list.iter().position(|&item| Some(item) == id);
+                    let down = position(Some(option)) > position(popup.highlighted);
+                    Some(if down { "down" } else { "up" })
+                },
                 (node, option),
             )
         })
-        .map_err(closed)?;
-    if !choosable {
-        // Off macOS, Escape chooses the option that an earlier key left pending.
-        if popup.pending.is_none() {
-            press(window, cx, "escape")?;
-        }
-        return Err(unreachable_option(option));
-    }
-    let position = |id| list.iter().position(|&item| Some(item) == id);
-    // One direction for the whole walk, so it ends at an edge of the list at the latest.
-    let arrow = if position(Some(option)) > position(popup.highlighted) {
-        "down"
-    } else {
-        "up"
-    };
-    let mut highlighted = popup.highlighted;
-    while highlighted != Some(option) {
-        press(window, cx, arrow)?;
-        let next = popup_of(window, cx, node)?.and_then(|popup| popup.highlighted);
-        if next.is_none() || next == highlighted {
-            return Err(unreachable_option(option));
-        }
-        highlighted = next;
-    }
-    press(window, cx, "enter")
-}
-
-fn unreachable_option(option: NodeId) -> Failure {
-    invalid(format!("node {option} cannot be highlighted"))
+        .map_err(closed)
 }
 
 /// The open popup of the `select` `node`, if it has one.
@@ -307,10 +322,60 @@ mod tests {
         assert_eq!(log_of(cx, window), "");
     }
 
+    /// The open popup of the `select` of [`SELECT`], if it has one.
+    fn popup_state(
+        cx: &mut TestAppContext,
+        window: WindowHandle<HostedApp>,
+    ) -> Option<inca_node::SelectPopup> {
+        let node = serde_json::from_value(json!(id_of(cx, window, "select"))).unwrap();
+        cx.update(|cx| super::popup_of(window, cx, node).ok().flatten())
+    }
+
+    #[gpui::test]
+    fn select_follows_options_that_the_opening_press_reorders(cx: &mut TestAppContext) {
+        let reorder = "__inca_test_add__(select, 'mousedown', () => n.insertBefore(select, c, a));";
+        let (window, sender, capturing) = scene(cx, &[SELECT, reorder]);
+
+        choose(cx, &sender, window, "select", "c");
+
+        assert_eq!(written(&capturing), [null_result(1)]);
+        assert_eq!(selected(cx, window), "c");
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::after_one_frame(1)]
+    #[case::at_the_first_arrow(3)]
+    #[case::after_the_first_arrow(4)]
+    #[case::after_the_choice(8)]
+    fn select_answers_what_it_chose_of_an_option_hidden_during_the_request(
+        cx: &mut TestAppContext,
+        #[case] frames: u32,
+    ) {
+        let hide = format!(
+            r"
+            let left = {frames};
+            const tick = () => {{
+                if (--left) requestAnimationFrame(tick);
+                else n.setStyle(c, 'display', 'none');
+            }};
+            __inca_test_add__(select, 'mousedown', () => requestAnimationFrame(tick));
+            "
+        );
+        let (window, sender, capturing) = scene(cx, &[SELECT, &hide]);
+
+        choose(cx, &sender, window, "select", "c");
+
+        let succeeded = written(&capturing) == [null_result(1)];
+        assert_eq!(selected(cx, window) == "c", succeeded);
+        assert_eq!(popup_state(cx, window), None);
+    }
+
     #[gpui::test]
     fn select_on_a_hidden_option_closes_the_popup(cx: &mut TestAppContext) {
         let (window, sender, capturing) = scene(cx, &[SELECT]);
         choose(cx, &sender, window, "select", "d");
+        assert_eq!(popup_state(cx, window), None);
         capturing.clear();
 
         choose(cx, &sender, window, "select", "c");

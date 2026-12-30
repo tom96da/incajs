@@ -49,6 +49,11 @@ impl EventDispatcher {
         }
     }
 
+    /// Closes the open popup and chooses nothing.
+    pub fn dismiss_popup(&self, window: &mut Window, cx: &mut App) {
+        self.close_popup_and_fire(Close::Nothing, window, cx);
+    }
+
     /// Closes the open popup, and fires `input` and `change` for the option it chose. Returns what
     /// it chose.
     pub(crate) fn close_popup_and_fire(
