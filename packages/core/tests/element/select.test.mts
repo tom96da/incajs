@@ -204,6 +204,23 @@ describe("an edit of the options", () => {
   });
 });
 
+describe("a collection of a select", () => {
+  it.each(["options", "selectedOptions", "labels"] as const)(
+    "%s keeps the select",
+    async (name) => {
+      const [collection, id] = (() => {
+        const select = createElementNode("select") as HTMLSelectElement;
+        return [select[name], select.__node_id];
+      })();
+
+      await collectSentinel();
+
+      expect(collection).toBeDefined();
+      expect(nodeOf(id)?.__node_id).toBe(id);
+    },
+  );
+});
+
 describe("the members of a select", () => {
   it("iterate the options", () => {
     const select = createElementNode("select") as HTMLSelectElement;

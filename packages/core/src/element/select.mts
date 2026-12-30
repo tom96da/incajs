@@ -168,9 +168,9 @@ export function selectMembers(builders: HandleBuilders): object {
       const select = self(this);
       let found = selected.get(select);
       if (!found) {
-        const id = select.__node_id;
+        // The read goes through the handle, so the collection keeps its `select` alive.
         found = htmlCollectionOver(
-          itemsOver(builders, () => native().selectedOptions(id)),
+          itemsOver(builders, () => native().selectedOptions(select.__node_id)),
         ) as HTMLCollectionOf<HTMLOptionElement>;
         selected.set(select, found);
       }
@@ -180,10 +180,9 @@ export function selectMembers(builders: HandleBuilders): object {
       const select = self(this);
       let found = labels.get(select);
       if (!found) {
-        const id = select.__node_id;
         found = nodeListOf(() =>
           native()
-            .selectLabels(id)
+            .selectLabels(select.__node_id)
             .map((label) => builders.node(label) as HTMLElement),
         );
         labels.set(select, found);
