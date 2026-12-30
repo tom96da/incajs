@@ -17,7 +17,7 @@ use inca_document::{
 };
 use inca_jsenv::{OwnProperties, required_prototype};
 use inca_node::NodeId;
-use inca_node::form::{form_owner, option_value, options, selected_options};
+use inca_node::form::{form_owner, indexed_options, option_value, options, selected_options};
 
 use super::reflect::install_reflections;
 use super::validation::{ValidationTarget, install_validation_members, is_live};
@@ -69,7 +69,7 @@ impl OwnProperties for SelectHandle {
 
     fn own_property_names<'js>(&self, object: &Object<'js>) -> JsResult<Vec<Atom<'js>>> {
         let length = self.host.document.with(
-            |document, node| options(document.tree(), node).len(),
+            |document, node| indexed_options(document.tree(), node).len(),
             self.node,
         );
         (0..saturated(length))
@@ -141,7 +141,7 @@ pub(crate) fn install_select_members(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult
                 return Ok(0);
             }
             Ok(saturated(host.document.with(
-                |document, node| options(document.tree(), node).len(),
+                |document, node| indexed_options(document.tree(), node).len(),
                 node,
             )))
         },

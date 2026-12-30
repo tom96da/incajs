@@ -3,6 +3,9 @@
 
 //! The options of a `select`, the ones it has selected and the text they show.
 
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use super::kind::input_kind;
 use crate::tree::{AttributeValue, NodeId, NodeKind, VirtualNode, VirtualTree, parse_wide_integer};
 
@@ -13,6 +16,29 @@ pub fn options(tree: &VirtualTree, id: NodeId) -> Vec<NodeId> {
     let mut list = list_items(tree, id);
     list.retain(|&item| tree.get(item).is_some_and(|node| node.is_html("option")));
     list
+}
+
+/// The lists [`indexed_options`] read, all of one generation of the tree.
+#[derive(Debug, Default)]
+pub(crate) struct OptionLists {
+    generation: u64,
+    lists: HashMap<NodeId, Rc<[NodeId]>>,
+}
+
+/// [`options`], kept until the tree changes, so that reading a list item by item walks it once.
+/// Only for a reader between edits, since an edit can change the list before it counts itself.
+#[must_use]
+pub fn indexed_options(tree: &VirtualTree, id: NodeId) -> Rc<[NodeId]> {
+    let mut kept = tree.option_lists.borrow_mut();
+    if kept.generation != tree.generation() {
+        kept.generation = tree.generation();
+        kept.lists.clear();
+    }
+    Rc::clone(
+        kept.lists
+            .entry(id)
+            .or_insert_with(|| options(tree, id).into()),
+    )
 }
 
 /// The options of the `select` `id`, the `optgroup`s that group them and the `hr`s between them,
@@ -185,12 +211,13 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::{
-        display_size, is_checked, is_selected, list_items, option_index, option_label, option_text,
-        option_value, options, selected_options, shown_label,
+        display_size, indexed_options, is_checked, is_selected, list_items, option_index,
+        option_label, option_text, option_value, options, selected_options, shown_label,
     };
     use crate::tests::{Fixture, children, page, parsed};
-    use crate::tree::SelectPopup;
+    use crate::tree::{SelectPopup, VirtualTree};
     use rstest::rstest;
+    use std::rc::Rc;
 
     #[rstest]
     #[case::default("<select></select>", 1)]
@@ -427,5 +454,29 @@ mod tests {
 
         assert!(is_selected(&tree, option));
         assert!(!selected_options(&tree, select).contains(&option));
+    }
+
+    #[test]
+    fn indexed_options_follow_an_edit_of_the_tree() {
+        let mut tree = VirtualTree::new();
+        let select = tree.create_node("select").unwrap();
+        let [first, second] = [(); 2].map(|()| tree.create_node("option").unwrap());
+        tree.append_child(select, first).unwrap();
+        let before = indexed_options(&tree, select);
+
+        tree.append_child(select, second).unwrap();
+
+        assert_eq!(*before, [first]);
+        assert_eq!(*indexed_options(&tree, select), [first, second]);
+    }
+
+    #[test]
+    fn indexed_options_of_an_unchanged_tree_are_the_same_list() {
+        let mut tree = VirtualTree::new();
+        let select = tree.create_node("select").unwrap();
+
+        let [once, again] = [(); 2].map(|()| indexed_options(&tree, select));
+
+        assert!(Rc::ptr_eq(&once, &again));
     }
 }

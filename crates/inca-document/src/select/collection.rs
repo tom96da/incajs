@@ -3,7 +3,7 @@
 
 //! The algorithms of `HTMLOptionsCollection` over the list of options of a `select`.
 
-use inca_node::form::options;
+use inca_node::form::{indexed_options, options};
 use inca_node::{InsertArg, NodeId, Placed, Placement, TreeError, VirtualNode};
 
 use crate::{DocumentState, View};
@@ -46,7 +46,7 @@ impl DocumentState {
     /// The option of `select` at `index`.
     #[must_use]
     pub fn option_at(&self, select: NodeId, index: usize) -> Option<NodeId> {
-        options(&self.tree, select).get(index).copied()
+        indexed_options(&self.tree, select).get(index).copied()
     }
 
     /// The first option of `select` whose `id` or `name` is `name`. An empty `name` matches none.

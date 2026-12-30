@@ -9,6 +9,7 @@ use std::fmt;
 use std::hash::{BuildHasherDefault, Hasher};
 
 use super::{NodeId, VirtualNode, state};
+use crate::form::OptionLists;
 use crate::form::{SettledGroup, ValidityMemo};
 
 /// How a [`VirtualTree`] operation fails. Returned as a `Result`, so a caller can turn it into whatever
@@ -139,6 +140,8 @@ pub struct VirtualTree {
     /// The validity of the nodes of one generation, behind a cell since the matcher reads the
     /// tree by shared reference.
     pub(crate) validity: std::cell::RefCell<ValidityMemo>,
+    /// The option lists of one generation, behind a cell for the same reason.
+    pub(crate) option_lists: std::cell::RefCell<OptionLists>,
     /// How many times a form owner was looked up by the id a `form` attribute names, which walks
     /// the tree.
     #[cfg(test)]
