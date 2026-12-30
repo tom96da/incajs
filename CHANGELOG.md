@@ -10,6 +10,11 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Added
+
+- a `select` opens a popup to choose an option ([f33700df](https://github.com/tom96da/incajs/commit/f33700df))
+- `:open` matches an open `details` or `dialog` and a `select` whose popup is open ([f33700df](https://github.com/tom96da/incajs/commit/f33700df))
+
 ### Fixed
 
 - a control that a class, style sheet or state change shows takes Tab and `focus()` at once ([4e93e7d2](https://github.com/tom96da/incajs/commit/4e93e7d2))
