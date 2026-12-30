@@ -87,7 +87,7 @@ impl EventDispatcher {
             self.a11y_press_select(node, window, cx);
         } else if let Some(select) = owner {
             if self.popup().is_none_or(|popup| popup.select != select) {
-                self.a11y_focus_select(select, window);
+                self.a11y_focus_select(select, window, cx);
                 self.fire(select, "click", &click, window, cx);
                 // The `click` listener may have removed or disabled the option.
                 if !self.a11y_supports(node, AccessibleAction::Click) {
@@ -100,7 +100,11 @@ impl EventDispatcher {
         }
     }
 
-    fn a11y_focus_select(&self, select: NodeId, window: &mut Window) {
+    /// Focuses `select`, after the open popup of another one has chosen its pending option.
+    fn a11y_focus_select(&self, select: NodeId, window: &mut Window, cx: &mut App) {
+        if self.popup().is_some_and(|popup| popup.select != select) {
+            self.close_popup_and_fire(Close::Pending, window, cx);
+        }
         self.cells.document.with_mut(
             |document, select| document.request_focus_visible(select, true, true),
             select,
@@ -111,11 +115,8 @@ impl EventDispatcher {
     /// Runs a primary press and release at the center of the box of `select`, then its click.
     /// While a button is held, the popup opens or closes without the press.
     fn a11y_press_select(&self, select: NodeId, window: &mut Window, cx: &mut App) {
-        if self.popup().is_some_and(|popup| popup.select != select) {
-            self.close_popup_and_fire(Close::Pending, window, cx);
-        }
         // A canceled `mousedown` leaves the press without its focus.
-        self.a11y_focus_select(select, window);
+        self.a11y_focus_select(select, window, cx);
         let position = self
             .cells
             .window
@@ -518,6 +519,44 @@ mod tests {
             .flat_map(|walked| walked.cut)
             .collect();
         assert!(cut.is_empty(), "{cut:?}");
+    }
+
+    #[gpui::test]
+    fn a_click_on_an_option_of_another_select_chooses_in_the_open_popup_first(
+        cx: &mut TestAppContext,
+    ) {
+        let mut s = select_scene(cx, 2);
+        let body = body_of(&s.cells);
+        let other = create(&s.cells, "select");
+        append(&s.cells, body, other);
+        let option = create(&s.cells, "option");
+        append(&s.cells, other, option);
+        s.draw();
+        let open = s.select;
+        request_click(&mut s, open);
+        let pending = s.options[1];
+        s.cells.document.with_mut(
+            |document, pending| {
+                document.highlight(pending, true);
+            },
+            pending,
+        );
+        s.fake.take();
+
+        request_click(&mut s, option);
+
+        let fired: Vec<_> = s
+            .fake
+            .take()
+            .into_iter()
+            .filter(|walked| matches!(walked.name.as_str(), "input" | "change" | "click"))
+            .map(|walked| (walked.name, walked.target))
+            .collect();
+        let at = |name: &str, node| (name.to_owned(), EventTargetId::Node(node));
+        assert_eq!(
+            fired,
+            [at("input", open), at("change", open), at("click", other)]
+        );
     }
 
     /// Makes `button` a disabled control with a box.
