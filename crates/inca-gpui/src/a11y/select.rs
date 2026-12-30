@@ -46,22 +46,24 @@ struct Member {
     children: Vec<Member>,
 }
 
-/// The options and option groups below `parent`. `node_of` gives each its platform node.
+/// The options and option groups below `parent`, without those of a `select` that `parent` owns.
+/// `node_of` gives each its platform node.
 fn members(
     tree: &AccessibilityTree,
     parent: NodeId,
+    is_select: &impl Fn(NodeId) -> bool,
     node_of: &impl Fn(NodeId) -> Option<accesskit::Node>,
 ) -> Vec<Member> {
     let Some(entry) = tree.node(parent) else {
         return Vec::new();
     };
     let mut found = Vec::new();
-    for &id in &entry.children {
+    for &id in entry.children.iter().filter(|&&id| !is_select(id)) {
         let role = match tree.node(id).map(|child| &child.content) {
             Some(Content::Element(data)) => data.role,
             _ => None,
         };
-        let below = || members(tree, id, node_of);
+        let below = || members(tree, id, is_select, node_of);
         match (role, node_of(id)) {
             (Some(Role::Option), Some(node)) => found.push(Member {
                 id,
@@ -197,7 +199,13 @@ fn member_node(
 
 /// The options and groups of the `select` `id`.
 fn select_members(frame: &A11yFrame, id: NodeId) -> Vec<Member> {
-    members(frame.tree, id, &|member| {
+    let is_select = |member| {
+        frame
+            .reads
+            .get(&member)
+            .is_some_and(|read| read.2.is_some())
+    };
+    members(frame.tree, id, &is_select, &|member| {
         let Content::Element(data) = &frame.tree.node(member)?.content else {
             return None;
         };
@@ -459,5 +467,28 @@ mod tests {
         let reads = node_reads(&page.document, &page.tree, &page.spec);
 
         assert!(reads[&page.id("selectb")].2.is_some());
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::owner_first(true)]
+    #[case::owned_first(false)]
+    fn an_owner_lists_no_option_of_an_owned_select(
+        _: &mut TestAppContext,
+        #[case] owner_first: bool,
+    ) {
+        let page = owning_page(owner_first);
+        let reads = node_reads(&page.document, &page.tree, &page.spec);
+        let frame = A11yFrame {
+            tree: &page.tree,
+            reads: &reads,
+            scale: 1.0,
+            ids: Rc::default(),
+        };
+
+        let got = select_members(&frame, page.id("select"));
+
+        let got: Vec<NodeId> = got.iter().map(|member| member.id).collect();
+        assert_eq!(got, [page.id("option1")]);
     }
 }
