@@ -235,6 +235,7 @@ impl DocumentState {
     /// Frees `node_id` with its subtree, moves the Tab start off it and drops the state of the
     /// freed nodes in `view` and in the document, their listeners included.
     pub fn destroy_node(&mut self, view: &mut dyn View, node_id: NodeId) -> Released {
+        self.drop_popup_in(node_id);
         let before = self.tree.preceding(node_id);
         self.move_tab_start(node_id, before);
         let taking = self.taking(&[node_id]);
@@ -287,6 +288,7 @@ pub(crate) fn settle(state: &mut DocumentState, view: &dyn View, removals: &[Rem
         if removal.attached {
             state.drop_focus_in(removal.id);
             state.move_tab_start(removal.id, removal.before);
+            state.drop_popup_in(removal.id);
             for node in state.tree.subtree_with_content(removal.id) {
                 state.history.forget(node);
             }

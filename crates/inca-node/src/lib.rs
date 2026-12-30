@@ -15,8 +15,8 @@ pub use input_text::{LineBreaks, normalized, pasted, sanitized, typed};
 pub use tree::{
     AlignSpec, AppearanceSpec, AttributeValue, CheckedChanges, ClassListError, ControlState,
     DisplaySpec, FlexDirectionSpec, InsertArg, Inserted, Insertion, Link, NodeId, NodeKind,
-    OutlineStyleSpec, OverflowSpec, Placed, Placement, Removal, STYLE_KEYS, StyleKey, StyleMap,
-    TreeError, ValueKind, VirtualNode, VirtualTree, VisibilitySpec, valid_attribute_name,
+    OutlineStyleSpec, OverflowSpec, Placed, Placement, Removal, STYLE_KEYS, SelectPopup, StyleKey,
+    StyleMap, TreeError, ValueKind, VirtualNode, VirtualTree, VisibilitySpec, valid_attribute_name,
 };
 
 #[cfg(test)]

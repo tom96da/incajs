@@ -47,7 +47,7 @@ pub fn is_disabled(tree: &VirtualTree, id: NodeId) -> bool {
 
 /// Whether the `option` `id` is disabled: it has `disabled`, or its nearest `optgroup` above it
 /// has, with no `select`, `hr`, `datalist` or `option` between them.
-pub(crate) fn is_option_disabled(tree: &VirtualTree, id: NodeId) -> bool {
+pub fn is_option_disabled(tree: &VirtualTree, id: NodeId) -> bool {
     tree.get(id).is_some_and(|option| has(option, "disabled"))
         || tree
             .ancestors(id)

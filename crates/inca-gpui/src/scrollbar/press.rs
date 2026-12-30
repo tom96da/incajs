@@ -82,7 +82,10 @@ fn press<E: EventSink>(ctx: &Ctx<E>, event: &MouseDownEvent, window: &mut Window
         }
         return;
     }
-    mark_target(cx, ctx.id);
+    // A bar with no sink, that of a popup, leaves its node out of the mouse target.
+    if ctx.sink.is_some() {
+        mark_target(cx, ctx.id);
+    }
     let drag = ctx
         .drag_at(event.position)
         .filter(|_| event.button == MouseButton::Left);
@@ -131,8 +134,12 @@ fn release<E: EventSink>(ctx: &Ctx<E>, event: &MouseUpEvent, window: &mut Window
             ctx.end_drag(window, cx);
         }
         cx.stop_propagation();
-    } else if ctx.sink.is_some() && ctx.over_bar(window) {
-        mark_target(cx, ctx.id);
+    } else if ctx.over_bar(window) {
+        if ctx.sink.is_some() {
+            mark_target(cx, ctx.id);
+        } else {
+            cx.stop_propagation();
+        }
     }
 }
 
@@ -142,9 +149,14 @@ fn movement<E: EventSink>(ctx: &Ctx<E>, event: &MouseMoveEvent, window: &mut Win
             .update(cx, |state, _| state.pressed_on_bar = false);
     }
     ctx.drag_move(event, window, cx);
-    if let Some(sink) = &ctx.sink
-        && sync_over_bar(ctx, Some(event.position), window, cx)
-    {
+    let Some(sink) = &ctx.sink else {
+        // The bar's box hides the popup's own, whose listener would stop the move here.
+        if ctx.over_bar(window) || ctx.state.read(cx).drag.is_some() {
+            cx.stop_propagation();
+        }
+        return;
+    };
+    if sync_over_bar(ctx, Some(event.position), window, cx) {
         move_over(sink, ctx.id, window, cx);
     }
 }

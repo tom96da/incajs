@@ -126,6 +126,12 @@ pub struct VirtualTree {
     pub(crate) checked_radios: HashMap<NodeId, SettledGroup>,
     /// The radio button groups and Radios whose checkedness changed since the last drain.
     pub(super) checked_changes: state::CheckedChanges,
+    /// The `select`s whose list of options gained or lost an option since the last settle, each
+    /// with whether a selected option is among the noted ones.
+    pub(crate) selects_to_settle: Vec<(NodeId, bool)>,
+    /// The `select`s the last settle left with one selected option, each with that option, and
+    /// those it left with none where the display size asks for none.
+    pub(crate) settled_selects: HashMap<NodeId, Option<NodeId>>,
     /// Bumped by every change to a node, a link or the document, so a cache built from the tree
     /// can tell that it is stale.
     pub(super) generation: u64,

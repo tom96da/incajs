@@ -126,6 +126,7 @@ tree and its style.
 - the event model: the event vocabulary and payloads as plain data, event targets, the listener
   registry, the signals and the dispatch algorithm, and key codes;
 - activation, and the submission and reset state of a form;
+- the operations on a `select`, its popup and its options;
 - the text-control model: value, selection, composition, edit operations, the undo history and the
   queued selection events;
 - the warnings: the sink, the rules for the style warnings it receives, and the line of an invalid
@@ -192,6 +193,7 @@ document model.
 - outlines;
 - scrollbars;
 - text input drawing and its layout of stops and caret;
+- drawing a `select` and its popup;
 - recording each drawn box as plain geometry;
 - the platform accessibility tree: a platform node for each node of the accessibility tree, the text
   runs of text controls, and the actions it receives turned into plain requests;
@@ -209,7 +211,9 @@ document model.
 actions, and the state that lives with a `gpui` window.
 
 **Owns**:
-- hover;
+- hover, and holding it while a popup is open;
+- the popup of a `select`: the buttons pressed over it, the rows it shows and the key that closed
+  it;
 - pointer capture and held buttons: applying the capture request of the document at the next
   pointer event, and the active capture;
 - clicks and their counts;

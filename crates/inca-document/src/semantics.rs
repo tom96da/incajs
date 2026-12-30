@@ -42,5 +42,5 @@ pub use roles::{HtmlRole, Role};
 pub use states::{Current, Invalid, States, Toggle};
 pub use tab_index::TabIndex;
 
-pub(crate) use hidden::hidden_from_rendering;
+pub(crate) use hidden::{hidden_from_rendering, not_laid_out};
 pub(crate) use tab_index::takes_focus_by_default;

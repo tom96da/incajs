@@ -187,8 +187,8 @@ fn at_rule_name(source: &str) -> &str {
 }
 
 impl StyleSheet {
-    /// The user agent sheet: the focus ring, and the appearance, margins and ring offset of a
-    /// checkbox and a radio button. Measured in Chromium 153.
+    /// The user agent sheet: the focus ring, the appearance, margins and ring offset of a
+    /// checkbox and a radio button, and the look of a `select`. Measured in Chromium 153.
     pub(crate) fn user_agent() -> Self {
         Self::parse(concat!(
             ":focus-visible { outline: 1px auto #101010 }\n",
@@ -198,7 +198,9 @@ impl StyleSheet {
             "margin-bottom: 3px; margin-left: 4px }\n",
             "input[type=radio i] { margin-top: 3px; margin-right: 3px; ",
             "margin-bottom: 0px; margin-left: 5px }\n",
-            "input:is([type=checkbox i], [type=radio i]):focus-visible { outline-offset: 2px }",
+            "input:is([type=checkbox i], [type=radio i]):focus-visible { outline-offset: 2px }\n",
+            "select { appearance: auto; font-size: 13.333333px }\n",
+            "select:disabled { color: rgb(128, 128, 128); opacity: 0.7 }",
         ))
         .0
     }

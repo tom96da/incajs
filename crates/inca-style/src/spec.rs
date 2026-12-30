@@ -20,6 +20,7 @@ mod number;
 mod outline;
 mod parse;
 mod scroll;
+mod select;
 mod toggle;
 
 pub use build::{
@@ -33,6 +34,7 @@ pub(crate) use keys::{css_declaration, unknown_key_warning};
 pub use outline::OutlineSpec;
 pub use parse::{AutoColorSpec, ColorSpec, EdgesSpec, LengthSpec, StyleSpec, declared_window_size};
 pub use scroll::{WheelAxes, is_scroll_container, wheel_axes};
+pub use select::{PopupRow, PopupSpec, RowKind, SelectSpec};
 pub use toggle::{CONTROL_PX, ToggleKind, ToggleSpec};
 
 pub use inca_node::tree::{

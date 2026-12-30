@@ -3,6 +3,7 @@
 
 //! Cloning a node.
 
+use super::node::CheckState;
 use super::{NodeId, NodeKind, TreeError, VirtualTree};
 
 impl VirtualTree {
@@ -43,7 +44,15 @@ impl VirtualTree {
                         node.classes.clone(),
                         node.style_props.clone(),
                     );
-                    let check = node.control.as_ref().map_or_default(|state| state.check);
+                    // An `option` copy starts from its attribute, as a new option does.
+                    let check = if node.is_html("option") {
+                        CheckState {
+                            checked: node.attributes.contains_key("selected"),
+                            ..CheckState::default()
+                        }
+                    } else {
+                        node.control.as_ref().map_or_default(|state| state.check)
+                    };
                     let copy = if kind == NodeKind::Element {
                         self.create_element(namespace, prefix, tag)?
                     } else {
@@ -346,6 +355,21 @@ mod tests {
         tree.set_attribute(copy, "checked", "").unwrap();
 
         assert!(!tree.checkedness(copy));
+    }
+
+    #[rstest]
+    #[case::selected_by_its_attribute(true)]
+    #[case::dirty_and_unselected(false)]
+    fn a_copy_of_an_option_takes_the_selectedness_of_its_attribute(#[case] written: bool) {
+        let mut tree = VirtualTree::new();
+        let option = node(&mut tree, "option");
+        tree.set_attribute(option, "selected", "").unwrap();
+        tree.set_selectedness(option, written, true);
+
+        let copy = tree.clone_subtree(option, true).unwrap()[0].1;
+
+        assert!(tree.selectedness(copy));
+        assert!(!tree.has_dirty_checkedness(copy));
     }
 
     #[test]

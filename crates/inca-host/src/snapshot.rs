@@ -199,7 +199,8 @@ pub fn nearest_bounds(
     for ancestor in tree.ancestors(id) {
         let node = tree.get(ancestor)?;
         // A box left from the last frame would place a node moved out of the drawn tree since.
-        if !is_drawn_kind(node) || (ancestor != id && node.text_control().is_some()) {
+        let childless = node.text_control().is_some() || node.is_html("select");
+        if !is_drawn_kind(node) || (ancestor != id && childless) {
             return None;
         }
         path.push(ancestor);
@@ -218,7 +219,10 @@ fn node(
     let source = document.tree().get(spec.id)?;
     let (text, role, name, description, states) = match &spec.tag {
         ElementTag::Text(content) => (Some(content.to_string()), None, None, None, None),
-        ElementTag::Container | ElementTag::TextControl { .. } | ElementTag::Toggle(_) => (
+        ElementTag::Container
+        | ElementTag::TextControl { .. }
+        | ElementTag::Toggle(_)
+        | ElementTag::Select(_) => (
             None,
             document.role(spec.id).map(|role| role.as_str().to_owned()),
             Some(document.accessible_name(spec.id)),
@@ -400,6 +404,30 @@ mod tests {
 
         assert_eq!(snap.bounds, unit(input));
         assert_eq!(snap.text, None);
+    }
+
+    #[test]
+    fn a_select_snapshots_as_a_combobox_without_option_nodes() {
+        let (_, node) = snapshot_of_one(
+            "select",
+            |tree, id| {
+                tree.set_attribute(id, "aria-label", "fruit").unwrap();
+                tree.set_attribute(id, "required", "").unwrap();
+                add(tree, id, "option");
+            },
+            &mut no_bounds,
+        );
+
+        assert_eq!(
+            (node.tag.as_str(), node.role.as_deref()),
+            ("select", Some("combobox"))
+        );
+        assert_eq!(node.name.as_deref(), Some("fruit"));
+        assert_eq!(
+            serde_json::to_string(&node.states).unwrap(),
+            r#"{"required":true}"#
+        );
+        assert_eq!(node.children, []);
     }
 
     #[test]
@@ -666,6 +694,13 @@ mod tests {
         (tree, div, vec![input, div], None)
     }
 
+    fn under_a_select() -> Walk {
+        let (mut tree, body) = page();
+        let select = add(&mut tree, body, "select");
+        let option = add(&mut tree, select, "option");
+        (tree, option, vec![select, option], None)
+    }
+
     fn under_a_textarea() -> Walk {
         let (mut tree, body) = page();
         let textarea = add(&mut tree, body, "textarea");
@@ -689,6 +724,7 @@ mod tests {
     #[case::under_a_style_document_element(under_a_style_document_element())]
     #[case::under_an_input(under_an_input())]
     #[case::under_a_textarea(under_a_textarea())]
+    #[case::under_a_select(under_a_select())]
     #[case::no_box_on_the_path(no_box_on_the_path())]
     fn nearest_bounds_gives_the_box_of_the_node_or_its_closest_ancestor(#[case] walk: Walk) {
         let (tree, id, boxed, expected) = walk;

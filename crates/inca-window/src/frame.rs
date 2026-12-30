@@ -15,9 +15,9 @@ impl EventDispatcher {
     /// Runs the work a window owes before it draws a frame: prints the warnings of the `<style>`
     /// sheets, syncs the modifier keys, applies a requested focus, writes the focus that style
     /// rules read and fires the resulting `focus`/`blur` events, frees the nodes nothing reaches,
-    /// reveals the focused node, fires pending `scroll` events, schedules the queued `select` and
-    /// `selectionchange` events, and requests another frame while a focus request waits. Call it
-    /// first in the window's render.
+    /// reveals the focused node, fires pending `scroll` events, closes the popup of a `select` that
+    /// left the window, schedules the queued `select` and `selectionchange` events, and requests
+    /// another frame while a focus request waits. Call it first in the window's render.
     pub fn begin_frame(&self, window: &mut Window, cx: &mut App) {
         self.cells
             .document
@@ -26,6 +26,7 @@ impl EventDispatcher {
         let transitions = self.cells.apply_focus(window, cx);
         for transition in &transitions {
             self.input_focus_moved(transition, window, cx);
+            self.close_popup_of_blurred(transition, window, cx);
             dispatch_transition(transition, self, window, cx);
         }
         self.release_orphans(window, cx);
@@ -33,6 +34,7 @@ impl EventDispatcher {
             window.request_animation_frame();
         }
         self.fire_scrolls(window, cx);
+        self.close_popup_out_of_view(window, cx);
         self.schedule_selection_events(window, cx);
         // A refresh requested while drawing has no effect, so a listener's own focus changes need
         // the next frame.
@@ -43,6 +45,7 @@ impl EventDispatcher {
         {
             window.request_animation_frame();
         }
+        self.hold_or_release_hover(window, cx);
     }
 
     /// Frees the orphans of the tree and tells the script with

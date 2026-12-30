@@ -3,8 +3,8 @@
 
 //! What a `Node` answers by the kind of element it is: the attribute lookup and the local-name
 //! and same-type checks by namespace, and the form states `:disabled`, `:enabled`, `:read-write`
-//! and `:read-only`. It also answers the form-state names that the tree evaluates, such as
-//! `:checked` and `:valid`. The tests of these sit in the same file.
+//! and `:read-only`. It also answers the state names that the tree evaluates, such as
+//! `:checked`, `:valid` and `:open`. The tests of these sit in the same file.
 
 use std::borrow::Cow;
 
@@ -50,7 +50,7 @@ impl<'t> Node<'t> {
             && self.node.local_name() == other.node.local_name()
     }
 
-    /// Whether the element is in the form state `class`. Any other pseudo-class is false.
+    /// Whether the element is in the state `class` of the tree. Any other pseudo-class is false.
     pub(super) fn is_in_state(&self, class: &PseudoClass) -> bool {
         let id = self.node.id();
         match class {
@@ -70,6 +70,7 @@ impl<'t> Node<'t> {
             PseudoClass::UserInvalid => form::is_user_invalid(self.tree, id),
             PseudoClass::InRange => form::is_in_range(self.tree, id),
             PseudoClass::OutOfRange => form::is_out_of_range(self.tree, id),
+            PseudoClass::Open => self.tree.is_open(id),
             _ => false,
         }
     }
@@ -80,8 +81,24 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use crate::tests::*;
-    use inca_node::tree::NodeId;
+    use inca_node::tree::{NodeId, SelectPopup};
     use rstest::rstest;
+
+    #[rstest]
+    #[case::with_its_popup(true, true)]
+    #[case::without_its_popup(false, false)]
+    fn open_matches_a_select_by_its_popup(#[case] popup: bool, #[case] expected: bool) {
+        let mut f = Fixture::new();
+        let node = f.add(f.root, "select", "n");
+        f.attr(node, "open", "");
+        f.tree.set_popup(popup.then_some(SelectPopup {
+            select: node,
+            highlighted: None,
+            pending: None,
+        }));
+
+        assert_eq!(f.matches(node, ":open"), expected);
+    }
 
     #[rstest]
     #[case::defined("div", ":defined", true)]

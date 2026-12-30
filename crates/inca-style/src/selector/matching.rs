@@ -164,7 +164,8 @@ impl Element for Node<'_> {
             | PseudoClass::UserValid
             | PseudoClass::UserInvalid
             | PseudoClass::InRange
-            | PseudoClass::OutOfRange => self.is_in_state(class),
+            | PseudoClass::OutOfRange
+            | PseudoClass::Open => self.is_in_state(class),
         }
     }
 

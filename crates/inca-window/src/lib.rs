@@ -15,6 +15,7 @@ mod hover;
 mod input;
 mod keys;
 mod pointer;
+mod popup;
 mod script;
 mod sink;
 mod timers;

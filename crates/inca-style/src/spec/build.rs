@@ -9,6 +9,7 @@ use std::sync::Arc;
 use super::inherited::Inherited;
 use super::parse::{AutoColorSpec, style_spec_from_props};
 use super::scroll::apply_used_overflow;
+use super::select::{self, SelectSpec};
 use super::toggle::{self, ToggleSpec};
 use super::{DisplaySpec, StyleSpec, VisibilitySpec};
 use crate::MatchFocus;
@@ -18,15 +19,15 @@ use inca_node::tree::{AttributeValue, NodeId, NodeKind, StyleMap, VirtualNode, V
 
 /// What kind of element a [`VirtualNode`] maps to.
 ///
-/// Four kinds exist, chosen by the node kind, the `"input"` and `"textarea"` tag names and, for a
-/// checkbox or radio button `input`, its `appearance`.
+/// Five kinds exist, chosen by the node kind, the `"input"`, `"textarea"` and `"select"` tag names
+/// and, for a checkbox or radio button `input`, its `appearance`.
 ///
 /// Text is always its own node with a stable id, never a bare string child
 /// of a container. Every rendered text run is addressable by [`NodeId`].
 #[derive(Debug, Clone, PartialEq)]
 pub enum ElementTag {
-    /// Any element tag name other than `"input"` and `"textarea"`, and a checkbox or radio
-    /// button `input` with `appearance: none`: a generic styled box.
+    /// Any element tag name other than `"input"`, `"textarea"` and `"select"`, and a checkbox or
+    /// radio button `input` with `appearance: none`: a generic styled box.
     Container,
     /// A `"#text"` tag: its data. Its children are not rendered.
     Text(Arc<str>),
@@ -47,6 +48,8 @@ pub enum ElementTag {
     },
     /// A checkbox or radio button `input` that draws its control. Its children are not rendered.
     Toggle(ToggleSpec),
+    /// A `"select"` tag. Its children are not rendered.
+    Select(SelectSpec),
 }
 
 /// A recursive description of one [`VirtualNode`] and its subtree.
@@ -157,8 +160,9 @@ fn build_spec_inner(
 
     let tag = match node.kind() {
         NodeKind::Text => ElementTag::Text(node.data().into()),
-        _ => toggle::tag(tree, root, style.appearance, passed_down.accent).unwrap_or_else(|| {
-            match node.text_control() {
+        _ => toggle::tag(tree, root, style.appearance, passed_down.accent)
+            .or_else(|| select::tag(tree, cache, root, style.appearance))
+            .unwrap_or_else(|| match node.text_control() {
                 Some(line_breaks) => {
                     let attributes = node.attributes();
                     ElementTag::TextControl {
@@ -173,9 +177,13 @@ fn build_spec_inner(
                     }
                 }
                 None => ElementTag::Container,
-            }
-        }),
+            }),
     };
+    if let ElementTag::Select(select) = &tag
+        && select.native
+    {
+        select::native_select_style(&mut style, select.disabled);
+    }
     if matches!(tag, ElementTag::Toggle(_)) {
         let parent_display = node
             .parent()
@@ -183,7 +191,9 @@ fn build_spec_inner(
         toggle::native_style(&mut style, parent_display);
     }
     // A checkbox or radio button with `appearance: none` is a box that is still a text control.
-    let children = if matches!(tag, ElementTag::Text(_)) || node.text_control().is_some() {
+    let children = if matches!(tag, ElementTag::Text(_) | ElementTag::Select(_))
+        || node.text_control().is_some()
+    {
         Vec::new()
     } else {
         node.children()

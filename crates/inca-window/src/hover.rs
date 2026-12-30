@@ -94,6 +94,9 @@ impl EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) {
+        if self.hover_held() {
+            return;
+        }
         let physical = self.state.bar_drag.get().or(physical);
         let path = physical.map_or_default(|id| self.path_from(id));
         let changed = self.cells.document.with_mut(

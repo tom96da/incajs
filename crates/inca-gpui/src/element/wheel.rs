@@ -32,6 +32,13 @@ pub(crate) struct WheelScrolled(pub(crate) HashSet<NodeId>);
 
 impl Global for WheelScrolled {}
 
+/// The `select`s whose popup a wheel step reached, until the popup's bar has been drawn once.
+/// The bars of the `select` itself go by the same id in [`WheelScrolled`].
+#[derive(Default)]
+pub(crate) struct PopupScrolled(pub(crate) HashSet<NodeId>);
+
+impl Global for PopupScrolled {}
+
 /// The scroll change a wheel `delta` makes along the scrolling `axes`. A
 /// delta on both axes moves along y when the magnitudes tie.
 pub(super) fn axis_step(axes: WheelAxes, delta: Point<Pixels>) -> Point<Pixels> {

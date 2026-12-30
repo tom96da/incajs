@@ -90,10 +90,28 @@ fn hidden_in_chain(
     node: NodeId,
     focus: MatchFocus,
 ) -> bool {
+    not_laid_out_with(tree, style, node, focus)
+        || tree.ancestors(node).any(|id| {
+            tree.get(id)
+                .is_some_and(|element| element.attributes().contains_key("inert"))
+        })
+}
+
+/// Whether `node` or an ancestor is not of a drawn kind or has `display: none`, so it has no box.
+pub(crate) fn not_laid_out(tree: &VirtualTree, style: &StyleCache, node: NodeId) -> bool {
+    not_laid_out_with(tree, style, node, MatchFocus::Drawn)
+}
+
+/// [`not_laid_out`] with `focus` for the focus pseudo-classes.
+fn not_laid_out_with(
+    tree: &VirtualTree,
+    style: &StyleCache,
+    node: NodeId,
+    focus: MatchFocus,
+) -> bool {
     tree.ancestors(node).any(|id| {
-        tree.get(id).is_some_and(|element| {
-            !is_drawn_kind(element) || element.attributes().contains_key("inert")
-        }) || is_display_none_with(tree, style, id, focus)
+        tree.get(id).is_some_and(|element| !is_drawn_kind(element))
+            || is_display_none_with(tree, style, id, focus)
     })
 }
 
@@ -110,7 +128,7 @@ fn aria_hidden(element: &VirtualNode) -> bool {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use super::Exclusion;
+    use super::{Exclusion, not_laid_out};
     use crate::tests::{BODY, DOCUMENT_ELEMENT, page};
     use inca_node::tree::NodeId;
     use rstest::rstest;
@@ -137,6 +155,22 @@ mod tests {
         let (document, ids) = page(markup);
 
         assert_eq!(document.is_hidden(ids["t"]), hidden);
+    }
+
+    #[rstest]
+    #[case::display_none(r#"<div id="t" style="display: none"></div>"#, true)]
+    #[case::display_none_above(r#"<div style="display: none"><p id="t"></p></div>"#, true)]
+    #[case::under_a_kind_not_drawn(r#"<style id="t"></style>"#, true)]
+    #[case::inert_above(r#"<div inert><p id="t"></p></div>"#, false)]
+    #[case::invisible(r#"<div id="t" style="visibility: hidden"></div>"#, false)]
+    fn an_element_without_a_box_is_not_laid_out(#[case] markup: &str, #[case] want: bool) {
+        let (document, ids) = page(markup);
+
+        assert_eq!(
+            not_laid_out(document.tree(), document.style(), ids["t"]),
+            want
+        );
+        assert!(document.is_hidden(ids["t"]));
     }
 
     #[test]

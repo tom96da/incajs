@@ -132,7 +132,6 @@ const NEVER_MATCHING_PSEUDO_CLASSES: &[&str] = &[
     "fullscreen",
     "modal",
     "popover-open",
-    "open",
     "autofill",
     "-webkit-autofill",
     "-webkit-any-link",
@@ -185,6 +184,7 @@ pub(super) enum PseudoClass {
     UserInvalid,
     InRange,
     OutOfRange,
+    Open,
 }
 
 impl ToCss for PseudoClass {
@@ -214,6 +214,7 @@ impl ToCss for PseudoClass {
             PseudoClass::UserInvalid => "user-invalid",
             PseudoClass::InRange => "in-range",
             PseudoClass::OutOfRange => "out-of-range",
+            PseudoClass::Open => "open",
         };
         write!(dest, ":{name}")
     }
@@ -386,6 +387,7 @@ impl<'i> Parser<'i> for SelectorParser {
             "user-invalid" => PseudoClass::UserInvalid,
             "in-range" => PseudoClass::InRange,
             "out-of-range" => PseudoClass::OutOfRange,
+            "open" => PseudoClass::Open,
             _ if NEVER_MATCHING_PSEUDO_CLASSES.contains(&name.as_str()) => PseudoClass::Never(name),
             _ => return Err(unsupported()),
         };
@@ -554,7 +556,6 @@ mod tests {
     #[case::target_text("::target-text")]
     #[case::cue("::cue")]
     #[case::view_transition("::view-transition")]
-    #[case::open(":open")]
     #[case::before("::before")]
     #[case::slotted("::slotted(x)")]
     #[case::part("::part(x)")]

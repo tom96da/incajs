@@ -73,6 +73,7 @@ impl VirtualTree {
         let touched: Vec<NodeId> = ids.iter().chain(&removed).copied().collect();
         self.place(parent, ids, reference);
         self.settle_radio_groups_in(touched);
+        self.settle_selects();
         Ok(Inserted {
             texts: text_ids,
             removed,

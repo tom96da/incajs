@@ -14,7 +14,7 @@ use gpui::point;
 use gpui::prelude::*;
 use gpui::size;
 use gpui::{App, MouseUpEvent, ScrollHandle, Window, px};
-use gpui::{BorderStyle, Hsla, Pixels, Point, Quad};
+use gpui::{BorderStyle, Bounds, Hsla, Pixels, Point, Quad};
 use gpui::{Context, Render, TestAppContext, VisualTestContext};
 use inca_document::EventPayload;
 use inca_document::TextControlState;
@@ -78,6 +78,8 @@ pub(crate) struct Probe {
     pub(crate) bars: Rc<RefCell<Vec<(String, NodeId)>>>,
     /// How many times the view rendered.
     pub(crate) renders: Rc<Cell<usize>>,
+    /// The `(call, node)` of each report of a popup; the node of `rows` is the row count.
+    pub(crate) popups: Rc<RefCell<Vec<(&'static str, u32)>>>,
 }
 
 impl EventSink for Probe {
@@ -187,6 +189,26 @@ impl EventSink for Probe {
         }
     }
 
+    fn popup_highlight(&self, _: NodeId, option: NodeId, _: &mut Window, _: &mut App) {
+        self.popups.borrow_mut().push(("highlight", option));
+    }
+
+    fn popup_choose(&self, _: NodeId, option: NodeId, _: &mut Window, _: &mut App) {
+        self.popups.borrow_mut().push(("choose", option));
+    }
+
+    fn popup_pressed(&self, payload: &EventPayload, _: &mut Window, _: &mut App) {
+        if let EventPayload::Mouse(mouse) = payload {
+            let button = u32::from(mouse.button);
+            self.popups.borrow_mut().push(("pressed", button));
+        }
+    }
+
+    fn popup_rows(&self, _: NodeId, shown: usize) {
+        let shown = u32::try_from(shown).unwrap();
+        self.popups.borrow_mut().push(("rows", shown));
+    }
+
     fn text_control(&self, id: NodeId) -> Option<TextControlState> {
         self.text_controls.borrow().get(&id).cloned()
     }
@@ -262,6 +284,7 @@ pub(crate) fn probe() -> Probe {
         hovers: Rc::default(),
         bars: Rc::default(),
         renders: Rc::default(),
+        popups: Rc::default(),
     }
 }
 
@@ -723,3 +746,46 @@ pub(crate) fn tree_of(props: &[(&str, &str)]) -> VirtualTree {
     }
     tree
 }
+
+/// A root styled `root` that holds a `select` styled `props` with one option per label.
+/// The `select` is node 1 and its option `i` is node `2 + i`.
+pub(crate) fn select_page(
+    root: &[(&str, &str)],
+    props: &[(&str, &str)],
+    labels: &[&str],
+) -> VirtualTree {
+    let mut tree = VirtualTree::new();
+    let top = boxed(&mut tree, None, 400., 400.);
+    for (key, value) in root {
+        set_style(&mut tree, top, *key, *value).unwrap();
+    }
+    let select = tree.create_node("select").unwrap();
+    tree.append_child(top, select).unwrap();
+    for (key, value) in props {
+        set_style(&mut tree, select, *key, *value).unwrap();
+    }
+    for label in labels {
+        let option = tree.create_node("option").unwrap();
+        tree.set_attribute(option, "label", *label).unwrap();
+        tree.append_child(select, option).unwrap();
+    }
+    tree
+}
+
+pub(crate) fn open_popup(tree: &mut VirtualTree, highlighted: Option<NodeId>) {
+    tree.set_popup(Some(inca_node::tree::SelectPopup {
+        select: 1,
+        highlighted,
+        pending: None,
+    }));
+}
+
+pub(crate) fn drawn(scene: &mut BarScene, selector: &'static str) -> Option<Bounds<Pixels>> {
+    scene.cx.debug_bounds(selector)
+}
+
+pub(crate) fn select_box(scene: &BarScene) -> Bounds<Pixels> {
+    scene.probe.layouts.borrow()[&1].bounds
+}
+
+pub(crate) const LABELS: [&str; 2] = ["a", "a much longer label"];
