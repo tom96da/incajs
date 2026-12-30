@@ -639,6 +639,7 @@ pub(crate) mod tests {
         ) {
             let tag = match *name {
                 "img" | "input" | "textarea" | "select" | "optgroup" | "#text" => name,
+                _ if name.starts_with("select") => "select",
                 _ if name.starts_with("option") => "option",
                 _ => "div",
             };

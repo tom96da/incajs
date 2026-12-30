@@ -164,6 +164,14 @@ pub(super) fn read_options(
     reads: &mut NodeReads,
 ) {
     for &id in tree.node(parent).iter().flat_map(|entry| &entry.children) {
+        // An owned `select` is read with its own options when the spec walk reaches it.
+        if document
+            .tree()
+            .get(id)
+            .is_some_and(|node| node.is_html("select"))
+        {
+            continue;
+        }
         let words = document.text_control_words(id);
         reads.insert(id, (words, document.accessible_actions(id), None));
         read_options(document, tree, id, reads);
@@ -423,5 +431,33 @@ mod tests {
 
         let (_, _, select) = &reads[&page.id("select")];
         assert_eq!(select.as_ref().unwrap().value.as_deref(), want);
+    }
+
+    /// A page where the `select` owns `selectb`, in either tree order.
+    fn owning_page(owner_first: bool) -> Page {
+        let option = |name| Element(name, vec![], vec![]);
+        let owner = Element(
+            "select",
+            vec![("aria-owns", "selectb")],
+            vec![option("option1")],
+        );
+        let other = Element("selectb", vec![], vec![option("option2")]);
+        page(&if owner_first {
+            [owner, other]
+        } else {
+            [other, owner]
+        })
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::owner_first(true)]
+    #[case::owned_first(false)]
+    fn an_owned_select_keeps_its_own_read(_: &mut TestAppContext, #[case] owner_first: bool) {
+        let page = owning_page(owner_first);
+
+        let reads = node_reads(&page.document, &page.tree, &page.spec);
+
+        assert!(reads[&page.id("selectb")].2.is_some());
     }
 }
