@@ -3,7 +3,10 @@
 
 //! The `select` automation request: a click on a `select`, the arrow keys in its popup and Enter.
 
-use gpui::{AnyWindowHandle, App, Keystroke, Modifiers, WindowHandle};
+use gpui::{
+    AnyWindowHandle, App, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, PlatformInput,
+    WindowHandle,
+};
 use inca_node::form::{is_option_disabled, options};
 use inca_node::{NodeId, SelectPopup};
 #[cfg(any(test, feature = "automation"))]
@@ -45,7 +48,7 @@ pub(crate) fn choose(
     option: NodeId,
 ) -> Result<(), Failure> {
     settle(window, cx)?;
-    let count = window
+    window
         .update(cx, |app, _, _| {
             app.session.host.document.with(
                 |document, (node, option)| {
@@ -53,13 +56,12 @@ pub(crate) fn choose(
                     if !tree.get(node).is_some_and(|node| node.is_html("select")) {
                         return Err(format!("node {node} is not a select"));
                     }
-                    let list = options(tree, node);
-                    if !list.contains(&option) || is_option_disabled(tree, option) {
+                    if !options(tree, node).contains(&option) || is_option_disabled(tree, option) {
                         return Err(format!(
                             "node {option} is not an enabled option of node {node}"
                         ));
                     }
-                    Ok(list.len())
+                    Ok(())
                 },
                 (node, option),
             )
@@ -71,19 +73,39 @@ pub(crate) fn choose(
         click_node(window, cx, node)?;
         settle(window, cx)?;
     }
-    if popup_of(window, cx, node)?.is_none() {
+    let Some(popup) = popup_of(window, cx, node)? else {
         return Err(invalid(format!("the popup of node {node} did not open")));
-    }
-    // A frame callback of the page runs at each press and can change the list, so each key is
-    // decided on the list as it is then. The bound ends the walk on a list that keeps changing.
-    for _ in 0..=2 * count {
-        let Some(key) = next_key(window, cx, node, option)? else {
+    };
+    // No frame or job of the page runs from here to the choice, so what is read now holds.
+    let (list, choosable) = window
+        .update(cx, |app, _, _| {
+            app.session.host.document.with(
+                |document, (node, option)| {
+                    let choosable = document.choosable_options(node).contains(&option);
+                    (options(document.tree(), node), choosable)
+                },
+                (node, option),
+            )
+        })
+        .map_err(closed)?;
+    let position = |id| list.iter().position(|&item| Some(item) == id);
+    // One direction for the whole walk, so it ends at an edge of the list at the latest.
+    let arrow = if position(Some(option)) > position(popup.highlighted) {
+        "down"
+    } else {
+        "up"
+    };
+    let mut highlighted = popup.highlighted;
+    while choosable && highlighted != Some(option) {
+        tap(window, cx, arrow)?;
+        let next = popup_of(window, cx, node)?.and_then(|popup| popup.highlighted);
+        if next.is_none() || next == highlighted {
             break;
-        };
-        press(window, cx, key)?;
-        if key == "enter" {
-            return Ok(());
         }
+        highlighted = next;
+    }
+    if choosable && highlighted == Some(option) {
+        return press(window, cx, "enter");
     }
     let dispatcher = window
         .update(cx, |app, _, _| app.session.dispatcher.clone())
@@ -95,33 +117,18 @@ pub(crate) fn choose(
     Err(invalid(format!("node {option} cannot be highlighted")))
 }
 
-/// The next key toward `option` in the open popup of `node`, Enter once it is highlighted. `None`
-/// when the popup closed or `option` can no longer be chosen.
-fn next_key(
-    window: WindowHandle<HostedApp>,
-    cx: &mut App,
-    node: NodeId,
-    option: NodeId,
-) -> Result<Option<&'static str>, Failure> {
-    window
-        .update(cx, |app, _, _| {
-            app.session.host.document.with(
-                |document, (node, option)| {
-                    let tree = document.tree();
-                    let popup = tree.popup().filter(|popup| popup.select == node)?;
-                    if !document.choosable_options(node).contains(&option) {
-                        return None;
-                    }
-                    if popup.highlighted == Some(option) {
-                        return Some("enter");
-                    }
-                    let list = options(tree, node);
-                    let position = |id| list.iter().position(|&item| Some(item) == id);
-                    let down = position(Some(option)) > position(popup.highlighted);
-                    Some(if down { "down" } else { "up" })
-                },
-                (node, option),
-            )
+/// Presses and releases the named key without a frame, so no script of the page runs.
+fn tap(window: WindowHandle<HostedApp>, cx: &mut App, key: &str) -> Result<(), Failure> {
+    let keystroke = keystroke(key);
+    AnyWindowHandle::from(window)
+        .update(cx, |_, window, cx| {
+            let down = KeyDownEvent {
+                keystroke: keystroke.clone(),
+                is_held: false,
+                prefer_character_input: false,
+            };
+            window.dispatch_event(PlatformInput::KeyDown(down), cx);
+            window.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke }), cx);
         })
         .map_err(closed)
 }
@@ -149,13 +156,18 @@ fn press(window: WindowHandle<HostedApp>, cx: &mut App, key: &str) -> Result<(),
         .update(cx, |app, _, _| app.session.dispatcher.clone())
         .map_err(closed)?;
     let any = AnyWindowHandle::from(window);
-    let keystroke = Keystroke {
+    let keystroke = keystroke(key);
+    key_down(window, any, cx, &dispatcher, &keystroke, false)?;
+    key_up(window, any, cx, &keystroke)
+}
+
+/// The key `key` with no modifier and no text.
+fn keystroke(key: &str) -> Keystroke {
+    Keystroke {
         modifiers: Modifiers::none(),
         key: key.to_owned(),
         key_char: None,
-    };
-    key_down(window, any, cx, &dispatcher, &keystroke, false)?;
-    key_up(window, any, cx, &keystroke)
+    }
 }
 
 #[cfg(test)]
@@ -275,9 +287,9 @@ mod tests {
         r"
         n.removeAttribute(b, 'disabled');
         __inca_test_add__(select, 'mousedown', () => {
-            requestAnimationFrame(() => requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
                 n.setStyle(c, 'display', 'none');
-            }));
+            });
         });
         ",
         "node {c} cannot be highlighted"
@@ -287,14 +299,13 @@ mod tests {
         "c",
         r"
         n.removeAttribute(b, 'disabled');
-        watch(n.bodyElement(n.documentNodeId()), ['keydown'], '');
         __inca_test_add__(select, 'mousedown', () => {
-            requestAnimationFrame(() => requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
                 n.setStyle(select, 'display', 'none');
-            }));
+            });
         });
         ",
-        "node {c} cannot be highlighted"
+        "the popup of node {select} did not open"
     )]
     #[case::a_click_on_another_select(
         "select",
@@ -368,6 +379,50 @@ mod tests {
 
         let succeeded = written(&capturing) == [null_result(1)];
         assert_eq!(selected(cx, window) == "c", succeeded);
+        assert_eq!(popup_state(cx, window), None);
+    }
+
+    #[gpui::test]
+    fn select_reaches_an_option_after_the_opening_press_adds_more(cx: &mut TestAppContext) {
+        let grow = r"
+            __inca_test_add__(select, 'mousedown', () => {
+                for (let i = 0; i < 20; i++) n.insertBefore(select, make('option'), c);
+            });
+        ";
+        let (window, sender, capturing) = scene(cx, &[SELECT, grow]);
+
+        choose(cx, &sender, window, "select", "c");
+
+        assert_eq!(written(&capturing), [null_result(1)]);
+        assert_eq!(selected(cx, window), "c");
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::before_the_walk(2)]
+    #[case::during_the_request(3)]
+    #[case::after_the_choice(8)]
+    fn select_chooses_only_the_asked_option_of_a_select_disabled_during_the_request(
+        cx: &mut TestAppContext,
+        #[case] frames: u32,
+    ) {
+        let disable = format!(
+            r"
+            n.removeAttribute(b, 'disabled');
+            let left = {frames};
+            const tick = () => {{
+                if (--left) requestAnimationFrame(tick);
+                else n.setAttribute(select, 'disabled', '');
+            }};
+            __inca_test_add__(select, 'mousedown', () => requestAnimationFrame(tick));
+            "
+        );
+        let (window, sender, capturing) = scene(cx, &[SELECT, &disable]);
+
+        choose(cx, &sender, window, "select", "c");
+
+        let succeeded = written(&capturing) == [null_result(1)];
+        assert_eq!(selected(cx, window), if succeeded { "c" } else { "a" });
         assert_eq!(popup_state(cx, window), None);
     }
 
