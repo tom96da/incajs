@@ -18,11 +18,24 @@ pub fn options(tree: &VirtualTree, id: NodeId) -> Vec<NodeId> {
     list
 }
 
-/// The lists [`indexed_options`] read, all of one generation of the tree.
+/// The lists the indexed readers read, all of one generation of the tree.
 #[derive(Debug, Default)]
 pub(crate) struct OptionLists {
     generation: u64,
-    lists: HashMap<NodeId, Rc<[NodeId]>>,
+    all: HashMap<NodeId, Rc<[NodeId]>>,
+    selected: HashMap<NodeId, Rc<[NodeId]>>,
+}
+
+impl OptionLists {
+    /// Forgets the lists of a generation the tree moved on from.
+    fn at(&mut self, generation: u64) -> &mut Self {
+        if self.generation != generation {
+            self.generation = generation;
+            self.all.clear();
+            self.selected.clear();
+        }
+        self
+    }
 }
 
 /// [`options`], kept until the tree changes, so that reading a list item by item walks it once.
@@ -30,14 +43,19 @@ pub(crate) struct OptionLists {
 #[must_use]
 pub fn indexed_options(tree: &VirtualTree, id: NodeId) -> Rc<[NodeId]> {
     let mut kept = tree.option_lists.borrow_mut();
-    if kept.generation != tree.generation() {
-        kept.generation = tree.generation();
-        kept.lists.clear();
-    }
+    let lists = &mut kept.at(tree.generation()).all;
+    Rc::clone(lists.entry(id).or_insert_with(|| options(tree, id).into()))
+}
+
+/// [`selected_options`], kept as [`indexed_options`] keeps the list of every option.
+#[must_use]
+pub fn indexed_selected_options(tree: &VirtualTree, id: NodeId) -> Rc<[NodeId]> {
+    let mut kept = tree.option_lists.borrow_mut();
+    let lists = &mut kept.at(tree.generation()).selected;
     Rc::clone(
-        kept.lists
+        lists
             .entry(id)
-            .or_insert_with(|| options(tree, id).into()),
+            .or_insert_with(|| selected_options(tree, id).into()),
     )
 }
 
@@ -211,8 +229,9 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::{
-        display_size, indexed_options, is_checked, is_selected, list_items, option_index,
-        option_label, option_text, option_value, options, selected_options, shown_label,
+        display_size, indexed_options, indexed_selected_options, is_checked, is_selected,
+        list_items, option_index, option_label, option_text, option_value, options,
+        selected_options, shown_label,
     };
     use crate::tests::{Fixture, children, page, parsed};
     use crate::tree::{SelectPopup, VirtualTree};
@@ -478,5 +497,22 @@ mod tests {
         let [once, again] = [(); 2].map(|()| indexed_options(&tree, select));
 
         assert!(Rc::ptr_eq(&once, &again));
+    }
+
+    #[test]
+    fn indexed_selected_options_follow_a_change_of_the_selectedness() {
+        let mut tree = VirtualTree::new();
+        let select = tree.create_node("select").unwrap();
+        let [first, second] = [(); 2].map(|()| tree.create_node("option").unwrap());
+        for option in [first, second] {
+            tree.append_child(select, option).unwrap();
+        }
+        tree.set_selected_index(select, Some(0));
+        let before = indexed_selected_options(&tree, select);
+
+        tree.set_selected_index(select, Some(1));
+
+        assert_eq!(*before, [first]);
+        assert_eq!(*indexed_selected_options(&tree, select), [second]);
     }
 }

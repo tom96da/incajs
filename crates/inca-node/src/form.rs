@@ -28,8 +28,9 @@ pub use kind::{InputKind, Trigger, ValueMode, input_kind};
 pub use message::validation_message;
 pub(crate) use options::OptionLists;
 pub use options::{
-    display_size, indexed_options, is_checked, is_selected, list_items, option_index, option_label,
-    option_text, option_value, options, pending_option, selected_options, shown_label,
+    display_size, indexed_options, indexed_selected_options, is_checked, is_selected, list_items,
+    option_index, option_label, option_text, option_value, options, pending_option,
+    selected_options, shown_label,
 };
 pub use owner::{
     RadioKey, default_button, form_owner, is_default, is_indeterminate, is_reset_button,

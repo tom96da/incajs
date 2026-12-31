@@ -489,6 +489,17 @@ interface NativeBindings {
    */
   selectedOptions(nodeId: NodeId): NodeId[];
   /**
+   * How many options of the `select` `nodeId` are selected.
+   * @param nodeId - the `select`
+   */
+  selectedOptionCount(nodeId: NodeId): number;
+  /**
+   * The selected option of the `select` `nodeId` at `index` among the selected ones.
+   * @param nodeId - the `select`
+   * @param index - the position among the selected options
+   */
+  selectedOptionAt(nodeId: NodeId, index: number): NodeId | null;
+  /**
    * The option of the `select` `nodeId` at `index`.
    * @param nodeId - the `select`
    * @param index - the position in the options

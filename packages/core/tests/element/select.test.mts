@@ -43,6 +43,8 @@ beforeEach(() => {
       insertNodes,
       selectOptions: (id: number) => optionIds(id),
       selectedOptions: (id: number) => optionIds(id).slice(1),
+      selectedOptionCount: (id: number) => optionIds(id).slice(1).length,
+      selectedOptionAt: (id: number, index: number) => optionIds(id).slice(1)[index] ?? null,
       optionAt: (id: number, index: number) => optionIds(id)[index] ?? null,
       namedOption: (id: number, name: string) =>
         optionIds(id).find((option) => fake.nodes.get(option)!.attrs.get("id") === name) ?? null,

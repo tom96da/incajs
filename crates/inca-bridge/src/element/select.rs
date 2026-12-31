@@ -17,7 +17,9 @@ use inca_document::{
 };
 use inca_jsenv::{OwnProperties, required_prototype};
 use inca_node::NodeId;
-use inca_node::form::{form_owner, indexed_options, option_value, options, selected_options};
+use inca_node::form::{
+    form_owner, indexed_options, indexed_selected_options, option_value, options, selected_options,
+};
 
 use super::reflect::install_reflections;
 use super::validation::{ValidationTarget, install_validation_members, is_live};
@@ -224,11 +226,13 @@ fn selected_index(document: &DocumentState, select: NodeId) -> i32 {
         .unwrap_or(-1)
 }
 
-/// `selectOptions`, `selectedOptions`, `optionAt`, `namedOption`, `setOptionsLength`,
+/// `selectOptions`, `selectedOptions`, `selectedOptionCount`, `selectedOptionAt`, `optionAt`, `namedOption`, `setOptionsLength`,
 /// `setOptionAt`, `addOption`, `removeOptionAt`, `selectForm` and `selectLabels`.
 pub(crate) fn install(n: &Natives<'_, '_>) -> JsResult<()> {
     n.set("selectOptions", select_options)?;
     n.set("selectedOptions", selected_option_ids)?;
+    n.set("selectedOptionCount", selected_option_count)?;
+    n.set("selectedOptionAt", selected_option_at)?;
     n.set("optionAt", option_at)?;
     n.set("namedOption", named_option)?;
     n.set("setOptionsLength", set_options_length)?;
@@ -282,6 +286,40 @@ fn option_at<'js>(
         let found = if is_live(&ctx, &host, node, &SELECT)? {
             host.document.with(
                 |document, (node, index)| document.option_at(node, index),
+                (node, index),
+            )
+        } else {
+            None
+        };
+        or_null(&ctx, found)
+    }
+}
+
+fn selected_option_count<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<usize> {
+    move |ctx, JsNodeId(node)| {
+        Ok(if is_live(&ctx, &host, node, &SELECT)? {
+            host.document.with(
+                |document, node| indexed_selected_options(document.tree(), node).len(),
+                node,
+            )
+        } else {
+            0
+        })
+    }
+}
+
+fn selected_option_at<'js>(
+    host: Rc<Host>,
+) -> impl Fn(Ctx<'js>, JsNodeId, Coerced<i32>) -> JsResult<Value<'js>> {
+    move |ctx, JsNodeId(node), index| {
+        let index = unsigned(index) as usize;
+        let found = if is_live(&ctx, &host, node, &SELECT)? {
+            host.document.with(
+                |document, (node, index)| {
+                    indexed_selected_options(document.tree(), node)
+                        .get(index)
+                        .copied()
+                },
                 (node, index),
             )
         } else {
@@ -523,6 +561,9 @@ mod tests {
     #[rstest]
     #[case::options("[ids(), [a.__node_id, b.__node_id]]")]
     #[case::selected_options("[n.selectedOptions(s.__node_id), [a.__node_id]]")]
+    #[case::selected_option_count("[n.selectedOptionCount(s.__node_id), 1]")]
+    #[case::selected_option_at("[n.selectedOptionAt(s.__node_id, 0), a.__node_id]")]
+    #[case::selected_option_at_past_end("[n.selectedOptionAt(s.__node_id, 9), null]")]
     #[case::option_at("[n.optionAt(s.__node_id, 1), b.__node_id]")]
     #[case::option_at_past_end("[n.optionAt(s.__node_id, 9), null]")]
     #[case::named_option(
@@ -629,6 +670,8 @@ mod tests {
     #[case::length("s.length", json!(0))]
     #[case::size("s.size", json!(0))]
     #[case::options("n.selectOptions(s.__node_id)", json!([]))]
+    #[case::selected_option_count("n.selectedOptionCount(s.__node_id)", json!(0))]
+    #[case::selected_option_at("n.selectedOptionAt(s.__node_id, 0)", json!(null))]
     #[case::option_at("n.optionAt(s.__node_id, 0)", json!(null))]
     #[case::named_option("n.namedOption(s.__node_id, 'x')", json!(null))]
     #[case::form("n.selectForm(s.__node_id)", json!(null))]

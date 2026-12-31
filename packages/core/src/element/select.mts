@@ -168,10 +168,12 @@ export function selectMembers(builders: HandleBuilders): object {
       const select = self(this);
       let found = selected.get(select);
       if (!found) {
-        // The read goes through the handle, so the collection keeps its `select` alive.
-        found = htmlCollectionOver(
-          itemsOver(builders, () => native().selectedOptions(select.__node_id)),
-        ) as HTMLCollectionOf<HTMLOptionElement>;
+        // Reads go through the handle, which keeps the `select` alive, and take one id each.
+        found = htmlCollectionOver({
+          ...itemsOver(builders, () => native().selectedOptions(select.__node_id)),
+          length: () => native().selectedOptionCount(select.__node_id),
+          at: (index) => handleOrNull(native().selectedOptionAt(select.__node_id, index)),
+        }) as HTMLCollectionOf<HTMLOptionElement>;
         selected.set(select, found);
       }
       return found;

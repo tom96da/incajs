@@ -242,6 +242,8 @@ only with the `test-support` feature of `inca-bridge`.
 | `validityState` | `(nodeId: number) => ValidityState` | Create a `ValidityState` over the validity states of `nodeId`, read at each call. A freed node reads `valid`. |
 | `selectOptions` | `(selectId: number) => number[]` | The ids of the options of a `select` in list order. `[]` for a freed node. This native and the other natives of a `select` throw a `TypeError` for a node that is no `select`. |
 | `selectedOptions` | `(selectId: number) => number[]` | The ids of the selected options of a `select` in list order. `[]` for a freed node. |
+| `selectedOptionCount` | `(selectId: number) => number` | How many options of a `select` are selected. 0 for a freed node. |
+| `selectedOptionAt` | `(selectId: number, index: number) => number \| null` | The id of the selected option of a `select` at `index` among the selected ones, `null` past the last one and for a freed node. |
 | `optionAt` | `(selectId: number, index: number) => number \| null` | The id of the option of a `select` at `index`, `null` past the last one and for a freed node. |
 | `namedOption` | `(selectId: number, name: string) => number \| null` | The id of the first option of a `select` whose `id` or `name` is `name`. `null` for `""`, for no match and for a freed node. |
 | `setOptionsLength` | `(selectId: number, length: number) => [[number \| null, number[]] \| null, number[][]]` | Append empty options to a `select`, or remove its last ones, until it has `length` options. A `length` above 100000 that would lengthen the list changes nothing and sends a warning. Returns `Placed`, `null` when nothing is inserted, and the removed subtrees. A freed `select` returns `[null, []]`. |
