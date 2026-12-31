@@ -38,6 +38,10 @@ impl EventDispatcher {
         act: impl FnOnce(&Self, &mut Window, &mut App),
     ) {
         self.apply_unmark(node, window, cx);
+        // A `compositionend` listener may have locked the input.
+        if self.is_locked(node) {
+            return;
+        }
         let focused = self.cells.focused_node(window, cx) == Some(node);
         if !focused {
             // `commit_text_control` reports no `change` without the baseline of a focus.
@@ -120,6 +124,28 @@ mod tests {
 
     fn set_value(s: &InputScene, cx: &mut TestAppContext, text: &str) {
         act(s, cx, A11yRequest::SetValue(text.to_owned()));
+    }
+
+    #[gpui::test]
+    fn a_step_is_dropped_when_ending_the_composition_locks_the_input(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "");
+        s.set_valued(cx, "type", "number");
+        s.set_valued(cx, "min", "5");
+        s.focus(cx, s.input);
+        let input = s.input;
+        act_at(&s, input, "compositionend", move |cells| {
+            cells.document.with_mut(
+                |document, input| document.set_attribute(input, "readonly", "").unwrap(),
+                input,
+            );
+        });
+        s.in_window(cx, |s, window, cx| {
+            EventSink::input_request(&s.dispatcher, s.input, mark("2"), window, cx);
+        });
+
+        act(&s, cx, A11yRequest::Increment);
+
+        assert_eq!(s.state().value(), "2");
     }
 
     #[gpui::test]

@@ -65,7 +65,7 @@ impl EventDispatcher {
         true
     }
 
-    fn is_locked(&self, node: NodeId) -> bool {
+    pub(crate) fn is_locked(&self, node: NodeId) -> bool {
         self.cells.document.with(
             |document, node| is_read_only_control(document.tree(), node),
             node,
