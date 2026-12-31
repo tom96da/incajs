@@ -8,7 +8,7 @@ use super::kind::{InputKind, input_kind};
 use super::sanitize::range_value;
 use super::value_format::{civil, iso_week};
 use super::value_parse::{
-    DAY_MS, StepGrid, decimal_limits, grid_of, time_text, value_decimal,
+    DAY_MS, StepGrid, decimal_limits, grid_of, time_text, value_decimal, within_calendar,
 };
 use crate::tree::VirtualNode;
 
@@ -164,7 +164,7 @@ fn whole_months(before: &Decimal, next: Decimal, up: bool) -> Decimal {
 /// The text of `number` in the state `kind`, `None` where the state has no text for it.
 fn number_text(kind: InputKind, number: &Decimal) -> Option<String> {
     let value = number.to_f64();
-    if !value.is_finite() {
+    if !value.is_finite() || !within_calendar(kind, value) {
         return None;
     }
     let date = |milliseconds: f64| {

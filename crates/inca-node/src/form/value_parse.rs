@@ -9,6 +9,12 @@ use crate::tree::{AttributeValue, VirtualNode};
 use num_bigint::BigInt;
 
 pub(super) const DAY_MS: f64 = 86_400_000.0;
+
+/// The last millisecond a date and time state holds, at the start of 275760-09-13.
+const LAST_MS: f64 = 8_640_000_000_000_000.0;
+
+/// The last month a Month holds, 275760-09, counted from January 1970.
+const LAST_MONTH: f64 = (275_760.0 - 1970.0) * 12.0 + 8.0;
 /// The grid values tried on one side of a value for one the control can hold, which a step with
 /// no whole-unit multiple near the value never reaches.
 const MAX_STEPS_SEARCHED: usize = 1_000;
@@ -62,8 +68,8 @@ fn fixed(text: &str, count: usize) -> Option<u32> {
         .flatten()
 }
 
-/// A year of at least four ASCII digits that is above zero. Any length is valid, so the year is
-/// a JS number and its remainder modulo 400, which is all the calendar needs.
+/// A year of at least four ASCII digits that is above zero, as a float and its remainder modulo
+/// 400, which is all the calendar needs.
 #[derive(Clone, Copy)]
 struct Year {
     value: f64,
@@ -239,6 +245,7 @@ fn split_local(text: &str) -> Option<(f64, Time, &str)> {
 /// local date and time string.
 #[must_use]
 pub fn normalize_local_date_time(text: &str) -> Option<String> {
+    parse_number(InputKind::LocalDateTime, text)?;
     let (_, time, date) = split_local(text)?;
     Some(format!("{date}T{}", time.normalized()))
 }
@@ -248,7 +255,7 @@ pub fn normalize_local_date_time(text: &str) -> Option<String> {
 /// since midnight for Time). `None` when the text is not valid, and for a state without a number.
 #[must_use]
 pub fn parse_number(kind: InputKind, text: &str) -> Option<f64> {
-    match kind {
+    let number = match kind {
         InputKind::Number | InputKind::Range => parse_float(text),
         InputKind::Date => parse_date(text),
         InputKind::Month => parse_month(text),
@@ -258,6 +265,16 @@ pub fn parse_number(kind: InputKind, text: &str) -> Option<f64> {
             split_local(text).map(|(date, time, _)| date + time.milliseconds())
         }
         _ => None,
+    };
+    number.filter(|&number| within_calendar(kind, number))
+}
+
+/// Whether the state `kind` can hold `number`, which a date or time state limits.
+pub(super) fn within_calendar(kind: InputKind, number: f64) -> bool {
+    match kind {
+        InputKind::Date | InputKind::Week | InputKind::LocalDateTime => number <= LAST_MS,
+        InputKind::Month => number <= LAST_MONTH,
+        _ => true,
     }
 }
 
@@ -447,6 +464,8 @@ pub fn nearest_step_values(
         (kind != InputKind::Time || (0.0..DAY_MS).contains(&at))
             && limits.min.is_none_or(|min| at >= min)
             && limits.max.is_none_or(|max| at <= max)
+            && at.is_finite()
+            && within_calendar(kind, at)
     };
     let whole = |at: &Decimal| {
         let from = match kind {
@@ -515,22 +534,28 @@ mod tests {
     #[case::not_a_leap_day(InputKind::Date, "2021-02-29", None)]
     #[case::short_year(InputKind::Date, "970-01-01", None)]
     #[case::year_zero(InputKind::Date, "0000-01-01", None)]
-    #[case::year_past_six_digits(InputKind::Date, "1000000-01-01", Some(364_522_972.0 * DAY_MS))]
-    #[case::leap_day_past_six_digits(InputKind::Date, "1000000-02-29", Some(364_523_031.0 * DAY_MS))]
+    #[case::year_past_five_digits(InputKind::Date, "200000-01-01", Some(72_328_972.0 * DAY_MS))]
+    #[case::last_date(InputKind::Date, "275760-09-13", Some(100_000_000.0 * DAY_MS))]
+    #[case::past_the_last_date(InputKind::Date, "275760-09-14", None)]
+    #[case::last_month(InputKind::Month, "275760-09", Some(3_285_488.0))]
+    #[case::past_the_last_month(InputKind::Month, "275760-10", None)]
+    #[case::past_the_last_week(InputKind::Week, "275760-W38", None)]
+    #[case::past_the_last_local_time(InputKind::LocalDateTime, "275760-09-13T00:01", None)]
+    #[case::leap_day_past_five_digits(InputKind::Date, "200000-02-29", Some(72_329_031.0 * DAY_MS))]
     #[case::month_number(InputKind::Date, "2020-13-01", None)]
     #[case::month(InputKind::Month, "1971-02", Some(13.0))]
     #[case::month_zero(InputKind::Month, "1971-00", None)]
-    #[case::month_past_six_digits(InputKind::Month, "1000000-01", Some(11_976_360.0))]
+    #[case::month_past_five_digits(InputKind::Month, "200000-01", Some(2_376_360.0))]
     #[case::week(InputKind::Week, "1970-W01", Some(WEEK_BASE_MS))]
     #[case::week_53(InputKind::Week, "2020-W53", Some(18624.0 * DAY_MS))]
     #[case::week_53_missing(InputKind::Week, "2021-W53", None)]
-    #[case::week_past_six_digits(InputKind::Week, "1000000-W01", Some(364_522_974.0 * DAY_MS))]
+    #[case::week_past_five_digits(InputKind::Week, "200000-W01", Some(72_328_974.0 * DAY_MS))]
     #[case::time(InputKind::Time, "01:02", Some(3_720_000.0))]
     #[case::time_seconds(InputKind::Time, "00:00:01.5", Some(1500.0))]
     #[case::time_hour(InputKind::Time, "24:00", None)]
     #[case::time_fraction(InputKind::Time, "00:00:01.1234", None)]
     #[case::local(InputKind::LocalDateTime, "1970-01-01 00:01", Some(60_000.0))]
-    #[case::local_past_six_digits(InputKind::LocalDateTime, "1000000-01-01T00:01", Some(364_522_972.0 * DAY_MS + 60_000.0))]
+    #[case::local_past_five_digits(InputKind::LocalDateTime, "200000-01-01T00:01", Some(72_328_972.0 * DAY_MS + 60_000.0))]
     #[case::local_without_time(InputKind::LocalDateTime, "1970-01-01", None)]
     #[case::number(InputKind::Number, "2.5", Some(2.5))]
     #[case::text(InputKind::Text, "2", None)]
@@ -756,5 +781,17 @@ mod tests {
         });
 
         assert_eq!(step_grid(tree.get(id).unwrap(), kind), want);
+    }
+
+    #[test]
+    fn a_neighbor_past_the_float_range_is_left_out() {
+        let (tree, id) = input(&[("type", "date"), ("step", "1e308")]);
+        let node = tree.get(id).unwrap();
+        let value = value_decimal(InputKind::Date, "1970-01-02").unwrap();
+
+        assert_eq!(
+            nearest_step_values(node, InputKind::Date, &value),
+            (Some(0.0), None)
+        );
     }
 }

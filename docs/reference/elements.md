@@ -55,6 +55,7 @@ An `input` is a one-line text field, or for `type` `checkbox` and `radio` a draw
   the date and time types are edited as text; the other types draw their value and take no typed or
   pasted text. `type="password"` is drawn as one bullet for each UTF-16 code unit, and a copy or a
   cut does nothing.
+- A date, month, week or local date and time past 275760-09-13 is no value.
 - A text field and a checkbox or radio button with `appearance: "none"` have no default size.
   Without a height in `:style` a text field is one line of its `fontSize` tall, and its width comes
   from `:style`. The text line sits at the top of the box.
