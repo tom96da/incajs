@@ -60,7 +60,7 @@ pub(super) fn range_value(node: &VirtualNode, value: &str) -> String {
         .clamp(min.clone(), max.clone());
     let mut number = held.clone();
     if let Some(grid) = step_grid(node, InputKind::Range)
-        && !held.steps_from(&grid.base, &grid.width).1
+        && !grid.position(&held).1
     {
         // The floor of half a width further on sends a halfway value toward positive infinity.
         let steps = held

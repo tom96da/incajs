@@ -402,10 +402,28 @@ pub(super) fn grid_of(
     })
 }
 
+impl StepGrid {
+    /// The whole steps from the base to `value`, rounded down, and whether `value` is on a step.
+    /// A value is written as a float, so the float nearest a step is on it.
+    pub(super) fn position(&self, value: &Decimal) -> (BigInt, bool) {
+        let (below, exact) = value.steps_from(&self.base, &self.width);
+        if exact {
+            return (below, true);
+        }
+        let nearest = |steps: &BigInt| self.base.add(&self.width.times(steps)).rounded() == *value;
+        let above = &below + 1;
+        if nearest(&above) {
+            return (above, true);
+        }
+        let on_below = nearest(&below);
+        (below, on_below)
+    }
+}
+
 /// Whether `value` is off the step grid of `node` in the state `kind`.
 #[must_use]
 pub fn step_mismatch(node: &VirtualNode, kind: InputKind, value: &Decimal) -> bool {
-    step_grid(node, kind).is_some_and(|grid| !value.steps_from(&grid.base, &grid.width).1)
+    step_grid(node, kind).is_some_and(|grid| !grid.position(value).1)
 }
 
 /// The values of the step grid of `node` just below and just above `value`, each one the
@@ -418,10 +436,11 @@ pub fn nearest_step_values(
     kind: InputKind,
     value: &Decimal,
 ) -> (Option<f64>, Option<f64>) {
-    let Some(StepGrid { base, width }) = step_grid(node, kind) else {
+    let Some(grid) = step_grid(node, kind) else {
         return (None, None);
     };
-    let (below, exact) = value.steps_from(&base, &width);
+    let (below, exact) = grid.position(value);
+    let StepGrid { base, width } = grid;
     let above = if exact { below.clone() } else { &below + 1 };
     let limits = Limits::of(node, kind);
     let inside = |at: f64| {
@@ -592,6 +611,8 @@ mod tests {
     #[case::half_a_step_off_a_large_value(InputKind::Number, &[], "1000000000000000.5", true)]
     #[case::a_small_offset_from_a_large_value(InputKind::Number, &[], "1000000000000000.125", true)]
     #[case::on_a_decimal_step_from_a_decimal_min(InputKind::Number, &[("min", "0.1"), ("step", "0.5")], "0.6", false)]
+    #[case::the_float_nearest_a_step_is_on_it(InputKind::Number, &[("min", "0"), ("step", "0.30000000000000004")], "0.9000000000000001", false)]
+    #[case::a_float_next_to_a_step_is_off_it(InputKind::Number, &[("min", "0"), ("step", "0.1")], "0.30000000000000004", true)]
     #[case::digits_beyond_a_float_do_not_count(InputKind::Number, &[("min", "0"), ("step", "0.1")], "0.10000000000000000001", false)]
     #[case::the_float_above_a_step(InputKind::Number, &[("min", "0"), ("step", "0.1")], "0.30000000000000004", true)]
     #[case::a_step_below_the_float_range_is_the_default(InputKind::Number, &[("step", "1e-400")], "0.5", true)]

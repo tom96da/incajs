@@ -7,7 +7,9 @@ use super::decimal::Decimal;
 use super::kind::{InputKind, input_kind};
 use super::sanitize::range_value;
 use super::value_format::{civil, iso_week};
-use super::value_parse::{DAY_MS, StepGrid, decimal_limits, grid_of, time_text, value_decimal};
+use super::value_parse::{
+    DAY_MS, StepGrid, decimal_limits, grid_of, time_text, value_decimal,
+};
 use crate::tree::VirtualNode;
 
 /// Why a value cannot be stepped.
@@ -90,9 +92,9 @@ fn step_on(
 ) -> Option<Stepped> {
     let StepGrid { base, width } = grid;
     let on_grid = |count| base.add(&width.times(&count));
-    let at_most = |bound: &Decimal| on_grid(bound.steps_from(base, width).0);
+    let at_most = |bound: &Decimal| on_grid(grid.position(bound).0);
     let at_least = |bound: &Decimal| {
-        let (steps, exact) = bound.steps_from(base, width);
+        let (steps, exact) = grid.position(bound);
         on_grid(if exact { steps } else { steps + 1 })
     };
     let (min, max) = decimal_limits(node, kind);
@@ -113,7 +115,7 @@ fn step_on(
     let next = if let Some(limit) = jump {
         limit.rounded()
     } else {
-        let (steps, exact) = before.steps_from(base, width);
+        let (steps, exact) = grid.position(&before);
         let mut next = on_grid(match (exact, call.up) {
             (true, true) => steps + i64::from(call.n),
             (true, false) => steps - i64::from(call.n),
