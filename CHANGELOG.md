@@ -12,6 +12,9 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- a `select` is operated from the keys, and typing searches its options ([aa2c661b](https://github.com/tom96da/incajs/commit/aa2c661b))
+- `select`, `option` and `optgroup` have their DOM members, and `v-model` binds a `select` ([aa2c661b](https://github.com/tom96da/incajs/commit/aa2c661b))
+- assistive technology reads and chooses the options of a `select` ([aa2c661b](https://github.com/tom96da/incajs/commit/aa2c661b))
 - a `select` opens a popup to choose an option ([f33700df](https://github.com/tom96da/incajs/commit/f33700df))
 - `:open` matches an open `details` or `dialog` and a `select` whose popup is open ([f33700df](https://github.com/tom96da/incajs/commit/f33700df))
 
