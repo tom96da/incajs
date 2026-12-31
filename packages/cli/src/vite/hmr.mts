@@ -165,13 +165,39 @@ function isFetchModuleSuccess(payload: HotPayload): boolean {
   return invoke.name === "fetchModule" && !invoke.data?.error;
 }
 
+/** The failures already shown for the present content of the app's files. */
+interface FailureLog {
+  /**
+   * Records `error`.
+   * @param error - a failed transform's detail
+   * @returns whether it was not recorded yet
+   */
+  add(error: UpdateError): boolean;
+  /** Forgets every failure, once the content of a file the app uses changes. */
+  clear(): void;
+}
+
 /**
- * What names a failure that two transforms of one module share.
- * @param error - a failed transform's detail
- * @returns the key
+ * Builds a {@link FailureLog}. A failure is named by its message. The module id tells two apart
+ * only when both have one, since an error a plugin's hot update throws has none.
+ * @returns the log
  */
-function failureKey(error: UpdateError): string {
-  return `${error.id}\0${error.message}`;
+function createFailureLog(): FailureLog {
+  const shown = new Map<string, Set<string | undefined>>();
+  return {
+    add({ message, id: named }) {
+      const id = named ?? undefined;
+      const ids = shown.get(message);
+      if (!ids) {
+        shown.set(message, new Set([id]));
+        return true;
+      }
+      if (id === undefined || ids.has(id) || ids.has(undefined)) return false;
+      ids.add(id);
+      return true;
+    },
+    clear: () => shown.clear(),
+  };
 }
 
 /**
@@ -229,8 +255,7 @@ async function pretransform(
  * one waiting. It is gated on the module runner's own `fetchModule` response,
  * so a broken edit never reports success ahead of its own failure. Either
  * way the payload is still relayed to the app afterward, since its own
- * pending call may be waiting on it. A failure whose key is in `reported` is not passed to
- * `onError` a second time, and its key leaves the set. `dispatch` feeds a payload the app
+ * pending call may be waiting on it. `dispatch` feeds a payload the app
  * sent back into `DevEnvironment`'s own `fetchModule`/HMR machinery.
  */
 function createIncaHotChannel(
@@ -239,7 +264,6 @@ function createIncaHotChannel(
   onError: (error: UpdateError) => void,
   onUpdate: (info: { file: string; took: number }) => void,
   changed: { current: { file: string; at: number } | undefined },
-  reported: Set<string>,
 ): { channel: HotChannel; dispatch: (payload: unknown) => void } {
   const listeners = new Map<string, Set<(data: unknown, client: HotChannelClient) => void>>();
   const client: HotChannelClient = { send: outbound };
@@ -254,7 +278,7 @@ function createIncaHotChannel(
     }
     const error = updateErrorOf(payload);
     if (error) {
-      if (!reported.delete(failureKey(error))) onError(error);
+      onError(error);
       changed.current = undefined;
     } else if (isFetchModuleSuccess(payload) && changed.current) {
       onUpdate({ file: changed.current.file, took: Date.now() - changed.current.at });
@@ -355,7 +379,7 @@ const dependencyFiles = new Set([
  */
 function fileChangedPlugins(
   changed: { current: { file: string; at: number } | undefined },
-  reported: Set<string>,
+  failures: FailureLog,
 ): Plugin[] {
   // One hash per file the server has loaded or seen change.
   const hashes = new Map<string, string>();
@@ -385,6 +409,11 @@ function fileChangedPlugins(
         const previous = hashes.get(options.file);
         if (hash) hashes.set(options.file, hash);
         else hashes.delete(options.file);
+        // Cleared before the other plugins' hooks, since one that throws ends the event. A file the
+        // server never loaded counts only when a module waits for it.
+        if (hash !== previous && (previous !== undefined || options.modules.length)) {
+          failures.clear();
+        }
         if (!hash || dependencyFiles.has(path.basename(options.file))) return;
         // A replayed write can arrive as a creation before the watcher knows the file.
         if (hash === previous) verdicts.set(options, "same");
@@ -399,13 +428,9 @@ function fileChangedPlugins(
         order: "post",
         handler(options) {
           const verdict = verdicts.get(options);
-          // A creation that no module depends on can be a replayed write of an unloaded file.
-          const unused =
-            !options.modules.length && (verdict === "unseen" || options.type === "create");
-          if (verdict === "same" || unused) return [];
+          if (verdict === "same" || (verdict === "unseen" && !options.modules.length)) return [];
 
           changed.current = { file: options.file, at: Date.now() };
-          reported.clear();
           this.environment.hot.send({
             type: "custom",
             event: "file-changed",
@@ -454,16 +479,12 @@ export async function hmr(
   await writeFile(path.join(dir, CONFIG_FILE_NAME), `${JSON.stringify(config, undefined, 2)}\n`);
 
   const changed: { current: { file: string; at: number } | undefined } = { current: undefined };
-  const reported = new Set<string>();
-  const report = (error: UpdateError): void => onError(faultOfUpdate(core, error));
-  const { channel, dispatch } = createIncaHotChannel(
-    notify,
-    reload,
-    report,
-    onUpdate,
-    changed,
-    reported,
-  );
+  const failures = createFailureLog();
+  // Every source of a failure ends here, so one failure shows once.
+  const report = (error: UpdateError): void => {
+    if (failures.add(error)) onError(faultOfUpdate(core, error));
+  };
+  const { channel, dispatch } = createIncaHotChannel(notify, reload, report, onUpdate, changed);
 
   const server: ViteDevServer = await createServer({
     configFile: false,
@@ -495,12 +516,11 @@ export async function hmr(
     plugins: [
       ...integrationPlugins(core, plugins, frontend, root),
       shimViteClient(frontend.styleModule),
-      ...fileChangedPlugins(changed, reported),
+      ...fileChangedPlugins(changed, failures),
     ],
   });
   // A retry of a failed start reads every file from disk, also one whose save the watcher missed.
   server.environments.client.hot.on("inca:retry", () => {
-    reported.clear();
     server.environments.client.moduleGraph.invalidateAll();
   });
 
@@ -517,11 +537,7 @@ export async function hmr(
     throw error;
   }
 
-  const onFailure = (error: UpdateError): void => {
-    reported.add(failureKey(error));
-    report(error);
-  };
-  await pretransform(server.environments.client, entryIdOf(entry), onFailure, signal);
+  await pretransform(server.environments.client, entryIdOf(entry), report, signal);
 
   return {
     entryFile,

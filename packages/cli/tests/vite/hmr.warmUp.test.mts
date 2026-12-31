@@ -1,7 +1,7 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-import { writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Writable } from "node:stream";
 
@@ -267,30 +267,58 @@ describe("entry warm-up", () => {
     expect(errors).toHaveLength(1);
   }, 20000);
 
+  /** Waits long enough for the events of the writes before it, which report nothing to wait on. */
+  const eventsToSettle = () => new Promise((resolve) => setTimeout(resolve, 1000));
+
   it("does not report a broken import again after a file it never loads appears", async () => {
     const { entry, streams, broken } = await makeBrokenImport();
     await fsLag();
-    const { errors, notified, runner } = await startSession(entry, streams);
+    const { errors, runner } = await startSession(entry, streams);
     await fsLag();
-    const unrelated = path.join(path.dirname(entry), "notes.md");
 
-    await writeFile(unrelated, "# notes\n");
-    // No event follows, so the wait is a bounded one.
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await writeFile(path.join(path.dirname(entry), "notes.md"), "# notes\n");
+    await eventsToSettle();
     await expect(runner.import(broken)).rejects.toThrow("broken.mts");
 
-    expect(notified).not.toContainEqual(expect.objectContaining({ event: "file-changed" }));
     expect(errors).toHaveLength(1);
   }, 30000);
 
-  it("reports a failure again at the host's second fetch of it", async () => {
+  it("does not report a broken import again after a file it never loads is removed", async () => {
+    const { entry, streams, broken } = await makeBrokenImport();
+    const unrelated = path.join(path.dirname(entry), "notes.md");
+    await writeFile(unrelated, "# notes\n");
+    await fsLag();
+    const { errors, runner } = await startSession(entry, streams);
+    await fsLag();
+
+    await rm(unrelated);
+    await eventsToSettle();
+    await expect(runner.import(broken)).rejects.toThrow("broken.mts");
+
+    expect(errors).toHaveLength(1);
+  }, 30000);
+
+  it("does not report a broken component again when a write leaves its content", async () => {
+    const source = `<script setup>\nconst oops = (;\n</script>\n<template><div></div></template>\n`;
+    const { entry, streams, vuePath } = await makeApp(source);
+    await fsLag();
+    const { errors } = await startSession(entry, streams);
+    await fsLag();
+
+    await writeFile(vuePath, source);
+    await eventsToSettle();
+
+    expect(errors).toHaveLength(1);
+  }, 30000);
+
+  it("does not report a failure again at the host's second fetch of it", async () => {
     const { entry, streams, broken } = await makeBrokenImport();
     const { errors, runner } = await startSession(entry, streams);
 
     await expect(runner.import(broken)).rejects.toThrow("broken.mts");
     await expect(runner.import(broken)).rejects.toThrow("broken.mts");
 
-    expect(errors).toHaveLength(2);
+    expect(errors).toHaveLength(1);
   }, 20000);
 
   it("reports a failure that is left after an edit", async () => {
@@ -315,14 +343,14 @@ describe("entry warm-up", () => {
     expect(errors.map(({ message }) => message)).toEqual([errors[0]!.message, errors[0]!.message]);
   }, 20000);
 
-  it("reports a failure that is left after inca:retry", async () => {
+  it("does not report a failure again after a retry that finds the files unchanged", async () => {
     const { entry, streams, broken } = await makeBrokenImport();
     const { errors, channel, runner } = await startSession(entry, streams);
 
     channel.dispatch({ type: "custom", event: "inca:retry" });
     await expect(runner.import(broken)).rejects.toThrow("broken.mts");
 
-    expect(errors).toHaveLength(2);
+    expect(errors).toHaveLength(1);
   }, 20000);
 
   it("serves a repaired file with its new code by the next fetch", async () => {
