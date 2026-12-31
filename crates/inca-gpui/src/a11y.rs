@@ -8,6 +8,7 @@ mod children;
 mod properties;
 mod role;
 mod runs;
+mod select;
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -18,9 +19,10 @@ use gpui::{
     Stateful, Window, accesskit,
 };
 use inca_document::{
-    AccessibilityTree, AccessibleAction, AccessibleActions, Content, DocumentState, Words,
+    AccessibilityTree, AccessibleAction, AccessibleActions, Content, DocumentState, Role, Words,
 };
 use inca_node::NodeId;
+use inca_node::form::shown_label;
 use inca_style::spec::ElementSpec;
 
 pub use actions::A11yRequest;
@@ -32,13 +34,17 @@ use children::{arrange, platform_children, pushed_children};
 use properties::write_properties;
 use role::node_role;
 use runs::{RunMap, text_runs};
+use select::{OptionClick, SelectPlatform, read_options};
+
+pub use select::SelectRead;
 
 use crate::event_sink::EventSink;
 
 /// What the platform node of each element reads from the document beside the accessibility tree.
-pub type NodeReads = HashMap<NodeId, (Words, AccessibleActions)>;
+pub type NodeReads = HashMap<NodeId, (Words, AccessibleActions, Option<SelectRead>)>;
 
-/// The [`NodeReads`] of the elements of `spec` and its subtree that `tree` holds.
+/// The [`NodeReads`] of the elements of `spec` and its subtree that `tree` holds, and of the
+/// options and groups of each `select` among them.
 #[must_use]
 pub fn node_reads(
     document: &DocumentState,
@@ -49,9 +55,21 @@ pub fn node_reads(
     let mut pending = vec![spec];
     while let Some(spec) = pending.pop() {
         let id = spec.id;
-        if let Some(Content::Element(_)) = tree.node(id).map(|entry| &entry.content) {
+        if let Some(Content::Element(data)) = tree.node(id).map(|entry| &entry.content) {
             let words = document.text_control_words(id);
-            reads.insert(id, (words, document.accessible_actions(id)));
+            let dom = document.tree();
+            let select = dom.get(id).is_some_and(|node| node.is_html("select"));
+            let select = select.then(|| {
+                read_options(document, tree, id, &mut reads);
+                SelectRead {
+                    value: (data.role == Some(Role::Combobox)).then(|| shown_label(dom, id)),
+                    highlighted: dom
+                        .popup()
+                        .filter(|popup| popup.select == id)
+                        .and_then(|popup| popup.highlighted),
+                }
+            });
+            reads.insert(id, (words, document.accessible_actions(id), select));
         }
         pending.extend(&spec.children);
     }
@@ -95,9 +113,13 @@ pub(crate) fn expose<E: EventSink + Clone + 'static>(
     let Some(role) = node_role(frame.tree, id, data) else {
         return element;
     };
-    let Some(&(words, actions)) = frame.reads.get(&id) else {
+    let Some(&(words, actions, ref select)) = frame.reads.get(&id) else {
         return element;
     };
+    let select = select
+        .clone()
+        .map(|read| SelectPlatform::new(read, frame, id));
+    let popup = data.role == Some(Role::Combobox);
     let runs = DrawnRuns::default();
     element = element.role(role);
     for action in AccessibleAction::ALL.map(platform_action) {
@@ -134,6 +156,17 @@ pub(crate) fn expose<E: EventSink + Clone + 'static>(
         ));
         if focused && let Some(target) = links.borrow_mut().claim_active(&ids.borrow()) {
             node.set_active_descendant(target);
+        }
+        if let Some(select) = select {
+            let announces = data.live_text.is_some();
+            let built = select.push(builder, popup, announces, focused, &links.borrow().order);
+            for (node_id, option) in built {
+                let sink = sink.clone();
+                let click = OptionClick(Box::new(move |window, cx| {
+                    sink.a11y_action(option, A11yRequest::Click, window, cx);
+                }));
+                links.borrow_mut().clicks.push((node_id, click));
+            }
         }
         let (Some(field), Some(state)) = (&data.text_field, sink.text_control(id)) else {
             return;
@@ -205,6 +238,12 @@ impl Element for FrameEnd {
         cx: &mut App,
     ) {
         self.child.prepaint(window, cx);
+        let clicks = std::mem::take(&mut self.links.borrow_mut().clicks);
+        for (node_id, OptionClick(mut click)) in clicks {
+            window.on_a11y_action(node_id, accesskit::Action::Click, move |_, window, cx| {
+                click(window, cx);
+            });
+        }
         if self.links.borrow().finish(&mut self.ids.borrow_mut()) {
             // `refresh` does nothing while the window draws.
             window.on_next_frame(|window, _| window.refresh());
@@ -553,8 +592,9 @@ pub(crate) mod tests {
     }
 
     /// An element of a page: its name, which is also its id, its attributes and its children. An
-    /// element named `img`, `input` or `textarea` has that tag, one named `svg` is an SVG element,
-    /// and any other is a `div`. A node named `#text` is a text.
+    /// element named `img`, `input`, `textarea`, `select` or `optgroup` has that tag, one whose
+    /// name starts with `option` is an `option`, one named `svg` is an SVG element, and any other
+    /// is a `div`. A node named `#text` is a text.
     pub(crate) struct Element<'a>(
         pub(crate) &'a str,
         pub(crate) Vec<(&'a str, &'a str)>,
@@ -598,7 +638,9 @@ pub(crate) mod tests {
             ids: &mut HashMap<String, NodeId>,
         ) {
             let tag = match *name {
-                "img" | "input" | "textarea" | "#text" => name,
+                "img" | "input" | "textarea" | "select" | "optgroup" | "#text" => name,
+                _ if name.starts_with("select") => "select",
+                _ if name.starts_with("option") => "option",
                 _ => "div",
             };
             let id = if *name == "svg" {

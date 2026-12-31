@@ -15,6 +15,9 @@ import type {
   EventHandler,
   HTMLElement,
   HTMLInputElement,
+  HTMLOptionElement,
+  HTMLOptionsCollection,
+  HTMLSelectElement,
   HTMLTextAreaElement,
   ScrollBehavior,
   ScrollIntoViewOptions,
@@ -147,6 +150,22 @@ describe("the event types", () => {
     expectTypeOf<HTMLTextAreaElement["value"]>().toEqualTypeOf<string>();
     expectTypeOf<HTMLTextAreaElement["rows"]>().toEqualTypeOf<number>();
     expectTypeOf<HTMLTextAreaElement["readOnly"]>().toEqualTypeOf<boolean>();
+  });
+
+  it("type the members of a select element and its options", () => {
+    expectTypeOf<HTMLSelectElement["options"]>().toEqualTypeOf<HTMLOptionsCollection>();
+    expectTypeOf<HTMLSelectElement[number]>().toEqualTypeOf<HTMLOptionElement>();
+    expectTypeOf<HTMLSelectElement["remove"]>().toEqualTypeOf<{
+      (): void;
+      (index: number): void;
+    }>();
+    expectTypeOf<HTMLOptionsCollection["length"]>().toEqualTypeOf<number>();
+    expectTypeOf<HTMLOptionElement["selected"]>().toEqualTypeOf<boolean>();
+  });
+
+  it("type createElement of select as a select element", () => {
+    const create = (document: Document) => document.createElement("select");
+    expectTypeOf(create).returns.toEqualTypeOf<HTMLSelectElement>();
   });
 
   it("type the validation members of the form controls", () => {

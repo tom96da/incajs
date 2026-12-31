@@ -26,13 +26,14 @@ pub use disabled::{
 pub use grammar::{PatternCache, is_absolute_url, is_email, is_email_list, pattern_matches};
 pub use kind::{InputKind, Trigger, ValueMode, input_kind};
 pub use message::validation_message;
+pub(crate) use options::OptionLists;
 pub use options::{
-    display_size, is_checked, is_selected, option_index, option_label, option_text, option_value,
-    options, selected_options, shown_label,
+    display_size, indexed_options, is_checked, is_selected, list_items, option_index, option_label,
+    option_text, option_value, options, pending_option, selected_options, shown_label,
 };
 pub use owner::{
     RadioKey, default_button, form_owner, is_default, is_indeterminate, is_reset_button,
-    is_submit_button, radio_group, radio_key,
+    is_submit_button, option_form_owner, radio_group, radio_key,
 };
 pub use sanitize::sanitize_value;
 pub(crate) use selectedness::settle_select;

@@ -6,7 +6,8 @@
 //! read the name, the attributes, the markup, the pointer capture and the meaning of an element. It
 //! holds the natives for focus, pointer capture, scrolling and selectors, and the members that
 //! read the box of an element, scroll it and act on it, and the members of `HTMLInputElement`,
-//! `HTMLTextAreaElement` and `HTMLFormElement`.
+//! `HTMLTextAreaElement`, `HTMLFormElement`, `HTMLSelectElement`, `HTMLOptionElement` and
+//! `HTMLOptGroupElement`.
 
 mod attributes;
 mod capture;
@@ -17,7 +18,10 @@ mod input;
 mod layout_boxes;
 mod members;
 mod names;
+mod option;
+mod reflect;
 mod scroll;
+mod select;
 mod selection;
 mod selector;
 mod semantics;
@@ -36,8 +40,12 @@ pub(crate) use layout_boxes::install as install_layout_members;
 pub(crate) use members::install as install_members;
 pub(crate) use members::install_markup as install_markup_members;
 pub(crate) use names::install_tree;
+pub(crate) use option::install as install_option;
+pub(crate) use option::install_option_members;
 pub(crate) use scroll::install_scroll;
 pub(crate) use scroll::{connected_scroll, move_scroll};
+pub(crate) use select::install as install_select;
+pub(crate) use select::install_select_members;
 pub(crate) use selector::install_selector;
 pub(crate) use semantics::install as install_semantics_members;
 pub(crate) use semantics::install_aria;

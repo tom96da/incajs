@@ -27,6 +27,13 @@ describe("the global types", () => {
     expectTypeOf<HTMLTextAreaElement>().toEqualTypeOf<incajs.HTMLTextAreaElement>();
   });
 
+  it("make the exported and the global select interfaces one type each", () => {
+    expectTypeOf<HTMLSelectElement>().toEqualTypeOf<incajs.HTMLSelectElement>();
+    expectTypeOf<HTMLOptionElement>().toEqualTypeOf<incajs.HTMLOptionElement>();
+    expectTypeOf<HTMLOptGroupElement>().toEqualTypeOf<incajs.HTMLOptGroupElement>();
+    expectTypeOf<HTMLOptionsCollection>().toEqualTypeOf<incajs.HTMLOptionsCollection>();
+  });
+
   it("make the exported and the global ValidityState one type", () => {
     expectTypeOf<ValidityState>().toEqualTypeOf<incajs.ValidityState>();
     expectTypeOf<typeof globalThis.ValidityState.prototype>().toEqualTypeOf<ValidityState>();

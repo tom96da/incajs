@@ -425,7 +425,7 @@ mod tests {
         assert_eq!(node.name.as_deref(), Some("fruit"));
         assert_eq!(
             serde_json::to_string(&node.states).unwrap(),
-            r#"{"required":true}"#
+            r#"{"expanded":false,"required":true}"#
         );
         assert_eq!(node.children, []);
     }

@@ -4,12 +4,20 @@
 //! The operations of the document on its `select`s and their `option`s. None of them fires or
 //! queues an event.
 
-use inca_node::form::{is_actually_disabled, is_option_disabled, options, selected_options};
+use std::collections::HashSet;
+
+use inca_node::form::{
+    is_actually_disabled, is_option_disabled, list_items, options, selected_options,
+};
 use inca_node::{NodeId, SelectPopup};
-use inca_style::is_display_none;
+use inca_style::{is_displayed_in, popup_row_ids};
 
 use crate::DocumentState;
 use crate::semantics::not_laid_out;
+
+mod collection;
+
+pub use collection::{OptionBefore, OptionsEdit, SelectError};
 
 /// The option that closing a popup chooses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +40,24 @@ pub enum Closed {
     /// The selection changed to a highlight that was not the pending option, since the pointer
     /// moved it last.
     ChosenByPointer,
+}
+
+/// A move of the selection of a closed `select`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SelectStep {
+    /// To the next choosable option.
+    Next,
+    /// To the previous one.
+    Previous,
+    /// To the first one.
+    First,
+    /// To the last one.
+    Last,
+    /// Three positions on, or to the end of the list, then to a choosable option. A position is
+    /// an option, the heading of an `optgroup` or an `hr`.
+    PageDown,
+    /// Three positions back, as `PageDown` counts them. Nothing without a selected option.
+    PageUp,
 }
 
 impl DocumentState {
@@ -57,22 +83,70 @@ impl DocumentState {
         options(&self.tree, select)
             .into_iter()
             .filter(|&option| {
-                !is_actually_disabled(&self.tree, option) && self.is_displayed_in(select, option)
+                !is_actually_disabled(&self.tree, option)
+                    && is_displayed_in(&self.tree, &self.style, select, option)
             })
             .collect()
     }
 
-    /// Whether no node from `option` up to `select` has `display: none`.
-    fn is_displayed_in(&self, select: NodeId, option: NodeId) -> bool {
-        !self
-            .tree
-            .ancestors(option)
-            .take_while(|&ancestor| ancestor != select)
-            .any(|ancestor| is_display_none(&self.tree, &self.style, ancestor))
+    /// Moves the selection of `select` by `step` from its first selected option, as a choice of
+    /// the user. Returns whether it changed.
+    pub fn step_select(&mut self, select: NodeId, step: SelectStep) -> bool {
+        let selected = selected_options(&self.tree, select).first().copied();
+        let to = match step {
+            SelectStep::Next => self.option_step(select, selected, 1),
+            SelectStep::Previous => self.option_step(select, selected, -1),
+            SelectStep::First => self.choosable_options(select).first().copied(),
+            SelectStep::Last => self.choosable_options(select).last().copied(),
+            SelectStep::PageDown => self.option_step(select, selected, 3),
+            SelectStep::PageUp => self.option_step(select, selected, -3),
+        };
+        to.is_some_and(|option| self.choose_option(select, option))
     }
 
-    /// Opens the popup of `select`, highlighting its selected option if it has one. Returns false for any other node, and for a `select` that is disabled, not in the
-    /// document or has no box.
+    /// The choosable option `by` positions after `from`, or before it for a negative `by`,
+    /// stopping at the ends. A position is an option, the heading of an `optgroup` or an `hr`;
+    /// while the popup of `select` is open, it is a row of the popup. From a position that holds
+    /// no choosable option the walk goes on the same way, then back towards `from`. `None` when
+    /// no choosable option lies beyond `from`, and for a backward walk without `from`.
+    #[must_use]
+    pub fn option_step(&self, select: NodeId, from: Option<NodeId>, by: isize) -> Option<NodeId> {
+        let mut positions = list_items(&self.tree, select);
+        if self
+            .tree
+            .popup()
+            .is_some_and(|popup| popup.select == select)
+        {
+            let rows: HashSet<NodeId> = popup_row_ids(&self.tree, &self.style, select)
+                .into_iter()
+                .collect();
+            // `from` keeps its position when a script hides it under the open popup.
+            positions.retain(|&id| from == Some(id) || rows.contains(&id));
+        }
+        let start = from.and_then(|from| positions.iter().position(|&id| id == from));
+        let choosable: HashSet<NodeId> = self.choosable_options(select).into_iter().collect();
+        let last = positions.len().checked_sub(1)?;
+        let distance = by.unsigned_abs();
+        let found = |&at: &usize| {
+            let beyond = start.is_none_or(|start| if by < 0 { at < start } else { at > start });
+            beyond && choosable.contains(&positions[at])
+        };
+        let at = if by < 0 {
+            let landing = start?.saturating_sub(distance);
+            (0..=landing).rev().chain(landing + 1..=last).find(found)
+        } else {
+            let landing = start
+                .map_or(distance.saturating_sub(1), |start| {
+                    start.saturating_add(distance)
+                })
+                .min(last);
+            (landing..=last).chain((0..landing).rev()).find(found)
+        };
+        at.map(|at| positions[at])
+    }
+
+    /// Opens the popup of `select`, highlighting its selected option if it has one. Returns false
+    /// for any other node, and for a `select` that is disabled, not in the document or has no box.
     pub fn open_popup(&mut self, select: NodeId) -> bool {
         let usable = self
             .tree
@@ -122,7 +196,7 @@ impl DocumentState {
             Close::Nothing => None,
         };
         // Chosen before the popup clears, so that `:open` still applies to the option's display.
-        let chosen = option.filter(|&option| self.choose_option(popup.select, option));
+        let chosen = option.filter(|&option| self.choose_popup_option(popup.select, option));
         self.set_popup(None);
         match chosen {
             Some(option) if popup.pending == Some(option) => Closed::Chosen,
@@ -132,8 +206,8 @@ impl DocumentState {
     }
 
     /// Selects `option` of `select` alone, whatever `multiple` is, for a choice of the user, who
-    /// then has validity on the `select` when the selection changed. A disabled or hidden option
-    /// is not chosen. Returns whether the selection changed.
+    /// then has validity on the `select` when the selection changed. Returns whether the selection
+    /// changed.
     pub fn choose_option(&mut self, select: NodeId, option: NodeId) -> bool {
         let Some(index) = options(&self.tree, select)
             .into_iter()
@@ -141,16 +215,21 @@ impl DocumentState {
         else {
             return false;
         };
-        // A script can disable or hide the option while the popup is open.
-        // Not `choosable_options`: a `select` that was disabled still takes its pending option.
-        if is_option_disabled(&self.tree, option) || !self.is_displayed_in(select, option) {
-            return false;
-        }
         let changed = self.tree.set_selected_index(select, Some(index));
         if changed {
             self.tree.set_user_validity(select, true);
         }
         changed
+    }
+
+    /// [`Self::choose_option`] for a choice made in the popup, where a disabled or hidden option
+    /// is not chosen.
+    pub fn choose_popup_option(&mut self, select: NodeId, option: NodeId) -> bool {
+        // A script can disable or hide the option while the popup is open.
+        // Not `choosable_options`: a `select` that was disabled still takes its pending option.
+        !is_option_disabled(&self.tree, option)
+            && is_displayed_in(&self.tree, &self.style, select, option)
+            && self.choose_option(select, option)
     }
 
     /// Closes the popup of a `select` in the subtree of `root`, choosing nothing.
@@ -184,7 +263,7 @@ mod tests {
     use crate::tests::{BODY, RecordingView};
 
     /// A `select` under `body` with the options `a`, `b` and `c`, and its ids.
-    fn page() -> (DocumentState, NodeId, [NodeId; 3]) {
+    pub(super) fn page() -> (DocumentState, NodeId, [NodeId; 3]) {
         let mut state = DocumentState::default();
         let view = RecordingView::default();
         let select = state.create_node("select").unwrap();

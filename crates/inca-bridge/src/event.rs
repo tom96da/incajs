@@ -46,7 +46,7 @@ pub(crate) use object::{array_of, install};
 use record::{Held, IncaEvent, State};
 pub(crate) use submission::{report_invalid, reset, submit};
 pub(crate) use submit_event::not_an_element;
-use walk::targets_of;
+pub(crate) use walk::targets_of;
 pub(crate) use walk::{click, dispatch_event, fire_abort, lose_focus, walk};
 pub(crate) use walk_invalid::{Check, invalid};
 pub(crate) use walk_targets::{HookTarget, WINDOW_TAG};

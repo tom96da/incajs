@@ -7,6 +7,7 @@ export {
   vModelCheckbox,
   vModelDynamic,
   vModelRadio,
+  vModelSelect,
   vModelText,
   withKeys,
   withModifiers,

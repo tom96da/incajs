@@ -55,7 +55,7 @@ impl<'js> IntoJs<'js> for HookTarget {
 /// # Errors
 ///
 /// Throws what the global throws, and a `TypeError` when it returns no array.
-pub(in crate::event) fn targets_of<'js>(
+pub(crate) fn targets_of<'js>(
     ctx: &Ctx<'js>,
     targets: &[EventTargetId],
 ) -> JsResult<Vec<Value<'js>>> {

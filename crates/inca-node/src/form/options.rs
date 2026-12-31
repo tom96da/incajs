@@ -3,6 +3,9 @@
 
 //! The options of a `select`, the ones it has selected and the text they show.
 
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use super::kind::input_kind;
 use crate::tree::{AttributeValue, NodeId, NodeKind, VirtualNode, VirtualTree, parse_wide_integer};
 
@@ -10,6 +13,38 @@ use crate::tree::{AttributeValue, NodeId, NodeKind, VirtualNode, VirtualTree, pa
 /// `datalist` or nested `optgroup` is not one of them.
 #[must_use]
 pub fn options(tree: &VirtualTree, id: NodeId) -> Vec<NodeId> {
+    let mut list = list_items(tree, id);
+    list.retain(|&item| tree.get(item).is_some_and(|node| node.is_html("option")));
+    list
+}
+
+/// The lists [`indexed_options`] read, all of one generation of the tree.
+#[derive(Debug, Default)]
+pub(crate) struct OptionLists {
+    generation: u64,
+    lists: HashMap<NodeId, Rc<[NodeId]>>,
+}
+
+/// [`options`], kept until the tree changes, so that reading a list item by item walks it once.
+/// Only for a reader between edits, since an edit can change the list before it counts itself.
+#[must_use]
+pub fn indexed_options(tree: &VirtualTree, id: NodeId) -> Rc<[NodeId]> {
+    let mut kept = tree.option_lists.borrow_mut();
+    if kept.generation != tree.generation() {
+        kept.generation = tree.generation();
+        kept.lists.clear();
+    }
+    Rc::clone(
+        kept.lists
+            .entry(id)
+            .or_insert_with(|| options(tree, id).into()),
+    )
+}
+
+/// The options of the `select` `id`, the `optgroup`s that group them and the `hr`s between them,
+/// in tree order.
+#[must_use]
+pub fn list_items(tree: &VirtualTree, id: NodeId) -> Vec<NodeId> {
     let mut list = Vec::new();
     collect(tree, id, false, &mut list);
     list
@@ -28,10 +63,11 @@ fn collect(tree: &VirtualTree, id: NodeId, in_optgroup: bool, list: &mut Vec<Nod
         let Some(node) = tree.get(child) else {
             continue;
         };
-        if node.is_html("option") {
+        let optgroup = node.is_html("optgroup");
+        // A nested `optgroup` hides its options and is no item itself.
+        if node.is_html("option") || node.is_html("hr") || (optgroup && !in_optgroup) {
             list.push(child);
         }
-        let optgroup = node.is_html("optgroup");
         let skipped = hides_options(node) || (optgroup && in_optgroup);
         if !skipped {
             collect(tree, child, in_optgroup || optgroup, list);
@@ -120,15 +156,21 @@ pub fn option_index(tree: &VirtualTree, id: NodeId) -> usize {
         .unwrap_or(0)
 }
 
-/// The label a `select` shows: that of its pending option while its popup is open and has one,
-/// else that of its first selected option, else empty.
+/// The pending option of the open popup of `select`, while it is still an option of `select`.
 #[must_use]
-pub fn shown_label(tree: &VirtualTree, select: NodeId) -> String {
+pub fn pending_option(tree: &VirtualTree, select: NodeId) -> Option<NodeId> {
     tree.popup()
         .filter(|popup| popup.select == select)
         .and_then(|popup| popup.pending)
         // A script can remove or move the pending option while the popup is open.
         .filter(|&option| nearest_ancestor_select(tree, option) == Some(select))
+}
+
+/// The label a `select` shows: that of its pending option while its popup is open and has one,
+/// else that of its first selected option, else empty.
+#[must_use]
+pub fn shown_label(tree: &VirtualTree, select: NodeId) -> String {
+    pending_option(tree, select)
         .or_else(|| selected_options(tree, select).first().copied())
         .map_or_else(String::new, |option| option_label(tree, option))
 }
@@ -169,12 +211,13 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::{
-        display_size, is_checked, is_selected, option_index, option_label, option_text,
-        option_value, options, selected_options, shown_label,
+        display_size, indexed_options, is_checked, is_selected, list_items, option_index,
+        option_label, option_text, option_value, options, selected_options, shown_label,
     };
     use crate::tests::{Fixture, children, page, parsed};
-    use crate::tree::SelectPopup;
+    use crate::tree::{SelectPopup, VirtualTree};
     use rstest::rstest;
+    use std::rc::Rc;
 
     #[rstest]
     #[case::default("<select></select>", 1)]
@@ -220,6 +263,19 @@ mod tests {
     )]
     fn the_options_of_a_select_are_listed(#[case] markup: &str, #[case] want: &str) {
         assert_eq!(values(markup, options), want);
+    }
+
+    #[rstest]
+    #[case::groups_and_separators(
+        "<select><optgroup value=g><option value=a></optgroup><hr value=r></select>",
+        "g a r"
+    )]
+    #[case::no_nested_group(
+        "<select><optgroup value=g><div><optgroup value=n></optgroup></div></optgroup></select>",
+        "g"
+    )]
+    fn the_list_items_of_a_select_are_listed(#[case] markup: &str, #[case] want: &str) {
+        assert_eq!(values(markup, list_items), want);
     }
 
     #[rstest]
@@ -398,5 +454,29 @@ mod tests {
 
         assert!(is_selected(&tree, option));
         assert!(!selected_options(&tree, select).contains(&option));
+    }
+
+    #[test]
+    fn indexed_options_follow_an_edit_of_the_tree() {
+        let mut tree = VirtualTree::new();
+        let select = tree.create_node("select").unwrap();
+        let [first, second] = [(); 2].map(|()| tree.create_node("option").unwrap());
+        tree.append_child(select, first).unwrap();
+        let before = indexed_options(&tree, select);
+
+        tree.append_child(select, second).unwrap();
+
+        assert_eq!(*before, [first]);
+        assert_eq!(*indexed_options(&tree, select), [first, second]);
+    }
+
+    #[test]
+    fn indexed_options_of_an_unchanged_tree_are_the_same_list() {
+        let mut tree = VirtualTree::new();
+        let select = tree.create_node("select").unwrap();
+
+        let [once, again] = [(); 2].map(|()| indexed_options(&tree, select));
+
+        assert!(Rc::ptr_eq(&once, &again));
     }
 }

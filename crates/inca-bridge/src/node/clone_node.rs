@@ -36,7 +36,7 @@ pub(super) fn clone_node<'js>(
                 (node_id, deep),
             )
             .map_err(|err| throw_tree_error(&ctx, err))?;
-        handle_result(&ctx, proto, &parts, copy, Some(copy))
+        handle_result(&ctx, &host, proto, &parts, copy, Some(copy))
     }
 }
 

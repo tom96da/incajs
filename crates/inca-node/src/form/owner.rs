@@ -7,7 +7,7 @@
 use std::rc::Rc;
 
 use super::kind::{InputKind, input_kind};
-use super::options::is_checked;
+use super::options::{is_checked, nearest_ancestor_select};
 use crate::tree::{AttributeValue, NodeId, VirtualNode, VirtualTree};
 
 /// The form owner of `id`: the first element of the same tree with the id the `form` attribute
@@ -46,6 +46,12 @@ fn owner_of(tree: &VirtualTree, id: NodeId) -> Option<NodeId> {
     tree.ancestors(id)
         .skip(1)
         .find(|&ancestor| tree.get(ancestor).is_some_and(|node| node.is_html("form")))
+}
+
+/// The form owner of the `select` of the `option` `id`, none without one.
+#[must_use]
+pub fn option_form_owner(tree: &VirtualTree, id: NodeId) -> Option<NodeId> {
+    nearest_ancestor_select(tree, id).and_then(|select| form_owner(tree, select))
 }
 
 /// Whether `node` is a Radio `input`.
@@ -517,5 +523,30 @@ mod tests {
             radio_group(&page.tree, page.id("a")),
             [page.id("a"), page.id("b")]
         );
+    }
+
+    #[rstest]
+    #[case::in_a_select(
+        r#"<form id="f"><select><option id="o"></option></select></form>"#,
+        Some("f")
+    )]
+    #[case::in_an_optgroup(
+        r#"<form id="f"><select><optgroup><option id="o"></option></optgroup></select></form>"#,
+        Some("f")
+    )]
+    #[case::form_attribute(
+        r#"<form id="f"></form><select form="f"><option id="o"></option></select>"#,
+        Some("f")
+    )]
+    #[case::outside_a_select(r#"<form id="f"><option id="o"></option></form>"#, None)]
+    fn the_form_owner_of_an_option_is_that_of_its_select(
+        #[case] markup: &str,
+        #[case] owner: Option<&str>,
+    ) {
+        let page = page(markup);
+
+        let got = option_form_owner(&page.tree, page.id("o"));
+
+        assert_eq!(got, owner.map(|name| page.id(name)));
     }
 }

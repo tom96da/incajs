@@ -25,16 +25,33 @@ impl EventDispatcher {
         self.state.hover_held.get() || self.popup().is_some()
     }
 
-    /// Opens the popup of the `select` `target` for an uncanceled primary press.
-    pub(crate) fn open_popup_on_press(&self, target: NodeId, button: u8, window: &mut Window) {
-        if button == 0
-            && self
-                .cells
-                .document
-                .with_mut(inca_document::DocumentState::open_popup, target)
+    /// Opens the popup of the `select` `target` for an uncanceled primary press, or closes it when
+    /// it is open.
+    pub(crate) fn open_popup_on_press(
+        &self,
+        target: NodeId,
+        button: u8,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if button != 0 {
+            return;
+        }
+        // Opening an open popup again would drop its pending option.
+        if self.popup().is_some_and(|popup| popup.select == target) {
+            self.close_popup_and_fire(Close::Pending, window, cx);
+        } else if self
+            .cells
+            .document
+            .with_mut(inca_document::DocumentState::open_popup, target)
         {
             window.refresh();
         }
+    }
+
+    /// Closes the open popup and chooses nothing.
+    pub fn dismiss_popup(&self, window: &mut Window, cx: &mut App) {
+        self.close_popup_and_fire(Close::Nothing, window, cx);
     }
 
     /// Closes the open popup, and fires `input` and `change` for the option it chose. Returns what
@@ -70,16 +87,19 @@ impl EventDispatcher {
             let Some(popup) = this.popup() else {
                 return;
             };
-            let view = Bounds::new(Point::default(), window.viewport_size());
-            let out = this
-                .cells
-                .window
-                .with(crate::view::WindowState::layout_of, popup.select)
-                .is_some_and(|layout| !layout.bounds.intersects(&view));
-            if out {
+            if this.select_out_of_view(popup.select, window) {
                 this.close_popup_and_fire(Close::Pending, window, cx);
             }
         });
+    }
+
+    /// Whether the box of `select` is wholly outside the window. A `select` with no box is not.
+    pub(crate) fn select_out_of_view(&self, select: NodeId, window: &Window) -> bool {
+        let view = Bounds::new(Point::default(), window.viewport_size());
+        self.cells
+            .window
+            .with(crate::view::WindowState::layout_of, select)
+            .is_some_and(|layout| !layout.bounds.intersects(&view))
     }
 
     /// Closes the popup of the `select` that `transition` blurs, before its `blur`.
@@ -109,7 +129,7 @@ impl EventDispatcher {
         let changed = self.cells.document.with_mut(
             |document, (select, option)| {
                 // Chosen before the popup closes, so that `:open` still applies to the option.
-                let changed = document.choose_option(select, option);
+                let changed = document.choose_popup_option(select, option);
                 if document
                     .tree()
                     .popup()
@@ -201,7 +221,7 @@ impl EventDispatcher {
         }
     }
 
-    fn fire_choice(&self, select: NodeId, window: &mut Window, cx: &mut App) {
+    pub(crate) fn fire_choice(&self, select: NodeId, window: &mut Window, cx: &mut App) {
         self.fire(select, "input", &EventPayload::None, window, cx);
         self.fire(select, "change", &EventPayload::None, window, cx);
     }

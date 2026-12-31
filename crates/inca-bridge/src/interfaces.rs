@@ -16,7 +16,7 @@ use rquickjs::{Ctx, Exception, Function, Object, Result as JsResult};
 
 /// The interface objects in parent order: the global, the parent and the message that a call and
 /// `new` throw. A row is defined after its parent.
-const INTERFACES: [(&str, Option<&str>, &str); 15] = [
+const INTERFACES: [(&str, Option<&str>, &str); 18] = [
     (
         "EventTarget",
         None,
@@ -73,6 +73,21 @@ const INTERFACES: [(&str, Option<&str>, &str); 15] = [
         "an HTMLFormElement cannot be constructed. create it with document.createElement",
     ),
     (
+        "HTMLSelectElement",
+        Some("HTMLElement"),
+        "an HTMLSelectElement cannot be constructed. create it with document.createElement",
+    ),
+    (
+        "HTMLOptionElement",
+        Some("HTMLElement"),
+        "an HTMLOptionElement cannot be constructed. create it with document.createElement",
+    ),
+    (
+        "HTMLOptGroupElement",
+        Some("HTMLElement"),
+        "an HTMLOptGroupElement cannot be constructed. create it with document.createElement",
+    ),
+    (
         "DocumentFragment",
         Some("Node"),
         "a DocumentFragment cannot be constructed. create it with document.createDocumentFragment",
@@ -118,7 +133,7 @@ const NODE_CONSTANTS: [(&str, i32); 18] = [
 
 /// The names `interfacePrototypes` returns: the prototypes of the interfaces that a handle takes,
 /// and `ForeignElement`.
-const HANDLE_PROTOTYPES: [&str; 15] = [
+const HANDLE_PROTOTYPES: [&str; 18] = [
     "EventTarget",
     "Window",
     "Node",
@@ -130,6 +145,9 @@ const HANDLE_PROTOTYPES: [&str; 15] = [
     "HTMLInputElement",
     "HTMLTextAreaElement",
     "HTMLFormElement",
+    "HTMLSelectElement",
+    "HTMLOptionElement",
+    "HTMLOptGroupElement",
     "ForeignElement",
     "DocumentFragment",
     "Document",
@@ -253,6 +271,12 @@ mod tests {
         "an HTMLInputElement cannot be constructed. create it with document.createElement";
     const HTML_TEXT_AREA_ELEMENT: &str =
         "an HTMLTextAreaElement cannot be constructed. create it with document.createElement";
+    const HTML_SELECT_ELEMENT: &str =
+        "an HTMLSelectElement cannot be constructed. create it with document.createElement";
+    const HTML_OPTION_ELEMENT: &str =
+        "an HTMLOptionElement cannot be constructed. create it with document.createElement";
+    const HTML_OPT_GROUP_ELEMENT: &str =
+        "an HTMLOptGroupElement cannot be constructed. create it with document.createElement";
     const FRAGMENT: &str = concat!(
         "a DocumentFragment cannot be constructed. ",
         "create it with document.createDocumentFragment"
@@ -286,6 +310,12 @@ mod tests {
     #[case::html_input_element_call("HTMLInputElement()", HTML_INPUT_ELEMENT)]
     #[case::html_text_area_element_new("new HTMLTextAreaElement()", HTML_TEXT_AREA_ELEMENT)]
     #[case::html_text_area_element_call("HTMLTextAreaElement()", HTML_TEXT_AREA_ELEMENT)]
+    #[case::html_select_element_new("new HTMLSelectElement()", HTML_SELECT_ELEMENT)]
+    #[case::html_select_element_call("HTMLSelectElement()", HTML_SELECT_ELEMENT)]
+    #[case::html_option_element_new("new HTMLOptionElement()", HTML_OPTION_ELEMENT)]
+    #[case::html_option_element_call("HTMLOptionElement()", HTML_OPTION_ELEMENT)]
+    #[case::html_opt_group_element_new("new HTMLOptGroupElement()", HTML_OPT_GROUP_ELEMENT)]
+    #[case::html_opt_group_element_call("HTMLOptGroupElement()", HTML_OPT_GROUP_ELEMENT)]
     #[case::fragment_new("new DocumentFragment()", FRAGMENT)]
     #[case::fragment_call("DocumentFragment()", FRAGMENT)]
     #[case::document_new("new Document()", DOCUMENT)]
@@ -341,6 +371,9 @@ mod tests {
     #[case::html_element("HTMLElement", "Element")]
     #[case::html_input_element("HTMLInputElement", "HTMLElement")]
     #[case::html_text_area_element("HTMLTextAreaElement", "HTMLElement")]
+    #[case::html_select_element("HTMLSelectElement", "HTMLElement")]
+    #[case::html_option_element("HTMLOptionElement", "HTMLElement")]
+    #[case::html_opt_group_element("HTMLOptGroupElement", "HTMLElement")]
     #[case::fragment("DocumentFragment", "Node")]
     #[case::shadow_root("ShadowRoot", "DocumentFragment")]
     #[case::document("Document", "Node")]
@@ -374,6 +407,24 @@ mod tests {
         let got = eval_json(
             &dispatcher,
             "[__inca_native__.createNode('input')[0], __inca_native__.createNode('div')[0]].map((n) => n instanceof HTMLInputElement)",
+        );
+        assert_eq!(got, serde_json::json!([true, false]));
+    }
+
+    #[rstest]
+    #[case::select("select", "HTMLSelectElement")]
+    #[case::option("option", "HTMLOptionElement")]
+    #[case::optgroup("optgroup", "HTMLOptGroupElement")]
+    fn a_handle_is_an_instance_of_the_interface_of_its_tag(
+        #[case] tag: &str,
+        #[case] interface: &str,
+    ) {
+        let (dispatcher, _host, _reported) = dispatcher_with_engine();
+        let got = eval_json(
+            &dispatcher,
+            &format!(
+                "['{tag}', 'div'].map((t) => __inca_native__.createNode(t)[0] instanceof {interface})"
+            ),
         );
         assert_eq!(got, serde_json::json!([true, false]));
     }
@@ -497,6 +548,9 @@ mod tests {
     #[case::html_element("HTMLElement")]
     #[case::html_input_element("HTMLInputElement")]
     #[case::html_text_area_element("HTMLTextAreaElement")]
+    #[case::html_select_element("HTMLSelectElement")]
+    #[case::html_option_element("HTMLOptionElement")]
+    #[case::html_opt_group_element("HTMLOptGroupElement")]
     #[case::fragment("DocumentFragment")]
     #[case::document("Document")]
     #[case::html_document("HTMLDocument")]
@@ -583,7 +637,7 @@ mod tests {
     }
 
     #[test]
-    fn interface_prototypes_holds_the_fifteen_names_alone() {
+    fn interface_prototypes_holds_the_eighteen_names_alone() {
         let (dispatcher, _host, _reported) = dispatcher_with_engine();
         let got = eval_json(
             &dispatcher,
@@ -603,6 +657,9 @@ mod tests {
                 "HTMLElement",
                 "HTMLFormElement",
                 "HTMLInputElement",
+                "HTMLOptGroupElement",
+                "HTMLOptionElement",
+                "HTMLSelectElement",
                 "HTMLTextAreaElement",
                 "Node",
                 "Text",

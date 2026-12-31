@@ -92,11 +92,33 @@ pub(crate) fn send_key(
     window: &mut Window,
     cx: &mut App,
 ) {
+    send(dispatcher, key, up, false, window, cx);
+}
+
+/// [`send_key`] of a `keydown` with the repeat flag set to `repeat`.
+pub(crate) fn send_key_down(
+    dispatcher: &EventDispatcher,
+    key: &str,
+    repeat: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    send(dispatcher, key, false, repeat, window, cx);
+}
+
+fn send(
+    dispatcher: &EventDispatcher,
+    key: &str,
+    up: bool,
+    repeat: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let keystroke = Keystroke::parse_with_os(key, cx.platform_info().os).unwrap();
     let payload = EventPayload::Key(KeyPayload {
         key: keystroke.key.clone(),
         printed: keystroke.key.clone(),
-        repeat: false,
+        repeat,
         modifiers: inca_gpui::modifiers_of(keystroke.modifiers),
         is_composing: false,
     });

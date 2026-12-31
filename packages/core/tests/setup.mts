@@ -24,6 +24,9 @@ const INTERFACES = [
   ["HTMLFormElement", "HTMLElement"],
   ["HTMLInputElement", "HTMLElement"],
   ["HTMLTextAreaElement", "HTMLElement"],
+  ["HTMLSelectElement", "HTMLElement"],
+  ["HTMLOptionElement", "HTMLElement"],
+  ["HTMLOptGroupElement", "HTMLElement"],
   ["ForeignElement", "Element"],
   ["DocumentFragment", "Node"],
   ["Document", "Node"],
@@ -287,6 +290,11 @@ function defineHostMembers(chain: InterfaceChain): void {
       .map(data)
       .join("");
   });
+  defineGetter(chain.HTMLSelectElement, "length", function () {
+    return (
+      (natives().selectOptions?.(this.__node_id as never) as number[] | undefined)?.length ?? 0
+    );
+  });
   defineMethod(chain.HTMLElement, "click", (id) => natives().click?.(id as never));
   for (const proto of [chain.HTMLElement, chain.ForeignElement]) {
     defineMethod(proto, "focus", (id, [options]) =>
@@ -321,7 +329,13 @@ export function standInNodeHandle(id: number, top: number | null = id): NodeHand
             ? chain.HTMLInputElement
             : local === "textarea"
               ? chain.HTMLTextAreaElement
-              : chain.HTMLElement
+              : local === "select"
+                ? chain.HTMLSelectElement
+                : local === "option"
+                  ? chain.HTMLOptionElement
+                  : local === "optgroup"
+                    ? chain.HTMLOptGroupElement
+                    : chain.HTMLElement
         : space === SVG || space === MATHML
           ? chain.ForeignElement
           : chain.Element;

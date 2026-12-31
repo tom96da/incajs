@@ -13,6 +13,7 @@
 use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
+use std::time::Instant;
 
 use gpui::{App, Window};
 use inca_gpui::Reveal;
@@ -96,8 +97,11 @@ pub(crate) struct State {
     pub(crate) release_swallowed: Cell<bool>,
     /// The rows the popup of a `select` shows, which `PageUp` and `PageDown` step by.
     pub(crate) popup_rows: Cell<usize>,
-    /// The key that closed a popup, whose `keyup` reaches no node.
-    pub(crate) popup_closing_key: ScopedCell<Option<String>>,
+    /// The key that closed a popup, until its `keyup`, and whether a repeat of it reached a node.
+    pub(crate) popup_closing_key: ScopedCell<Option<(String, bool)>>,
+    /// The `select` that the search text of type-ahead was typed at, the text, and when its last
+    /// character was typed.
+    pub(crate) type_ahead: ScopedCell<Option<(NodeId, String, Instant)>>,
 }
 
 impl EventDispatcher {

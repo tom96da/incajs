@@ -5,9 +5,11 @@
 //! receiver of a host member, and the native `nodeHandle`.
 //!
 //! An instance holds the node id, the kind and the space of the node. It has the stored prototype
-//! of its interface and the own property `__node_id`. The natives that make a node (`createNode`,
-//! `createElement`, `createElementNS`, `cloneNode` and `splitText`) build the handle of the new
-//! node with the steps of `nodeHandle`: [`HandleParts`], [`prototype_of`] and [`handle_result`].
+//! of its interface and the own property `__node_id`. The handle of an HTML `select` is a
+//! [`SelectHandle`], whose options are own indexed properties. The natives that make a node
+//! (`createNode`, `createElement`, `createElementNS`, `cloneNode` and `splitText`) build the handle
+//! of the new node with the steps of `nodeHandle`: [`HandleParts`], [`prototype_of`] and
+//! [`handle_result`].
 
 use std::rc::Rc;
 
@@ -16,7 +18,7 @@ use rquickjs::object::Property;
 use rquickjs::{Class, Ctx, IntoJs, Object, Result as JsResult, Value};
 
 use inca_jsenv::class::{plain_class, wrong_receiver};
-use inca_jsenv::required_prototype;
+use inca_jsenv::{exotic_data, exotic_object, required_prototype};
 use inca_node::{NodeId, NodeKind, VirtualNode};
 
 use crate::bindings::convert::{JsNodeId, or_null};
@@ -72,6 +74,15 @@ pub(crate) struct NodeHandle {
 
 plain_class!(NodeHandle, "NodeHandle");
 
+/// The data of the handle of an HTML `select`: that of a `NodeHandle`, and the host its options
+/// are read from.
+pub(crate) struct SelectHandle {
+    pub(crate) node: NodeId,
+    kind: NodeKind,
+    space: Space,
+    pub(crate) host: Rc<Host>,
+}
+
 /// What a member needs of its receiver: the kinds and, for an element, the spaces it takes.
 pub(crate) struct Rule {
     kinds: u8,
@@ -119,15 +130,18 @@ pub(crate) const PARENT_NODE: Rule = rule(25, 7, "an Element, Document or Docume
 ///
 /// # Errors
 ///
-/// Returns a `TypeError` if `this` is no `NodeHandle` or its kind or space does not fit `rule`.
+/// Returns a `TypeError` if `this` is no `NodeHandle` or `SelectHandle`, or its kind or space does
+/// not fit `rule`.
 pub(crate) fn receiver_of<'js>(
     ctx: &Ctx<'js>,
     this: &Value<'js>,
     rule: &Rule,
 ) -> JsResult<(NodeId, NodeKind, Space)> {
     let wrong = || wrong_receiver(ctx, rule.name);
-    let handle = Class::<NodeHandle>::from_value(this).map_err(|_| wrong())?;
-    let (node, kind, space) = {
+    let (node, kind, space) = if let Some(select) = exotic_data::<SelectHandle>(this) {
+        (select.node, select.kind, select.space)
+    } else {
+        let handle = Class::<NodeHandle>::from_value(this).map_err(|_| wrong())?;
         let handle = handle.borrow();
         (handle.node, handle.kind, handle.space)
     };
@@ -144,6 +158,9 @@ fn prototype_name(kind: NodeKind, space: Space, local_name: &str) -> &'static st
         (NodeKind::Element, Space::Html) if local_name == "input" => "HTMLInputElement",
         (NodeKind::Element, Space::Html) if local_name == "textarea" => "HTMLTextAreaElement",
         (NodeKind::Element, Space::Html) if local_name == "form" => "HTMLFormElement",
+        (NodeKind::Element, Space::Html) if local_name == "select" => "HTMLSelectElement",
+        (NodeKind::Element, Space::Html) if local_name == "option" => "HTMLOptionElement",
+        (NodeKind::Element, Space::Html) if local_name == "optgroup" => "HTMLOptGroupElement",
         (NodeKind::Element, Space::Html) => "HTMLElement",
         (NodeKind::Element, Space::Foreign) => "ForeignElement",
         (NodeKind::Element, Space::Other) => "Element",
@@ -204,20 +221,27 @@ pub(crate) fn prototype_of<'js>(ctx: &Ctx<'js>, parts: &HandleParts) -> JsResult
 /// setter of a prototype runs.
 pub(crate) fn handle_result<'js>(
     ctx: &Ctx<'js>,
+    host: &Rc<Host>,
     proto: Object<'js>,
     parts: &HandleParts,
     id: NodeId,
     top: Option<NodeId>,
 ) -> JsResult<Value<'js>> {
-    let handle = Class::instance_proto(
-        NodeHandle {
-            node: id,
-            kind: parts.kind,
-            space: parts.space,
-        },
-        proto,
-    )?;
-    let object: Object = handle.into_inner();
+    let (node, kind, space) = (id, parts.kind, parts.space);
+    let object: Object = if parts.prototype == "HTMLSelectElement" {
+        let host = Rc::clone(host);
+        exotic_object(
+            &proto,
+            SelectHandle {
+                node,
+                kind,
+                space,
+                host,
+            },
+        )?
+    } else {
+        Class::instance_proto(NodeHandle { node, kind, space }, proto)?.into_inner()
+    };
     object.prop("__node_id", Property::from(id))?;
     let entries = [
         object.into_value(),
@@ -251,7 +275,7 @@ fn node_handle<'js>(host: Rc<Host>) -> impl Fn(Ctx<'js>, JsNodeId) -> JsResult<V
             return Ok(Value::new_null(ctx));
         };
         let proto = prototype_of(&ctx, &parts)?;
-        handle_result(&ctx, proto, &parts, node_id, top)
+        handle_result(&ctx, &host, proto, &parts, node_id, top)
     }
 }
 

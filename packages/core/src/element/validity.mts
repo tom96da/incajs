@@ -12,6 +12,7 @@ import type { ValidityState } from "./types.mts";
 const ELEMENT_NAMES = {
   HTMLInputElement: "an input",
   HTMLTextAreaElement: "a textarea",
+  HTMLSelectElement: "a select",
 } as const;
 
 /**

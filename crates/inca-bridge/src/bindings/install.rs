@@ -45,6 +45,8 @@ pub fn install(ctx: &Ctx<'_>, host: &Rc<Host>) -> JsResult<()> {
     crate::element::install_aria(&natives)?;
     crate::event::install_events(&natives)?;
     crate::element::install_focus(&natives)?;
+    crate::element::install_select(&natives)?;
+    crate::element::install_option(&natives)?;
     #[cfg(any(test, feature = "test-support"))]
     crate::element::install_capture(&natives)?;
     crate::element::install_scroll(&natives)?;

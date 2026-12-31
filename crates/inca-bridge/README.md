@@ -24,6 +24,9 @@ virtual tree (`inca-node`'s `VirtualTree`):
   nodes are freed, and when a signal aborts or is collected, it calls
   `globalThis.__inca_released__` with their ids and the ids of their callbacks. A form reset hands
   the subtrees it removes to `globalThis.__inca_left__`.
+- The options of a `select` are own indexed properties of its handle. A read takes the object of
+  the option from `globalThis.__inca_targets__`, and a write goes to
+  `globalThis.__inca_set_option__(selectId, index, value)`.
 - `install` also defines `AbortController` and `AbortSignal`.
 - `install` also defines the timer functions and `requestAnimationFrame` of
   the global object, over the timers and frame callbacks of the `Host`. `JsScript` runs the due

@@ -16,6 +16,7 @@
 #![allow(unsafe_code)]
 
 mod buffer;
+mod exotic;
 mod value;
 
 pub(crate) use buffer::{
@@ -23,5 +24,6 @@ pub(crate) use buffer::{
     is_integer_kind, string_wtf8, typed_array_kind, typed_array_name, typed_array_range,
     write_typed_array,
 };
+pub use exotic::{OwnProperties, exotic_data, exotic_object};
 pub use value::FunctionAccessor;
 pub(crate) use value::{ObjectExt, ValueExt, class_id};

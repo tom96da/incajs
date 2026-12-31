@@ -27,6 +27,18 @@ impl Harness {
         self.drive(|window, _, cx, _| dev::click_node(window, cx, id));
     }
 
+    /// Chooses the option `option` of the `select` `id` as the `select` request does: a click on
+    /// the `select` unless its popup is open, the arrow keys to the option in the popup, then
+    /// Enter.
+    ///
+    /// # Panics
+    ///
+    /// Panics when `id` is no `select`, `option` is not an enabled option of it that its popup can
+    /// highlight, the popup does not open, or no window is open.
+    pub fn select(&mut self, id: NodeId, option: NodeId) {
+        self.drive(|window, _, cx, _| dev::choose(window, cx, id, option));
+    }
+
     /// Presses and releases `button` at the center of node `id`, located as
     /// in [`Harness::click`], with `modifiers` held and `click_count` as the
     /// number of clicks the press is part of.

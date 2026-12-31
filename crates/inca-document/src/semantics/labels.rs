@@ -27,7 +27,8 @@ pub(crate) type Labels = HashMap<NodeId, Vec<NodeId>>;
 impl DocumentState {
     /// The `label` elements of the tree of `control` whose labeled control is `control`, in tree
     /// order. The labels of the tree last asked about are kept until the document changes.
-    pub(crate) fn labels(&self, control: NodeId) -> Vec<NodeId> {
+    #[must_use]
+    pub fn labels(&self, control: NodeId) -> Vec<NodeId> {
         if !self.tree.get(control).is_some_and(is_labelable) {
             return Vec::new();
         }

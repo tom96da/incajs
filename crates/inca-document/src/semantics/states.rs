@@ -210,6 +210,9 @@ impl DocumentState {
             let details = element.parent().and_then(|parent| tree.get(parent))?;
             return Some(details.attributes().contains_key("open"));
         }
+        if element.is_html("select") && role == Some(Role::Combobox) {
+            return Some(tree.popup().is_some_and(|popup| popup.select == node));
+        }
         aria_bool(element, role, "aria-expanded", AriaAttribute::Expanded)
     }
 
@@ -363,6 +366,49 @@ mod tests {
     const T: Option<Toggle> = Some(Toggle::True);
     const F: Option<Toggle> = Some(Toggle::False);
     const M: Option<Toggle> = Some(Toggle::Mixed);
+
+    #[rstest]
+    #[case::closed("", false, Some(false))]
+    #[case::open("", true, Some(true))]
+    #[case::aria_expanded_yields(r#"aria-expanded="true""#, false, Some(false))]
+    #[case::listbox("multiple", true, None)]
+    fn a_combobox_select_is_expanded_while_its_popup_is_open(
+        #[case] attributes: &str,
+        #[case] open: bool,
+        #[case] want: Option<bool>,
+    ) {
+        let (mut document, ids) = crate::tests::page(&format!(
+            r#"<select id="t" {attributes}><option>x</option></select>"#
+        ));
+        if open {
+            assert!(document.open_popup(ids["t"]));
+        }
+
+        let tree = document.accessibility_tree();
+
+        let Some(crate::Content::Element(data)) = tree.node(ids["t"]).map(|node| &node.content)
+        else {
+            panic!("the select is no element of the tree");
+        };
+        assert_eq!(data.states.expanded, want);
+    }
+
+    #[test]
+    fn a_highlighted_option_of_an_open_popup_is_not_selected() {
+        let (mut document, ids) = crate::tests::page(
+            r#"<select id="t"><option id="a">a</option><option id="b">b</option></select>"#,
+        );
+        assert!(document.open_popup(ids["t"]));
+        assert!(document.highlight(ids["b"], true));
+
+        let tree = document.accessibility_tree();
+
+        let selected = ["a", "b"].map(|id| match &tree.node(ids[id]).unwrap().content {
+            crate::Content::Element(data) => data.states.selected,
+            crate::Content::Text(_) => panic!("an option is no element of the tree"),
+        });
+        assert_eq!(selected, [Some(true), Some(false)]);
+    }
 
     #[rstest]
     #[case::checked_checkbox(r#"<input id="t" type="checkbox" checked>"#, T)]

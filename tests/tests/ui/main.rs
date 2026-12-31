@@ -19,6 +19,7 @@ mod lists;
 mod members;
 mod node_mutation;
 mod reactivity;
+mod select;
 mod static_content;
 mod style;
 mod tabindex;

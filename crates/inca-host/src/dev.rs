@@ -7,7 +7,7 @@
 //! to the loading app while a load is pending, and to the window's app
 //! otherwise, as `__inca_dev__.receive(method, paramsJson)`; see
 //! [`wire`] for the wire format this speaks. With the `automation` feature, `click`, `type`,
-//! `snapshot` and `waitIdle` run in the host and are not relayed.
+//! `select`, `snapshot` and `waitIdle` run in the host and are not relayed.
 //!
 //! The first entry starts as a [`crate::app::Loading`] and the window opens once its
 //! top-level `await` settles. An entry still pending after [`serve::LOAD_TIMEOUT`]
@@ -20,6 +20,8 @@ mod automation;
 mod composition;
 mod globals;
 mod reload;
+#[cfg(any(test, feature = "automation", feature = "test-support"))]
+mod selecting;
 mod serve;
 mod startup;
 mod stdio;
@@ -32,6 +34,8 @@ pub(crate) use automation::{click_node, closed, settle};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use composition::{commit, mark, unmark};
 pub(crate) use globals::{DevSend, LoadSignal, call_dev_receive, install_dev, install_load_signal};
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) use selecting::choose;
 pub(crate) use serve::serve_dev_protocol;
 pub(crate) use startup::fail_startup;
 #[cfg(test)]

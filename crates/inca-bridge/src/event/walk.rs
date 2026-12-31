@@ -19,7 +19,7 @@ use inca_document::Flags;
 pub(crate) use super::walk_click::click;
 pub(crate) use super::walk_script::{dispatch_event, lose_focus};
 pub(crate) use super::walk_targets::fire_abort;
-pub(super) use super::walk_targets::targets_of;
+pub(crate) use super::walk_targets::targets_of;
 
 /// Whether a listener exists that `walk` reaches.
 pub(super) fn listened(host: &Host, walk: &Walk<'_>) -> bool {

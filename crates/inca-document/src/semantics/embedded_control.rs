@@ -3,7 +3,7 @@
 
 //! The value that an embedded control gives the name of the element that holds it.
 
-use inca_node::form::selected_options;
+use inca_node::form::{pending_option, selected_options};
 use inca_node::tree::{AttributeValue, NodeId, NodeKind, VirtualNode};
 
 use super::AriaReferences;
@@ -28,7 +28,7 @@ impl Walk<'_> {
         let text = match role? {
             Role::Textbox if node.text_control().is_some() => self.input_value(id, node),
             Role::Textbox => self.text_of(id),
-            Role::Combobox | Role::Listbox => self.chosen_option(id, node, cx),
+            role @ (Role::Combobox | Role::Listbox) => self.chosen_option(id, node, role, cx),
             Role::Meter | Role::Progressbar | Role::Scrollbar | Role::Slider | Role::Spinbutton => {
                 let attribute = |name| node.attributes().get(name).map(AttributeValue::text);
                 attribute("aria-valuetext")
@@ -72,14 +72,18 @@ impl Walk<'_> {
     }
 
     /// The text alternative of the chosen option of a `combobox` or `listbox`.
-    fn chosen_option(&mut self, id: NodeId, node: &VirtualNode, cx: Context) -> String {
+    fn chosen_option(&mut self, id: NodeId, node: &VirtualNode, role: Role, cx: Context) -> String {
         let state = self.state;
         let tree = &state.tree;
         if node.is_html("input") {
             return self.input_value(id, node);
         }
         if node.is_html("select") {
-            let chosen = selected_options(tree, id);
+            // A `combobox` shows the option that a key moved to in its open popup.
+            let pending = (role == Role::Combobox)
+                .then(|| pending_option(tree, id))
+                .flatten();
+            let chosen = pending.map_or_else(|| selected_options(tree, id), |option| vec![option]);
             return chosen
                 .into_iter()
                 .map(|option| self.option_text(option, cx))
@@ -235,6 +239,34 @@ mod tests {
         #[case] want: &str,
     ) {
         assert_eq!(name_of(markup), want);
+    }
+
+    #[rstest]
+    #[case::combobox("", "a y b")]
+    #[case::listbox("multiple", "a x b")]
+    fn an_open_combobox_select_gives_the_option_a_key_moved_to(
+        #[case] attributes: &str,
+        #[case] want: &str,
+    ) {
+        let (mut document, ids) = page(&format!(
+            r#"<button id="t">a<select id="s" {attributes}><option selected>x</option><option id="y">y</option></select>b</button>"#
+        ));
+        assert!(document.open_popup(ids["s"]));
+        assert!(document.highlight(ids["y"], true));
+
+        assert_eq!(document.accessible_name(ids["t"]), want);
+    }
+
+    #[test]
+    fn a_pending_option_that_left_the_select_names_nothing() {
+        let (mut document, ids) = page(
+            r#"<button id="t">a<select id="s"><option selected>x</option><option id="y">y</option></select>b</button>"#,
+        );
+        assert!(document.open_popup(ids["s"]));
+        assert!(document.highlight(ids["y"], true));
+        let _released = document.remove_child(&RecordingView::default(), ids["s"], ids["y"]);
+
+        assert_eq!(document.accessible_name(ids["t"]), "a x b");
     }
 
     #[test]

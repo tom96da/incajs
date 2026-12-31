@@ -92,6 +92,9 @@ export type NodeHandleResult = [handle: object, top: NodeId | null, special: "te
  */
 export type Placed = [top: NodeId | null, ids: NodeId[]];
 
+/** Where an edit of the options of a `select` left its nodes and what left the tree. */
+export type OptionsEdit = [placed: Placed | null, removed: RemovedSubtrees];
+
 /** The target that names `window`, as the host gives it. */
 export type WindowTargetId = string & { readonly __windowTarget: unique symbol };
 
@@ -120,6 +123,9 @@ export interface InterfacePrototypes {
   HTMLFormElement: object;
   HTMLInputElement: object;
   HTMLTextAreaElement: object;
+  HTMLSelectElement: object;
+  HTMLOptionElement: object;
+  HTMLOptGroupElement: object;
   ForeignElement: object;
   DocumentFragment: object;
   Document: object;
