@@ -264,7 +264,7 @@ fn install_type_member<'js>(ctx: &Ctx<'js>, host: &Rc<Host>, proto: &Object<'js>
     )
 }
 
-/// Defines `stepUp` and `stepDown`. Neither fires an event.
+/// Defines `stepUp` and `stepDown`. Neither fires `input` or `change`.
 fn install_step_members<'js>(ctx: &Ctx<'js>, host: &Rc<Host>, proto: &Object<'js>) -> JsResult<()> {
     for (name, up) in [("stepUp", true), ("stepDown", false)] {
         method(
