@@ -16,6 +16,8 @@ pub(super) struct MouseTarget {
     /// The press container and click count of each button, indexed by
     /// `MousePayload::button`.
     pub(super) pressed: [Option<(NodeId, usize)>; 5],
+    /// Whether a listener canceled the last primary press.
+    primary_canceled: bool,
 }
 
 impl Global for MouseTarget {}
@@ -105,6 +107,18 @@ pub fn pressed_target(cx: &App, button: u8) -> Option<NodeId> {
 /// Forgets every recorded press. A release that follows reports no press.
 pub fn clear_presses(cx: &mut App) {
     cx.default_global::<MouseTarget>().pressed = Default::default();
+}
+
+/// Records whether a listener canceled the primary press being handled, which then starts no drag.
+pub fn set_primary_press_canceled(cx: &mut App, canceled: bool) {
+    cx.default_global::<MouseTarget>().primary_canceled = canceled;
+}
+
+/// Whether a listener canceled the last primary press.
+#[must_use]
+pub fn primary_press_canceled(cx: &App) -> bool {
+    cx.try_global::<MouseTarget>()
+        .is_some_and(|t| t.primary_canceled)
 }
 
 /// The index of `button` in [`MouseTarget::pressed`].

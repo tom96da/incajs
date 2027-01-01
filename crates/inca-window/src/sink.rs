@@ -169,7 +169,7 @@ impl EventSink for EventDispatcher {
                     return;
                 }
                 self.popup_release(mouse.button);
-                self.pointer_up(target, mouse.button, true, payload, window, cx);
+                self.pointer_up(target, mouse.button, payload, window, cx);
             }
             // The page sees no wheel input while a popup is open. A zero delta is no wheel step.
             ("wheel", EventPayload::Wheel(wheel)) if self.popup().is_some() => {

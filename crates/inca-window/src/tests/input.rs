@@ -10,15 +10,19 @@ use crate::test_support::{TestRoot, append, body_of, cells, create};
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui::{App, AppContext as _, Keystroke, TestAppContext, WindowHandle};
+use gpui::{
+    App, AppContext as _, Keystroke, Modifiers, MouseButton, MouseDownEvent, Pixels, PlatformInput,
+    Point, TestAppContext, VisualTestContext, WindowHandle,
+};
 use inca_document::TextControlState;
+use inca_document::View as _;
 use inca_document::{EventPayload, EventTargetId, MousePayload, flags_of};
 use inca_gpui::{EventSink, InputRequest};
 use inca_jsfence::ScopedCell;
-use inca_node::NodeId;
+use inca_node::{AttributeValue, NodeId};
 use serde_json::{Value, json};
 
-use crate::tests::{FakeScript, Walked, fake_dispatcher_on};
+use crate::tests::{FakeScript, Walked, at, fake_dispatcher_on};
 use crate::{Cells, EventDispatcher};
 
 type Rule = Box<dyn Fn(&Walked) -> bool>;
@@ -206,6 +210,26 @@ impl InputScene {
         self.in_window(cx, |scene, window, cx| {
             scene.dispatcher.window_activated(false, window, cx);
         });
+    }
+
+    /// Presses the left button at `to` and deactivates the window before a frame is drawn.
+    pub(crate) fn press_and_deactivate(&self, cx: &mut TestAppContext, to: Point<Pixels>) {
+        VisualTestContext::from_window(self.window.into(), cx).simulate_mouse_move(
+            to,
+            None,
+            Modifiers::none(),
+        );
+        self.draw(cx);
+        self.in_window(cx, |scene, window, cx| {
+            let press = MouseDownEvent {
+                position: to,
+                click_count: 1,
+                ..MouseDownEvent::default()
+            };
+            window.dispatch_event(PlatformInput::MouseDown(press), cx);
+            scene.dispatcher.window_activated(false, window, cx);
+        });
+        cx.run_until_parked();
     }
 
     /// Sends the raw pointer `event` to `node`.
@@ -546,4 +570,93 @@ pub(crate) fn set_maxlength(s: &InputScene, max: &str) {
         },
         (s.input, max.to_owned()),
     );
+}
+
+/// A range 200 px wide in the input scene.
+pub(crate) fn range_scene(cx: &mut TestAppContext, attributes: &[(&str, &str)]) -> InputScene {
+    let s = input_scene(cx, "");
+    s.set_valued(cx, "type", "range");
+    for (name, value) in attributes {
+        s.set_valued(cx, name, value);
+    }
+    set_style(&s.cells, s.input, "width", 200.0);
+    set_style(&s.cells, s.button, "width", 20.0);
+    set_style(&s.cells, s.button, "height", 20.0);
+    s.draw(cx);
+    s
+}
+
+pub(crate) fn set_style(
+    cells: &Cells,
+    node: NodeId,
+    name: &'static str,
+    value: impl Into<AttributeValue>,
+) {
+    cells.document.with_mut(
+        |document, (node, name, value)| document.set_style_prop(node, name, value).unwrap(),
+        (node, name, value.into()),
+    );
+}
+
+/// The window point `offset` px right of the left edge of `node`, on its middle line.
+pub(crate) fn point_at(s: &InputScene, node: NodeId, offset: f32) -> Point<Pixels> {
+    let area = s
+        .cells
+        .window
+        .with(crate::WindowState::node_box, node)
+        .unwrap();
+    at(area.rect.x + offset, area.rect.y + area.rect.height / 2.0)
+}
+
+/// The point `offset` px right of the left edge of the input.
+pub(crate) fn over(s: &InputScene, offset: f32) -> Point<Pixels> {
+    point_at(s, s.input, offset)
+}
+
+pub(crate) fn settle(s: &InputScene, cx: &mut TestAppContext) {
+    cx.run_until_parked();
+    s.draw(cx);
+    cx.run_until_parked();
+}
+
+pub(crate) fn down(
+    s: &InputScene,
+    cx: &mut TestAppContext,
+    to: Point<Pixels>,
+    button: MouseButton,
+) {
+    let mut visual = VisualTestContext::from_window(s.window.into(), cx);
+    visual.simulate_mouse_move(to, None, Modifiers::none());
+    visual.simulate_mouse_down(to, button, Modifiers::none());
+    settle(s, cx);
+}
+
+pub(crate) fn drag(s: &InputScene, cx: &mut TestAppContext, to: Point<Pixels>) {
+    let mut visual = VisualTestContext::from_window(s.window.into(), cx);
+    visual.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::none());
+    settle(s, cx);
+}
+
+pub(crate) fn up(s: &InputScene, cx: &mut TestAppContext, to: Point<Pixels>) {
+    let mut visual = VisualTestContext::from_window(s.window.into(), cx);
+    visual.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+    settle(s, cx);
+}
+
+pub(crate) fn value(s: &InputScene) -> String {
+    s.cells
+        .document
+        .with(inca_document::DocumentState::text_control_value, s.input)
+}
+
+/// The walks named in `names` since the last [`record`], as `type@target`.
+pub(crate) fn seen(s: &InputScene, names: &[&str]) -> Vec<String> {
+    walked(s)
+        .into_iter()
+        .filter(|label| names.contains(&label.split('@').next().unwrap()))
+        .collect()
+}
+
+pub(crate) fn labels(node: NodeId, names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| format!("{name}@{node}")).collect()
 }

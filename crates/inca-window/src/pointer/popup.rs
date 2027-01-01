@@ -69,7 +69,7 @@ mod tests {
     use std::rc::Rc;
 
     use gpui::{MouseButton, TestAppContext, point, px};
-    use inca_document::EventTargetId;
+    use inca_document::{EventPayload, EventTargetId, MousePayload};
     use inca_gpui::EventSink;
     use inca_test_macros::gpui_cases;
 
@@ -342,7 +342,11 @@ mod tests {
         s.up(row, MouseButton::Right);
         s.fake.take();
 
-        s.move_to(SelectScene::outside());
+        s.cx.simulate_mouse_move(
+            SelectScene::outside(),
+            Some(MouseButton::Left),
+            gpui::Modifiers::none(),
+        );
 
         let buttons: Vec<_> = s
             .walks()
@@ -366,6 +370,57 @@ mod tests {
         assert!(has_state(&s.cells, s.select, ":active"));
         let held = s.cells.window.with(|window, ()| window.held_buttons, ());
         assert_eq!(held, 0b10);
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::over_a_node(false)]
+    #[case::over_a_scrollbar(true)]
+    fn a_popup_press_released_outside_keeps_the_press_of_a_button_still_held(
+        cx: &mut TestAppContext,
+        #[case] over_bar: bool,
+    ) {
+        let mut s = select_scene(cx, 3);
+        s.down(SelectScene::on_select(), MouseButton::Left);
+        let row = s.row(2);
+        s.down(row, MouseButton::Right);
+
+        if over_bar {
+            let (dispatcher, other) = (s.dispatcher.clone(), s.other);
+            let payload = EventPayload::Mouse(MousePayload {
+                button: 2,
+                ..MousePayload::at(1.0, 1.0, inca_document::Modifiers::none())
+            });
+            s.cx.update(|window, cx| dispatcher.bar_released(other, &payload, window, cx));
+        } else {
+            s.up(SelectScene::outside(), MouseButton::Right);
+        }
+        let held = has_state(&s.cells, s.select, ":active");
+        s.up(SelectScene::outside(), MouseButton::Left);
+
+        assert_eq!(
+            (held, has_state(&s.cells, s.select, ":active")),
+            (true, false)
+        );
+    }
+
+    #[gpui::test]
+    fn a_choice_with_the_opening_button_held_keeps_the_press(cx: &mut TestAppContext) {
+        let mut s = select_scene(cx, 3);
+        s.down(SelectScene::on_select(), MouseButton::Left);
+        let row = s.row(2);
+        s.down(row, MouseButton::Right);
+
+        s.up(row, MouseButton::Right);
+        let chosen = (s.selected(), s.is_open());
+        let held = has_state(&s.cells, s.select, ":active");
+        s.up(SelectScene::outside(), MouseButton::Left);
+
+        assert_eq!(chosen, (vec![2], false));
+        assert_eq!(
+            (held, has_state(&s.cells, s.select, ":active")),
+            (true, false)
+        );
     }
 
     #[gpui::test]

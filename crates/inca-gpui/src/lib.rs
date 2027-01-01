@@ -17,7 +17,10 @@ pub use event_sink::{
     mouse_up_payload, wheel_payload,
 };
 pub use input::{InputRequest, Row, TextControlLayout};
-pub use pointer::{clear_presses, mouse_target, opens_context_menu, pressed_target};
+pub use pointer::{
+    clear_presses, mouse_target, opens_context_menu, pressed_target, primary_press_canceled,
+    set_primary_press_canceled,
+};
 pub use scrollbar::Scrollbars;
 
 #[cfg(test)]

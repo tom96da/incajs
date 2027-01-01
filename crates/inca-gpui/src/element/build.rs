@@ -7,6 +7,7 @@ use gpui::{AnyElement, Bounds, ElementId, Pixels, Point, ScrollHandle, SharedStr
 use super::children::{has_bar, record_children, rendered_children};
 use super::input::InputElement;
 use super::outline::outlined;
+use super::range::{self, RangeElement};
 use super::select;
 use super::style::{apply_style, clip_scroll_axes, content_max_of, padding_of, reserve_gutter};
 use super::textarea::TextAreaElement;
@@ -89,6 +90,7 @@ fn build_element_inner<E: EventSink + Clone + 'static>(
         ElementTag::Container
         | ElementTag::TextControl { .. }
         | ElementTag::Toggle(_)
+        | ElementTag::Range(_)
         | ElementTag::Select(_) => {
             let id = spec.id;
             let handle = spec
@@ -227,6 +229,13 @@ where
         element = element
             .child(sizer())
             .child(painted_if_visible(spec, ToggleElement::new(toggle)));
+    }
+    if let ElementTag::Range(range) = spec.tag {
+        let padding = padding_of(&spec.style, gutter);
+        element = element.child(range::sizer()).child(painted_if_visible(
+            spec,
+            RangeElement::new(spec.id, range, padding),
+        ));
     }
     if let ElementTag::Select(select) = &spec.tag {
         element = select::contents(element, spec, select, dispatch, mode);

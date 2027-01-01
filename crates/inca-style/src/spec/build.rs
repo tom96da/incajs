@@ -8,10 +8,14 @@ use std::sync::Arc;
 
 use super::inherited::Inherited;
 use super::parse::{AutoColorSpec, style_spec_from_props};
+use super::range;
 use super::scroll::apply_used_overflow;
 use super::select::{self, SelectSpec};
-use super::toggle::{self, ToggleSpec};
-use super::{DisplaySpec, StyleSpec, VisibilitySpec};
+use super::toggle::{self, CONTROL_PX, ToggleSpec};
+use super::{
+    AppearanceSpec, DisplaySpec, RANGE_HEIGHT_PX, RANGE_WIDTH_PX, RangeSpec, StyleSpec,
+    VisibilitySpec,
+};
 use crate::MatchFocus;
 use crate::StyleCache;
 use inca_node::form::{InputKind, input_kind, is_read_only_control};
@@ -19,8 +23,8 @@ use inca_node::tree::{AttributeValue, NodeId, NodeKind, StyleMap, VirtualNode, V
 
 /// What kind of element a [`VirtualNode`] maps to.
 ///
-/// Five kinds exist, chosen by the node kind, the `"input"`, `"textarea"` and `"select"` tag names
-/// and, for a checkbox or radio button `input`, its `appearance`.
+/// Six kinds exist, chosen by the node kind, the `"input"`, `"textarea"` and `"select"` tag names,
+/// the `type` of an `input` and, for a checkbox or radio button `input`, its `appearance`.
 ///
 /// Text is always its own node with a stable id, never a bare string child
 /// of a container. Every rendered text run is addressable by [`NodeId`].
@@ -31,8 +35,8 @@ pub enum ElementTag {
     Container,
     /// A `"#text"` tag: its data. Its children are not rendered.
     Text(Arc<str>),
-    /// A `"textarea"` tag, or an `"input"` of a `type` other than `checkbox` and `radio`: the text
-    /// held per node, drawn over the box.
+    /// A `"textarea"` tag, or an `"input"` of a `type` other than `checkbox`, `radio` and
+    /// `range`: the text held per node, drawn over the box.
     /// `placeholder` is its `placeholder` attribute under the line-break rule of the control
     /// (missing or non-string → empty). `text` is whether the control takes typed text: a
     /// `textarea` or an `input` edited as text. `editable` is false when `text` is false or with a
@@ -50,6 +54,8 @@ pub enum ElementTag {
     Toggle(ToggleSpec),
     /// A `"select"` tag. Its children are not rendered.
     Select(SelectSpec),
+    /// A range `input`. Its children are not rendered.
+    Range(RangeSpec),
 }
 
 /// A recursive description of one [`VirtualNode`] and its subtree.
@@ -161,6 +167,10 @@ fn build_spec_inner(
     let tag = match node.kind() {
         NodeKind::Text => ElementTag::Text(node.data().into()),
         _ => toggle::tag(tree, root, style.appearance, passed_down.accent)
+            .or_else(|| {
+                let native = style.appearance != Some(AppearanceSpec::None);
+                range::tag(tree, root, native, passed_down.accent)
+            })
             .or_else(|| select::tag(tree, cache, root, style.appearance))
             .unwrap_or_else(|| match node.text_control() {
                 Some(line_breaks) => {
@@ -184,11 +194,19 @@ fn build_spec_inner(
     {
         select::native_select_style(&mut style, select.disabled);
     }
-    if matches!(tag, ElementTag::Toggle(_)) {
+    let native = match tag {
+        ElementTag::Toggle(_) => Some((true, CONTROL_PX, CONTROL_PX)),
+        ElementTag::Range(range) => Some((range.track, RANGE_WIDTH_PX, RANGE_HEIGHT_PX)),
+        _ => None,
+    };
+    if let Some((decorated, width, height)) = native {
         let parent_display = node
             .parent()
             .and_then(|parent| computed_display(tree, cache, parent));
-        toggle::native_style(&mut style, parent_display);
+        if decorated {
+            toggle::drop_decoration(&mut style);
+        }
+        toggle::native_size(&mut style, parent_display, width, height);
     }
     // A checkbox or radio button with `appearance: none` is a box that is still a text control.
     let children = if matches!(tag, ElementTag::Text(_) | ElementTag::Select(_))
@@ -339,7 +357,6 @@ mod tests {
     #[case::password_in_capitals(vec![("type", "PASSWORD".into())], "", true, true, true)]
     #[case::text(vec![("type", "text".into())], "", true, true, false)]
     #[case::submit(vec![("type", "submit".into())], "", false, false, false)]
-    #[case::range(vec![("type", "range".into())], "", false, false, false)]
     #[case::readonly_submit(
         vec![("type", "submit".into()), ("readonly", true.into())],
         "",

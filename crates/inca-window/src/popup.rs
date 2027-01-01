@@ -166,8 +166,8 @@ impl EventDispatcher {
         self.choose_and_fire(select, option, window, cx);
         let (position, modifiers) = (window.mouse_position(), window.modifiers());
         let payload = EventPayload::Mouse(mouse_at(position, modifiers));
-        // The release over the popup ended `:active`, unless another button is still held.
-        self.pointer_up(select, 0, false, &payload, window, cx);
+        // The release over the popup has already ended the press, unless a button is still held.
+        self.release_button(select, 0, &payload, window, cx);
         let click = click_payload(&MouseUpEvent {
             button: MouseButton::Left,
             position,

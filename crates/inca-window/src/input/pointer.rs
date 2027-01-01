@@ -79,6 +79,24 @@ impl EventDispatcher {
         );
         self.text_changed(node, window, cx);
     }
+
+    /// Ends the selection drag that the release of the left button ends.
+    pub(crate) fn input_release(&self, button: u8, window: &mut Window, cx: &mut App) {
+        if button != 0 {
+            return;
+        }
+        let Some(node) = self.state.input_drag.take() else {
+            return;
+        };
+        let selected = self
+            .cells
+            .document
+            .with_mut(inca_document::DocumentState::end_text_control_drag, node);
+        if selected {
+            window.refresh();
+            self.schedule_selection_events(window, cx);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -86,16 +104,26 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::tests::at;
     use crate::tests::input::{InputScene, input_scene, mouse_of};
-    use crate::tests::input::{cancel, cut_of, set_attributes};
+    use crate::tests::input::{cancel, cut_of, record, set_attributes, types};
     use gpui::{MouseButton, TestAppContext, VisualTestContext};
+    use inca_document::MousePayload;
     use inca_document::platform::force_macos;
     use inca_node::NodeId;
     use inca_test_macros::gpui_cases;
 
     impl InputScene {
         fn move_to(&self, cx: &mut TestAppContext, x: f32) {
+            self.pointer(cx, "mousemove", self.input, held(mouse_of(x, 0, false), 1));
+        }
+
+        /// A move with no button held.
+        fn move_free(&self, cx: &mut TestAppContext, x: f32) {
             self.pointer(cx, "mousemove", self.input, mouse_of(x, 0, false));
         }
+    }
+
+    fn held(mouse: MousePayload, buttons: u8) -> MousePayload {
+        MousePayload { buttons, ..mouse }
     }
 
     #[gpui::test]
@@ -208,6 +236,59 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_move_with_no_button_ends_the_selection_drag(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "abcd");
+        s.press(cx, 13.0, false);
+        s.move_to(cx, 25.0);
+        s.move_free(cx, 7.0);
+        assert_eq!(s.dispatcher.state.input_drag.get(), None);
+        s.move_to(cx, 7.0);
+        assert_eq!(s.state().selection(), 2..4);
+    }
+
+    #[gpui::test]
+    fn a_selection_drag_with_a_lost_release_fires_no_select(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "abcd");
+        s.press(cx, 13.0, false);
+        s.move_to(cx, 25.0);
+        cx.run_until_parked();
+        record(&s, s.input, &["select"]);
+        s.move_free(cx, 7.0);
+        s.focus(cx, s.button);
+        cx.run_until_parked();
+        assert_eq!(types(&s), Vec::<String>::new());
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::plain(false, (1, 1), (1, 3))]
+    #[case::shift(true, (1, 2), (2, 3))]
+    fn a_press_after_a_lost_release_starts_a_new_drag(
+        cx: &mut TestAppContext,
+        shift: bool,
+        pressed: (usize, usize),
+        dragged: (usize, usize),
+    ) {
+        let s = input_scene(cx, "abcd");
+        s.press(cx, 13.0, false);
+        s.move_to(cx, 25.0);
+        s.move_free(cx, 25.0);
+        s.press(cx, 7.0, shift);
+        assert_eq!(s.state().selection(), pressed.0..pressed.1);
+        s.move_to(cx, 19.0);
+        assert_eq!(s.state().selection(), dragged.0..dragged.1);
+    }
+
+    #[gpui::test]
+    fn a_move_that_reports_only_the_right_button_keeps_the_drag(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "abcd");
+        s.press(cx, 13.0, false);
+        let drag = held(mouse_of(25.0, 0, false), 2);
+        s.pointer(cx, "mousemove", s.input, drag);
+        assert_eq!(s.state().selection(), 2..4);
+    }
+
+    #[gpui::test]
     fn a_move_after_a_window_deactivation_leaves_the_selection(cx: &mut TestAppContext) {
         let s = input_scene(cx, "abcd");
         s.press(cx, 13.0, false);
@@ -303,7 +384,8 @@ mod tests {
         let layout = s.layout();
         let (top, low) = (layout.y + 1.0, layout.y + layout.line_height * 1.5);
         s.pointer(cx, "mousedown", s.input, mouse_at(layout.x, top));
-        s.pointer(cx, "mousemove", s.input, mouse_at(layout.x + 13.0, low));
+        let drag = held(mouse_at(layout.x + 13.0, low), 1);
+        s.pointer(cx, "mousemove", s.input, drag);
         assert_eq!(s.state().selection(), 0..6);
     }
 

@@ -10,19 +10,14 @@ use gpui::{
 };
 use inca_style::spec::{CONTROL_PX, ColorSpec, ToggleKind, ToggleSpec};
 
-use super::style::color_from_spec;
+use super::style::{accent_of, color_from_spec, lacks_contrast};
 
-/// The accent of `accent-color: auto`, measured in Chromium 153.
-const AUTO_ACCENT: ColorSpec = ColorSpec::opaque(0x00_75ff);
 /// The border of an unchecked control, measured in Chromium 153.
 const BORDER: ColorSpec = ColorSpec::opaque(0x76_7676);
 /// The fill of an unchecked control and the light mark, measured in Chromium 153.
 const WHITE: ColorSpec = ColorSpec::opaque(0xff_ffff);
 /// The dark mark on a light accent, measured in Chromium 153.
 const DARK_MARK: ColorSpec = ColorSpec::opaque(0x3b_3b3b);
-/// The least contrast ratio of an accent with white that takes a white mark, measured in
-/// Chromium 153.
-const MARK_CONTRAST: f32 = 3.0;
 /// The outermost 0.2 px of a disabled control, measured in Chromium 153.
 const DISABLED_EDGE: ColorSpec = ColorSpec {
     rgb: 0x77_7777,
@@ -75,33 +70,12 @@ struct Look {
     mark: Option<Mark>,
 }
 
-/// The accent a control draws with: `auto` as its blue, a translucent color blended onto white.
-fn accent_of(accent: Option<ColorSpec>) -> ColorSpec {
-    let ColorSpec { rgb, alpha } = accent.unwrap_or(AUTO_ACCENT);
-    let alpha = u32::from(alpha);
-    let blend = |shift: u32| {
-        let channel = (rgb >> shift) & 0xff;
-        ((channel * alpha + 255 * (255 - alpha) + 127) / 255) << shift
-    };
-    ColorSpec::opaque(blend(16) | blend(8) | blend(0))
-}
-
 /// The color of the mark and of the gap of a radio button on the opaque `accent`.
 fn mark_color(accent: ColorSpec) -> ColorSpec {
-    let linear = |shift: u32| {
-        #[allow(clippy::cast_precision_loss)]
-        let channel = ((accent.rgb >> shift) & 0xff) as f32 / 255.0;
-        if channel <= 0.040_45 {
-            channel / 12.92
-        } else {
-            ((channel + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    let luminance = 0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0);
-    if 1.05 / (luminance + 0.05) >= MARK_CONTRAST {
-        WHITE
-    } else {
+    if lacks_contrast(accent, WHITE) {
         DARK_MARK
+    } else {
+        WHITE
     }
 }
 
@@ -374,14 +348,6 @@ mod tests {
 
     fn solid(rgb: u32) -> Hsla {
         hsla(ColorSpec::opaque(rgb))
-    }
-
-    #[rstest]
-    #[case::auto(None, 0x00_75ff)]
-    #[case::half_red(Some(ColorSpec { rgb: 0xff_0000, alpha: 128 }), 0xff_7f7f)]
-    #[case::transparent(Some(ColorSpec { rgb: 0, alpha: 0 }), 0xff_ffff)]
-    fn the_accent_is_opaque(#[case] accent: Option<ColorSpec>, #[case] want: u32) {
-        assert_eq!(accent_of(accent), ColorSpec::opaque(want));
     }
 
     #[rstest]

@@ -58,7 +58,7 @@ impl EventDispatcher {
     }
 
     /// The node holding the capture.
-    pub(super) fn captured(&self) -> Option<NodeId> {
+    pub(crate) fn captured(&self) -> Option<NodeId> {
         self.cells
             .window
             .with(|window, ()| window.capture_active, ())
@@ -241,10 +241,10 @@ mod tests {
     fn pointer_capture_replacement_releases_previous_target(cx: &mut TestAppContext) {
         let mut s = captured(cx, "a");
         let (a, b) = (s.a, s.b);
-        s.moved(a, (2.0, 2.0));
+        s.moved_held(a, (2.0, 2.0));
         s.take();
         s.set_capture(b);
-        s.moved(a, (3.0, 3.0));
+        s.moved_held(a, (3.0, 3.0));
         assert_eq!(
             only(&s.take(), &["lost", "got"]),
             [

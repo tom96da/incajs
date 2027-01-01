@@ -17,15 +17,15 @@ SPDX-License-Identifier: MIT OR Apache-2.0
 
 These tags draw a control of their own, described below:
 
-- `"input"`: a text field, a checkbox or a radio button
+- `"input"`: a text field, a checkbox, a radio button or a range
 - `"textarea"`: a multi-line text field
 - `"select"`: a box with a popup of options
 
 Every other tag (`<div>`, `<span>`, `<button>`, anything) renders as a generic styled container.
 The only default styles are a 1px `auto` outline on an element whose focus is indicated, the
-overflow of a `textarea`, the look of a checkbox and a radio button with its margins and the look
-of a `select`, so a `<button>` starts as the same plain box as a `<div>` and `:style` sets
-everything.
+overflow of a `textarea`, the looks of a checkbox, a radio button and a range with their margins
+and the look of a `select`, so a `<button>` starts as the same plain box as a `<div>` and `:style`
+sets everything.
 
 ### `button`
 
@@ -49,20 +49,22 @@ A `button` is a box that also takes keyboard focus.
 
 ### `input`
 
-An `input` is a one-line text field, or for `type` `checkbox` and `radio` a drawn control.
+An `input` is a one-line text field, or for `type` `checkbox`, `radio` and `range` a drawn control.
 
-- Every `type` but `checkbox` and `radio` renders as a text field. Only the text types, `number` and
-  the date and time types are edited as text; the other types draw their value and take no typed or
-  pasted text. `type="password"` is drawn as one bullet for each UTF-16 code unit, and a copy or a
-  cut does nothing.
+- Every `type` but `checkbox`, `radio` and `range` renders as a text field. Only the text types,
+  `number` and the date and time types are edited as text; the other types draw their value and take
+  no typed or pasted text. `type="password"` is drawn as one bullet for each UTF-16 code unit, and a
+  copy or a cut does nothing.
 - A date, month, week or local date and time past 275760-09-13 is no value.
+- A `number` draws no spin buttons. A `range` draws no tick marks from `list` and no vertical
+  slider.
 - A text field and a checkbox or radio button with `appearance: "none"` have no default size.
   Without a height in `:style` a text field is one line of its `fontSize` tall, and its width comes
   from `:style`. The text line sits at the top of the box.
-- A checkbox and a radio button draw their control. `accentColor: "auto"` is a fixed blue.
-- With `appearance: "none"` the box draws only its own style, with no check mark and no dot.
-  `background-image` and `url()` are not supported, so a `:checked` rule styles the box with
-  colors and borders.
+- A checkbox, a radio button and a range draw their control. `accentColor: "auto"` is a fixed blue.
+- With `appearance: "none"` a checkbox or radio button draws only its own style, with no check mark
+  and no dot. `background-image` and `url()` are not supported, so a `:checked` rule styles the box
+  with colors and borders.
 - An arrow key that moves to another radio button fires the `blur` and `focus` of the move after
   the `click` of that button.
 - `valueAsNumber` and `valueAsDate` are missing. Read and write `value`.
@@ -139,7 +141,7 @@ drawn. You can also render one with `h("style", css)` or `<component is="style">
 - `v-bind()` in a `<style>` block throws `ReferenceError: MutationObserver is not defined` when
   the app mounts.
 - The `media`, `type` and `disabled` attributes are ignored.
-- The host draws no look for `:hover` or `:active`.
+- The host draws a look for `:hover` and `:active` on a range only.
 - `:hover` and `:active` change only while the app has an event listener, a
   focusable element or a rule that names them.
 
@@ -230,8 +232,8 @@ takes a percentage such as `"50%"`. A key that starts with `-` is unknown, excep
 | `margin` / `marginX` / `marginY` / `marginTop` / `marginRight` / `marginBottom` / `marginLeft` | px size (negative allowed) \| `"auto"` | |
 | `flexGrow` / `flexShrink` | number or decimal string (`>= 0`) | |
 | `opacity` | number, decimal string or percentage (`0` to `1`, `0%` to `100%`) | clamped; `NaN` and infinity are ignored; applies to descendants too |
-| `appearance` | `"none"` \| `"auto"` \| `"base"` \| `"base-select"` \| `"checkbox"` \| `"radio"` \| the other compatibility keywords | read by a checkbox, a radio button and a `select`; `"none"` removes the control of a checkbox or radio button and the look of a `select` |
-| `accentColor` | `"auto"` or a color (below) | inherited; colors a checked checkbox or radio button |
+| `appearance` | `"none"` \| `"auto"` \| `"base"` \| `"base-select"` \| `"checkbox"` \| `"radio"` \| the other compatibility keywords | read by a checkbox, a radio button, a range and a `select`; `"none"` removes the control of a checkbox or radio button, the native frame, background and arrow of a `select` and the track of a range, whose thumb stays |
+| `accentColor` | `"auto"` or a color (below) | inherited; colors a checked checkbox or radio button and the filled part and thumb of a range |
 | `minWidth` / `minHeight` / `maxWidth` / `maxHeight` | px size (`>= 0`) \| `"auto"` | `"auto"` is the default limit: none for the `max` keys, the content size for a flex item's `min` keys |
 | `outlineStyle` | `"none"` \| `"auto"` \| `"solid"` \| `"dashed"` | |
 | `outlineWidth` | px size (`>= 0`) | |

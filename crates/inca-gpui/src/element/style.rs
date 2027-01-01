@@ -123,6 +123,41 @@ pub(super) fn color_from_spec(color: ColorSpec) -> Hsla {
     Hsla::from(rgba((color.rgb << 8) | u32::from(color.alpha)))
 }
 
+/// The accent of `accent-color: auto`, measured in Chromium 153.
+const AUTO_ACCENT: ColorSpec = ColorSpec::opaque(0x00_75ff);
+/// The least contrast ratio that keeps the light colors beside an accent, measured in
+/// Chromium 153.
+const MIN_CONTRAST: f32 = 3.0;
+
+/// The accent a control draws with: `auto` as its blue, a translucent color blended onto white.
+pub(super) fn accent_of(accent: Option<ColorSpec>) -> ColorSpec {
+    let ColorSpec { rgb, alpha } = accent.unwrap_or(AUTO_ACCENT);
+    let alpha = u32::from(alpha);
+    let blend = |shift: u32| {
+        let channel = (rgb >> shift) & 0xff;
+        ((channel * alpha + 255 * (255 - alpha) + 127) / 255) << shift
+    };
+    ColorSpec::opaque(blend(16) | blend(8) | blend(0))
+}
+
+/// Whether the opaque `accent` on `under` has too little contrast, so a control takes its dark
+/// colors beside it.
+pub(super) fn lacks_contrast(accent: ColorSpec, under: ColorSpec) -> bool {
+    let luminance = |color: ColorSpec| {
+        let linear = |shift: u32| {
+            #[allow(clippy::cast_precision_loss)]
+            let channel = ((color.rgb >> shift) & 0xff) as f32 / 255.0;
+            if channel <= 0.040_45 {
+                channel / 12.92
+            } else {
+                ((channel + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
+    };
+    (luminance(under) + 0.05) / (luminance(accent) + 0.05) < MIN_CONTRAST
+}
+
 /// Sets `slot` from `value` when the spec carries one. An absent value leaves `slot` as it is.
 fn overlay<S, T>(slot: &mut Option<T>, value: Option<S>, make: impl FnOnce(S) -> T) {
     if let Some(value) = value {
@@ -221,6 +256,14 @@ mod tests {
     use crate::tests::*;
     use inca_node::AttributeValue;
     use rstest::rstest;
+
+    #[rstest]
+    #[case::auto(None, 0x00_75ff)]
+    #[case::half_red(Some(ColorSpec { rgb: 0xff_0000, alpha: 128 }), 0xff_7f7f)]
+    #[case::transparent(Some(ColorSpec { rgb: 0, alpha: 0 }), 0xff_ffff)]
+    fn the_accent_is_opaque(#[case] accent: Option<ColorSpec>, #[case] want: u32) {
+        assert_eq!(accent_of(accent), ColorSpec::opaque(want));
+    }
 
     #[test]
     fn box_keys_reach_the_gpui_refinement() {

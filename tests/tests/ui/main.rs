@@ -21,6 +21,7 @@ mod node_mutation;
 mod reactivity;
 mod select;
 mod static_content;
+mod step;
 mod style;
 mod tabindex;
 mod template;

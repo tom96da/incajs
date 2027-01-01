@@ -11,6 +11,8 @@ mod control;
 mod edit;
 mod history;
 mod pointer;
+mod range;
+mod range_lost;
 mod request;
 mod rows;
 mod selection;

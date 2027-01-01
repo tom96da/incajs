@@ -106,7 +106,7 @@ The host knows ten kinds of node:
 | --- | --- |
 | `"#text"` | The tag core gives to text content. Its content is its data. Its children are not rendered. |
 | `"button"` | A styled container. The host reads its `tabindex` with a default of 0. [Elements](../docs/reference/elements.md#button) covers its key clicks. |
-| `"input"` | A one-line text field in a styled container, or for `type` `checkbox` and `radio` a drawn control (box, check mark, dot) unless `appearance` is `"none"`. The host keeps its text, which `value` of `HTMLInputElement` reads and writes in the types of the value mode and which the selection members of `HTMLInputElement` select. In Hidden, Submit, Image, Reset, Button, Checkbox and Radio `value` reads and writes the `value` attribute, and in File it reads `""`. Its children are not rendered. [Elements](../docs/reference/elements.md#input) covers the rest. |
+| `"input"` | A one-line text field in a styled container, or for `type` `checkbox`, `radio` and `range` a drawn control. `appearance: "none"` drops the box, check mark and dot of a checkbox or radio button and the track of a range. The host keeps its text, which `value` of `HTMLInputElement` reads and writes in the types of the value mode and which the selection members of `HTMLInputElement` select. In Hidden, Submit, Image, Reset, Button, Checkbox and Radio `value` reads and writes the `value` attribute, and in File it reads `""`. Its children are not rendered. [Elements](../docs/reference/elements.md#input) covers the rest. |
 | `"textarea"` | Rows of editable text in a styled container. The host keeps its text behind `value` of `HTMLTextAreaElement`, which also holds the selection members. Its children are not rendered. [Elements](../docs/reference/elements.md#textarea) covers the rest. |
 | `"select"` | A box with the shown label and an arrow unless `appearance` is `"none"`, with a popup of its options. Its children are not laid out in the page. [Elements](../docs/reference/elements.md#select) covers the rest. |
 | `"#document"` | The top of the tree. The host starts it as `#document > html > (head, body)`. It has no parent and holds at most one element and any number of comments. It is never laid out, painted or matched. |
@@ -168,7 +168,7 @@ value:
 | `margin` (+ the same suffixes) | px value (negatives allowed) or `"auto"` | The sides and precedence of `padding`. |
 | `flex_grow` / `flex_shrink` | decimal value `>= 0` | |
 | `opacity` | decimal value or percentage, clamped to `0..=1` (`NaN` ignored) | |
-| `appearance` | `"none"`\|`"auto"`\|`"base"`\|`"base-select"`\|`"textfield"`\|`"menulist-button"`\|a compat-auto keyword | `_webkit_appearance` and `webkit_appearance` name it too. Read by a checkbox, a radio button and a `select`. |
+| `appearance` | `"none"`\|`"auto"`\|`"base"`\|`"base-select"`\|`"textfield"`\|`"menulist-button"`\|a compat-auto keyword | `_webkit_appearance` and `webkit_appearance` name it too. Read by a checkbox, a radio button, a range and a `select`. |
 | `accent_color` | `"auto"` or a color as `background` takes it | Inherited. |
 | `min_width` / `min_height` / `max_width` / `max_height` | px value (`>= 0`) or `"auto"` | |
 | `outline_style` | `"none"`\|`"auto"`\|`"solid"`\|`"dashed"` | |
@@ -605,9 +605,10 @@ its number, or `null` for a value that is no signal.
   the same order, and the mouse ones follow. While a capture is active the report
   takes the capturing node as the deepest container, and a change of the containers under the
   pointer fires no event. Each report also writes the path of the
-  container under the pointer into the tree, and `:hover` rules read it.
+  container under the pointer into the tree, and `:hover` rules read it. While a dragged range
+  `input` holds the capture, the path is the one of the range.
 - Each mouse input fires pointer events. The held buttons change once per `mousedown` or `mouseup`
-  input. The first button down fires
+  input, and a pointer move that reports no button clears them. The first button down fires
   `pointerdown`, the last button up fires `pointerup`, and any other change
   fires `pointermove` with the changed `button`. Each fires before the mouse
   event of the input. `pointermove` fires before `mousemove` and shares its
@@ -623,6 +624,10 @@ its number, or `null` for a value that is no signal.
   the boundary events back to the node under the pointer. Deactivating the
   window fires `lostpointercapture` at the active capture target, then clears
   the held buttons, the capture and a canceled `pointerdown`.
+- A left press on an enabled range `input` captures the pointer for it, unless a script holds the
+  capture or a listener cancels the press. A pointer move that reports no button ends that drag: it
+  fires `lostpointercapture`, then `change` when the value differs from the one at the press, then
+  the boundary events and the move.
 
 #### Mouse payload
 
@@ -685,15 +690,15 @@ its number, or `null` for a value that is no signal.
 - A modifier change bubbles `keydown` or `keyup` named `Shift`, `Control`, `Alt` or `Meta`, in that
   order, from the focused node, else the document element, else the document. The host measures the
   change against the modifiers it reads from the window on the first frame and on every activation.
-- `focus()` and `blur()` queue and apply in order on the next frame. A request queued by a listener
-  of a focus change applies on the next frame. A focus change dispatches `blur`, `focusout`,
-  `focus`, `focusin` in that order, and the `focusin`/`focusout` walk has `target` the node. A
-  write of an attribute or of the class list re-checks the subtree of the node's parent. A change of
-  `display` or `visibility` and moving or removing a node re-check the node's subtree, and a change
-  of the children of a node re-checks that node's subtree. A change of the connected `<style>`
-  elements or their text re-checks the document, and so does a change of the tree or of the
-  interaction state while a rule with a pseudo-class sets `display` or `visibility`. All run before
-  that frame's queued focus requests.
+- `focus()` and `blur()` queue and apply in order on the next frame, or at a window deactivation
+  that comes first. A request queued by a listener of a focus change applies on the next frame. A
+  focus change dispatches `blur`, `focusout`, `focus`, `focusin` in that order, and the
+  `focusin`/`focusout` walk has `target` the node. A write of an attribute or of the class list
+  re-checks the subtree of the node's parent. A change of `display` or `visibility` and moving or
+  removing a node re-check the node's subtree, and a change of the children of a node re-checks that
+  node's subtree. A change of the connected `<style>` elements or their text re-checks the document,
+  and so does a change of the tree or of the interaction state while a rule with a pseudo-class sets
+  `display` or `visibility`. All run before that frame's queued focus requests.
 - An uncanceled `mousedown` focuses the nearest node on the target's path that can take focus, and
   blurs the window when there is none. A press on a scrollbar focuses nothing.
 - A window activation change dispatches `blur` and `focusout`, or `focus` and

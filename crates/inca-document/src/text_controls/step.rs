@@ -83,6 +83,23 @@ impl DocumentState {
             .map(|element| range_value_at(element, fraction));
         at.is_some_and(|text| self.write_stepped(node, &text, true))
     }
+
+    /// Ends a drag of the range `node` that was pressed at the value `pressed`. Returns whether a
+    /// `change` is due, which gives the range its user validity and moves the baseline of the
+    /// next `change` to the value.
+    pub fn commit_range_drag(&mut self, node: NodeId, pressed: &str) -> bool {
+        if self.text_control_value(node) == pressed {
+            return false;
+        }
+        self.tree.set_user_validity(node, true);
+        self.edit_text_control(node, TextControlState::commit);
+        true
+    }
+
+    /// Makes `baseline` the value that the next `change` of the focused `node` compares with.
+    pub fn set_change_baseline(&mut self, node: NodeId, baseline: &str) {
+        self.edit_text_control(node, |state| state.rebase(baseline));
+    }
 }
 
 #[cfg(test)]
@@ -152,6 +169,28 @@ mod tests {
         #[case] want: (bool, bool, bool),
     ) {
         assert_eq!(blur_after(markup, act), want);
+    }
+
+    #[rstest]
+    #[case::kept("50", (false, false, true))]
+    #[case::moved("0", (true, true, false))]
+    fn the_release_of_a_drag_compares_with_the_value_at_the_press(
+        #[case] pressed: &str,
+        #[case] want: (bool, bool, bool),
+    ) {
+        let (mut document, ids) = page("<input id=x type=range>");
+        let node = ids["x"];
+        document.begin_text_control_focus(node);
+        document.set_range_at(node, 0.7);
+        document.set_range_at(node, 0.5);
+        document.set_change_baseline(node, "0");
+
+        let due = document.commit_range_drag(node, pressed);
+
+        let state = document.tree().control_state(node).unwrap();
+        let valid = state.has_user_validity();
+        // A release that fires nothing leaves the change for the blur.
+        assert_eq!((due, valid, document.end_text_control_focus(node)), want);
     }
 
     #[test]

@@ -65,6 +65,10 @@ pub(crate) struct State {
     /// Whether the update being handled already reported its deepest
     /// container.
     pub(crate) hover_settled: Cell<bool>,
+    /// The deepest node of the hover path, which may be a range `input`.
+    pub(crate) hovered_deepest: Cell<Option<NodeId>>,
+    /// The deepest node of the pressed path, which may be a range `input`.
+    pub(crate) pressed_deepest: Cell<Option<NodeId>>,
     /// The Space press waiting for its release: the window and the focused
     /// node that Space clicks. An Enter click, a Space key down, a Space key up
     /// or the node losing focus ends it.
@@ -75,6 +79,11 @@ pub(crate) struct State {
     pub(crate) mouse_held: Cell<Option<(gpui::WindowId, NodeId)>>,
     /// The text control a held left press selects in, until its release.
     pub(crate) input_drag: Cell<Option<NodeId>>,
+    /// The range `input` a held left press drags, until its release.
+    pub(crate) range_drag: Cell<Option<NodeId>>,
+    /// The value the dragged range held before the press, or at the last `change` of a blur during
+    /// the drag. The release fires `change` for a value that differs from it.
+    pub(crate) range_pressed: ScopedCell<Option<String>>,
     /// The text control the next frame scrolls to its caret, and how.
     pub(crate) caret_reveal: Cell<Option<(NodeId, Reveal)>>,
     /// The text control, the caret its last vertical move left and the x that move aimed for.

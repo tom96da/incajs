@@ -50,6 +50,10 @@ impl EventDispatcher {
                 .document
                 .with_mut(inca_document::DocumentState::end_text_control_focus, node)
             {
+                if self.state.range_drag.get() == Some(node) {
+                    let value = self.control_value(node);
+                    self.set_range_pressed(Some(value));
+                }
                 self.fire_change(node, window, cx);
             }
         }
@@ -60,6 +64,17 @@ impl EventDispatcher {
             self.cells
                 .document
                 .with_mut(inca_document::DocumentState::begin_text_control_focus, node);
+            // The press that focuses a dragged range moves it before the focus arrives.
+            if self.state.range_drag.get() == Some(node)
+                && let Some(pressed) = self.range_pressed()
+            {
+                self.cells.document.with_mut(
+                    |document, (node, pressed): (_, String)| {
+                        document.set_change_baseline(node, &pressed);
+                    },
+                    (node, pressed),
+                );
+            }
             if self.is_multiline(node) {
                 self.state.caret_reveal.set(Some((node, Reveal::Nearest)));
             }
@@ -70,8 +85,8 @@ impl EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
-    use crate::tests::input::{InputScene, input_scene, log, record, types};
-    use crate::tests::input::{act_at, record_window_blur, user_valid};
+    use crate::tests::input::{InputScene, input_scene, log, point_at, record, types};
+    use crate::tests::input::{act_at, forget, record_window_blur, user_valid, walked};
     use gpui::TestAppContext;
     use std::cell::Cell;
     use std::rc::Rc;
@@ -251,6 +266,41 @@ mod tests {
         s.key(cx, "y");
         s.deactivate(cx);
         assert_eq!(types(&s), ["change", "blur", "focusout", "window blur"]);
+    }
+
+    #[gpui::test]
+    fn a_deactivation_in_a_press_frame_fires_the_left_change_before_the_focus(
+        cx: &mut TestAppContext,
+    ) {
+        let s = input_scene(cx, "");
+        for (name, value) in [("width", 20.0), ("height", 20.0)] {
+            s.cells.document.with_mut(
+                |document, (button, name, value): (_, &str, f64)| {
+                    document.set_style_prop(button, name, value).unwrap();
+                },
+                (s.button, name, value),
+            );
+        }
+        s.focus(cx, s.input);
+        s.key(cx, "x");
+        forget(&s);
+
+        s.press_and_deactivate(cx, point_at(&s, s.button, 2.0));
+
+        let events: Vec<_> = walked(&s)
+            .into_iter()
+            .filter(|label| ["change", "blur", "focus"].contains(&label.split('@').next().unwrap()))
+            .take(3)
+            .collect();
+        let (input, button) = (s.input, s.button);
+        assert_eq!(
+            events,
+            [
+                format!("change@{input}"),
+                format!("blur@{input}"),
+                format!("focus@{button}")
+            ]
+        );
     }
 
     /// Blurs the input through the script and draws the frame that applies it.

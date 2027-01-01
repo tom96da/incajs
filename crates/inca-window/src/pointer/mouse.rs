@@ -33,10 +33,18 @@ impl EventDispatcher {
         if matches!(payload, EventPayload::Mouse(mouse) if mouse.buttons == 0) {
             self.clear_press(window);
             self.end_bar_drag(None, window, cx);
+            // The release was lost, so the recorded buttons are stale.
+            self.cells
+                .window
+                .with_mut(|window, ()| window.held_buttons = 0, ());
+            self.state.input_drag.set(None);
+            self.state.pointerdown_canceled.set(false);
+            self.range_release_lost(payload, window, cx);
         }
         if self.state.bar_drag.get().is_some() {
             return;
         }
+        self.range_drag_alive();
         self.begin_pointer(payload, NO_BUTTON, window, cx);
         let target = self.captured_or(target);
         let pointer = pointer_payload(payload, NO_BUTTON);
@@ -46,6 +54,7 @@ impl EventDispatcher {
         }
         if let EventPayload::Mouse(mouse) = payload {
             self.input_drag_to(mouse, window, cx);
+            self.range_drag_to(mouse, window, cx);
         }
     }
 
@@ -59,18 +68,16 @@ impl EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let first = self.cells.window.with(|window, ()| window.held_buttons, ()) == 0;
+        let held = self.cells.window.with(|window, ()| window.held_buttons, ());
+        let first = held == 0;
         self.update_held_buttons("mousedown", button);
         self.begin_pointer(payload, button, window, cx);
         let target = self.captured_or(target);
         self.state.press_target.set(Some(target));
-        if button <= 1 {
-            let path = self.path_from(target);
-            let changed = self.cells.document.with_mut(
-                |document, path: Vec<NodeId>| document.set_active_path(&path),
-                path,
-            );
-            self.restyle(changed, true, window);
+        // A second button pressed elsewhere leaves the press on the element of the first one.
+        let alone = held & !buttons_mask(button) == 0;
+        if button <= 1 && (alone || self.state.pressed_deepest.get().is_none()) {
+            self.set_press(target, window);
         }
         let pointer = pointer_payload(payload, button);
         if first {
@@ -83,29 +90,44 @@ impl EventDispatcher {
         if !prevented {
             prevented = self.fire_inner(target, "mousedown", payload, window, cx);
         }
+        if button == 0 {
+            inca_gpui::set_primary_press_canceled(cx, prevented);
+        }
         self.focus_on_press(target, prevented, window, cx);
         self.hold_button(target, window, cx);
         if let (false, EventPayload::Mouse(mouse)) = (prevented, payload) {
             self.input_press(target, mouse, window, cx);
+            self.range_press(target, mouse, window, cx);
             self.open_popup_on_press(target, mouse.button, window, cx);
         }
     }
 
-    /// Fires `pointerup` for the last button released and `pointermove` for another one, then
-    /// `mouseup`. The last release ends the capture, and the pressed path when `ends_press` is set.
+    /// Ends the pressed state, which every release from the page or a scrollbar does, then
+    /// releases `button` as [`Self::release_button`] does.
     pub(crate) fn pointer_up(
         &self,
         target: NodeId,
         button: u8,
-        ends_press: bool,
+        payload: &EventPayload,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.clear_press(window);
+        self.release_button(target, button, payload, window, cx);
+    }
+
+    /// Fires `pointerup` for the last button released and `pointermove` for another one, then
+    /// `mouseup`. The last release ends the capture. The pressed state stays as it is.
+    pub(crate) fn release_button(
+        &self,
+        target: NodeId,
+        button: u8,
         payload: &EventPayload,
         window: &mut Window,
         cx: &mut App,
     ) {
         let last = self.update_held_buttons("mouseup", button) == 0;
-        if last && ends_press {
-            self.clear_press(window);
-        }
+        self.range_drag_alive();
         self.begin_pointer(payload, button, window, cx);
         let target = self.captured_or(target);
         let pointer = pointer_payload(payload, button);
@@ -115,18 +137,8 @@ impl EventDispatcher {
             self.fire_inner(target, "mouseup", payload, window, cx);
         }
         self.state.mouse_held.set(None);
-        if button == 0
-            && let Some(node) = self.state.input_drag.take()
-        {
-            let selected = self
-                .cells
-                .document
-                .with_mut(inca_document::DocumentState::end_text_control_drag, node);
-            if selected {
-                window.refresh();
-                self.schedule_selection_events(window, cx);
-            }
-        }
+        self.input_release(button, window, cx);
+        self.range_release(button, window, cx);
         if last {
             self.state.pointerdown_canceled.set(false);
             if self.captured().is_some() {
@@ -137,15 +149,6 @@ impl EventDispatcher {
                 self.state.captured_release.set(Some((target, button)));
             }
         }
-    }
-
-    /// Clears the pressed path and redraws when a rule reads it.
-    pub(crate) fn clear_press(&self, window: &mut Window) {
-        let changed = self
-            .cells
-            .document
-            .with_mut(|document, ()| document.set_active_path(&[]), ());
-        self.restyle(changed, true, window);
     }
 
     /// Returns `payload` with its `buttons` bitmask set to
@@ -199,17 +202,15 @@ impl EventDispatcher {
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
-    use crate::test_support::{append, body_of, create, has_state, remove};
-    use inca_jsfence::ScopedCell;
+    use crate::test_support::{body_of, remove};
     use std::cell::Cell;
     use std::rc::Rc;
 
     use crate::tests::pointer::{Scene, scene};
-    use crate::tests::{at, fake_dispatcher, mouse_at, request_capture, state, wheel_at};
+    use crate::tests::{at, fake_dispatcher, mouse_at, request_capture, wheel_at};
     use gpui::TestAppContext;
-    use inca_document::{EventPayload, MousePayload};
+    use inca_document::EventPayload;
     use inca_gpui::EventSink as _;
-    use inca_node::NodeId;
     use inca_test_macros::gpui_cases;
 
     #[gpui::test]
@@ -376,7 +377,7 @@ mod tests {
         s.hover(s.a);
         s.take();
         s.down(s.a, 0);
-        s.moved(s.b, (5.0, 5.0));
+        s.moved_held(s.b, (5.0, 5.0));
         s.up(s.b, s.a, 0);
         let (a, b) = (s.a, s.b);
         let held = s.take();
@@ -410,6 +411,24 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_move_with_no_button_ends_the_mouse_event_suppression(cx: &mut TestAppContext) {
+        let mut s = scene(cx);
+        s.cancel("pointerdown", Rc::new(Cell::new(true)));
+        s.hover(s.a);
+        s.down(s.a, 0);
+        s.take();
+        s.moved_held(s.a, (5.0, 5.0));
+        let held = s.take();
+        s.moved(s.a, (6.0, 6.0));
+        let a = s.a;
+        assert_eq!(held, [format!("pointermove@{a}")]);
+        assert_eq!(
+            s.take(),
+            [format!("pointermove@{a}"), format!("mousemove@{a}")]
+        );
+    }
+
+    #[gpui::test]
     fn deactivating_the_window_resets_the_pointer_state(cx: &mut TestAppContext) {
         let mut s = scene(cx);
         let cells = Rc::clone(&s.cells);
@@ -423,7 +442,7 @@ mod tests {
         });
         s.moved(s.b, (5.0, 5.0));
         s.down(s.a, 0);
-        s.moved(s.b, (6.0, 6.0));
+        s.moved_held(s.b, (6.0, 6.0));
         s.take();
         let sink = s.dispatcher.clone();
         s.cx.update(|window, cx| sink.window_activated(false, window, cx));
@@ -452,6 +471,28 @@ mod tests {
         );
     }
 
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::by_pointerdown("pointerdown", true)]
+    #[case::by_mousedown("mousedown", true)]
+    #[case::by_no_listener("pointerup", false)]
+    fn a_primary_press_is_recorded_as_canceled(
+        cx: &mut TestAppContext,
+        #[case] event: &'static str,
+        #[case] want: bool,
+    ) {
+        let mut s = scene(cx);
+        s.cancel(event, Rc::new(Cell::new(true)));
+        s.down(s.a, 0);
+        // A second button leaves the record of the primary press.
+        s.down(s.a, 1);
+
+        assert_eq!(
+            s.cx.update(|_, cx| inca_gpui::primary_press_canceled(cx)),
+            want
+        );
+    }
+
     #[gpui::test]
     fn a_canceled_mousedown_still_clicks(cx: &mut TestAppContext) {
         let mut s = scene(cx);
@@ -476,7 +517,7 @@ mod tests {
         let mut s = scene(cx);
         s.down(s.a, 0);
         s.take_walks();
-        s.moved(s.b, (5.0, 5.0));
+        s.moved_held(s.b, (5.0, 5.0));
         let got: Vec<_> = s
             .take_walks()
             .iter()
@@ -571,171 +612,6 @@ mod tests {
 
         let payload = dispatcher.with_movement(EventPayload::None, "click");
         assert_eq!(payload, EventPayload::None);
-    }
-
-    fn pressed(s: &Scene, node: NodeId) -> bool {
-        s.cells
-            .document
-            .with(|document, node| state(document, node, ":active"), node)
-    }
-
-    /// Records into the returned cell whether `node` is `:active` at each walk of `name`.
-    fn active_at(s: &Scene, name: &'static str, node: NodeId) -> Rc<ScopedCell<Vec<bool>>> {
-        let seen = Rc::new(ScopedCell::new(Vec::new()));
-        let (cells, log) = (Rc::clone(&s.cells), Rc::clone(&seen));
-        s.on_walk(move |walked| {
-            if walked.name == name {
-                let now = cells
-                    .document
-                    .with(|document, node| state(document, node, ":active"), node);
-                log.with_mut(std::vec::Vec::push, now);
-            }
-            false
-        });
-        seen
-    }
-
-    #[gpui_cases]
-    #[gpui::test]
-    #[case::left(0)]
-    #[case::middle(1)]
-    fn a_press_marks_the_node_before_pointerdown_fires(
-        cx: &mut TestAppContext,
-        #[case] button: u8,
-    ) {
-        let mut s = scene(cx);
-        let seen = active_at(&s, "pointerdown", s.a);
-        s.down(s.a, button);
-
-        assert_eq!(seen.with(|seen, ()| seen.clone(), ()), [true]);
-    }
-
-    #[gpui::test]
-    fn the_last_release_clears_the_press_before_pointerup_fires(cx: &mut TestAppContext) {
-        let mut s = scene(cx);
-        let seen = active_at(&s, "pointerup", s.a);
-        s.down(s.a, 0);
-        s.up(s.a, s.a, 0);
-
-        assert_eq!(seen.with(|seen, ()| seen.clone(), ()), [false]);
-    }
-
-    #[gpui::test]
-    fn a_right_press_marks_nothing(cx: &mut TestAppContext) {
-        let mut s = scene(cx);
-        s.down(s.a, 2);
-
-        assert!(!pressed(&s, s.a));
-    }
-
-    #[gpui_cases]
-    #[gpui::test]
-    #[case::the_button(false)]
-    #[case::a_child_of_the_button(true)]
-    fn a_press_on_a_disabled_button_marks_it_and_its_ancestors(
-        cx: &mut TestAppContext,
-        #[case] on_child: bool,
-    ) {
-        let mut s = scene(cx);
-        let (button, child) = {
-            let button = create(&s.cells, "button");
-            let child = create(&s.cells, "span");
-            s.cells.document.with_mut(
-                |document, button| document.set_attribute(button, "disabled", true).unwrap(),
-                button,
-            );
-            append(&s.cells, button, child);
-            let root = body_of(&s.cells);
-            append(&s.cells, root, button);
-            (button, child)
-        };
-        s.down(if on_child { child } else { button }, 0);
-
-        assert!(pressed(&s, button));
-        assert!(pressed(&s, body_of(&s.cells)));
-    }
-
-    #[gpui::test]
-    fn a_second_left_press_replaces_the_pressed_path(cx: &mut TestAppContext) {
-        let mut s = scene(cx);
-        s.down(s.a, 0);
-        s.down(s.b, 0);
-
-        assert!(!pressed(&s, s.a));
-        assert!(pressed(&s, s.b));
-    }
-
-    #[gpui::test]
-    fn a_move_with_no_button_clears_a_press_whose_release_was_lost(cx: &mut TestAppContext) {
-        let mut s = scene(cx);
-        s.down(s.a, 0);
-        s.moved(s.a, (3.0, 3.0));
-
-        assert!(!pressed(&s, s.a));
-    }
-
-    /// Presses `a` and moves the pointer to `b` with the button still held.
-    fn drag_out(s: &mut Scene) {
-        s.hover(s.a);
-        s.down(s.a, 0);
-        let sink = s.dispatcher.clone();
-        let b = s.b;
-        let held = EventPayload::Mouse(MousePayload {
-            buttons: 1,
-            ..MousePayload::at(5.0, 5.0, inca_document::Modifiers::none())
-        });
-        s.cx.update(|window, cx| {
-            sink.pointer_over(b, window, cx);
-            sink.pointer_input("mousemove", b, &held, window, cx);
-        });
-    }
-
-    #[gpui::test]
-    fn a_move_out_of_the_pressed_node_moves_the_hover(cx: &mut TestAppContext) {
-        let mut s = scene(cx);
-        drag_out(&mut s);
-
-        assert!(has_state(&s.cells, s.b, ":hover"));
-        assert!(!has_state(&s.cells, s.a, ":hover"));
-    }
-
-    #[gpui::test]
-    fn a_move_out_of_the_pressed_node_keeps_the_press(cx: &mut TestAppContext) {
-        let mut s = scene(cx);
-        drag_out(&mut s);
-
-        assert!(pressed(&s, s.a));
-        assert!(!pressed(&s, s.b));
-    }
-
-    #[gpui::test]
-    fn releasing_one_of_two_held_buttons_keeps_the_press_until_the_last(cx: &mut TestAppContext) {
-        let mut s = scene(cx);
-        s.down(s.a, 0);
-        s.down(s.a, 2);
-        s.up(s.a, s.a, 2);
-        let after_first = pressed(&s, s.a);
-        s.up(s.a, s.a, 0);
-
-        assert!(after_first);
-        assert!(!pressed(&s, s.a));
-    }
-
-    #[gpui::test]
-    fn a_pressed_node_moved_inside_its_parent_keeps_the_press_state(cx: &mut TestAppContext) {
-        let mut s = scene(cx);
-        s.down(s.a, 0);
-        let root = body_of(&s.cells);
-        remove(&s.cells, root, s.a);
-        s.cells.document.with_mut_viewing(
-            &s.cells.window,
-            |document, window, (root, a, b)| {
-                document.insert_before(window, root, a, Some(b)).unwrap()
-            },
-            (root, s.a, s.b),
-        );
-
-        assert!(pressed(&s, s.a));
     }
 
     /// The pointer rests over `a`, which is removed, and `b` takes its place under the pointer.

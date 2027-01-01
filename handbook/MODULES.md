@@ -194,7 +194,7 @@ document model.
 - outlines;
 - scrollbars;
 - text input drawing and its layout of stops and caret;
-- drawing a `select` and its popup;
+- drawing a `select`, its popup and a range slider;
 - recording each drawn box as plain geometry;
 - the platform accessibility tree: a platform node for each node of the accessibility tree, the text
   runs of text controls, and the actions it receives turned into plain requests;
@@ -215,6 +215,7 @@ actions, and the state that lives with a `gpui` window.
 - hover, and holding it while a popup is open;
 - the popup of a `select`: the buttons pressed over it, the rows it shows and the key that closed
   it;
+- the drag of a range slider;
 - pointer capture and held buttons: applying the capture request of the document at the next
   pointer event, and the active capture;
 - clicks and their counts;

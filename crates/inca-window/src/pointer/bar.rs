@@ -1,8 +1,8 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The pointer events of a press on a scrollbar. They go to the scroll container and change
-//! nothing else: no focus, no pressed state and no `click`.
+//! The pointer events of a press on a scrollbar. They go to the scroll container, move no focus
+//! and fire no `click`. A press leaves the pressed state as it is, and a release ends it.
 
 use gpui::{App, Window};
 use inca_document::{EventPayload, NO_BUTTON};
@@ -50,8 +50,7 @@ impl EventDispatcher {
         }
     }
 
-    /// Fires `pointerup` for the last button released and `pointermove` for another one, then
-    /// `mouseup`, at the container `target` of a bar.
+    /// Releases `button` at the container `target` of a bar as the page does, with no `click`.
     pub(crate) fn bar_release(
         &self,
         target: NodeId,
@@ -60,24 +59,10 @@ impl EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let last = self.update_held_buttons("mouseup", button) == 0;
-        self.begin_pointer(payload, button, window, cx);
-        let target = self.captured_or(target);
-        let pointer = pointer_payload(payload, button);
-        let event = if last { "pointerup" } else { "pointermove" };
-        self.fire_inner(target, event, &pointer, window, cx);
-        if !self.state.pointerdown_canceled.get() {
-            self.fire_inner(target, "mouseup", payload, window, cx);
-        }
-        if last {
-            self.state.pointerdown_canceled.set(false);
-            if self.captured().is_some() {
-                self.cells
-                    .document
-                    .with_mut(|document, ()| document.cancel_capture_request(), ());
-                self.process_capture(payload, button, window, cx);
-                self.report_hover_with(self.deepest_hovered(), button, window, cx);
-            }
+        self.pointer_up(target, button, payload, window, cx);
+        // The page reports the hover of an ended capture after its clicks.
+        if let Some((_, button)) = self.state.captured_release.take() {
+            self.report_hover_with(self.deepest_hovered(), button, window, cx);
         }
     }
 }
@@ -86,8 +71,12 @@ impl EventDispatcher {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
+    use crate::tests::input::{
+        InputScene, down, input_scene, labels, over, range_scene, record, seen, settle, value,
+    };
     use crate::tests::pointer::scene;
-    use gpui::TestAppContext;
+    use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext};
+    use inca_document::{EventPayload, MousePayload};
 
     #[gpui::test]
     fn a_bar_press_and_release_fire_the_pointer_and_mouse_events_at_the_container(
@@ -273,5 +262,69 @@ mod tests {
         s.bar_up(s.a, 0);
         let b = s.b;
         assert!(s.take().contains(&format!("mouseover@{b}")));
+    }
+
+    /// The payload of a bar press or release, whose position no test here reads.
+    fn payload() -> EventPayload {
+        EventPayload::Mouse(MousePayload::at(0.0, 0.0, inca_document::Modifiers::none()))
+    }
+
+    /// Presses the secondary button on the bar of `bar`, then releases `button` there.
+    fn press_and_release(s: &InputScene, cx: &mut TestAppContext, button: u8) {
+        let bar = s.button;
+        s.in_window(cx, |s, window, cx| {
+            s.dispatcher.bar_press(bar, 2, &payload(), window, cx);
+            s.dispatcher
+                .bar_release(bar, button, &payload(), window, cx);
+        });
+    }
+
+    #[gpui::test]
+    fn a_left_release_over_a_scrollbar_ends_the_drag(cx: &mut TestAppContext) {
+        let s = range_scene(cx, &[]);
+        down(&s, cx, over(&s, 50.0), MouseButton::Left);
+        record(&s, s.input, &[]);
+        press_and_release(&s, cx, 0);
+        let mut visual = VisualTestContext::from_window(s.window.into(), cx);
+        visual.simulate_mouse_move(over(&s, 150.0), Some(MouseButton::Right), Modifiers::none());
+        settle(&s, cx);
+
+        assert_eq!(value(&s), "23");
+        assert_eq!(seen(&s, &["change"]), labels(s.input, &["change"]));
+    }
+
+    #[gpui::test]
+    fn a_left_release_over_a_scrollbar_ends_a_text_selection_drag(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "abcdefgh");
+        down(&s, cx, over(&s, 0.0), MouseButton::Left);
+        press_and_release(&s, cx, 0);
+        let before = s.state();
+
+        let mut visual = VisualTestContext::from_window(s.window.into(), cx);
+        visual.simulate_mouse_move(over(&s, 60.0), Some(MouseButton::Right), Modifiers::none());
+        settle(&s, cx);
+
+        assert_eq!(s.state(), before);
+    }
+
+    #[gpui::test]
+    fn a_release_on_a_bar_first_ends_a_drag_that_lost_its_range(cx: &mut TestAppContext) {
+        let s = range_scene(cx, &[]);
+        down(&s, cx, over(&s, 50.0), MouseButton::Left);
+        let bar = s.button;
+        s.in_window(cx, |s, window, cx| {
+            s.dispatcher.bar_press(bar, 2, &payload(), window, cx);
+        });
+        s.set_attribute("disabled");
+        record(&s, s.input, &[]);
+
+        s.in_window(cx, |s, window, cx| {
+            s.dispatcher.bar_release(bar, 0, &payload(), window, cx);
+        });
+
+        let names = ["lostpointercapture", "pointermove", "mouseup"];
+        let mut want = labels(s.input, &names[..1]);
+        want.extend(labels(bar, &names[1..]));
+        assert_eq!(seen(&s, &names), want);
     }
 }
