@@ -12,14 +12,22 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- `stepUp()` and `stepDown()` step a number, range, date or time `input` ([0639d482](https://github.com/tom96da/incajs/commit/0639d482))
+- the keys and assistive technology step a number or range `input` ([0639d482](https://github.com/tom96da/incajs/commit/0639d482))
 - a `select` is operated from the keys, and typing searches its options ([aa2c661b](https://github.com/tom96da/incajs/commit/aa2c661b))
 - `select`, `option` and `optgroup` have their DOM members, and `v-model` binds a `select` ([aa2c661b](https://github.com/tom96da/incajs/commit/aa2c661b))
 - assistive technology reads and chooses the options of a `select` ([aa2c661b](https://github.com/tom96da/incajs/commit/aa2c661b))
 - a `select` opens a popup to choose an option ([f33700df](https://github.com/tom96da/incajs/commit/f33700df))
 - `:open` matches an open `details` or `dialog` and a `select` whose popup is open ([f33700df](https://github.com/tom96da/incajs/commit/f33700df))
 
+### Changed
+
+- a date, month, week or local date and time past 275760-09-13 is no value ([0639d482](https://github.com/tom96da/incajs/commit/0639d482))
+
 ### Fixed
 
+- a small offset from a large value, such as `1000000000000000.125`, is a step mismatch ([0639d482](https://github.com/tom96da/incajs/commit/0639d482))
+- a range value sits on its step without float error ([0639d482](https://github.com/tom96da/incajs/commit/0639d482))
 - a control that a class, style sheet or state change shows takes Tab and `focus()` at once ([4e93e7d2](https://github.com/tom96da/incajs/commit/4e93e7d2))
 - a padded scroll container whose content fits and that holds a hidden child does not scroll ([37ab9b2c](https://github.com/tom96da/incajs/commit/37ab9b2c))
 - an element with `display: none` draws no outline ([37ab9b2c](https://github.com/tom96da/incajs/commit/37ab9b2c))
