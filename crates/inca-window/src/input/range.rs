@@ -4,7 +4,7 @@
 //! The drag of a range `input`: its press, the moves of the held pointer and its release.
 
 use gpui::{App, Window};
-use inca_document::{MousePayload, View as _};
+use inca_document::{MousePayload, View as _, client_height, client_width};
 use inca_node::NodeId;
 use inca_node::form::InputKind;
 use inca_style::spec::{ElementTag, THUMB_PX, build_spec, thumb_center, thumb_fraction};
@@ -172,16 +172,20 @@ impl EventDispatcher {
         let padding = spec.style.padding;
         #[allow(clippy::cast_possible_truncation)]
         let [top, right, bottom, left] = [padding.top, padding.right, padding.bottom, padding.left]
-            .map(|side| area.border + side.unwrap_or(0.0) as f32);
-        let left_edge = area.rect.x + left;
-        let width = area.rect.width - left - right;
+            .map(|side| side.unwrap_or(0.0) as f32);
+        // The slider is painted inside the padding box that a scrollbar gutter narrows.
+        #[allow(clippy::cast_possible_truncation)]
+        let [box_width, box_height] =
+            [client_width(&area), client_height(&area)].map(|side| side as f32);
+        let left_edge = area.rect.x + area.border + left;
+        let width = box_width - left - right;
         Some(Slider {
             disabled: range.disabled,
             left: left_edge,
             width,
             thumb: (
                 thumb_center(left_edge, width, range.position, range.rtl),
-                area.rect.y + top + (area.rect.height - top - bottom) / 2.0,
+                area.rect.y + area.border + top + (box_height - top - bottom) / 2.0,
             ),
         })
     }
@@ -191,13 +195,16 @@ impl EventDispatcher {
 mod tests {
     #![allow(clippy::unwrap_used)]
 
-    use gpui::{Modifiers, MouseButton, TestAppContext, VisualTestContext};
+    use gpui::{
+        Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext, point, px, size,
+    };
+    use inca_document::MousePayload;
     use inca_test_macros::gpui_cases;
 
     use crate::test_support::{document_node, has_state, remove};
     use crate::tests::input::{
-        act_at, cancel, down, drag, labels, over, point_at, range_scene, record, seen, set_style,
-        settle, up, value,
+        InputScene, act_at, cancel, down, drag, labels, over, point_at, range_scene, record, seen,
+        set_style, settle, up, value,
     };
     use crate::tests::request_capture;
 
@@ -689,6 +696,57 @@ mod tests {
 
         // The blur fires the first `change`, which the release compares with.
         assert_eq!(seen(&s, RELEASED), labels(s.input, want));
+    }
+
+    /// Reserves a scrollbar gutter in the recorded box of the input, since the test window
+    /// draws overlay bars.
+    fn reserve(s: &InputScene, width: f32, height: f32) {
+        s.cells.window.with(
+            |window, (input, width, height)| {
+                window.layout.with_mut(
+                    |layout, (input, width, height)| {
+                        layout.get_mut(&input).unwrap().gutter = size(px(width), px(height));
+                    },
+                    (input, width, height),
+                );
+            },
+            (s.input, width, height),
+        );
+    }
+
+    /// Runs a left press at `to` on the recorded boxes, with no frame.
+    fn press_at(s: &InputScene, cx: &mut TestAppContext, to: Point<Pixels>) {
+        s.in_window(cx, |s, window, cx| {
+            let mouse = MousePayload::at(
+                f32::from(to.x),
+                f32::from(to.y),
+                inca_document::Modifiers::none(),
+            );
+            s.dispatcher.range_press(s.input, &mouse, window, cx);
+        });
+    }
+
+    #[gpui::test]
+    fn a_press_beside_a_scrollbar_gutter_measures_the_narrower_track(cx: &mut TestAppContext) {
+        let s = range_scene(cx, &[]);
+        let to = over(&s, 150.0);
+        reserve(&s, 15.0, 0.0);
+
+        press_at(&s, cx, to);
+
+        assert_eq!(value(&s), "84");
+    }
+
+    #[gpui::test]
+    fn the_thumb_above_a_horizontal_gutter_takes_a_press_on_it(cx: &mut TestAppContext) {
+        let s = range_scene(cx, &[]);
+        // The raised thumb reaches this point and the thumb of the full box does not.
+        let to = point(over(&s, 104.0).x, over(&s, 104.0).y - px(7.5));
+        reserve(&s, 0.0, 15.0);
+
+        press_at(&s, cx, to);
+
+        assert_eq!(value(&s), "50");
     }
 
     #[gpui::test]
