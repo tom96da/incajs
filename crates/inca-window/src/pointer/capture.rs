@@ -82,6 +82,8 @@ impl EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) {
+        // A drag that lost its range releases its capture before the event goes anywhere.
+        self.range_drag_alive();
         if self.process_capture(payload, button, window, cx) {
             self.report_hover_with(self.deepest_hovered(), button, window, cx);
         }
@@ -92,9 +94,10 @@ impl EventDispatcher {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::test_support::{append, document_node, has_state};
+    use crate::tests::input::{down, labels, over, range_scene, record, seen};
     use crate::tests::pointer::{Scene, scene};
 
-    use gpui::TestAppContext;
+    use gpui::{MouseButton, TestAppContext};
     use inca_document::{EventPayload, MousePayload, PointerSource};
     use inca_gpui::EventSink;
     use inca_test_macros::gpui_cases;
@@ -380,5 +383,33 @@ mod tests {
 
         assert!(got.contains(&format!("mouseenter@{b}")));
         assert!(!got.contains(&format!("mouseenter@{a}")));
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::on_the_page(false)]
+    #[case::on_a_bar(true)]
+    fn a_second_press_first_ends_a_drag_that_lost_its_range(
+        cx: &mut TestAppContext,
+        #[case] on_bar: bool,
+    ) {
+        let s = range_scene(cx, &[]);
+        down(&s, cx, over(&s, 50.0), MouseButton::Left);
+        s.set_attribute("disabled");
+        record(&s, s.input, &[]);
+        let button = s.button;
+
+        s.in_window(cx, |s, window, cx| {
+            let payload =
+                EventPayload::Mouse(MousePayload::at(0.0, 0.0, inca_document::Modifiers::none()));
+            if on_bar {
+                s.dispatcher.bar_press(button, 2, &payload, window, cx);
+            } else {
+                s.dispatcher.pointer_down(button, 2, &payload, window, cx);
+            }
+        });
+
+        let names = ["lostpointercapture"];
+        assert_eq!(seen(&s, &names), labels(s.input, &names));
     }
 }

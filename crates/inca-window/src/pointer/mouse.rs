@@ -44,7 +44,6 @@ impl EventDispatcher {
         if self.state.bar_drag.get().is_some() {
             return;
         }
-        self.range_drag_alive();
         self.begin_pointer(payload, NO_BUTTON, window, cx);
         let target = self.captured_or(target);
         let pointer = pointer_payload(payload, NO_BUTTON);
@@ -127,7 +126,6 @@ impl EventDispatcher {
         cx: &mut App,
     ) {
         let last = self.update_held_buttons("mouseup", button) == 0;
-        self.range_drag_alive();
         self.begin_pointer(payload, button, window, cx);
         let target = self.captured_or(target);
         let pointer = pointer_payload(payload, button);
