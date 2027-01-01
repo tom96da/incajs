@@ -1,6 +1,6 @@
 {
   "name": "incajs",
-  "version": "0.0.40",
+  "version": "0.0.41",
   "description": "A GPU-native, Webview-free desktop app framework built on GPUI and QuickJS.",
   "keywords": [
     "cross-platform",
