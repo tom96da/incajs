@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use gpui::{App, AppContext as _, Keystroke, TestAppContext, Window, WindowHandle, WindowId};
 use inca_document::{EventPayload, EventTargetId, KeyPayload};
-use inca_gpui::{EventSink, InputRequest};
+use inca_gpui::{A11yRequest, EventSink, InputRequest};
 use inca_jsfence::ScopedCell;
 use inca_node::NodeId;
 
@@ -368,4 +368,31 @@ impl Scene {
         let fake = Rc::clone(&self.fake);
         move |job| fake.queue_job(job)
     }
+}
+
+/// Runs the action `request` of assistive technology at `node`.
+pub(crate) fn act(s: &Scene, cx: &mut TestAppContext, node: NodeId, request: A11yRequest) {
+    s.in_window(cx, |s, window, cx| {
+        EventSink::a11y_action(&s.dispatcher, node, request, window, cx);
+    });
+    cx.run_until_parked();
+}
+
+/// Sets the attribute `name` of `node` to `value`.
+pub(crate) fn set(s: &Scene, node: NodeId, name: &str, value: &str) {
+    s.cells.document.with_mut(
+        |document, (node, name, value): (_, String, String)| {
+            document.set_attribute(node, &name, value.as_str()).unwrap();
+        },
+        (node, name.to_owned(), value.to_owned()),
+    );
+}
+
+/// The names of the walks whose target is `node`.
+pub(crate) fn names_at(walks: &[Walked], node: NodeId) -> Vec<&str> {
+    walks
+        .iter()
+        .filter(|walked| walked.target == EventTargetId::Node(node))
+        .map(|walked| walked.name.as_str())
+        .collect()
 }

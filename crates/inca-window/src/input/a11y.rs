@@ -4,6 +4,7 @@
 //! The requests of assistive technology at a text control.
 
 use gpui::{App, Window};
+use inca_document::AccessibleAction;
 use inca_gpui::InputRequest;
 use inca_node::NodeId;
 
@@ -28,18 +29,19 @@ impl EventDispatcher {
         self.text_changed(node, window, cx);
     }
 
-    /// Runs the change `act` of assistive technology at `node`, after its composition ends. A
-    /// control without the focus commits at once, so its `change` fires.
+    /// Runs the change `act` that assistive technology asks of `node` with `action`, after its
+    /// composition ends. A control without the focus commits at once, so its `change` fires.
     pub(crate) fn a11y_commit(
         &self,
         node: NodeId,
+        action: AccessibleAction,
         window: &mut Window,
         cx: &mut App,
         act: impl FnOnce(&Self, &mut Window, &mut App),
     ) {
         self.apply_unmark(node, window, cx);
-        // A `compositionend` listener may have locked the input.
-        if self.is_locked(node) {
+        // A `compositionend` listener may have changed what the node takes.
+        if !self.a11y_supports(node, action) {
             return;
         }
         let focused = self.cells.focused_node(window, cx) == Some(node);
@@ -72,7 +74,12 @@ impl EventDispatcher {
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.a11y_commit(node, window, cx, |this, window, cx| {
+        let action = if whole {
+            AccessibleAction::SetValue
+        } else {
+            AccessibleAction::ReplaceSelectedText
+        };
+        self.a11y_commit(node, action, window, cx, |this, window, cx| {
             let text = this.lines_of(node).typed(text);
             let state = this.text_control_state(node);
             let range = if whole {
@@ -146,6 +153,46 @@ mod tests {
         act(&s, cx, A11yRequest::Increment);
 
         assert_eq!(s.state().value(), "2");
+    }
+
+    #[gpui::test]
+    fn a_step_is_dropped_when_ending_the_composition_disables_the_input_for_aria(
+        cx: &mut TestAppContext,
+    ) {
+        let s = input_scene(cx, "");
+        s.set_valued(cx, "type", "number");
+        s.set_valued(cx, "min", "5");
+        s.focus(cx, s.input);
+        let input = s.input;
+        act_at(&s, input, "compositionend", move |cells| {
+            cells.document.with_mut(
+                |document, input| {
+                    document
+                        .set_attribute(input, "aria-disabled", "true")
+                        .unwrap();
+                },
+                input,
+            );
+        });
+        s.in_window(cx, |s, window, cx| {
+            EventSink::input_request(&s.dispatcher, s.input, mark("2"), window, cx);
+        });
+
+        act(&s, cx, A11yRequest::Increment);
+
+        assert_eq!(s.state().value(), "2");
+    }
+
+    #[gpui::test]
+    fn a_step_moves_a_readonly_range(cx: &mut TestAppContext) {
+        let s = input_scene(cx, "");
+        s.set_valued(cx, "type", "range");
+        s.write_value("50");
+        s.set_valued(cx, "readonly", "");
+
+        act(&s, cx, A11yRequest::Increment);
+
+        assert_eq!(s.state().value(), "51");
     }
 
     #[gpui::test]
