@@ -203,8 +203,8 @@ mod tests {
 
     use crate::test_support::{document_node, has_state, remove};
     use crate::tests::input::{
-        InputScene, act_at, cancel, down, drag, labels, over, point_at, range_scene, record, seen,
-        set_style, settle, up, value,
+        InputScene, act_at, cancel, down, drag, input_scene, labels, over, point_at, range_scene,
+        record, seen, set_style, settle, up, value,
     };
     use crate::tests::request_capture;
 
@@ -747,5 +747,30 @@ mod tests {
         press_at(&s, cx, to);
 
         assert_eq!(value(&s), "50");
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::narrow_range("range", 60.0)]
+    #[case::narrow_checkbox("checkbox", 6.0)]
+    fn a_drawn_control_smaller_than_its_content_scrolls_nothing(
+        cx: &mut TestAppContext,
+        #[case] kind: &str,
+        #[case] side: f64,
+    ) {
+        let s = input_scene(cx, "");
+        s.set_valued(cx, "type", kind);
+        set_style(&s.cells, s.input, "width", side);
+        set_style(&s.cells, s.input, "height", side);
+        set_style(&s.cells, s.input, "overflow_x", "auto");
+        set_style(&s.cells, s.input, "overflow_y", "auto");
+        s.draw(cx);
+
+        let scroll = s
+            .cells
+            .window
+            .with(inca_document::View::scroll_range, s.input);
+
+        assert_eq!(scroll.max, (0.0, 0.0));
     }
 }

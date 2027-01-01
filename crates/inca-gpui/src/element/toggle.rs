@@ -41,7 +41,12 @@ const DISABLED_MARK: ColorSpec = ColorSpec {
 
 /// The in-flow child of a native control that gives its box the content size. It draws nothing.
 pub(super) fn sizer() -> Div {
-    div().w(px(CONTROL_PX)).h(px(CONTROL_PX))
+    // It shrinks with a smaller box, so that the box has nothing to scroll.
+    div()
+        .w(px(CONTROL_PX))
+        .h(px(CONTROL_PX))
+        .max_w_full()
+        .max_h_full()
 }
 
 /// One quad of a control.

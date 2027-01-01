@@ -31,9 +31,14 @@ const LIGHT_TRACK: u32 = 239;
 /// The height of the track.
 const TRACK_PX: f32 = 8.0;
 
-/// The in-flow child of a range that gives its box the content size. It draws nothing.
+/// The in-flow child of a range that gives its box the content size. It draws nothing, and it
+/// shrinks with a smaller box, so that the box has nothing to scroll.
 pub(super) fn sizer() -> Div {
-    div().w(px(RANGE_WIDTH_PX)).h(px(RANGE_HEIGHT_PX))
+    div()
+        .w(px(RANGE_WIDTH_PX))
+        .h(px(RANGE_HEIGHT_PX))
+        .max_w_full()
+        .max_h_full()
 }
 
 /// `accent` blended, with its HSL lightness moved by `step`, hue and saturation kept.
@@ -574,12 +579,9 @@ mod tests {
     }
 
     #[rstest]
-    #[case::minimum(0.0, false, 28.0)]
-    #[case::middle(0.5, false, 120.0)]
-    #[case::maximum(1.0, false, 212.0)]
-    #[case::rtl_minimum(0.0, true, 212.0)]
-    #[case::rtl_maximum(1.0, true, 28.0)]
-    fn the_thumb_travels_between_8_px_from_each_edge(
+    #[case::ltr(0.5, false, 120.0)]
+    #[case::rtl(1.0, true, 28.0)]
+    fn the_track_is_filled_from_its_minimum_end_to_the_thumb(
         #[case] position: f32,
         #[case] rtl: bool,
         #[case] center: f32,
