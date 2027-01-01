@@ -3,16 +3,23 @@
 
 //! The HTML parsers of numbers, dates and times, and the range and step rules of each type.
 
+use super::decimal::Decimal;
 use super::kind::InputKind;
 use crate::tree::{AttributeValue, VirtualNode};
+use num_bigint::BigInt;
 
 pub(super) const DAY_MS: f64 = 86_400_000.0;
-const WEEK_MS: f64 = 604_800_000.0;
+
+/// The last millisecond a date and time state holds, at the start of 275760-09-13.
+const LAST_MS: f64 = 8_640_000_000_000_000.0;
+
+/// The last month a Month holds, 275760-09, counted from January 1970.
+const LAST_MONTH: f64 = (275_760.0 - 1970.0) * 12.0 + 8.0;
 /// The grid values tried on one side of a value for one the control can hold, which a step with
 /// no whole-unit multiple near the value never reaches.
-const MAX_STEPS_SEARCHED: u32 = 1_000;
+const MAX_STEPS_SEARCHED: usize = 1_000;
 /// The Monday of week 1 of 1970, in milliseconds since the epoch.
-const WEEK_STEP_BASE: f64 = -259_200_000.0;
+const WEEK_STEP_BASE: i64 = -259_200_000;
 
 /// The value of a valid floating-point number. `None` for any other text, and for a number that
 /// is not finite.
@@ -61,8 +68,8 @@ fn fixed(text: &str, count: usize) -> Option<u32> {
         .flatten()
 }
 
-/// A year of at least four ASCII digits that is above zero. Any length is valid, so the year is
-/// a JS number and its remainder modulo 400, which is all the calendar needs.
+/// A year of at least four ASCII digits that is above zero, as a float and its remainder modulo
+/// 400, which is all the calendar needs.
 #[derive(Clone, Copy)]
 struct Year {
     value: f64,
@@ -211,6 +218,22 @@ impl Time {
     }
 }
 
+/// The shortest time string of the milliseconds since midnight, `None` outside the day.
+pub(super) fn time_text(milliseconds: f64) -> Option<String> {
+    if !(0.0..DAY_MS).contains(&milliseconds) {
+        return None;
+    }
+    // Adding 0.0 turns -0.0, which formats as "-0", into 0.0.
+    let total: u32 = format!("{:.0}", milliseconds.floor() + 0.0).parse().ok()?;
+    let time = Time {
+        hour: total / 3_600_000,
+        minute: total / 60_000 % 60,
+        second: total / 1000 % 60,
+        millisecond: total % 1000,
+    };
+    Some(time.normalized())
+}
+
 /// The parts of a valid local date and time string: the date and time strings, joined by `T` or
 /// a space.
 fn split_local(text: &str) -> Option<(f64, Time, &str)> {
@@ -222,6 +245,7 @@ fn split_local(text: &str) -> Option<(f64, Time, &str)> {
 /// local date and time string.
 #[must_use]
 pub fn normalize_local_date_time(text: &str) -> Option<String> {
+    parse_number(InputKind::LocalDateTime, text)?;
     let (_, time, date) = split_local(text)?;
     Some(format!("{date}T{}", time.normalized()))
 }
@@ -231,7 +255,7 @@ pub fn normalize_local_date_time(text: &str) -> Option<String> {
 /// since midnight for Time). `None` when the text is not valid, and for a state without a number.
 #[must_use]
 pub fn parse_number(kind: InputKind, text: &str) -> Option<f64> {
-    match kind {
+    let number = match kind {
         InputKind::Number | InputKind::Range => parse_float(text),
         InputKind::Date => parse_date(text),
         InputKind::Month => parse_month(text),
@@ -241,6 +265,16 @@ pub fn parse_number(kind: InputKind, text: &str) -> Option<f64> {
             split_local(text).map(|(date, time, _)| date + time.milliseconds())
         }
         _ => None,
+    };
+    number.filter(|&number| within_calendar(kind, number))
+}
+
+/// Whether the state `kind` can hold `number`, which a date or time state limits.
+pub(super) fn within_calendar(kind: InputKind, number: f64) -> bool {
+    match kind {
+        InputKind::Date | InputKind::Week | InputKind::LocalDateTime => number <= LAST_MS,
+        InputKind::Month => number <= LAST_MONTH,
+        _ => true,
     }
 }
 
@@ -292,56 +326,121 @@ impl Limits {
     }
 }
 
+/// The `min` and `max` of `node` as exact numbers, with the defaults of [`Limits::of`].
+pub(super) fn decimal_limits(
+    node: &VirtualNode,
+    kind: InputKind,
+) -> (Option<Decimal>, Option<Decimal>) {
+    let read = |name| {
+        node.attributes()
+            .get(name)
+            .and_then(|value| value_decimal(kind, &value.text()))
+    };
+    let (min, max) = (read("min"), read("max"));
+    if kind != InputKind::Range {
+        return (min, max);
+    }
+    let min = min.unwrap_or_default();
+    let max = max.unwrap_or_else(|| Decimal::from(100)).max(min.clone());
+    (Some(min), Some(max))
+}
+
 /// The step of a state: its default in the units of the `step` attribute and the milliseconds, or
 /// months, of one unit.
-fn step_unit(kind: InputKind) -> (f64, f64) {
+fn step_unit(kind: InputKind) -> (i64, i64) {
     match kind {
-        InputKind::Date => (1.0, DAY_MS),
-        InputKind::Week => (1.0, WEEK_MS),
-        InputKind::Time | InputKind::LocalDateTime => (60.0, 1000.0),
-        _ => (1.0, 1.0),
+        InputKind::Date => (1, 86_400_000),
+        InputKind::Week => (1, 604_800_000),
+        InputKind::Time | InputKind::LocalDateTime => (60, 1000),
+        _ => (1, 1),
     }
 }
 
-/// The values `node` accepts in the state `kind`, as their base and the width between two of
-/// them. `None` for `step="any"`. The base is the `min` attribute, else the `value` attribute,
-/// else the base of the state.
+/// The exact number that `kind` makes of `text`, `None` where [`parse_number`] gives none.
 #[must_use]
-pub fn step_grid(node: &VirtualNode, kind: InputKind) -> Option<(f64, f64)> {
+pub fn value_decimal(kind: InputKind, text: &str) -> Option<Decimal> {
+    match kind {
+        InputKind::Number | InputKind::Range => Decimal::parse(text),
+        _ => parse_number(kind, text).and_then(Decimal::from_integer_f64),
+    }
+}
+
+/// The values an `input` accepts: `base` plus every whole multiple of `width`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepGrid {
+    /// The value the steps are counted from.
+    pub base: Decimal,
+    /// The distance between two values, above zero.
+    pub width: Decimal,
+}
+
+/// The values `node` accepts in the state `kind`. `None` for `step="any"`. The base is the `min`
+/// attribute, else the `value` attribute, else the base of the state.
+#[must_use]
+pub fn step_grid(node: &VirtualNode, kind: InputKind) -> Option<StepGrid> {
+    grid_of(node, kind, false)
+}
+
+/// The grid of [`step_grid`], where `any_is_default` reads `step="any"` as the default step.
+pub(super) fn grid_of(
+    node: &VirtualNode,
+    kind: InputKind,
+    any_is_default: bool,
+) -> Option<StepGrid> {
     let attributes = node.attributes();
     let (default, unit) = step_unit(kind);
     let step = match attributes.get("step").map(AttributeValue::text) {
-        Some(text) if text.eq_ignore_ascii_case("any") => return None,
-        Some(text) => parse_float(&text)
-            .filter(|&step| step > 0.0)
-            .unwrap_or(default),
-        None => default,
+        Some(text) if text.eq_ignore_ascii_case("any") => {
+            if !any_is_default {
+                return None;
+            }
+            None
+        }
+        Some(text) => Decimal::parse(&text).filter(|step| *step > Decimal::default()),
+        None => None,
     };
     let number = |name| {
         attributes
             .get(name)
-            .and_then(|text| parse_number(kind, &text.text()))
+            .and_then(|text| value_decimal(kind, &text.text()))
     };
     let base = number("min")
         .or_else(|| number("value"))
-        .unwrap_or(if kind == InputKind::Week {
-            WEEK_STEP_BASE
-        } else {
-            0.0
+        .unwrap_or_else(|| {
+            Decimal::from(if kind == InputKind::Week {
+                WEEK_STEP_BASE
+            } else {
+                0
+            })
         });
-    Some((base, step * unit))
+    Some(StepGrid {
+        base,
+        width: step.unwrap_or_else(|| Decimal::from(default)).mul_int(unit),
+    })
+}
+
+impl StepGrid {
+    /// The whole steps from the base to `value`, rounded down, and whether `value` is on a step.
+    /// A value is written as a float, so the float nearest a step is on it.
+    pub(super) fn position(&self, value: &Decimal) -> (BigInt, bool) {
+        let (below, exact) = value.steps_from(&self.base, &self.width);
+        if exact {
+            return (below, true);
+        }
+        let nearest = |steps: &BigInt| self.base.add(&self.width.times(steps)).rounded() == *value;
+        let above = &below + 1;
+        if nearest(&above) {
+            return (above, true);
+        }
+        let on_below = nearest(&below);
+        (below, on_below)
+    }
 }
 
 /// Whether `value` is off the step grid of `node` in the state `kind`.
 #[must_use]
-pub fn step_mismatch(node: &VirtualNode, kind: InputKind, value: f64) -> bool {
-    let Some((base, width)) = step_grid(node, kind) else {
-        return false;
-    };
-    let steps = (value - base) / width;
-    // The error follows the operands, since the step count would pass a second off a minute.
-    let error = f64::EPSILON * (value.abs().max(base.abs()) / width).max(1.0);
-    (steps - steps.round()).abs() > error
+pub fn step_mismatch(node: &VirtualNode, kind: InputKind, value: &Decimal) -> bool {
+    step_grid(node, kind).is_some_and(|grid| !grid.position(value).1)
 }
 
 /// The values of the step grid of `node` just below and just above `value`, each one the
@@ -352,38 +451,45 @@ pub fn step_mismatch(node: &VirtualNode, kind: InputKind, value: f64) -> bool {
 pub fn nearest_step_values(
     node: &VirtualNode,
     kind: InputKind,
-    value: f64,
+    value: &Decimal,
 ) -> (Option<f64>, Option<f64>) {
-    let Some((base, width)) = step_grid(node, kind) else {
+    let Some(grid) = step_grid(node, kind) else {
         return (None, None);
     };
-    let steps = (value - base) / width;
+    let (below, exact) = grid.position(value);
+    let StepGrid { base, width } = grid;
+    let above = if exact { below.clone() } else { &below + 1 };
     let limits = Limits::of(node, kind);
     let inside = |at: f64| {
         (kind != InputKind::Time || (0.0..DAY_MS).contains(&at))
             && limits.min.is_none_or(|min| at >= min)
             && limits.max.is_none_or(|max| at <= max)
+            && at.is_finite()
+            && within_calendar(kind, at)
     };
-    // A grid value within the float error of a unit is given as that unit, since the display
-    // would floor the float just below it to the unit before.
-    let whole = |at: f64| {
-        let (unit, from) = match kind {
-            InputKind::Date => (DAY_MS, 0.0),
-            InputKind::Week => (WEEK_MS, WEEK_STEP_BASE),
-            InputKind::Month | InputKind::Time | InputKind::LocalDateTime => (1.0, 0.0),
-            _ => return Some(at),
+    let whole = |at: &Decimal| {
+        let from = match kind {
+            InputKind::Week => WEEK_STEP_BASE,
+            InputKind::Date | InputKind::Month | InputKind::Time | InputKind::LocalDateTime => 0,
+            _ => return true,
         };
-        let units = ((at - from) / unit).round();
-        let snapped = from + units * unit;
-        ((at - snapped).abs() <= 8.0 * f64::EPSILON * at.abs().max(width)).then_some(snapped)
+        let unit = match kind {
+            InputKind::Date | InputKind::Week => step_unit(kind).1,
+            _ => 1,
+        };
+        at.steps_from(&Decimal::from(from), &Decimal::from(unit)).1
     };
-    let nearest = |first: f64, direction: f64| {
-        (0..MAX_STEPS_SEARCHED)
-            .map(|n| base + (first + direction * f64::from(n)) * width)
-            .find_map(whole)
-            .filter(|&at| inside(at))
+    let nearest = |count: BigInt, direction: i64| {
+        let step = width.mul_int(direction);
+        std::iter::successors(Some(base.add(&width.times(&count))), |at| {
+            Some(at.add(&step))
+        })
+        .take(MAX_STEPS_SEARCHED)
+        .find(whole)
+        .map(|at| at.to_f64())
+        .filter(|&at| inside(at))
     };
-    (nearest(steps.floor(), -1.0), nearest(steps.ceil(), 1.0))
+    (nearest(below, -1), nearest(above, 1))
 }
 
 #[cfg(test)]
@@ -394,6 +500,13 @@ mod tests {
     use crate::tests::node;
     use crate::tree::VirtualTree;
     use rstest::rstest;
+
+    const WEEK_MS: f64 = 604_800_000.0;
+    const WEEK_BASE_MS: f64 = -259_200_000.0;
+
+    fn decimal(number: f64) -> Decimal {
+        Decimal::parse(&number.to_string()).unwrap()
+    }
 
     #[rstest]
     #[case::integer("12", Some(12.0))]
@@ -421,22 +534,28 @@ mod tests {
     #[case::not_a_leap_day(InputKind::Date, "2021-02-29", None)]
     #[case::short_year(InputKind::Date, "970-01-01", None)]
     #[case::year_zero(InputKind::Date, "0000-01-01", None)]
-    #[case::year_past_six_digits(InputKind::Date, "1000000-01-01", Some(364_522_972.0 * DAY_MS))]
-    #[case::leap_day_past_six_digits(InputKind::Date, "1000000-02-29", Some(364_523_031.0 * DAY_MS))]
+    #[case::year_past_five_digits(InputKind::Date, "200000-01-01", Some(72_328_972.0 * DAY_MS))]
+    #[case::last_date(InputKind::Date, "275760-09-13", Some(100_000_000.0 * DAY_MS))]
+    #[case::past_the_last_date(InputKind::Date, "275760-09-14", None)]
+    #[case::last_month(InputKind::Month, "275760-09", Some(3_285_488.0))]
+    #[case::past_the_last_month(InputKind::Month, "275760-10", None)]
+    #[case::past_the_last_week(InputKind::Week, "275760-W38", None)]
+    #[case::past_the_last_local_time(InputKind::LocalDateTime, "275760-09-13T00:01", None)]
+    #[case::leap_day_past_five_digits(InputKind::Date, "200000-02-29", Some(72_329_031.0 * DAY_MS))]
     #[case::month_number(InputKind::Date, "2020-13-01", None)]
     #[case::month(InputKind::Month, "1971-02", Some(13.0))]
     #[case::month_zero(InputKind::Month, "1971-00", None)]
-    #[case::month_past_six_digits(InputKind::Month, "1000000-01", Some(11_976_360.0))]
-    #[case::week(InputKind::Week, "1970-W01", Some(WEEK_STEP_BASE))]
+    #[case::month_past_five_digits(InputKind::Month, "200000-01", Some(2_376_360.0))]
+    #[case::week(InputKind::Week, "1970-W01", Some(WEEK_BASE_MS))]
     #[case::week_53(InputKind::Week, "2020-W53", Some(18624.0 * DAY_MS))]
     #[case::week_53_missing(InputKind::Week, "2021-W53", None)]
-    #[case::week_past_six_digits(InputKind::Week, "1000000-W01", Some(364_522_974.0 * DAY_MS))]
+    #[case::week_past_five_digits(InputKind::Week, "200000-W01", Some(72_328_974.0 * DAY_MS))]
     #[case::time(InputKind::Time, "01:02", Some(3_720_000.0))]
     #[case::time_seconds(InputKind::Time, "00:00:01.5", Some(1500.0))]
     #[case::time_hour(InputKind::Time, "24:00", None)]
     #[case::time_fraction(InputKind::Time, "00:00:01.1234", None)]
     #[case::local(InputKind::LocalDateTime, "1970-01-01 00:01", Some(60_000.0))]
-    #[case::local_past_six_digits(InputKind::LocalDateTime, "1000000-01-01T00:01", Some(364_522_972.0 * DAY_MS + 60_000.0))]
+    #[case::local_past_five_digits(InputKind::LocalDateTime, "200000-01-01T00:01", Some(72_328_972.0 * DAY_MS + 60_000.0))]
     #[case::local_without_time(InputKind::LocalDateTime, "1970-01-01", None)]
     #[case::number(InputKind::Number, "2.5", Some(2.5))]
     #[case::text(InputKind::Text, "2", None)]
@@ -498,32 +617,40 @@ mod tests {
     }
 
     #[rstest]
-    #[case::integer_step(InputKind::Number, &[], 3.0, false)]
-    #[case::fraction_off_the_default_step(InputKind::Number, &[], 3.5, true)]
-    #[case::explicit_step(InputKind::Number, &[("step", "0.1")], 0.3, false)]
-    #[case::off_an_explicit_step(InputKind::Number, &[("step", "0.1")], 0.35, true)]
-    #[case::any(InputKind::Number, &[("step", "any")], 0.35, false)]
-    #[case::invalid_step_uses_the_default(InputKind::Number, &[("step", "0")], 0.5, true)]
-    #[case::base_is_min(InputKind::Number, &[("min", "1"), ("step", "2")], 4.0, true)]
-    #[case::base_is_value(InputKind::Number, &[("value", "1"), ("step", "2")], 3.0, false)]
-    #[case::date_in_days(InputKind::Date, &[], DAY_MS, false)]
-    #[case::date_off_a_day(InputKind::Date, &[], DAY_MS + 1.0, true)]
-    #[case::week_base(InputKind::Week, &[], WEEK_STEP_BASE + WEEK_MS, false)]
-    #[case::date_fractional_step_counts_from_the_base(InputKind::Date, &[("step", "1.5")], 2.0 * DAY_MS, true)]
-    #[case::date_on_a_fractional_step(InputKind::Date, &[("step", "1.5")], 3.0 * DAY_MS, false)]
-    #[case::time_fractional_step_counts_from_the_base(InputKind::Time, &[("step", "0.0015")], 36_000_002.0, true)]
-    #[case::time_in_seconds(InputKind::Time, &[("step", "1")], 1000.0, false)]
-    #[case::time_off_the_minute(InputKind::Time, &[], 1000.0, true)]
-    #[case::half_a_step_off_a_large_value(InputKind::Number, &[], 1e15 + 0.5, true)]
+    #[case::integer_step(InputKind::Number, &[], "3", false)]
+    #[case::fraction_off_the_default_step(InputKind::Number, &[], "3.5", true)]
+    #[case::explicit_step(InputKind::Number, &[("step", "0.1")], "0.3", false)]
+    #[case::off_an_explicit_step(InputKind::Number, &[("step", "0.1")], "0.35", true)]
+    #[case::any(InputKind::Number, &[("step", "any")], "0.35", false)]
+    #[case::invalid_step_uses_the_default(InputKind::Number, &[("step", "0")], "0.5", true)]
+    #[case::base_is_min(InputKind::Number, &[("min", "1"), ("step", "2")], "4", true)]
+    #[case::base_is_value(InputKind::Number, &[("value", "1"), ("step", "2")], "3", false)]
+    #[case::date_in_days(InputKind::Date, &[], "1970-01-02", false)]
+    #[case::date_off_a_day(InputKind::Date, &[("step", "2")], "1970-01-02", true)]
+    #[case::week_base(InputKind::Week, &[], "1970-W02", false)]
+    #[case::date_fractional_step_counts_from_the_base(InputKind::Date, &[("step", "1.5")], "1970-01-03", true)]
+    #[case::date_on_a_fractional_step(InputKind::Date, &[("step", "1.5")], "1970-01-04", false)]
+    #[case::time_fractional_step_counts_from_the_base(InputKind::Time, &[("step", "0.0015")], "10:00:00.002", true)]
+    #[case::time_in_seconds(InputKind::Time, &[("step", "1")], "00:00:01", false)]
+    #[case::time_off_the_minute(InputKind::Time, &[], "00:00:01", true)]
+    #[case::half_a_step_off_a_large_value(InputKind::Number, &[], "1000000000000000.5", true)]
+    #[case::a_small_offset_from_a_large_value(InputKind::Number, &[], "1000000000000000.125", true)]
+    #[case::on_a_decimal_step_from_a_decimal_min(InputKind::Number, &[("min", "0.1"), ("step", "0.5")], "0.6", false)]
+    #[case::the_float_nearest_a_step_is_on_it(InputKind::Number, &[("min", "0"), ("step", "0.30000000000000004")], "0.9000000000000001", false)]
+    #[case::a_float_next_to_a_step_is_off_it(InputKind::Number, &[("min", "0"), ("step", "0.1")], "0.30000000000000004", true)]
+    #[case::digits_beyond_a_float_do_not_count(InputKind::Number, &[("min", "0"), ("step", "0.1")], "0.10000000000000000001", false)]
+    #[case::the_float_above_a_step(InputKind::Number, &[("min", "0"), ("step", "0.1")], "0.30000000000000004", true)]
+    #[case::a_step_below_the_float_range_is_the_default(InputKind::Number, &[("step", "1e-400")], "0.5", true)]
     fn step_mismatch_measures_from_the_step_base(
         #[case] kind: InputKind,
         #[case] attributes: &[(&str, &str)],
-        #[case] value: f64,
+        #[case] value: &str,
         #[case] want: bool,
     ) {
         let (tree, id) = input(attributes);
+        let value = value_decimal(kind, value).unwrap();
 
-        assert_eq!(step_mismatch(tree.get(id).unwrap(), kind, value), want);
+        assert_eq!(step_mismatch(tree.get(id).unwrap(), kind, &value), want);
     }
 
     #[rstest]
@@ -535,9 +662,9 @@ mod tests {
     ) {
         let kind = InputKind::LocalDateTime;
         let (tree, id) = input(&[]);
-        let value = parse_number(kind, text).unwrap();
+        let value = value_decimal(kind, text).unwrap();
 
-        assert_eq!(step_mismatch(tree.get(id).unwrap(), kind, value), want);
+        assert_eq!(step_mismatch(tree.get(id).unwrap(), kind, &value), want);
     }
 
     #[rstest]
@@ -591,8 +718,8 @@ mod tests {
     #[case::week_skips_a_half_week_of_a_fractional_step(
         &[("step", "1.5")],
         InputKind::Week,
-        WEEK_STEP_BASE + WEEK_MS,
-        (Some(WEEK_STEP_BASE), Some(WEEK_STEP_BASE + 3.0 * WEEK_MS))
+        WEEK_BASE_MS + WEEK_MS,
+        (Some(WEEK_BASE_MS), Some(WEEK_BASE_MS + 3.0 * WEEK_MS))
     )]
     #[case::time_skips_a_half_millisecond_of_a_fractional_step(
         &[("step", "0.0015")], InputKind::Time, 36_000_001.0, (Some(36_000_000.0), Some(36_000_003.0))
@@ -615,6 +742,7 @@ mod tests {
         20_455.0 * DAY_MS,
         (Some(20_454.0 * DAY_MS), None)
     )]
+    #[case::decimal_step(&[("step", "0.1")], InputKind::Number, 0.35, (Some(0.3), Some(0.4)))]
     #[case::any(&[("step", "any")], InputKind::Number, 0.35, (None, None))]
     fn nearest_step_values_gives_the_grid_values_around_a_value(
         #[case] attributes: &[(&str, &str)],
@@ -625,22 +753,45 @@ mod tests {
         let (tree, id) = input(attributes);
 
         assert_eq!(
-            nearest_step_values(tree.get(id).unwrap(), kind, value),
+            nearest_step_values(tree.get(id).unwrap(), kind, &decimal(value)),
             want
         );
     }
 
     #[rstest]
-    #[case::minimum_and_default_step(&[("min", "3")], Some((3.0, 1.0)))]
-    #[case::value_without_minimum(&[("value", "2"), ("step", "5")], Some((2.0, 5.0)))]
-    #[case::default_base(&[], Some((0.0, 1.0)))]
-    #[case::any(&[("step", "any")], None)]
-    fn the_step_grid_of_a_range_starts_at_its_minimum_attribute(
+    #[case::minimum_and_default_step(InputKind::Range, &[("min", "3")], Some(("3", "1")))]
+    #[case::value_without_minimum(InputKind::Range, &[("value", "2"), ("step", "5")], Some(("2", "5")))]
+    #[case::minimum_before_value(InputKind::Number, &[("min", "1"), ("value", "2")], Some(("1", "1")))]
+    #[case::default_base(InputKind::Range, &[], Some(("0", "1")))]
+    #[case::invalid_step(InputKind::Number, &[("step", "x")], Some(("0", "1")))]
+    #[case::negative_step(InputKind::Number, &[("step", "-2")], Some(("0", "1")))]
+    #[case::date(InputKind::Date, &[], Some(("0", "86400000")))]
+    #[case::week(InputKind::Week, &[], Some(("-259200000", "604800000")))]
+    #[case::time(InputKind::Time, &[], Some(("0", "60000")))]
+    #[case::any(InputKind::Range, &[("step", "ANY")], None)]
+    fn the_step_grid_starts_at_the_minimum_then_the_value_then_the_base_of_the_state(
+        #[case] kind: InputKind,
         #[case] attributes: &[(&str, &str)],
-        #[case] want: Option<(f64, f64)>,
+        #[case] want: Option<(&str, &str)>,
     ) {
         let (tree, id) = input(attributes);
+        let want = want.map(|(base, width)| StepGrid {
+            base: Decimal::parse(base).unwrap(),
+            width: Decimal::parse(width).unwrap(),
+        });
 
-        assert_eq!(step_grid(tree.get(id).unwrap(), InputKind::Range), want);
+        assert_eq!(step_grid(tree.get(id).unwrap(), kind), want);
+    }
+
+    #[test]
+    fn a_neighbor_past_the_float_range_is_left_out() {
+        let (tree, id) = input(&[("type", "date"), ("step", "1e308")]);
+        let node = tree.get(id).unwrap();
+        let value = value_decimal(InputKind::Date, "1970-01-02").unwrap();
+
+        assert_eq!(
+            nearest_step_values(node, InputKind::Date, &value),
+            (Some(0.0), None)
+        );
     }
 }

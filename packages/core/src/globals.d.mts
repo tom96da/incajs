@@ -343,6 +343,8 @@ declare global {
         | "checkValidity"
         | "reportValidity"
         | "setCustomValidity"
+        | "stepUp"
+        | "stepDown"
       >;
     [Symbol.hasInstance](value: unknown): value is HTMLInputElement;
   };

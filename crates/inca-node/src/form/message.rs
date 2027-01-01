@@ -7,7 +7,7 @@ use super::candidate::Control;
 use super::kind::InputKind;
 use super::validity::{Constraint, validity};
 use super::value_format::{decimal, format_time, format_value, step_decimals, step_shows_seconds};
-use super::value_parse::{Limits, nearest_step_values, parse_number};
+use super::value_parse::{Limits, nearest_step_values, parse_number, value_decimal};
 use crate::tree::{ControlState, NodeId, VirtualTree, parse_non_negative_saturating};
 
 const VALUE_MISSING: &str = "Please fill out this field.";
@@ -227,12 +227,12 @@ fn step(control: &Control) -> String {
         }
     };
     // A step mismatch holds only for a value that parses.
-    let number = parse_number(kind, control.value).unwrap_or_default();
-    match nearest_step_values(control.node, kind, number) {
+    let number = value_decimal(kind, control.value).unwrap_or_default();
+    match nearest_step_values(control.node, kind, &number) {
         (Some(below), Some(above)) => fill(STEP_TWO, &[&show(below), &show(above)]),
         (Some(only), None) | (None, Some(only)) => fill(STEP_ONE, &[&show(only)]),
         // A time with both neighbors dropped by the day names the value itself, as measured.
-        (None, None) if kind == InputKind::Time => fill(STEP_ONE, &[&show(number)]),
+        (None, None) if kind == InputKind::Time => fill(STEP_ONE, &[&show(number.to_f64())]),
         (None, None) => STEP_NONE.to_owned(),
     }
 }

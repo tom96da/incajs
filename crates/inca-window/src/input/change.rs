@@ -71,7 +71,7 @@ impl EventDispatcher {
 mod tests {
     #![allow(clippy::unwrap_used)]
     use crate::tests::input::{InputScene, input_scene, log, record, types};
-    use crate::tests::input::{act_at, record_window_blur};
+    use crate::tests::input::{act_at, record_window_blur, user_valid};
     use gpui::TestAppContext;
     use std::cell::Cell;
     use std::rc::Rc;
@@ -165,24 +165,13 @@ mod tests {
         log(s);
     }
 
-    /// Whether the text control of the scene has the user validity.
-    fn user_valid(s: &InputScene) -> bool {
-        s.cells.document.with(
-            |document, input| {
-                let control = document.tree().control_state(input);
-                control.is_some_and(inca_node::ControlState::has_user_validity)
-            },
-            s.input,
-        )
-    }
-
     #[gpui::test]
     fn a_window_deactivation_after_an_edit_back_sets_the_user_validity(cx: &mut TestAppContext) {
         let s = input_scene(cx, "");
         s.focus(cx, s.input);
         s.key(cx, "x backspace");
         s.deactivate(cx);
-        assert!(user_valid(&s));
+        assert!(s.user_valid());
     }
 
     #[gpui::test]
@@ -190,7 +179,7 @@ mod tests {
         let s = input_scene(cx, "ab");
         s.focus(cx, s.input);
         s.deactivate(cx);
-        assert!(!user_valid(&s));
+        assert!(!s.user_valid());
     }
 
     #[gpui::test]
@@ -198,7 +187,7 @@ mod tests {
         let s = input_scene(cx, "");
         s.focus(cx, s.input);
         s.key(cx, "x backspace enter");
-        assert!(!user_valid(&s));
+        assert!(!s.user_valid());
     }
 
     /// Whether the user validity is set at the moment `change` is fired at the input.
@@ -206,13 +195,7 @@ mod tests {
         let seen = Rc::new(Cell::new(false));
         let (cells, input, seen_in) = (Rc::clone(&s.cells), s.input, Rc::clone(&seen));
         act_at(s, input, "change", move |_| {
-            seen_in.set(cells.document.with(
-                |document, input| {
-                    let control = document.tree().control_state(input);
-                    control.is_some_and(inca_node::ControlState::has_user_validity)
-                },
-                input,
-            ));
+            seen_in.set(user_valid(&cells, input));
         });
         seen
     }
@@ -244,7 +227,7 @@ mod tests {
         s.focus(cx, s.input);
         s.key(cx, "x backspace");
         s.focus(cx, s.button);
-        assert!(user_valid(&s));
+        assert!(s.user_valid());
     }
 
     #[gpui::test]

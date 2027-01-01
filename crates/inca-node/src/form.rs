@@ -5,6 +5,7 @@
 
 mod candidate;
 mod checkedness;
+mod decimal;
 mod disabled;
 mod grammar;
 mod kind;
@@ -13,6 +14,7 @@ mod options;
 mod owner;
 mod sanitize;
 mod selectedness;
+mod step;
 mod submission;
 mod validity;
 mod value_format;
@@ -20,6 +22,7 @@ mod value_parse;
 
 pub use candidate::will_validate;
 pub(crate) use checkedness::{SettledGroup, Touched};
+pub use decimal::Decimal;
 pub use disabled::{
     is_actually_disabled, is_disabled, is_enabled, is_option_disabled, is_read_only_control,
 };
@@ -38,6 +41,9 @@ pub use owner::{
 };
 pub use sanitize::sanitize_value;
 pub(crate) use selectedness::settle_select;
+pub use step::{
+    RangeMotion, StepCall, StepError, Stepped, range_moved, range_value_at, stepped_value,
+};
 pub use submission::{
     Implicit, has_activation_behavior, implicit_submission, no_validate, resettable_elements,
     submittable_elements,
@@ -48,4 +54,6 @@ pub use validity::{
     is_placeholder_shown, is_required, is_user_invalid, is_user_valid, is_valid, validity,
     validity_states,
 };
-pub use value_parse::{Limits, normalize_local_date_time, parse_float, parse_number, step_grid};
+pub use value_parse::{
+    Limits, StepGrid, normalize_local_date_time, parse_float, parse_number, step_grid,
+};

@@ -76,7 +76,11 @@ impl EventDispatcher {
         if canceled {
             return;
         }
-        if !up && (self.input_key(keystroke, window, cx) || self.select_key(keystroke, window, cx))
+        // `step_key` comes first, since `input_key` moves the caret of a number for up and down.
+        if !up
+            && (self.step_key(keystroke, window, cx)
+                || self.input_key(keystroke, window, cx)
+                || self.select_key(keystroke, window, cx))
         {
             window.prevent_default();
             cx.stop_propagation();

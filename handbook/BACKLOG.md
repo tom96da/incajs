@@ -2136,14 +2136,6 @@ A fixed entry is deleted and its ID is never reused.
   Fix: run a pattern without a back reference or a look-around on a linear engine, or run
   `regress` from a copy that counts steps and gives up.
 
-- **B-407 The step of a number or date input is judged in `f64`, so a small offset from a large value passes**
-  `Units: node · Size: M · Impact: Low`
-
-  `step_mismatch` allows an error of one `f64` epsilon of the operands, so
-  `1000000000000000.125` on a Number input with the default step counts as on the grid. Chromium
-  judges the step with decimal arithmetic and reports a mismatch. Fix: judge the step on the
-  decimal text of the value, the base and the step.
-
 - **B-408 Home, End and the vertical moves of a textarea read the rows of the last drawn frame**
   `Units: gpui,window · Size: M · Impact: Low`
 
@@ -2401,16 +2393,6 @@ A fixed entry is deleted and its ID is never reused.
   `reportValidity()`. Fix: after user validity, read the native invalid state as true only when the
   control suffers from a constraint other than a missing value.
 
-- **B-460 A native number or range input does not step**
-  `Units: node,document,window · Size: M · Impact: Low`
-
-  ArrowUp and ArrowDown in an `input type=number` or `type=range` move the caret, and assistive
-  technology is offered no `Increment` or `Decrement` on it, so neither the keyboard nor a screen
-  reader can step its value; only a text edit changes it. Fix: the step-up and step-down of HTML in
-  `inca-node`, on the step grid of the constraint validation of `inca-node`, run as the key default
-  of ArrowUp and ArrowDown with `input` and `change`, and `Increment` and `Decrement` offered on
-  such an input.
-
 - **B-461 A hidden `label` names its control**
   `Units: document · Size: S · Impact: Low`
 
@@ -2520,3 +2502,10 @@ A fixed entry is deleted and its ID is never reused.
   `select` without options can be frozen, and a freeze that throws has already made the `select`
   non-extensible and frozen its expando properties. Fix: an upstream change in QuickJS that lets an
   exotic class order its keys and refuse the call.
+
+- **B-476 `input` has no `valueAsNumber` or `valueAsDate`**
+  `Units: bridge,node · Size: M · Impact: Med`
+
+  A script reads `undefined` from both, so `v-model` written from `valueAsNumber` after `stepUp()`
+  clears the field. Fix: add both members to `HTMLInputElement` over the value parsing that the step
+  operations use.

@@ -177,6 +177,23 @@ impl InputScene {
         handled
     }
 
+    /// Sends the release of `key` through the window.
+    pub(crate) fn key_up(&self, cx: &mut TestAppContext, key: &'static str) {
+        let keystroke = Keystroke::parse(key).unwrap();
+        self.in_window(cx, |_, window, cx| {
+            window.dispatch_event(
+                gpui::PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke }),
+                cx,
+            );
+        });
+        cx.run_until_parked();
+    }
+
+    /// Whether the input holds user validity.
+    pub(crate) fn user_valid(&self) -> bool {
+        user_valid(&self.cells, self.input)
+    }
+
     pub(crate) fn request(&self, cx: &mut TestAppContext, request: InputRequest) {
         self.in_window(cx, |scene, window, cx| {
             scene
@@ -414,6 +431,17 @@ pub(crate) fn cancel(s: &InputScene, node: NodeId, event: &str) {
     on_walk(s, move |walked| {
         walked.name == event && walked.target == EventTargetId::Node(node)
     });
+}
+
+/// Whether `input` holds user validity, for a listener that has only the cells.
+pub(crate) fn user_valid(cells: &Cells, input: NodeId) -> bool {
+    cells.document.with(
+        |document, input| {
+            let control = document.tree().control_state(input);
+            control.is_some_and(inca_node::ControlState::has_user_validity)
+        },
+        input,
+    )
 }
 
 /// Writes `value` into the text state of `input`, which a write of `value` does for a script.

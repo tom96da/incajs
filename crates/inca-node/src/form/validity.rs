@@ -10,7 +10,7 @@ use super::candidate::{Control, is_candidate, value_missing};
 use super::grammar::{PatternCache, is_absolute_url, is_email, is_email_list, pattern_matches};
 use super::kind::{InputKind, input_kind};
 use super::owner::form_owner;
-use super::value_parse::{Limits, parse_number, step_mismatch};
+use super::value_parse::{Limits, parse_number, step_mismatch, value_decimal};
 use crate::tree::{ControlState, NodeId, VirtualTree, parse_non_negative_saturating};
 
 /// A constraint that a control can suffer from.
@@ -175,7 +175,8 @@ fn compute(tree: &VirtualTree, id: NodeId) -> Validity {
         validity.set(Constraint::RangeOverflow, overflow);
         validity.set(
             Constraint::StepMismatch,
-            step_mismatch(control.node, kind, number),
+            value_decimal(kind, value)
+                .is_some_and(|exact| step_mismatch(control.node, kind, &exact)),
         );
     }
     validity

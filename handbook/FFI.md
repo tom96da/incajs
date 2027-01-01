@@ -713,11 +713,11 @@ its number, or `null` for a value that is no signal.
   Command on macOS and Control elsewhere), the word moves and deletes with the arrows, Backspace and
   Delete (Alt on macOS, Control elsewhere), and undo with Secondary+Z and redo with
   Secondary+Shift+Z, or Control+Y outside macOS. In an input ArrowUp and ArrowDown go to the start
-  and the end. In a textarea Enter inserts a line break, ArrowUp, ArrowDown, PageUp and PageDown
-  move across rows, Home and End go to the ends of the row, and Command+ArrowUp and ArrowDown on
-  macOS or Control+Home and End elsewhere go to the start and the end. Typed characters arrive
-  after the walk, without control characters. An `input` of any other type takes no edit key and no
-  typed text.
+  and the end, except where they [step](#steps) a number. In a textarea Enter inserts a line break,
+  ArrowUp, ArrowDown, PageUp and PageDown move across rows, Home and End go to the ends of the row,
+  and Command+ArrowUp and ArrowDown on macOS or Control+Home and End elsewhere go to the start and
+  the end. Typed characters arrive after the walk, without control characters. An `input` of any
+  other type takes no edit key and no typed text. A `range` takes the [step keys](#steps).
 - An uncanceled left `mousedown` on a `textarea` or an `input` edited as text puts the caret at the
   nearest stop, and Shift extends the selection. On macOS a Ctrl+click keeps a
   selection it lands in and starts no drag. A move with the left button held
@@ -746,6 +746,18 @@ its number, or `null` for a value that is no signal.
   deactivation fire `change` the same way and move the recorded value; on
   deactivation `change` comes before the node's `blur`. A script write is no
   edit and leaves the recorded value.
+
+#### Steps
+
+- The default action of an uncanceled `keydown` steps a focused `number` or `range` `input`, with no
+  composition.
+- ArrowUp and ArrowDown step a `number` once. Alt+ArrowDown, and both arrows at a `readonly` or
+  disabled one, edit the text. A step fires `beforeinput` of `insertText`, then `input`. A value
+  that only jumps to a limit fires `input` alone. A listener that cancels `beforeinput` or locks
+  the input stops the step. The step overwrites a value that a listener writes.
+- The arrows, PageUp, PageDown, Home and End move a `range` that is not disabled, `readonly` or not,
+  and fire `input` alone.
+- A step that leaves the value fires nothing, and `change` follows as after an edit.
 
 #### Scroll
 
