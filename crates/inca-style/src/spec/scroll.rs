@@ -7,6 +7,7 @@
 use super::parse::style_spec_from_props;
 use super::{OverflowSpec, StyleSpec, is_display_none, is_invisible};
 use crate::StyleCache;
+use inca_node::form::display_size;
 use inca_node::tree::{NodeId, VirtualNode, VirtualTree};
 
 /// The axes a wheel step can scroll.
@@ -90,7 +91,7 @@ fn viewport_overflow(tree: &VirtualTree, cache: &StyleCache) -> (OverflowSpec, O
 /// Turns the computed `style` of `id` into its used value. The document element takes the
 /// overflow of the viewport and no size, so it fills the window. A `body` whose overflow goes to
 /// the viewport takes `visible`. A `textarea` reads an unset or `visible` overflow as `auto`.
-/// Every other node keeps `style`.
+/// A drop-down `select` takes `clip`. Every other node keeps `style`.
 pub(super) fn apply_used_overflow(
     tree: &VirtualTree,
     cache: &StyleCache,
@@ -114,6 +115,15 @@ pub(super) fn apply_used_overflow(
             style.overflow_x = Some(OverflowSpec::Visible);
             style.overflow_y = Some(OverflowSpec::Visible);
         }
+    }
+    let drop_down = |node: &VirtualNode| {
+        node.is_html("select")
+            && !node.attributes().contains_key("multiple")
+            && display_size(node) <= 1
+    };
+    if tree.get(id).is_some_and(drop_down) {
+        style.overflow_x = Some(OverflowSpec::Clip);
+        style.overflow_y = Some(OverflowSpec::Clip);
     }
     if tree.get(id).is_some_and(|node| node.is_html("textarea")) {
         for axis in [&mut style.overflow_x, &mut style.overflow_y] {
@@ -622,5 +632,34 @@ mod tests {
         f.attr(node, "class", "s");
 
         assert_eq!(wheel(&f.tree, node), None);
+    }
+
+    #[rstest]
+    #[case::drop_down(&[], OverflowSpec::Clip, false)]
+    #[case::size_one(&[("size", "1")], OverflowSpec::Clip, false)]
+    #[case::multiple(&[("multiple", "")], OverflowSpec::Scroll, true)]
+    #[case::listbox(&[("size", "3")], OverflowSpec::Scroll, true)]
+    fn only_a_listbox_select_takes_the_overflow_of_its_style(
+        #[case] attributes: &[(&str, &str)],
+        #[case] want: OverflowSpec,
+        #[case] scrolls: bool,
+    ) {
+        let (mut tree, [_, _, node]) = chain();
+        let select = tree.create_node("select").unwrap();
+        tree.append_child(node, select).unwrap();
+        for (name, value) in attributes {
+            tree.set_attribute(select, *name, *value).unwrap();
+        }
+        styled(
+            &mut tree,
+            select,
+            &[("overflow_x", "scroll"), ("overflow_y", "scroll")],
+        );
+
+        assert_eq!(used_overflow(&tree, select), (Some(want), Some(want)));
+        assert_eq!(
+            is_scroll_container(&tree, &StyleCache::new(), select),
+            scrolls
+        );
     }
 }
