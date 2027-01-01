@@ -32,6 +32,19 @@ impl EventDispatcher {
             self.report_hover(self.deepest_hovered(), window, cx);
         }
     }
+
+    /// Ends the drag that a deactivation of the window takes. A focused range fires its `change`
+    /// by the window's `blur`. Any other fires it here, since no `blur` follows.
+    pub(crate) fn range_drag_deactivated(&self, window: &mut Window, cx: &mut App) {
+        let Some((node, _)) = self.range_drag_alive() else {
+            return;
+        };
+        let pressed = self.range_pressed();
+        self.end_range_drag();
+        if self.cells.focused_node(window, cx) != Some(node) {
+            self.commit_range(node, pressed, window, cx);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -42,11 +55,12 @@ mod tests {
 
     use gpui::{Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext};
     use inca_jsfence::ScopedCell;
+    use inca_test_macros::gpui_cases;
 
-    use crate::test_support::has_state;
+    use crate::test_support::{has_state, remove};
     use crate::tests::input::{
         InputScene, act_at, down, drag, labels, on_walk, over, point_at, range_scene, record, seen,
-        settle, up, value,
+        set_style, settle, up, value,
     };
     use crate::tests::request_capture;
 
@@ -231,5 +245,115 @@ mod tests {
 
         assert_eq!(value(&s), "50");
         assert_eq!(s.dispatcher.state.range_drag.get(), Some(s.input));
+    }
+
+    #[gpui::test]
+    fn a_window_that_loses_the_drag_of_a_blurred_range_fires_change(cx: &mut TestAppContext) {
+        let s = range_scene(cx, &[]);
+        down(&s, cx, over(&s, 50.0), MouseButton::Left);
+        s.focus(cx, s.button);
+        drag(&s, cx, over(&s, 150.0));
+        record(&s, s.input, &[]);
+
+        s.deactivate(cx);
+
+        assert_eq!(value(&s), "77");
+        assert_eq!(seen(&s, &["change"]), labels(s.input, &["change"]));
+    }
+
+    #[gpui_cases]
+    #[gpui::test]
+    #[case::removed("removed")]
+    #[case::disabled("disabled")]
+    #[case::no_box("no_box")]
+    fn a_window_that_loses_a_drag_that_already_ended_fires_no_change(
+        cx: &mut TestAppContext,
+        #[case] gone: &str,
+    ) {
+        let s = range_scene(cx, &[]);
+        down(&s, cx, over(&s, 50.0), MouseButton::Left);
+        s.focus(cx, s.button);
+        drag(&s, cx, over(&s, 150.0));
+        match gone {
+            "removed" => {
+                let parent = s.cells.document.with(
+                    |document, input| document.tree().get(input).unwrap().parent().unwrap(),
+                    s.input,
+                );
+                s.cells
+                    .document
+                    .with_mut(|document, input| document.hold(input).unwrap(), s.input);
+                remove(&s.cells, parent, s.input);
+            }
+            "disabled" => s.set_attribute("disabled"),
+            _ => set_style(&s.cells, s.input, "display", "none"),
+        }
+        s.draw(cx);
+        record(&s, s.input, &[]);
+
+        s.deactivate(cx);
+
+        assert_eq!(seen(&s, &["change"]), Vec::<String>::new());
+    }
+
+    #[gpui::test]
+    fn a_window_that_loses_the_drag_fires_change_by_its_blur(cx: &mut TestAppContext) {
+        let s = range_scene(cx, &[]);
+        down(&s, cx, over(&s, 50.0), MouseButton::Left);
+        record(&s, s.input, &[]);
+
+        s.deactivate(cx);
+        drag(&s, cx, over(&s, 150.0));
+
+        assert_eq!(value(&s), "23");
+        assert_eq!(
+            seen(&s, &["change", "blur"])[..2],
+            labels(s.input, &["change", "blur"])
+        );
+    }
+
+    #[gpui::test]
+    fn a_window_that_loses_a_drag_back_to_the_focus_value_fires_no_change(cx: &mut TestAppContext) {
+        let s = range_scene(cx, &[]);
+        s.focus(cx, s.input);
+        // The focus value is 50 and the value at the press is 51.
+        s.key(cx, "up");
+        down(&s, cx, over(&s, 102.0), MouseButton::Left);
+        drag(&s, cx, over(&s, 100.0));
+        record(&s, s.input, &[]);
+
+        s.deactivate(cx);
+
+        assert_eq!(value(&s), "50");
+        assert_eq!(seen(&s, &["change"]), Vec::<String>::new());
+    }
+
+    #[gpui::test]
+    fn a_deactivation_in_the_press_frame_fires_change_before_blur(cx: &mut TestAppContext) {
+        let s = range_scene(cx, &[]);
+        record(&s, s.input, &[]);
+
+        s.press_and_deactivate(cx, over(&s, 50.0));
+
+        assert_eq!(value(&s), "23");
+        let mut want = labels(s.input, &["focus", "change", "blur"]);
+        want.push("blur@$window".to_owned());
+        assert_eq!(seen(&s, &["focus", "change", "blur"]), want);
+    }
+
+    #[gpui::test]
+    fn a_focus_move_after_a_press_frame_deactivation_fires_no_second_change(
+        cx: &mut TestAppContext,
+    ) {
+        let s = range_scene(cx, &[]);
+        record(&s, s.input, &[]);
+        s.press_and_deactivate(cx, over(&s, 50.0));
+        s.in_window(cx, |scene, window, cx| {
+            scene.dispatcher.window_activated(true, window, cx);
+        });
+
+        s.focus(cx, s.button);
+
+        assert_eq!(seen(&s, &["change"]), labels(s.input, &["change"]));
     }
 }

@@ -22,8 +22,9 @@ impl EventDispatcher {
     /// Handles the window gaining (`active` true) or losing focus. The modifier keys are re-read,
     /// a lost window reports the focus moves that wait for a frame and clears the held presses,
     /// style rules see no focus while the window is inactive, the focused node receives `focus`
-    /// or `blur` while keeping its focus, and an edited focused `input` fires `change` before its
-    /// `blur`. `window` receives `focus` before the node and `blur` after it.
+    /// or `blur` while keeping its focus, an edited focused `input` fires `change` before its
+    /// `blur`, and a dragged range without the focus fires its `change` too. `window` receives
+    /// `focus` before the node and `blur` after it.
     pub fn window_activated(&self, active: bool, window: &mut Window, cx: &mut App) {
         self.sync_modifiers(window, true);
         if !active {
@@ -64,7 +65,7 @@ impl EventDispatcher {
 
     /// Closes a popup, ends the pointer capture with `lostpointercapture`, then forgets the held
     /// buttons, the press state and a canceled `pointerdown`. The release of a button the window
-    /// never sees would leave them set.
+    /// never sees would leave them set. A dragged range without the focus fires its `change`.
     fn reset_pointer(&self, window: &mut Window, cx: &mut App) {
         self.close_popup_and_fire(Close::Pending, window, cx);
         self.cells
@@ -75,7 +76,7 @@ impl EventDispatcher {
         self.state.pointerdown_canceled.set(false);
         self.state.popup_buttons.set(0);
         self.state.input_drag.set(None);
-        self.end_range_drag();
+        self.range_drag_deactivated(window, cx);
         self.cells.window.with_mut(
             |window, ()| {
                 window.held_buttons = 0;
@@ -83,7 +84,7 @@ impl EventDispatcher {
             },
             (),
         );
-        // A `lostpointercapture` listener can request a capture again.
+        // A `lostpointercapture` or `change` listener can request a capture again.
         self.cells
             .document
             .with_mut(|document, ()| document.cancel_capture_request(), ());
