@@ -102,8 +102,8 @@ impl EventDispatcher {
         }
     }
 
-    /// Ends the pressed state, which every release from the page does, then releases `button` as
-    /// [`Self::release_button`] does.
+    /// Ends the pressed state, which every release from the page or a scrollbar does, then
+    /// releases `button` as [`Self::release_button`] does.
     pub(crate) fn pointer_up(
         &self,
         target: NodeId,
