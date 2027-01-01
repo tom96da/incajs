@@ -28,6 +28,7 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Fixed
 
+- a checkbox or radio button smaller than its control scrolls nothing ([76fdd2a0](https://github.com/tom96da/incajs/commit/76fdd2a0))
 - a small offset from a large value, such as `1000000000000000.125`, is a step mismatch ([0639d482](https://github.com/tom96da/incajs/commit/0639d482))
 - a range value sits on its step without float error ([0639d482](https://github.com/tom96da/incajs/commit/0639d482))
 - a control that a class, style sheet or state change shows takes Tab and `focus()` at once ([4e93e7d2](https://github.com/tom96da/incajs/commit/4e93e7d2))
