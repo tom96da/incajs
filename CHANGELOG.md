@@ -12,6 +12,8 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ### Added
 
+- a range `input` draws a slider, which the pointer drags and presses move ([8335aeaf](https://github.com/tom96da/incajs/commit/8335aeaf))
+- `accent-color` colors a range, and `appearance: none` drops its track ([8335aeaf](https://github.com/tom96da/incajs/commit/8335aeaf))
 - `stepUp()` and `stepDown()` step a number, range, date or time `input` ([0639d482](https://github.com/tom96da/incajs/commit/0639d482))
 - the keys and assistive technology step a number or range `input` ([0639d482](https://github.com/tom96da/incajs/commit/0639d482))
 - a `select` is operated from the keys, and typing searches its options ([aa2c661b](https://github.com/tom96da/incajs/commit/aa2c661b))
