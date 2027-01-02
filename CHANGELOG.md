@@ -10,6 +10,10 @@ Follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 
 ## [Unreleased]
 
+### Fixed
+
+- a thrown error in the file watcher of `inca dev` is printed instead of crashing the CLI ([38d7b57d](https://github.com/tom96da/incajs/commit/38d7b57d))
+
 ## [0.0.41] - 2027-01-01
 
 ### Added
