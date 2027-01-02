@@ -157,7 +157,7 @@ beforeAll(async () => {
     onError: (error) => buildErrors.push(error),
   });
 
-  hostClient = new HostClient({
+  const started = new HostClient({
     entryFile: channel.entryFile,
     hostBin,
     onStderr: (line) => {
@@ -171,7 +171,9 @@ beforeAll(async () => {
       vite: (params) => channel?.dispatch(params),
     },
   });
-  await hostClient.start();
+  await started.start();
+  // A watcher event that comes before the host has started has no child to reach.
+  hostClient = started;
 }, WAIT_TIMEOUT_MS + 10_000);
 
 afterAll(async () => {
@@ -323,6 +325,8 @@ describe("a session that starts on a broken source", () => {
     let stderr = "";
     let isReady = false;
     const session = { buildErrors: [], appErrors: [] } as unknown as Session;
+    // A watcher event that comes before the host has started has no child to reach.
+    let live: HostClient | undefined;
     const channel = await bundler.hmr!({
       frontend,
       entry,
@@ -330,8 +334,8 @@ describe("a session that starts on a broken source", () => {
       stdout: discard(),
       stderr: discard(),
       quiet: true,
-      notify: (payload) => session.client?.notify("vite", payload),
-      reload: () => reloadHost(session.client, RELOAD_TIMEOUT_MS),
+      notify: (payload) => live?.notify("vite", payload),
+      reload: () => reloadHost(live, RELOAD_TIMEOUT_MS),
       onError: (error) => session.buildErrors.push(error),
     });
     const client = new HostClient({
@@ -355,6 +359,7 @@ describe("a session that starts on a broken source", () => {
     });
     sessions.push(session);
     await client.start();
+    live = client;
     return session;
   }
 

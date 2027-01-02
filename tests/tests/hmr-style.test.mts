@@ -134,6 +134,8 @@ async function startSession(files: Record<string, string>): Promise<Session> {
     relay: (_payload: unknown, forward: () => void) => forward(),
     watch: () => {},
   } as unknown as Session;
+  // A watcher event that comes before the host has started has no child to reach.
+  let live: HostClient | undefined;
   const channel = await bundler.hmr!({
     frontend,
     entry: path.join(dir, "entry.mts"),
@@ -143,9 +145,9 @@ async function startSession(files: Record<string, string>): Promise<Session> {
     quiet: true,
     notify: (payload) => {
       session.sent.push(payload);
-      session.relay(payload, () => session.client?.notify("vite", payload));
+      session.relay(payload, () => live?.notify("vite", payload));
     },
-    reload: () => reloadHost(session.client, RELOAD_TIMEOUT_MS),
+    reload: () => reloadHost(live, RELOAD_TIMEOUT_MS),
     onError: (error) => session.buildErrors.push(error),
   });
   const client = new HostClient({
@@ -165,6 +167,7 @@ async function startSession(files: Record<string, string>): Promise<Session> {
   Object.assign(session, { dir, channel, client, stderr: () => stderr });
   sessions.push(session);
   await client.start();
+  live = client;
   return session;
 }
 

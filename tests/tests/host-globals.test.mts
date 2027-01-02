@@ -136,7 +136,7 @@ it(
       reload: () => reloadHost(hostClient, RELOAD_TIMEOUT_MS),
       onError: (error) => console.error(error.message),
     });
-    hostClient = new HostClient({
+    const started = new HostClient({
       entryFile: channel.entryFile,
       hostBin: resolveTestHostBin(),
       onStderr: (line) => {
@@ -144,7 +144,9 @@ it(
       },
       integrations: { vite: (params) => channel?.dispatch(params) },
     });
-    await hostClient.start();
+    await started.start();
+    // A watcher event that comes before the host has started has no child to reach.
+    hostClient = started;
     await vi.waitFor(() => expect(printed(devText)).toBeDefined(), { timeout: WAIT_TIMEOUT_MS });
 
     expect([printed(devText), prodLine]).toEqual([EXPECTED, EXPECTED]);

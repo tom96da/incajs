@@ -1,6 +1,8 @@
 // Copyright (c) 2026 tom96da
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
+import { inspect } from "node:util";
+
 import type { Rolldown, Logger } from "vite";
 
 /** How rolldown opens the aggregated report it prints for a failed build. */
@@ -44,6 +46,12 @@ export function streamLogger(
     error(msg, options) {
       logger.hasWarned = true;
       if (options?.error) loggedErrors.add(options.error);
+      // Vite's watcher passes a thrown value here in spite of the type. Nothing else reports it,
+      // so no filter drops it and no stack line is stripped.
+      if (typeof msg !== "string") {
+        stderr.write(`${inspect(msg)}\n`);
+        return;
+      }
       // The CLI reports a failed build itself, from the watcher's ERROR
       // event. Matched anywhere in the message: on a tty the bundler's
       // color escapes come first.

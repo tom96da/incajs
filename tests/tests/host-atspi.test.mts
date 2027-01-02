@@ -217,7 +217,7 @@ describe.skipIf(process.platform !== "linux")("AT-SPI", { timeout: 40_000 }, () 
       reload: () => undefined,
       onError: () => undefined,
     });
-    hostClient = new HostClient({
+    const started = new HostClient({
       entryFile: channel.entryFile,
       hostBin: resolveTestHostBin(),
       env: { ...process.env, ...atspi.env },
@@ -226,7 +226,9 @@ describe.skipIf(process.platform !== "linux")("AT-SPI", { timeout: 40_000 }, () 
       },
       integrations: { vite: (params) => channel?.dispatch(params) },
     });
-    await hostClient.start();
+    await started.start();
+    // A watcher event that comes before the host has started has no child to reach.
+    hostClient = started;
     app = await vi.waitFor(
       async () => {
         const found = await findApp(atspi!.bus);

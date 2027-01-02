@@ -96,7 +96,7 @@ beforeAll(async () => {
     reload: () => undefined,
     onError: () => undefined,
   });
-  hostClient = new HostClient({
+  const started = new HostClient({
     entryFile: channel.entryFile,
     hostBin,
     onStderr: (line) => {
@@ -104,7 +104,9 @@ beforeAll(async () => {
     },
     integrations: { vite: (params) => channel?.dispatch(params) },
   });
-  await hostClient.start();
+  await started.start();
+  // A watcher event that comes before the host has started has no child to reach.
+  hostClient = started;
 }, WAIT_TIMEOUT_MS + 10_000);
 
 afterAll(async () => {
